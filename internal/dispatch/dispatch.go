@@ -123,6 +123,7 @@ type Request struct {
 	persona          string // full agent body, for harnesses without --agent
 	baseBody         string // extended base's body, for harnesses with --agent
 	baseName         string // name of the base in baseBody
+	resolvedBase     string // base the agent extends, as discovery resolved it (either harness); for PreviewLaunch
 	noMessaging      bool   // harness has no SendMessage/ListAgents
 	prReview         string // config pr_review mode; empty means always
 	backendLines     string // orchestrator Models-section backend lines, built from config at launch
@@ -213,80 +214,27 @@ type Result struct {
 //  13. Update window state + dispatch log
 //  14. Log banner
 func Launch(req Request) (Result, error) {
-	// 0. Validate the agent name. It becomes a tmux window name (which tmux
-	// format-expands), part of the shell command line, and a path component
-	// (settings/<name>.json, env.d/<name>.env), and can originate in a cloned
-	// repo's frontmatter or config.
-	if !agent.ValidLaunchName(req.AgentName) {
-		return Result{}, fmt.Errorf("invalid agent name %q", req.AgentName)
-	}
-
-	// 1. Validate mode.
-	spec, ok := modes[req.Mode]
-	if !ok {
-		return Result{}, fmt.Errorf("unknown dispatch mode: %q", req.Mode)
-	}
-
-	// 2. Resolve working directory.
-	workDir := req.WorkDir
-	if workDir == "" {
-		return Result{}, fmt.Errorf("WorkDir is required")
-	}
-
-	// The agent's frontmatter role adapts the mode (an orchestrator never
-	// gets the worker tail) before anything reads the mode or its spec.
-	cfg := config.Load()
-	if role := frontmatterRoleFn(cfg, req.AgentName, workDir); role != "" {
-		req, spec = applyAgentRole(req, spec, role, humanLaunch(req))
-	}
-
-	// Resolve useWorktree ONCE, immediately after the mode lookup -- this is
-	// the single chokepoint for the mode-default-with-explicit-override
-	// pattern. Every other site in this file that needs to know whether the
-	// launch is worktree-isolated reads this local, never req.UseWorktree
-	// directly (see Request.UseWorktree's doc comment).
-	useWorktree := spec.DefaultWorktree
-	if req.UseWorktree != nil {
-		useWorktree = *req.UseWorktree
-	}
-
-	// 4. Load agent config. Done before creating the worktree so a bad or
-	// unreachable backend fails the dispatch without leaving a worktree behind.
-	ac := cfg.ForAgent(req.AgentName)
-	h, err := resolveHarness(cfg, req.AgentName, req.Harness, workDir)
+	// Steps 0-4 (see planLaunch) touch nothing on the machine, so a bad or
+	// unreachable backend fails the dispatch without leaving a worktree.
+	p, err := planLaunch(req)
 	if err != nil {
 		return Result{}, err
 	}
-	caps := h.Caps()
-
-	// Apply model: priority order is Request.Model > backend model >
-	// AgentConfig.Model > modeSpec.DefaultModel.
-	explicitModel, err := applyOverrides(&ac, req, modeDefaultModel(h, spec))
-	if err != nil {
-		return Result{}, err
-	}
-	acct, backendEnv, hb, err := prepareAccountAndBackend(cfg, h, &ac, req, explicitModel, workDir)
-	if err != nil {
-		return Result{}, err
-	}
+	spec, h, caps, useWorktree := p.spec, p.h, p.caps, p.useWorktree
 
 	// 3. Create worktree if requested.
-	var branch string
+	workDir := p.req.WorkDir
 	repoDir := workDir // remember original repo dir so we can detect an actual worktree below
 	if useWorktree {
-		branch = req.Branch
-		if branch == "" {
-			branch = buildBranch(req)
-		}
-		wtPath, err := worktree.Create(workDir, branch)
+		wtPath, err := worktree.Create(workDir, p.branch)
 		if err != nil {
 			// Visible, not just logged: the agent now runs in the shared
 			// checkout instead of an isolated worktree.
-			logging.Warn("dispatch: worktree failed (branch=%s), falling back to shared dir: %v", branch, err)
-			fmt.Fprintf(os.Stderr, "agentctl: warning: worktree for %s not created (%v); launching in the shared checkout %s\n", branch, err, workDir)
+			logging.Warn("dispatch: worktree failed (branch=%s), falling back to shared dir: %v", p.branch, err)
+			fmt.Fprintf(os.Stderr, "agentctl: warning: worktree for %s not created (%v); launching in the shared checkout %s\n", p.branch, err, workDir)
 		} else {
 			workDir = wtPath
-			logging.Log("dispatch: created worktree at %s (branch %s)", wtPath, branch)
+			logging.Log("dispatch: created worktree at %s (branch %s)", wtPath, p.branch)
 		}
 	}
 	// inWorktree is whether a worktree actually exists for this launch. When
@@ -295,14 +243,11 @@ func Launch(req Request) (Result, error) {
 	// windowstate and Result carry no branch (ownBranch) rather than one the
 	// window does not have: the agent gets the shared-dir finishing steps,
 	// matching what dispatch completion will look the PR up by.
-	inWorktree := useWorktree && workDir != repoDir
-	ownBranch := ""
-	if inWorktree {
-		ownBranch = branch
-	}
+	site := newLaunchSite(workDir, repoDir, p.branch, useWorktree)
+	inWorktree, ownBranch := site.inWorktree, site.ownBranch
 
-	if req.VerifyAgent != nil {
-		if err := req.VerifyAgent(workDir, repoDir); err != nil {
+	if p.req.VerifyAgent != nil {
+		if err := p.req.VerifyAgent(workDir, repoDir); err != nil {
 			if workDir != repoDir {
 				if rmErr := worktree.Remove(workDir); rmErr != nil {
 					logging.Warn("dispatch: removing worktree %s after a refused launch: %v", workDir, rmErr)
@@ -312,49 +257,14 @@ func Launch(req Request) (Result, error) {
 		}
 	}
 
-	// 4. (see above) agent config is loaded before the worktree is created.
-
-	// 5. The one context store entry a launch gets injected: its issue's
-	// ticket-<N>-spec, whichever agent it was stored for.
-	var contextEntries []ctxstore.Entry
-	if ac.CrossContext && req.Ticket > 0 {
-		if e, ok, err := ctxstore.TicketSpec(req.Ticket); err == nil && ok {
-			contextEntries = []ctxstore.Entry{e}
-		}
-	}
-
-	// 6. Resolve the launching agent's own .md body and expand its
-	// @shared/*.md includes -- Claude Code does not expand @ imports inside
-	// agent definition files, so this is the only channel that actually gets
-	// their content in front of the model (see agent.ExpandSharedRefs). With
-	// --agent, Claude Code loads only the agent's own file, so an extended
-	// base's body is injected here too (see agentPromptFor).
-	// Never fails the dispatch: a resolution failure just means no expansion.
-	if caps.NativeMessaging {
-		warnMissingMessagingTools(cfg, req.AgentName, workDir, repoDir)
-	}
-	ap := agentPromptFor(cfg, req.AgentName, caps.AgentFlag, workDir, repoDir)
-	sharedConventions := ap.SharedConventions
-	req.persona, req.baseBody, req.baseName = ap.Persona, ap.Base, ap.BaseName
-
-	// 7. Resolve what the prompt names: pr_review, backends, orchestrator, review author.
-	req.prReview = effectivePRReview(cfg.EffectivePRReview(), req.PRReviewOverride)
-	if spec.Role == RoleOrchestrator && caps.Backends {
-		req.backendLines = backendGuidance(cfg.Backends)
-	}
-	req.Orchestrator = launchOrchestrator(req, spec)
-	if req.Orchestrator.Known() && cfg.HasAccounts() && caps.Accounts {
-		dropCrossAccountOrchestrator(&req, acct.Dir, claudehome.ParentDir(acct.parent))
-	}
-	if !caps.NativeMessaging {
-		// No SendMessage: the worker is not told of an orchestrator to
-		// message. agentctl's done notice still reaches the dispatcher's
-		// mailbox (spawned_by is set from the environment, not from this).
-		req.reportViaMailbox = req.Orchestrator.Known()
-		req.Orchestrator = Orchestrator{}
-		req.noMessaging = true
-	}
-	messagesAuthor := prepareReview(&req, cfg, caps.Accounts, acct.Dir, inWorktree)
+	// 5-7, 9. The system prompt file and first message: composeLaunch,
+	// which PreviewLaunch shares so `dispatch --print-prompt` shows exactly
+	// this text.
+	windowName := tmux.NextInstanceName(p.req.AgentName)
+	lp, messagesAuthor := p.composeLaunch(site, windowName)
+	req = p.req
+	ac, acct, backendEnv, hb := p.ac, p.acct, p.backendEnv, p.hb
+	userMessage := lp.Message
 
 	// 8. Prepare the harness workspace: for Claude, agentctl's settings
 	// (hooks, permissions, backend routing); for pi, the bridge extension.
@@ -367,7 +277,6 @@ func Launch(req Request) (Result, error) {
 		return Result{}, err
 	}
 	sessionID := ids.NewUUID()
-	windowName := tmux.NextInstanceName(req.AgentName)
 	sessionName := SessionNameFor(req.AgentName, windowName, workDir, repoDir, useWorktree)
 	permissionMode := launchPermissionMode(req, spec, ac)
 	inv := baseInvocation(req.AgentName, sessionName, ac, prep)
@@ -375,18 +284,6 @@ func Launch(req Request) (Result, error) {
 	if caps.PermissionModes {
 		inv.PermissionMode = permissionMode
 	}
-
-	// 9. Build the stable system prompt file and the per-launch first
-	// user message (see buildLaunchPrompt).
-	facts := launchFacts{
-		WorkDir: workDir, RepoDir: repoDir, Branch: ownBranch, InWorktree: inWorktree,
-		Window: windowName, Started: launchNow(),
-	}
-	if !facts.worktree() {
-		facts.Checkout = inspectCheckout(workDir)
-	}
-	lp := buildLaunchPrompt(req, spec, facts, contextEntries, sharedConventions)
-	userMessage := lp.Message
 
 	// 10. Write system prompt to temp file.
 	sysFile, err := writeTempPrompt(string(req.Mode)+"-sys", lp.System)
@@ -500,6 +397,179 @@ func Launch(req Request) (Result, error) {
 
 		MessagesAuthor: messagesAuthor,
 	}, nil
+}
+
+// launchPlan is what planLaunch resolves for a launch before anything on
+// the machine changes: the mode as the agent's role adapts it, the agent's
+// config with the model, effort, account and backend applied, the harness,
+// and the worktree branch.
+type launchPlan struct {
+	req         Request
+	spec        modeSpec
+	cfg         *config.Config
+	ac          config.AgentConfig
+	h           harness.Harness
+	caps        harness.Caps
+	acct        launchAccount
+	backendEnv  map[string]string
+	hb          *harness.Backend
+	useWorktree bool
+	branch      string // the worktree branch; "" without a worktree
+}
+
+// planLaunch runs Launch's read-only steps: validate the agent name and the
+// mode, apply the agent's frontmatter role, resolve the worktree choice, load
+// the agent config and harness, and resolve model, account and backend (a
+// backend preflight may query the backend). Launch and PreviewLaunch both
+// start here.
+func planLaunch(req Request) (launchPlan, error) {
+	// 0. Validate the agent name. It becomes a tmux window name (which tmux
+	// format-expands), part of the shell command line, and a path component
+	// (settings/<name>.json, env.d/<name>.env), and can originate in a cloned
+	// repo's frontmatter or config.
+	if !agent.ValidLaunchName(req.AgentName) {
+		return launchPlan{}, fmt.Errorf("invalid agent name %q", req.AgentName)
+	}
+
+	// 1. Validate mode.
+	spec, ok := modes[req.Mode]
+	if !ok {
+		return launchPlan{}, fmt.Errorf("unknown dispatch mode: %q", req.Mode)
+	}
+
+	// 2. Resolve working directory.
+	if req.WorkDir == "" {
+		return launchPlan{}, fmt.Errorf("WorkDir is required")
+	}
+
+	// The agent's frontmatter role adapts the mode (an orchestrator never
+	// gets the worker tail) before anything reads the mode or its spec.
+	cfg := config.Load()
+	if role := frontmatterRoleFn(cfg, req.AgentName, req.WorkDir); role != "" {
+		req, spec = applyAgentRole(req, spec, role, humanLaunch(req))
+	}
+
+	// Resolve useWorktree ONCE, immediately after the mode lookup -- this is
+	// the single chokepoint for the mode-default-with-explicit-override
+	// pattern. Every other site that needs to know whether the launch is
+	// worktree-isolated reads launchPlan.useWorktree, never req.UseWorktree
+	// directly (see Request.UseWorktree's doc comment).
+	useWorktree := spec.DefaultWorktree
+	if req.UseWorktree != nil {
+		useWorktree = *req.UseWorktree
+	}
+
+	// 4. Load agent config. Done before creating the worktree so a bad or
+	// unreachable backend fails the dispatch without leaving a worktree behind.
+	ac := cfg.ForAgent(req.AgentName)
+	h, err := resolveHarness(cfg, req.AgentName, req.Harness, req.WorkDir)
+	if err != nil {
+		return launchPlan{}, err
+	}
+
+	// Apply model: priority order is Request.Model > backend model >
+	// AgentConfig.Model > modeSpec.DefaultModel.
+	explicitModel, err := applyOverrides(&ac, req, modeDefaultModel(h, spec))
+	if err != nil {
+		return launchPlan{}, err
+	}
+	acct, backendEnv, hb, err := prepareAccountAndBackend(cfg, h, &ac, req, explicitModel, req.WorkDir)
+	if err != nil {
+		return launchPlan{}, err
+	}
+
+	var branch string
+	if useWorktree {
+		branch = req.Branch
+		if branch == "" {
+			branch = buildBranch(req)
+		}
+	}
+	return launchPlan{
+		req: req, spec: spec, cfg: cfg, ac: ac, h: h, caps: h.Caps(),
+		acct: acct, backendEnv: backendEnv, hb: hb,
+		useWorktree: useWorktree, branch: branch,
+	}, nil
+}
+
+// launchSite is where a launch runs once the worktree step is done.
+type launchSite struct {
+	workDir    string // the worktree when one exists, else repoDir
+	repoDir    string // the checkout the launch targets
+	inWorktree bool   // a worktree exists for this launch
+	ownBranch  string // the worktree's branch; "" without one
+}
+
+// newLaunchSite describes a launch that targets repoDir and runs in workDir,
+// where a worktree on branch was requested when useWorktree is set.
+func newLaunchSite(workDir, repoDir, branch string, useWorktree bool) launchSite {
+	s := launchSite{workDir: workDir, repoDir: repoDir, inWorktree: useWorktree && workDir != repoDir}
+	if s.inWorktree {
+		s.ownBranch = branch
+	}
+	return s
+}
+
+// composeLaunch builds the system prompt file and first user message for a
+// launch at site in window windowName (Launch steps 5-7 and 9), and reports
+// whether the prompt names the PR author as reachable (ModeReviewPR). It
+// fills the prompt-only fields of p.req, which the rest of Launch reads.
+// It reads the context store and agent definitions and writes nothing.
+func (p *launchPlan) composeLaunch(site launchSite, windowName string) (launchPrompt, bool) {
+	req, cfg, caps := &p.req, p.cfg, p.caps
+
+	// 5. The one context store entry a launch gets injected: its issue's
+	// ticket-<N>-spec, whichever agent it was stored for.
+	var contextEntries []ctxstore.Entry
+	if p.ac.CrossContext && req.Ticket > 0 {
+		if e, ok, err := ctxstore.TicketSpec(req.Ticket); err == nil && ok {
+			contextEntries = []ctxstore.Entry{e}
+		}
+	}
+
+	// 6. Resolve the launching agent's own .md body and expand its
+	// @shared/*.md includes -- Claude Code does not expand @ imports inside
+	// agent definition files, so this is the only channel that actually gets
+	// their content in front of the model (see agent.ExpandSharedRefs). With
+	// --agent, Claude Code loads only the agent's own file, so an extended
+	// base's body is injected here too (see agentPromptFor).
+	// Never fails the dispatch: a resolution failure just means no expansion.
+	if caps.NativeMessaging {
+		warnMissingMessagingTools(cfg, req.AgentName, site.workDir, site.repoDir)
+	}
+	ap := agentPromptFor(cfg, req.AgentName, caps.AgentFlag, site.workDir, site.repoDir)
+	req.persona, req.baseBody, req.baseName = ap.Persona, ap.Base, ap.BaseName
+	req.resolvedBase = ap.ResolvedBase
+
+	// 7. Resolve what the prompt names: pr_review, backends, orchestrator, review author.
+	req.prReview = effectivePRReview(cfg.EffectivePRReview(), req.PRReviewOverride)
+	if p.spec.Role == RoleOrchestrator && caps.Backends {
+		req.backendLines = backendGuidance(cfg.Backends)
+	}
+	req.Orchestrator = launchOrchestrator(*req, p.spec)
+	if req.Orchestrator.Known() && cfg.HasAccounts() && caps.Accounts {
+		dropCrossAccountOrchestrator(req, p.acct.Dir, claudehome.ParentDir(p.acct.parent))
+	}
+	if !caps.NativeMessaging {
+		// No SendMessage: the worker is not told of an orchestrator to
+		// message. agentctl's done notice still reaches the dispatcher's
+		// mailbox (spawned_by is set from the environment, not from this).
+		req.reportViaMailbox = req.Orchestrator.Known()
+		req.Orchestrator = Orchestrator{}
+		req.noMessaging = true
+	}
+	messagesAuthor := prepareReview(req, cfg, caps.Accounts, p.acct.Dir, site.inWorktree)
+
+	// 9. Build the stable system prompt file and the per-launch first
+	// user message (see buildLaunchPrompt).
+	facts := launchFacts{
+		WorkDir: site.workDir, RepoDir: site.repoDir, Branch: site.ownBranch, InWorktree: site.inWorktree,
+		Window: windowName, Started: launchNow(),
+	}
+	if !facts.worktree() {
+		facts.Checkout = inspectCheckout(site.workDir)
+	}
+	return buildLaunchPrompt(*req, p.spec, facts, contextEntries, ap.SharedConventions), messagesAuthor
 }
 
 // prepareReview finishes a ModeReviewPR request once the account and harness

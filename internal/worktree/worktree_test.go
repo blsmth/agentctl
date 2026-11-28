@@ -756,3 +756,27 @@ func TestCreate_SymlinkAtSlugNotReused(t *testing.T) {
 		t.Fatalf("Create reused symlink %s", path)
 	}
 }
+
+// TestPlannedPath checks PlannedPath names the path Create then uses, and
+// reports a directory outside any repository.
+func TestPlannedPath(t *testing.T) {
+	repoDir := setupRepoNoRemote(t)
+	branch := "agent/go-engineer/adhoc-1234"
+	planned, ok := PlannedPath(repoDir, branch)
+	if !ok {
+		t.Fatal("PlannedPath: not a repo")
+	}
+	if _, err := os.Stat(planned); !os.IsNotExist(err) {
+		t.Fatalf("PlannedPath created %s (stat err %v)", planned, err)
+	}
+	got, err := Create(repoDir, branch)
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if canonicalPath(got) != canonicalPath(planned) {
+		t.Errorf("Create = %q, PlannedPath = %q", got, planned)
+	}
+	if p, ok := PlannedPath(t.TempDir(), branch); ok {
+		t.Errorf("PlannedPath outside a repo = %q, true; want false", p)
+	}
+}

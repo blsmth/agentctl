@@ -101,7 +101,7 @@ type DispatchPreviewArgs struct {
 // even one with no recognizable flags, is gated (fail-safe).
 func isAgentctlDispatch(command string) bool {
 	for _, seg := range dispatchSegments(command) {
-		if !segmentHasHelp(seg) {
+		if !segmentIsReadOnly(seg) {
 			return true
 		}
 	}
@@ -121,7 +121,7 @@ func dispatchNeedsApproval(command, mode string) bool {
 		return false
 	case config.DispatchApprovalNonReview:
 		for _, seg := range dispatchSegments(command) {
-			if !segmentHasHelp(seg) && !segmentIsReview(seg) {
+			if !segmentIsReadOnly(seg) && !segmentIsReview(seg) {
 				return true
 			}
 		}
@@ -318,6 +318,62 @@ func isRedirection(tok string) bool {
 func redirectionNeedsTarget(tok string) bool {
 	return strings.TrimLeft(strings.TrimLeft(tok, "0123456789"), "<>&|") == ""
 }
+
+// segmentIsReadOnly reports whether a dispatch segment launches nothing: a
+// help lookup or a --print-prompt preview. Every gate skips such segments,
+// and any other dispatch segment on the line is still gated.
+func segmentIsReadOnly(seg []cmdToken) bool {
+	return segmentHasHelp(seg) || segmentIsPrintOnly(seg)
+}
+
+// segmentIsPrintOnly reports whether a dispatch segment is a
+// `dispatch --print-prompt` preview, which the CLI answers by printing the
+// prompt and returning before any launch, approval-marker consumption or
+// context-store write (cmd.RunDispatch). It fails closed on anything that
+// could leave the CLI without the flag set:
+//
+//   - The flag must be its own unquoted, literal word exactly
+//     "--print-prompt", in flag position (not the value of a value flag,
+//     see isDispatchValueFlag).
+//   - No "--print-prompt=..." form, which could set it false; no other word
+//     naming print-prompt (a negation); and no "--", after which the shell
+//     words are not flags.
+//   - No word in flag position that the shell expands (it could become
+//     "--print-prompt=false") and no unquoted expanding value (word
+//     splitting could add one).
+func segmentIsPrintOnly(seg []cmdToken) bool {
+	found := false
+	for i := 0; i < len(seg); i++ {
+		t := seg[i]
+		if t.expands {
+			return false
+		}
+		switch {
+		case t.text == printPromptFlag && !t.quoted:
+			found = true
+		case t.text == "--", strings.Contains(t.text, "print-prompt"):
+			return false
+		case isDispatchValueFlag(t.text):
+			if i+1 < len(seg) {
+				i++
+				if v := seg[i]; v.expands && !v.quoted {
+					return false
+				}
+			}
+		}
+	}
+	return found
+}
+
+// printPromptFlag is the dispatch flag that makes a dispatch a read-only
+// preview (see segmentIsPrintOnly).
+const printPromptFlag = "--print-prompt"
+
+// DispatchValueFlag reports whether tok is a dispatch flag whose value is
+// the next word, as the dispatch gates parse it. Exported for the CLI's
+// drift test: a value flag missing here would let its value pass for a
+// --print-prompt flag.
+func DispatchValueFlag(tok string) bool { return isDispatchValueFlag(tok) }
 
 // segmentHasHelp reports whether a dispatch segment asks for help. Values of
 // value-taking flags and quoted words are never treated as help flags.
@@ -680,7 +736,7 @@ func gatedDispatchSegment(command string) []cmdToken {
 	segs := dispatchSegments(command)
 	var seg []cmdToken
 	for _, c := range segs {
-		if !segmentHasHelp(c) {
+		if !segmentIsReadOnly(c) {
 			seg = c
 			break
 		}

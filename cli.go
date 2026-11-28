@@ -651,13 +651,17 @@ type DispatchCmd struct {
 	NoWorktree bool          `name:"no-worktree" help:"Skip worktree creation"`
 	Wait       bool          `help:"Block until agent completes"`
 	Timeout    time.Duration `help:"Timeout duration for --wait (e.g. 5m, 1h)"`
+	// PrintPrompt is read-only: the dispatch_approval hook lets a segment
+	// carrying the bare flag through without a popup (internal/hooks
+	// segmentIsPrintOnly), so it must never launch.
+	PrintPrompt bool `name:"print-prompt" help:"Print the system prompt and first message this dispatch would send, then exit; launches nothing (no worktree, window or approval)"`
 }
 
 func (c *DispatchCmd) Run() error {
 	cmd.RunDispatch(cmd.DispatchOptions{
 		Issue: c.Issue, ReviewPR: c.ReviewPR, Author: c.Author, Prompt: c.Prompt, PromptKey: c.PromptKey, Template: c.Template, Agent: c.Agent, Dir: c.Dir,
 		Model: c.Model, Backend: c.Backend, Account: c.Account, Harness: c.Harness, NoWorktree: c.NoWorktree,
-		Wait: c.Wait, Timeout: c.Timeout, Repo: c.Repo,
+		Wait: c.Wait, Timeout: c.Timeout, Repo: c.Repo, PrintPrompt: c.PrintPrompt,
 	})
 	return nil
 }

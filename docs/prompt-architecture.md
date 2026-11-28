@@ -30,7 +30,7 @@ Claude follows instructions in user messages more reliably than in the system pr
 | System prompt file | Stable rules: preamble, shared conventions, mode instructions, worktree note, session block, the agent's context entries | `--append-system-prompt-file <path>` (on pi `--append-system-prompt`), a file under `<project>/.agentctl/launch/`, pruned after 7 days by `reconcile --housekeeping` |
 | First user message | The task, launch facts, directive and finishing steps | One argv word of the launch script's `claude` (or `pi -- <msg>`) command, single-quoted with `shellquote.Quote` |
 
-`buildLaunchPrompt` in `internal/dispatch/prompt.go` builds both. `agent improve` sessions also launch with `--agent`; their system prompt file carries sections 1b and 2 only (`dispatch.AgentSystemPrompt`), and none when both are empty. A resumed session (`sessions`, the hub's Resume, restore) gets no system prompt file.
+`buildLaunchPrompt` in `internal/dispatch/prompt.go` builds both, called from `composeLaunch` in `internal/dispatch/dispatch.go`, which `Launch` and `PreviewLaunch` share. `agentctl dispatch --print-prompt` prints the result of the same calls without launching (see [dispatch.md](dispatch.md#previewing-the-prompt---print-prompt)), so it is the way to check a prompt change against a real agent. `agent improve` sessions also launch with `--agent`; their system prompt file carries sections 1b and 2 only (`dispatch.AgentSystemPrompt`), and none when both are empty. A resumed session (`sessions`, the hub's Resume, restore) gets no system prompt file.
 
 ### System prompt file, most stable first
 
@@ -105,7 +105,7 @@ The preamble role is the mode's, upgraded to orchestrator when the agent's front
 ## Paths that do not build a prompt
 
 - `dispatch.Restore` and `cmd.LaunchWithResume` resume or recreate a session and pass neither a system prompt file nor a first message, so the task is never sent twice.
-- The approval popup, `--prompt-key` resolution and `dispatchplan.Resolve` show the prompt from the dispatch arguments (or the context store), not the built message. Windowstate records the ad-hoc prompt (`prompt`, `task`) at launch, so the hub and phone show the real task, never the launch boilerplate.
+- The approval popup, `--prompt-key` resolution and `dispatchplan.Resolve` show the prompt from the dispatch arguments (or the context store), not the built message. `dispatch --print-prompt` is the one way to see the built system prompt file and first message without launching. Windowstate records the ad-hoc prompt (`prompt`, `task`) at launch, so the hub and phone show the real task, never the launch boilerplate.
 - `agentctl improve` builds its own prompt file and does not go through `buildLaunchPrompt`.
 
 ## Sources

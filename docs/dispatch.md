@@ -17,11 +17,20 @@ agentctl dispatch --issue 42 --backend fenrir       # run against a configured b
 agentctl dispatch --issue 42 --account personal     # launch under a configured Claude account
 agentctl dispatch --issue 42 --harness pi           # run the agent on pi instead of Claude Code
 agentctl dispatch --issue 42 --wait --timeout 1h    # block until the agent completes
+agentctl dispatch --issue 42 --print-prompt         # print what would be sent; launch nothing
 ```
 
 `--issue`, `--prompt` and `--prompt-key` are mutually exclusive, and `--agent` is required with `--prompt`/`--prompt-key`. Write a long prompt to the context store first (`agentctl context set <key> ...` in its own Bash call) and pass `--prompt-key <key>`, so the approval popup can show it. See [Backends](configuration.md#backends-ollama-and-nous-portal), [Accounts](configuration.md#accounts-multiple-claude-logins) and [Harnesses](configuration.md#harnesses-claude-code-and-pi).
 
 When an agent runs `agentctl dispatch` through Bash, the approval popup (and the phone, with `agentctl serve` running) asks a human first, per [`dispatch_approval`](configuration.md#dispatch_approval) (default: everything except `code-reviewer` PR reviews).
+
+### Previewing the prompt (`--print-prompt`)
+
+`--print-prompt` is a dry run: it takes the same flags as a real dispatch (`--agent`, `--issue`, `--prompt`, `--prompt-key`, `--review-pr`, `--template`, `--dir`, `--model`, and the rest) and resolves everything a launch resolves: agent discovery, the `extends` base section, `@shared` expansion, the preamble for the agent's role, the `ticket-<N>-spec` injection and the finishing steps. `--issue` and `--review-pr` still fetch from GitHub with `gh`. It then prints a short header (agent, agent file, base, mode, role, model, harness, account and backend when set, and the working directory) followed by the system prompt file under `=== system prompt ===` and the first user message under `=== first message ===`.
+
+It creates no worktree, writes no settings or prompt file, opens no tmux window, consumes no approval marker and does not mark a `--prompt-key` entry used. A worktree launch is shown at the path the worktree would be created at (`worktree.PlannedPath`). `--wait` and `--timeout` are rejected with it. The real launch and the preview share one builder (`dispatch.PreviewLaunch` and `dispatch.Launch` both run `planLaunch` and `composeLaunch`), and `TestPreviewLaunchMatchesLaunch` checks they produce identical text.
+
+Because it launches nothing, the `dispatch_approval` gate lets a dispatch carrying a bare, unquoted `--print-prompt` through without the popup. Any `--print-prompt=...` form, a `--` separator, or a shell-expanded word in flag position makes it an ordinary gated dispatch, and every other dispatch on the same Bash line (`dispatch --print-prompt ... && agentctl dispatch ...`) is still gated. See [permissions.md](permissions.md).
 
 Or use the TUI: `ctrl+b T` opens the ticket launcher, where you can browse issues and dispatch interactively.
 

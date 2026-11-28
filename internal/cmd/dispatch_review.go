@@ -49,13 +49,37 @@ type prAuthorWindow struct {
 // reviewer to it with an agentctl notice. opts.Prompt, already resolved from
 // --prompt-key, is extra review instructions.
 func dispatchReviewPR(opts DispatchOptions) (string, string, error) {
-	repoSlug, err := resolveDispatchRepo(opts.Dir, opts.Repo)
+	req, author, err := reviewRequest(opts)
 	if err != nil {
 		return "", "", err
 	}
-	pr, err := fetchPR(repoSlug, opts.ReviewPR)
+	gate := newReviewerGate(req.AgentName, opts.Detached)
+	if err := gate.check(req.WorkDir); err != nil {
+		return "", "", err
+	}
+	req.VerifyAgent = gate.check
+	res, err := launchReview(req)
 	if err != nil {
 		return "", "", err
+	}
+	if res.MessagesAuthor {
+		introduceReviewer(author, res, opts.ReviewPR)
+	}
+	return res.WindowID, res.AgentName, nil
+}
+
+// reviewRequest fetches PR opts.ReviewPR and returns the Request a review
+// dispatch launches (dispatchReviewPR) or previews (--print-prompt), with
+// the PR author's live window when one is found. It checks no approval:
+// that is dispatchReviewPR's, at launch.
+func reviewRequest(opts DispatchOptions) (dispatch.Request, prAuthorWindow, error) {
+	repoSlug, err := resolveDispatchRepo(opts.Dir, opts.Repo)
+	if err != nil {
+		return dispatch.Request{}, prAuthorWindow{}, err
+	}
+	pr, err := fetchPR(repoSlug, opts.ReviewPR)
+	if err != nil {
+		return dispatch.Request{}, prAuthorWindow{}, err
 	}
 	pr.Extra = opts.Prompt
 
@@ -63,16 +87,12 @@ func dispatchReviewPR(opts DispatchOptions) (string, string, error) {
 	if agentName == "" {
 		agentName = defaultReviewAgent
 		if err := validateAgentName(agentName, opts.Dir); err != nil {
-			return "", "", fmt.Errorf("--review-pr launches %s by default: %w", agentName, err)
+			return dispatch.Request{}, prAuthorWindow{}, fmt.Errorf("--review-pr launches %s by default: %w", agentName, err)
 		}
 	}
 	workDir := opts.Dir
 	if workDir == "" {
 		workDir = resolveAgentDir(agentName)
-	}
-	gate := newReviewerGate(agentName, opts.Detached)
-	if err := gate.check(workDir); err != nil {
-		return "", "", err
 	}
 
 	groups, err := loadFleetGroups()
@@ -81,7 +101,7 @@ func dispatchReviewPR(opts DispatchOptions) (string, string, error) {
 	}
 	author, err := findPRAuthor(groups, pr.HeadRef, opts.Author)
 	if err != nil {
-		return "", "", err
+		return dispatch.Request{}, prAuthorWindow{}, err
 	}
 	pr.Author = author.PRAuthor
 	pr.Author.SessionID, pr.Author.RuntimeDir = author.SessionID, author.RuntimeDir
@@ -92,7 +112,7 @@ func dispatchReviewPR(opts DispatchOptions) (string, string, error) {
 	}
 
 	useWorktree := !opts.NoWorktree
-	res, err := launchReview(dispatch.Request{
+	return dispatch.Request{
 		AgentName:   agentName,
 		Mode:        dispatch.ModeReviewPR,
 		ReviewPR:    &pr,
@@ -105,15 +125,7 @@ func dispatchReviewPR(opts DispatchOptions) (string, string, error) {
 		Account:     opts.Account,
 		Harness:     opts.Harness,
 		Background:  true,
-		VerifyAgent: gate.check,
-	})
-	if err != nil {
-		return "", "", err
-	}
-	if res.MessagesAuthor {
-		introduceReviewer(author, res, pr.Number)
-	}
-	return res.WindowID, res.AgentName, nil
+	}, author, nil
 }
 
 // findPRAuthor returns the window that owns the PR: the --author window when

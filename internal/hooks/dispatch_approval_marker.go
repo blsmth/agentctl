@@ -38,7 +38,7 @@ func recordDispatchApprovals(windowID, command string) {
 		return
 	}
 	for _, seg := range dispatchSegments(command) {
-		if segmentHasHelp(seg) {
+		if segmentIsReadOnly(seg) {
 			continue
 		}
 		args, ok := segmentArgs(seg)

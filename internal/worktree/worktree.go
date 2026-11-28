@@ -41,6 +41,18 @@ var gitCommonDirOutput = func(dir string) (string, error) {
 	return strings.TrimSpace(string(out)), nil
 }
 
+// PlannedPath returns the path Create(repoDir, branch) would put the
+// worktree at, without touching the repository. ok is false when repoDir is
+// not inside a git repository, where Create fails and a dispatch falls back
+// to the shared checkout. It is a plan, not a promise: Create can still fail
+// (an unregistered directory already at the path, a git error).
+func PlannedPath(repoDir, branch string) (path string, ok bool) {
+	if dir, err := gitCommonDirOutput(repoDir); err != nil || dir == "" {
+		return "", false
+	}
+	return filepath.Join(MainRepoRoot(repoDir), ".worktrees", branchSlug(branch)), true
+}
+
 // Create creates a new git worktree and returns the absolute path to it.
 // repoDir is used as the anchor for `git -C` invocations and as the
 // failure-safe fallback if the main repository root cannot be resolved from
