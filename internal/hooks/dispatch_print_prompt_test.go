@@ -72,6 +72,21 @@ func TestValidateBash_PrintPromptGate(t *testing.T) {
 		{"default: flag set false gated", "", "agentctl dispatch --print-prompt=false --agent go-engineer --prompt hi", true},
 		{"default: flag overridden gated", "", preview + " --print-prompt=false", true},
 		{"default: expanding flags gated", "", preview + " $EXTRA", true},
+		{"default: brace expansion gated", "", "agentctl dispatch --print-prompt -a go-engineer -p hi --print-prom{pt,pt=false}", true},
+		{"default: bare glob gated", "", preview + " *", true},
+		{"default: flag glob gated", "", preview + " --p*", true},
+		{"default: value glob gated", "", preview + " --print-promp?=false", true},
+		{"default: unquoted glob value gated", "", "agentctl dispatch --print-prompt -a go-engineer -p *", true},
+		{"default: xargs gated", "", "echo --print-prompt=false | xargs agentctl dispatch --print-prompt -p hi", true},
+		{"default: find -exec gated", "", "find -- --print-prompt=false -prune -exec agentctl dispatch --print-prompt -p hi {} +", true},
+		{"default: parallel gated", "", "parallel agentctl dispatch --print-prompt -p hi ::: --print-prompt=false", true},
+		{"default: timeout wrapper gated", "", "timeout 5 " + preview, true},
+		{"default: env assignment gated", "", "FOO=1 " + preview, true},
+		{"default: quoted binary gated", "", "'agentctl' dispatch --print-prompt -a go-engineer -p hi", true},
+		{"default: preview after cd not gated", "", "cd /tmp && " + preview, false},
+		{"default: absolute binary preview not gated", "", "/usr/local/bin/" + preview, false},
+		{"default: quoted glob in prompt not gated", "", "agentctl dispatch --print-prompt -a go-engineer -p 'check *.go'", false},
+		{"default: preview attached to ( gated (fails closed)", "", "(" + preview + ")", true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

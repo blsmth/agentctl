@@ -83,3 +83,25 @@ func TestDispatchPrintPromptBinary(t *testing.T) {
 		t.Errorf("output reports a launch:\n%s", out)
 	}
 }
+
+// TestDispatchPrintPromptValueRefused checks a --print-prompt=false added
+// after the bare flag (which Kong would let win) is refused before anything
+// launches.
+func TestDispatchPrintPromptValueRefused(t *testing.T) {
+	bin := buildDispatchBinary(t)
+	dir := t.TempDir()
+	cmd := exec.Command(bin, "dispatch", "--print-prompt", "--agent", "general-purpose", "--prompt", "say hi", "--dir", dir, "--print-prompt=false")
+	cmd.Dir = dir
+	cmd.Env = isolatedEnv(t)
+	var stdout, stderr strings.Builder
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if err := cmd.Run(); err == nil {
+		t.Fatalf("dispatch with --print-prompt=false succeeded:\n%s", stdout.String())
+	}
+	if !strings.Contains(stderr.String(), "--print-prompt takes no value") {
+		t.Errorf("stderr = %q", stderr.String())
+	}
+	if out := stdout.String(); strings.Contains(out, "Dispatched") || strings.Contains(out, "=== system prompt ===") {
+		t.Errorf("stdout = %q, want nothing", out)
+	}
+}

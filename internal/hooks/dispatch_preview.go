@@ -100,8 +100,8 @@ type DispatchPreviewArgs struct {
 // invocation itself) are read-only and return false. Every other invocation,
 // even one with no recognizable flags, is gated (fail-safe).
 func isAgentctlDispatch(command string) bool {
-	for _, seg := range dispatchSegments(command) {
-		if !segmentIsReadOnly(seg) {
+	for _, inv := range dispatchInvocations(command) {
+		if !inv.readOnly() {
 			return true
 		}
 	}
@@ -120,8 +120,8 @@ func dispatchNeedsApproval(command, mode string) bool {
 	case config.DispatchApprovalOff:
 		return false
 	case config.DispatchApprovalNonReview:
-		for _, seg := range dispatchSegments(command) {
-			if !segmentIsReadOnly(seg) && !segmentIsReview(seg) {
+		for _, inv := range dispatchInvocations(command) {
+			if !inv.readOnly() && !segmentIsReview(inv.seg) {
 				return true
 			}
 		}
@@ -229,6 +229,10 @@ type cmdToken struct {
 	// fromSource marks the `agentctl` token that stands for a go run of
 	// the agentctl root package (rewriteGoRunAgentctl).
 	fromSource bool
+	// pattern is true when the word has an unquoted glob or brace
+	// character (*?[{), so the shell may expand it into other or more
+	// words.
+	pattern bool
 	// unquotedTail is, for a quoted token, the offset in text where the
 	// bytes after its last quoted part start ("'cd /tmp';" -> the ";").
 	unquotedTail int
@@ -242,14 +246,59 @@ type cmdToken struct {
 // full shell parser. Data heredoc bodies are removed first (see
 // invocationTokens), so a test file that mentions a dispatch is not one.
 func dispatchSegments(command string) [][]cmdToken {
-	tokens := invocationTokens(command)
-	var segs [][]cmdToken
-	for i := 0; i+1 < len(tokens); i++ {
-		if strings.HasSuffix(tokens[i].text, "agentctl") && tokens[i+1].text == "dispatch" {
-			segs = append(segs, takeSegment(tokens[i+2:]))
-		}
+	invs := dispatchInvocations(command)
+	segs := make([][]cmdToken, len(invs))
+	for i, inv := range invs {
+		segs[i] = inv.seg
 	}
 	return segs
+}
+
+// dispatchInvocation is one dispatch occurrence in a command line: its
+// segment (see dispatchSegments) and whether it is run directly.
+type dispatchInvocation struct {
+	seg []cmdToken
+	// leads is set when the agentctl word is exactly the binary name or a
+	// path to it, unquoted, and starts its simple command (first word, or
+	// right after an unquoted control operator). Otherwise something else
+	// runs it (xargs, find -exec, parallel, timeout, env, a variable
+	// assignment, a keyword) and may append arguments the scan never sees.
+	leads bool
+}
+
+// dispatchInvocations returns every dispatch occurrence in command, as
+// dispatchSegments finds them, with whether each is run directly.
+func dispatchInvocations(command string) []dispatchInvocation {
+	tokens := invocationTokens(command)
+	var invs []dispatchInvocation
+	for i := 0; i+1 < len(tokens); i++ {
+		if strings.HasSuffix(tokens[i].text, "agentctl") && tokens[i+1].text == "dispatch" {
+			invs = append(invs, dispatchInvocation{seg: takeSegment(tokens[i+2:]), leads: leadsCommand(tokens, i)})
+		}
+	}
+	return invs
+}
+
+// leadsCommand reports whether tokens[i], an agentctl word, is the binary
+// and the first word of its simple command (see dispatchInvocation.leads).
+func leadsCommand(tokens []cmdToken, i int) bool {
+	t := tokens[i]
+	if t.quoted || t.expands || t.text != "agentctl" && !strings.HasSuffix(t.text, "/agentctl") || strings.ContainsAny(t.text, ";&|()") {
+		return false
+	}
+	if i == 0 {
+		return true
+	}
+	prev := tokens[i-1]
+	if prev.quoted {
+		return false
+	}
+	switch prev.text {
+	case "|", "||", "&&", ";", "&", "|&", "(":
+		return true
+	}
+	last := prev.text[len(prev.text)-1]
+	return last == ';' || last == '&' || last == '|' || last == '('
 }
 
 // invocationTokens tokenizes command for finding agentctl invocations
@@ -319,11 +368,11 @@ func redirectionNeedsTarget(tok string) bool {
 	return strings.TrimLeft(strings.TrimLeft(tok, "0123456789"), "<>&|") == ""
 }
 
-// segmentIsReadOnly reports whether a dispatch segment launches nothing: a
-// help lookup or a --print-prompt preview. Every gate skips such segments,
-// and any other dispatch segment on the line is still gated.
-func segmentIsReadOnly(seg []cmdToken) bool {
-	return segmentHasHelp(seg) || segmentIsPrintOnly(seg)
+// readOnly reports whether a dispatch invocation launches nothing: a help
+// lookup, or a --print-prompt preview run directly (see leads). Every gate
+// skips such invocations, and any other dispatch on the line is still gated.
+func (inv dispatchInvocation) readOnly() bool {
+	return segmentHasHelp(inv.seg) || inv.leads && segmentIsPrintOnly(inv.seg)
 }
 
 // segmentIsPrintOnly reports whether a dispatch segment is a
@@ -340,12 +389,18 @@ func segmentIsReadOnly(seg []cmdToken) bool {
 //     words are not flags.
 //   - No word in flag position that the shell expands (it could become
 //     "--print-prompt=false") and no unquoted expanding value (word
-//     splitting could add one).
+//     splitting could add one). An unquoted glob or brace character
+//     (*?[{) counts as expanding: `--print-prom{pt,pt=false}` and a glob
+//     matching a file named --print-prompt=false both add the word.
+//
+// The CLI refuses any --print-prompt=VALUE word (cmd.CheckPrintPromptArgs),
+// so even a word added where this scan cannot see it cannot unset the flag;
+// these checks are the second layer.
 func segmentIsPrintOnly(seg []cmdToken) bool {
 	found := false
 	for i := 0; i < len(seg); i++ {
 		t := seg[i]
-		if t.expands {
+		if t.expands || t.pattern {
 			return false
 		}
 		switch {
@@ -356,7 +411,7 @@ func segmentIsPrintOnly(seg []cmdToken) bool {
 		case isDispatchValueFlag(t.text):
 			if i+1 < len(seg) {
 				i++
-				if v := seg[i]; v.expands && !v.quoted {
+				if v := seg[i]; v.expands && !v.quoted || v.pattern {
 					return false
 				}
 			}
@@ -733,16 +788,16 @@ func dispatchTokens(command string) []string {
 // gatedDispatchSegment is the segment dispatchTokens reads, with quoting
 // and expansion kept.
 func gatedDispatchSegment(command string) []cmdToken {
-	segs := dispatchSegments(command)
+	invs := dispatchInvocations(command)
 	var seg []cmdToken
-	for _, c := range segs {
-		if !segmentIsReadOnly(c) {
-			seg = c
+	for _, inv := range invs {
+		if !inv.readOnly() {
+			seg = inv.seg
 			break
 		}
 	}
-	if seg == nil && len(segs) > 0 {
-		seg = segs[0]
+	if seg == nil && len(invs) > 0 {
+		seg = invs[0].seg
 	}
 	return seg
 }
@@ -786,7 +841,7 @@ func tokenizeCommand(s string) []string {
 func tokenizeQuoted(s string) []cmdToken {
 	var tokens []cmdToken
 	var cur strings.Builder
-	inQuote, hadQuote, expands := false, false, false
+	inQuote, hadQuote, expands, pattern := false, false, false, false
 	var quoteChar byte
 	// afterMeta is true when the last byte written to cur was an unquoted
 	// shell metacharacter (;&|()<>). The tokenizer keeps those inside words,
@@ -798,14 +853,14 @@ func tokenizeQuoted(s string) []cmdToken {
 
 	flush := func() {
 		if cur.Len() > 0 || hadQuote {
-			t := cmdToken{text: cur.String(), quoted: hadQuote, expands: expands}
+			t := cmdToken{text: cur.String(), quoted: hadQuote, expands: expands, pattern: pattern}
 			if hadQuote {
 				t.unquotedTail = tail
 			}
 			tokens = append(tokens, t)
 		}
 		cur.Reset()
-		hadQuote, expands, afterMeta, tail = false, false, false, 0
+		hadQuote, expands, pattern, afterMeta, tail = false, false, false, false, 0
 	}
 
 	for i := 0; i < len(s); i++ {
@@ -869,6 +924,9 @@ func tokenizeQuoted(s string) []cmdToken {
 		default:
 			if c == '$' || c == '`' {
 				expands = true
+			}
+			if strings.IndexByte("*?[{", c) >= 0 {
+				pattern = true
 			}
 			cur.WriteByte(c)
 			afterMeta = strings.IndexByte(";&|()<>", c) >= 0

@@ -37,10 +37,11 @@ func recordDispatchApprovals(windowID, command string) {
 		logging.Log("hook-validate-bash: approved dispatch has no window; no approval marker recorded")
 		return
 	}
-	for _, seg := range dispatchSegments(command) {
-		if segmentIsReadOnly(seg) {
+	for _, inv := range dispatchInvocations(command) {
+		if inv.readOnly() {
 			continue
 		}
+		seg := inv.seg
 		args, ok := segmentArgs(seg)
 		if !ok {
 			logging.Log("hook-validate-bash: approved dispatch has shell-expanded words; no approval marker recorded")

@@ -237,3 +237,23 @@ func TestWritePreview(t *testing.T) {
 		})
 	}
 }
+
+func TestCheckPrintPromptArgs(t *testing.T) {
+	tests := []struct {
+		argv    []string
+		wantErr bool
+	}{
+		{[]string{"agentctl", "dispatch", "--print-prompt", "-p", "x"}, false},
+		{[]string{"agentctl", "dispatch", "-p", "x"}, false},
+		{[]string{"agentctl", "dispatch", "--print-prompt", "-p", "x", "--print-prompt=false"}, true},
+		{[]string{"agentctl", "dispatch", "--print-prompt=true", "-p", "x"}, true},
+		{[]string{"agentctl", "dispatch", "-p", "x", "--print-prompt="}, true},
+		{[]string{"agentctl", "status"}, false},
+	}
+	for _, tt := range tests {
+		err := CheckPrintPromptArgs(tt.argv)
+		if (err != nil) != tt.wantErr {
+			t.Errorf("CheckPrintPromptArgs(%q) = %v, want error %v", tt.argv, err, tt.wantErr)
+		}
+	}
+}

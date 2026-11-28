@@ -658,6 +658,10 @@ type DispatchCmd struct {
 }
 
 func (c *DispatchCmd) Run() error {
+	if err := cmd.CheckPrintPromptArgs(os.Args); err != nil {
+		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		cliout.Exit(1)
+	}
 	cmd.RunDispatch(cmd.DispatchOptions{
 		Issue: c.Issue, ReviewPR: c.ReviewPR, Author: c.Author, Prompt: c.Prompt, PromptKey: c.PromptKey, Template: c.Template, Agent: c.Agent, Dir: c.Dir,
 		Model: c.Model, Backend: c.Backend, Account: c.Account, Harness: c.Harness, NoWorktree: c.NoWorktree,

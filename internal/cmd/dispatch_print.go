@@ -88,3 +88,19 @@ func writePreview(w io.Writer, p dispatch.Preview) {
 	}
 	fmt.Fprintln(w, strings.TrimRight(p.Message, "\n"))
 }
+
+// CheckPrintPromptArgs refuses a --print-prompt=VALUE word among the
+// dispatch arguments in argv (the words after "dispatch"). Kong keeps the
+// last value of a bool flag, so `--print-prompt ... --print-prompt=false`
+// would launch, while the dispatch_approval hook passes a line carrying a
+// bare --print-prompt without a popup. A word added where the hook cannot
+// see it (a glob, brace expansion, xargs) must not be able to unset the
+// flag, so only the bare form is accepted.
+func CheckPrintPromptArgs(argv []string) error {
+	for _, a := range dispatchArgsFrom(argv) {
+		if strings.HasPrefix(a, "--print-prompt=") {
+			return fmt.Errorf("%q: --print-prompt takes no value; pass the bare flag, or leave it out to launch", a)
+		}
+	}
+	return nil
+}
