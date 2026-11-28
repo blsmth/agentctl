@@ -493,7 +493,7 @@ Under `agents.<name>`. Defaults for a new agent: `alerts: true`, `alert_config.b
 
 ### Agent frontmatter `role`
 
-An agent definition can declare `role: orchestrator`, `role: reporter`, or `role: worker` (the same as leaving it out) in its frontmatter. There is no config key. An `extends` child inherits the base's role unless it sets its own; an unknown value is logged and ignored. `agentctl agents lint` errors on an agent that orchestrates (its `tools:` include `Agent` or `SendMessage` and its body runs `agentctl dispatch`) without this role, and warns on an unknown value.
+An agent definition can declare `role: orchestrator`, `role: reporter`, or `role: worker` (the same as leaving it out) in its frontmatter. There is no config key. An `extends` child inherits the base's role unless it sets its own; an unknown value is logged and ignored. `agentctl agents lint` errors on an agent that orchestrates (its `tools:` include `Agent` or `SendMessage`, or are unset, and its body runs `agentctl dispatch`) without this role, and warns on an unknown value.
 
 #### `extends`
 

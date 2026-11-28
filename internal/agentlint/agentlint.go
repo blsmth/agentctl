@@ -135,7 +135,12 @@ func lintAgent(a agent.Agent, all []agent.Agent) []Finding {
 	return out
 }
 
+// hasTool reports whether tools lists any of names. A missing or empty
+// tools: value means all tools, which includes them.
 func hasTool(tools string, names ...string) bool {
+	if strings.TrimSpace(tools) == "" {
+		return true
+	}
 	for _, t := range strings.FieldsFunc(tools, func(r rune) bool { return r == ',' || r == ' ' || r == '\t' || r == '\n' }) {
 		for _, n := range names {
 			if t == n {

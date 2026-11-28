@@ -91,6 +91,9 @@ func TestLint(t *testing.T) {
 		{"no dispatch in body", fixture{global: map[string]string{
 			"w.md": "---\nname: w\ntools: Agent\n---\nJust code.\n"}},
 			Error, "w", "role: orchestrator", false},
+		{"all tools (no tools: line)", fixture{global: map[string]string{
+			"lead.md": "---\nname: lead\n---\n" + orchBody}},
+			Error, "lead", "role: orchestrator", true},
 		{"no orchestrating tools", fixture{global: map[string]string{
 			"w.md": "---\nname: w\ntools: Read\n---\n" + orchBody}},
 			Error, "w", "role: orchestrator", false},
