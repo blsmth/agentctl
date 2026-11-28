@@ -60,6 +60,9 @@ type DispatchOptions struct {
 	ScheduledBy string
 	// Detached launches with no parent window (cron).
 	Detached bool
+	// PrintPrompt is `--print-prompt`: print the system prompt file and
+	// first message the dispatch would send, and launch nothing.
+	PrintPrompt bool
 }
 
 // RunDispatch is the entry point for the dispatch command.
@@ -104,6 +107,21 @@ func RunDispatch(opts DispatchOptions) {
 			cliout.Exit(1)
 		}
 		promptText = resolved
+	}
+
+	// --print-prompt stops here: everything above only reads. It never
+	// reaches a launch, an approval marker or markPromptKeyUsed, which is
+	// what lets the dispatch_approval hook pass it without a popup.
+	if opts.PrintPrompt {
+		popts := opts
+		popts.Prompt = promptText
+		p, err := previewDispatch(popts)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+			cliout.Exit(1)
+		}
+		writePreview(os.Stdout, p)
+		return
 	}
 
 	// waitSubject returns a human-readable description of the dispatch target
@@ -214,7 +232,7 @@ func RunDispatch(opts DispatchOptions) {
 }
 
 // dispatchUsage is the dispatch command's one-line usage.
-const dispatchUsage = "Usage: agentctl dispatch (--issue <N> | --review-pr <N> | --prompt <text> | --prompt-key <key> | --template <name> [--prompt <extra>]) [--agent <name>] [--author @N] [--dir <path>] [--model <name>] [--backend <name>|none] [--account <name>] [--harness <name>] [--repo <owner/name>] [--no-worktree] [--wait] [--timeout <duration>]"
+const dispatchUsage = "Usage: agentctl dispatch (--issue <N> | --review-pr <N> | --prompt <text> | --prompt-key <key> | --template <name> [--prompt <extra>]) [--agent <name>] [--author @N] [--dir <path>] [--model <name>] [--backend <name>|none] [--account <name>] [--harness <name>] [--repo <owner/name>] [--no-worktree] [--wait] [--timeout <duration>] [--print-prompt]"
 
 // authorFlagRE matches an --author window ID.
 var authorFlagRE = regexp.MustCompile(`^@[0-9]+$`)
@@ -230,6 +248,9 @@ func validateDispatchOptions(opts DispatchOptions) error {
 	}
 	if opts.ReviewPR != 0 && opts.Issue != 0 {
 		return errors.New("--issue and --review-pr are mutually exclusive")
+	}
+	if opts.PrintPrompt && (opts.Wait || opts.Timeout != 0) {
+		return errors.New("--print-prompt launches nothing, so --wait and --timeout do not apply")
 	}
 	if opts.Template != "" {
 		switch {
@@ -350,11 +371,18 @@ func dispatchPromptOptions(opts DispatchOptions) (string, string, error) {
 // dispatchPromptResult is dispatchPromptOptions returning the whole launch
 // result (session ID included).
 func dispatchPromptResult(opts DispatchOptions) (dispatch.Result, error) {
+	return launchAdhoc(adhocRequest(opts))
+}
+
+// adhocRequest is the ad-hoc request a prompt dispatch launches
+// (dispatchPromptResult) or previews (--print-prompt). opts.Prompt must
+// already be resolved.
+func adhocRequest(opts DispatchOptions) dispatch.AdhocRequest {
 	workDir := opts.Dir
 	if workDir == "" {
 		workDir = resolveAgentDir(opts.Agent)
 	}
-	res, err := launchAdhoc(dispatch.AdhocRequest{
+	return dispatch.AdhocRequest{
 		Prompt:      opts.Prompt,
 		PromptKey:   opts.PromptKey,
 		Template:    opts.Template,
@@ -369,38 +397,63 @@ func dispatchPromptResult(opts DispatchOptions) (dispatch.Result, error) {
 		Detached:    opts.Detached,
 		Branch:      opts.Branch,
 		ScheduledBy: opts.ScheduledBy,
-	})
-	return res, err
+	}
 }
 
 // dispatchIssue fetches a GitHub issue and launches an agent via dispatch.Launch().
-// The GH fetch and label-based agent inference happen here; the prompt assembly,
-// worktree creation, settings generation, env vars, and tmux launch are all
-// handled by dispatch.Launch().
+// The GH fetch and label-based agent inference happen here (issueRequest);
+// the prompt assembly, worktree creation, settings generation, env vars, and
+// tmux launch are all handled by dispatch.Launch().
 // Returns the tmux window ID, the resolved agent name, and an error.
 func dispatchIssue(issueNumber int, agentName, workDir, model, backend, account, harnessName, repo string, useWorktree bool) (string, string, error) {
-	// 1-2. Resolve the GitHub repo slug from the target directory.
-	repoSlug, err := resolveDispatchRepo(workDir, repo)
+	req, err := issueRequest(issueNumber, agentName, workDir, model, backend, account, harnessName, repo, useWorktree)
 	if err != nil {
 		return "", "", err
 	}
+	res, err := launchIssue(req)
+	if err != nil {
+		return "", "", err
+	}
+	return res.WindowID, res.AgentName, nil
+}
+
+// ghIssue is the part of `gh issue view --json` a dispatch reads.
+type ghIssue struct {
+	Title  string `json:"title"`
+	Body   string `json:"body"`
+	Labels []struct {
+		Name string `json:"name"`
+	} `json:"labels"`
+}
+
+// Seams for tests: the gh fetch and the issue launch.
+var (
+	fetchIssue = func(repoSlug string, n int) ([]byte, error) {
+		return exec.Command("gh", "issue", "view", fmt.Sprintf("%d", n),
+			"--repo", repoSlug, "--json", "title,body,labels").Output()
+	}
+	launchIssue = dispatch.Launch
+)
+
+// issueRequest fetches issueNumber and returns the Request an issue dispatch
+// launches (dispatchIssue) or previews (--print-prompt): the repo resolved
+// from workDir or --repo, the agent inferred from the labels when unset, and
+// the working directory resolved from the agent.
+func issueRequest(issueNumber int, agentName, workDir, model, backend, account, harnessName, repo string, useWorktree bool) (dispatch.Request, error) {
+	// 1-2. Resolve the GitHub repo slug from the target directory.
+	repoSlug, err := resolveDispatchRepo(workDir, repo)
+	if err != nil {
+		return dispatch.Request{}, err
+	}
 
 	// 3. Fetch issue via gh CLI using the resolved repo.
-	out, err := exec.Command("gh", "issue", "view", fmt.Sprintf("%d", issueNumber),
-		"--repo", repoSlug, "--json", "title,body,labels").Output()
+	out, err := fetchIssue(repoSlug, issueNumber)
 	if err != nil {
-		return "", "", fmt.Errorf("failed to fetch issue #%d from %s: %w", issueNumber, repoSlug, err)
+		return dispatch.Request{}, fmt.Errorf("failed to fetch issue #%d from %s: %w", issueNumber, repoSlug, err)
 	}
-
-	var issue struct {
-		Title  string `json:"title"`
-		Body   string `json:"body"`
-		Labels []struct {
-			Name string `json:"name"`
-		} `json:"labels"`
-	}
+	var issue ghIssue
 	if err := json.Unmarshal(out, &issue); err != nil {
-		return "", "", fmt.Errorf("failed to parse issue #%d: %w", issueNumber, err)
+		return dispatch.Request{}, fmt.Errorf("failed to parse issue #%d: %w", issueNumber, err)
 	}
 	labelNames := make([]string, 0, len(issue.Labels))
 	for _, l := range issue.Labels {
@@ -418,8 +471,7 @@ func dispatchIssue(issueNumber int, agentName, workDir, model, backend, account,
 		workDir = resolveAgentDir(agentName)
 	}
 
-	// 6. Delegate to dispatch.Launch().
-	res, err := dispatch.Launch(dispatch.Request{
+	return dispatch.Request{
 		AgentName:   agentName,
 		Mode:        dispatch.ModeDispatch,
 		Ticket:      issueNumber,
@@ -433,11 +485,7 @@ func dispatchIssue(issueNumber int, agentName, workDir, model, backend, account,
 		Account:     account,
 		Harness:     harnessName,
 		Background:  true,
-	})
-	if err != nil {
-		return "", "", err
-	}
-	return res.WindowID, res.AgentName, nil
+	}, nil
 }
 
 // resolveDispatchRepo returns the GitHub repo slug a dispatch targets: --repo

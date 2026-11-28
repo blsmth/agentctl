@@ -97,6 +97,9 @@ type agentPrompt struct {
 	// Base and BaseName are the extended base's body, for harnesses that
 	// load the agent's own file by name (--agent) and so never see the base.
 	Base, BaseName string
+	// ResolvedBase names the base discovery resolved and trusted, for
+	// either harness ("" when standalone, unresolved or refused).
+	ResolvedBase string
 	// SharedConventions is the expanded @shared includes of base and own
 	// body together, each file once.
 	SharedConventions string
@@ -113,7 +116,7 @@ func agentPromptFor(cfg *config.Config, agentName string, agentFlag bool, extraD
 	if body == "" {
 		return agentPrompt{}
 	}
-	var p agentPrompt
+	p := agentPrompt{ResolvedBase: b.BaseName}
 	expanded, missing := agent.ExpandSharedRefs(body)
 	p.SharedConventions = expanded
 	for _, ref := range missing {

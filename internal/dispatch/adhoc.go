@@ -61,8 +61,18 @@ var (
 // LaunchAdhoc launches an agent in a new tmux window on an inline prompt
 // rather than a GitHub issue, in the background (focus is never switched).
 func LaunchAdhoc(req AdhocRequest) (Result, error) {
+	r, err := req.launchRequest()
+	if err != nil {
+		return Result{}, err
+	}
+	return adhocLaunch(r)
+}
+
+// launchRequest is the Request an ad-hoc dispatch launches (LaunchAdhoc) or
+// previews (PreviewAdhoc).
+func (req AdhocRequest) launchRequest() (Request, error) {
 	if req.WorkDir == "" {
-		return Result{}, errors.New("ad-hoc dispatch: WorkDir is required")
+		return Request{}, errors.New("ad-hoc dispatch: WorkDir is required")
 	}
 
 	// Determine the target repo from the working directory so that env vars
@@ -76,7 +86,7 @@ func LaunchAdhoc(req AdhocRequest) (Result, error) {
 	}
 
 	useWorktree := req.UseWorktree
-	return adhocLaunch(Request{
+	return Request{
 		AgentName:         req.AgentName,
 		Mode:              ModeAdhoc,
 		CustomPrompt:      req.Prompt,
@@ -96,7 +106,7 @@ func LaunchAdhoc(req AdhocRequest) (Result, error) {
 		Detached:          req.Detached,
 		Branch:            req.Branch,
 		ScheduledBy:       req.ScheduledBy,
-	})
+	}, nil
 }
 
 // resolveAdhocRepoSlug looks up WorkDir's repo slug, or "" when it has none.
