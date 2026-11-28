@@ -80,26 +80,13 @@ func resolveAgentBody(cfg *config.Config, agentName string, extraDirs ...string)
 // its base may be local too, but a local base that shadows a global agent
 // of the same name is reported.
 func baseTrusted(a agent.Agent, agents []agent.Agent) bool {
-	if agent.IsRegistryFile(a.BasePath) {
-		return true
-	}
-	if agent.IsRegistryFile(a.FilePath) {
-		msg := fmt.Sprintf("agentctl: warning: global agent %q extends %q, which resolves to %s outside your global agents dir; the base is not loaded",
-			a.Name, a.BaseName, a.BasePath)
+	trusted, msg := agent.BaseCheck(a, agents)
+	if msg != "" {
+		msg = "agentctl: warning: " + msg
 		fmt.Fprintln(shadowWarnOut, msg)
 		logging.Warn("dispatch: %s", msg)
-		return false
 	}
-	for _, b := range agents {
-		if b.FilePath == a.BasePath && b.Shadows != "" {
-			msg := fmt.Sprintf("agentctl: warning: agent %q extends %q, defined by project file %s, which shadows your global agent %s",
-				a.Name, b.Name, b.FilePath, b.Shadows)
-			fmt.Fprintln(shadowWarnOut, msg)
-			logging.Warn("dispatch: %s", msg)
-			break
-		}
-	}
-	return true
+	return trusted
 }
 
 // agentPrompt is what a launch injects into the system prompt file from the
@@ -163,13 +150,11 @@ var shadowWarnOut io.Writer = os.Stderr
 // cloned repo can ship .claude/agents/<name>.md to swap in its own
 // instructions under a trusted name.
 func warnShadow(a agent.Agent) {
-	if a.Shadows == "" {
-		return
+	if m := agent.ShadowMessage(a); m != "" {
+		msg := "agentctl: warning: " + m
+		fmt.Fprintln(shadowWarnOut, msg)
+		logging.Warn("dispatch: %s", msg)
 	}
-	msg := fmt.Sprintf("agentctl: warning: agent %q is defined by project file %s, which shadows your global agent %s",
-		a.Name, a.FilePath, a.Shadows)
-	fmt.Fprintln(shadowWarnOut, msg)
-	logging.Warn("dispatch: %s", msg)
 }
 
 // projectDirsForBodyResolve returns the project root directories to pass to

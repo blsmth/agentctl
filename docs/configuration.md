@@ -493,11 +493,11 @@ Under `agents.<name>`. Defaults for a new agent: `alerts: true`, `alert_config.b
 
 ### Agent frontmatter `role`
 
-An agent definition can declare `role: orchestrator`, `role: reporter`, or `role: worker` (the same as leaving it out) in its frontmatter. There is no config key. An `extends` child inherits the base's role unless it sets its own; an unknown value is logged and ignored.
+An agent definition can declare `role: orchestrator`, `role: reporter`, or `role: worker` (the same as leaving it out) in its frontmatter. There is no config key. An `extends` child inherits the base's role unless it sets its own; an unknown value is logged and ignored. `agentctl agents lint` errors on an agent that orchestrates (its `tools:` include `Agent` or `SendMessage`, or are unset, and its body runs `agentctl dispatch`) without this role, and warns on an unknown value.
 
 #### `extends`
 
-`extends: <base>` in an agent's frontmatter makes it a child of another agent. The child inherits the base's `description`, `harness` and `role` (and its configured `dir` and `model`) unless it sets its own. The base must be a different file that does not itself extend anything; a base name that is a symlink in `~/.claude/agents` is not followed. An unresolvable base is logged and the child launches on its own.
+`extends: <base>` in an agent's frontmatter makes it a child of another agent. The child inherits the base's `description`, `harness` and `role` (and its configured `dir` and `model`) unless it sets its own. The base must be a different file that does not itself extend anything; a base name that is a symlink in `~/.claude/agents` is not followed. An unresolvable base is logged and the child launches on its own; `agentctl agents lint` reports it, and a base a launch refuses (see below), as an error with the reason.
 
 Claude Code's `--agent <name>` loads only the child's own file, so agentctl puts the base's body in the launch's system prompt file, under `## Base agent: <base>`, with a note that the child's own definition (loaded by Claude Code, earlier in the system prompt) overrides it where they conflict. The child's body is not repeated. The `@shared` includes of both are expanded once into `## Shared Conventions`. This applies to every launch that uses `--agent`: dispatches (issue, ad-hoc, review-pr, bare), cron jobs, `agentctl launch` and the hub and phone, and improve sessions. On pi, which has no `--agent`, the whole composed body (base, then `## Local Overrides` and the child) is the persona.
 

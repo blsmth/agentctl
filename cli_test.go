@@ -483,6 +483,9 @@ func TestAgentsGroupRouting(t *testing.T) {
 			t.Errorf("%v: command %q list %+v, want %q %+v", tc.args, got, cli.Agents.List, tc.cmd, tc.want)
 		}
 	}
+	if cli, got := parse("agents", "lint", "--json"); got != "agents lint" || !cli.Agents.Lint.JSON {
+		t.Errorf("agents lint: %q %+v", got, cli.Agents.Lint)
+	}
 	if cli, got := parse("agents", "history", "a"); got != "agents history <name>" || cli.Agents.History.Name != "a" {
 		t.Errorf("history: %q %+v", got, cli.Agents.History)
 	}
