@@ -60,6 +60,8 @@ func run(t *testing.T, f fixture) []Finding {
 	return out
 }
 
+const regHdr = "| Agent | Use |\n|---|---|\n"
+
 func has(fs []Finding, sev Severity, agentName, substr string) bool {
 	for _, f := range fs {
 		if f.Severity == sev && f.Agent == agentName && strings.Contains(f.Message, substr) {
@@ -81,6 +83,9 @@ func TestLint(t *testing.T) {
 	}{
 		{"orchestrator without role", fixture{global: map[string]string{
 			"lead.md": "---\nname: lead\ntools: Agent, Read\n---\n" + orchBody}},
+			Error, "lead", "role: orchestrator", true},
+		{"restricted Agent entry", fixture{global: map[string]string{
+			"lead.md": "---\nname: lead\ntools: Read, Agent(worker, qa)\n---\n" + orchBody}},
 			Error, "lead", "role: orchestrator", true},
 		{"orchestrator via SendMessage", fixture{global: map[string]string{
 			"lead.md": "---\nname: lead\ntools: SendMessage\n---\n" + orchBody}},
@@ -133,13 +138,13 @@ func TestLint(t *testing.T) {
 			Warning, "a", "shared/here.md", false},
 
 		{"registry row without file", fixture{global: map[string]string{
-			"a.md": "---\nname: a\n---\nx\n", "agent-registry.md": "| `a` | x |\n| `ghost` | y |\n"}},
+			"a.md": "---\nname: a\n---\nx\n", "agent-registry.md": regHdr + "| `a` | x |\n| `ghost` | y |\n"}},
 			Warning, "ghost", "no file", true},
 		{"file without registry row", fixture{global: map[string]string{
-			"a.md": "---\nname: a\n---\nx\n", "b.md": "---\nname: b\n---\nx\n", "agent-registry.md": "| `a` | x |\n"}},
+			"a.md": "---\nname: a\n---\nx\n", "b.md": "---\nname: b\n---\nx\n", "agent-registry.md": regHdr + "| `a` | x |\n"}},
 			Warning, "b", "no row", true},
 		{"registry in sync", fixture{global: map[string]string{
-			"a.md": "---\nname: a\n---\nx\n", "agent-registry.md": "| `a` | x |\n"}},
+			"a.md": "---\nname: a\n---\nx\n", "agent-registry.md": regHdr + "| `a` | x |\n"}},
 			Warning, "a", "registry", false},
 		{"no registry file", fixture{global: map[string]string{"a.md": "---\nname: a\n---\nx\n"}},
 			Warning, "a", "registry", false},
@@ -175,5 +180,28 @@ func TestProjectFirstAndCount(t *testing.T) {
 	}
 	if s := got[0].String(); !strings.HasPrefix(s, "warning p ") || !strings.Contains(s, "p.md: unknown role") {
 		t.Errorf("String = %q", s)
+	}
+}
+
+func TestRegistryTables(t *testing.T) {
+	proj := t.TempDir()
+	write(t, filepath.Join(proj, ".claude", "agents"), map[string]string{"qa.md": "---\nname: qa\n---\nx\n"})
+	reg := "## Global agents\n\n| Agent | Model | Use for |\n|---|---|---|\n| `a` | inherit | x |\n\n" +
+		"## Project-local agents\n\n| Agent | Repo | Use for |\n|---|---|---|\n" +
+		"| `qa` (local) | `" + proj + "` | in repo |\n" +
+		"| `ghost-proj` | " + proj + " | repo has no such file |\n\n" +
+		"## Resolved gaps\n\n| Gap | Resolution |\n|---|---|\n| `removed-agent` | deleted |\n"
+	// Repo cells here are bare paths: the lint matches a leading "~" or "/".
+	reg = strings.Replace(reg, "`"+proj+"`", proj, 1)
+	got := run(t, fixture{global: map[string]string{
+		"a.md": "---\nname: a\n---\nx\n", "agent-registry.md": reg}})
+	if has(got, Warning, "qa", "") {
+		t.Errorf("qa has a file in its repo: %v", got)
+	}
+	if has(got, Warning, "removed-agent", "") {
+		t.Errorf("rows of a non-agent table must be ignored: %v", got)
+	}
+	if !has(got, Warning, "ghost-proj", "no file") {
+		t.Errorf("a repo row without a file should warn: %v", got)
 	}
 }

@@ -6,12 +6,15 @@ package agentlint
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/blsmth/agentctl/internal/agent"
 	"github.com/blsmth/agentctl/internal/config"
 	"github.com/blsmth/agentctl/internal/launchopts"
+	"github.com/blsmth/agentctl/internal/paths"
 )
 
 // Severity of a finding. Only errors fail the command.
@@ -135,23 +138,41 @@ func lintAgent(a agent.Agent, all []agent.Agent) []Finding {
 	return out
 }
 
-// hasTool reports whether tools lists any of names. A missing or empty
-// tools: value means all tools, which includes them.
+// hasTool reports whether tools lists any of names, bare or restricted
+// (`Agent(worker)`). A missing or empty tools: value means all tools, which
+// includes them.
 func hasTool(tools string, names ...string) bool {
 	if strings.TrimSpace(tools) == "" {
 		return true
 	}
-	for _, t := range strings.FieldsFunc(tools, func(r rune) bool { return r == ',' || r == ' ' || r == '\t' || r == '\n' }) {
-		for _, n := range names {
-			if t == n {
-				return true
+	depth, start := 0, 0
+	check := func(end int) bool {
+		t := strings.TrimSpace(tools[start:end])
+		base, _, _ := strings.Cut(t, "(")
+		return slices.Contains(names, strings.TrimSpace(base))
+	}
+	for i, r := range tools {
+		switch r {
+		case '(':
+			depth++
+		case ')':
+			if depth > 0 {
+				depth--
+			}
+		case ',', '\n':
+			if depth == 0 {
+				if check(i) {
+					return true
+				}
+				start = i + 1
 			}
 		}
 	}
-	return false
+	return check(len(tools))
 }
 
-var registryRowRe = regexp.MustCompile("^\\s*\\|\\s*`([^`]+)`")
+// registryRowRe captures the backticked agent name and the second column.
+var registryRowRe = regexp.MustCompile("^\\s*\\|\\s*`([^`]+)`(?: \\(local\\))?\\s*\\|\\s*([^|]*?)\\s*\\|")
 
 // lintRegistry compares agent-registry.md's rows with the global agent
 // files. A missing registry file skips the check.
@@ -162,11 +183,35 @@ func lintRegistry(agents []agent.Agent) []Finding {
 		return nil
 	}
 	rows := map[string]bool{}
+	repos := map[string]string{} // row name -> repo dir, for project-agent rows
 	var order []string
+	inAgentTable := false
 	for _, line := range strings.Split(string(data), "\n") {
-		if m := registryRowRe.FindStringSubmatch(line); m != nil && !rows[m[1]] {
-			rows[m[1]] = true
-			order = append(order, m[1])
+		trimmed := strings.TrimSpace(line)
+		if !strings.HasPrefix(trimmed, "|") {
+			inAgentTable = false // a table ends at the first non-table line
+			continue
+		}
+		first, _, _ := strings.Cut(strings.TrimLeft(trimmed, "| "), "|")
+		first = strings.TrimSpace(first)
+		switch {
+		case strings.Trim(first, "-: ") == "":
+			continue // separator row
+		case first == "Agent":
+			inAgentTable = true // header of an agents table
+			continue
+		}
+		m := registryRowRe.FindStringSubmatch(line)
+		if m == nil || !inAgentTable {
+			continue
+		}
+		name := strings.TrimSuffix(strings.TrimSpace(m[1]), " (local)")
+		if !rows[name] {
+			rows[name] = true
+			order = append(order, name)
+		}
+		if repo := strings.Trim(m[2], "` "); strings.HasPrefix(repo, "~") || strings.HasPrefix(repo, "/") {
+			repos[name] = repo
 		}
 	}
 	have := map[string]bool{}
@@ -178,6 +223,12 @@ func lintRegistry(agents []agent.Agent) []Finding {
 		}
 	}
 	for _, name := range order {
+		if repo, ok := repos[name]; ok {
+			// A project-agents row: the file lives in that repo, not the global dir.
+			if _, err := os.Stat(filepath.Join(paths.ExpandHome(repo), ".claude", "agents", name+".md")); err == nil {
+				continue
+			}
+		}
 		if !have[name] {
 			out = append(out, Finding{Warning, name, path, "agent-registry.md names an agent with no file"})
 		}
