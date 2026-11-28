@@ -494,6 +494,7 @@ type AgentsCmd struct {
 	History AgentsHistoryCmd `cmd:"" help:"Show the change history of agent definitions"`
 	Diff    AgentsDiffCmd    `cmd:"" help:"Diff agent definitions against a past revision"`
 	Revert  AgentsRevertCmd  `cmd:"" help:"Restore an agent definition from the history (recorded as a new snapshot)"`
+	Lint    AgentsLintCmd    `cmd:"" help:"Check agent definitions for known mistakes (exits 1 on errors)"`
 }
 
 // AgentsListCmd implements `agentctl agents`.
@@ -522,6 +523,23 @@ func (c *AgentsListCmd) table() error {
 	}
 	if err := cmd.PrintAgentsTable(c.JSON); err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		cliout.Exit(1)
+	}
+	return nil
+}
+
+// AgentsLintCmd implements `agentctl agents lint`.
+type AgentsLintCmd struct {
+	JSON bool `help:"Output as JSON"`
+}
+
+func (c *AgentsLintCmd) Run() error {
+	errs, err := cmd.RunAgentsLint(os.Stdout, c.JSON)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		cliout.Exit(1)
+	}
+	if errs > 0 {
 		cliout.Exit(1)
 	}
 	return nil

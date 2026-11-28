@@ -110,6 +110,7 @@ func RunHealth() {
 
 	// Agent definitions whose tools: list contradicts their role. Warn only.
 	printAgentToolsHealth(os.Stdout, cwdOrEmpty())
+	printAgentsLintHealth(os.Stdout, cwdOrEmpty())
 
 	// Nous backends marked out of credits (local state, no network).
 	printCreditsHealth(os.Stdout, config.Load().Backends, time.Now())
