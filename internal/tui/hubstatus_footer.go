@@ -64,6 +64,13 @@ func hubStatusFooter(st *hubStatus, tw int, now time.Time) string {
 // ticket facts) in the columns they were drawn at after fact dropping and
 // truncation, relative to the start of the line.
 func hubStatusFooterSpans(st *hubStatus, tw int, now time.Time) (string, []footSpan) {
+	line, spans, _ := hubStatusFooterCut(st, tw, now)
+	return line, spans
+}
+
+// hubStatusFooterCut is hubStatusFooterSpans plus whether, after every optional
+// fact was dropped, the rest still had to be end-truncated to fit tw.
+func hubStatusFooterCut(st *hubStatus, tw int, now time.Time) (string, []footSpan, bool) {
 	steps := []func(*footPlan){
 		func(p *footPlan) { p.dropFired = true },
 		func(p *footPlan) { p.dropVerdict = true },
@@ -78,16 +85,16 @@ func hubStatusFooterSpans(st *hubStatus, tw int, now time.Time) (string, []footS
 	for i := 0; ; i++ {
 		lt, lw, spans := joinSegs(footerSegs(st, plan, now), sep, sepW)
 		if lw == 0 {
-			return "", nil
+			return "", nil, false
 		}
 		if lw <= tw {
-			return lt, spans
+			return lt, spans, false
 		}
 		if i < len(steps) {
 			steps[i](&plan)
 			continue
 		}
-		return ansi.Truncate(lt, tw, "…"), clipSpans(spans, tw)
+		return ansi.Truncate(lt, tw, "…"), clipSpans(spans, tw), true
 	}
 }
 

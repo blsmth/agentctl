@@ -15,7 +15,7 @@ func (m HubStatusModel) clock() time.Time {
 }
 
 // liveRefresh starts the background reads behind the live signals for the
-// selected row: the transcript tail for the sparkline and the PR's CI state.
+// selected row: the PR's CI state.
 // Each is nil while its cache is fresh or a read is in flight.
 func (m HubStatusModel) liveRefresh() tea.Cmd {
 	st := m.sel.Status
@@ -23,7 +23,7 @@ func (m HubStatusModel) liveRefresh() tea.Cmd {
 		return nil
 	}
 	now := m.clock()
-	return tea.Batch(m.activity.refresh(st, now), m.ci.refresh(st, now))
+	return m.ci.refresh(st, now)
 }
 
 // withLive is the selection with the cached live signals attached to a copy
@@ -34,7 +34,6 @@ func (m HubStatusModel) withLive() HubSelection {
 		return sel
 	}
 	st := *sel.Status
-	st.activity = m.activity.calls(&st)
 	st.ci = m.ci.result(&st)
 	sel.Status = &st
 	return sel

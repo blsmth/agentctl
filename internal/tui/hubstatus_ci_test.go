@@ -180,22 +180,16 @@ func TestHubStatusModelLiveSignals(t *testing.T) {
 	stubGH(t, map[string]string{
 		"pulls": openPull, "check-runs": `{"check_runs":[{"status":"queued"}]}`, "status": `{"total_count":0}`,
 	}, nil)
-	orig := readToolCallTimes
-	readToolCallTimes = func(string, time.Time) []time.Time { return []time.Time{statusNow.Add(-time.Minute)} }
-	t.Cleanup(func() { readToolCallTimes = orig })
-
 	st := sparkStatus()
-	st.activity = nil
 	st.SessionID, st.LogPath = "s1", "/l/s1.jsonl"
 	st.PRNumber, st.PRURL = 421, "https://github.com/o/r/pull/421"
 	sel := HubSelection{Session: "s", WindowID: "@1", RuntimeDir: "/p", Status: st}
 	m := HubStatusModel{
-		read:     func() (HubSelection, error) { return sel, nil },
-		width:    190,
-		height:   fleetStatusRows,
-		activity: newHubActivityCache(),
-		ci:       newHubCICache(),
-		now:      func() time.Time { return statusNow },
+		read:   func() (HubSelection, error) { return sel, nil },
+		width:  190,
+		height: fleetStatusRows,
+		ci:     newHubCICache(),
+		now:    func() time.Time { return statusNow },
 	}
 	next, cmd := m.Update(hubStatusTickMsg{})
 	m = next.(HubStatusModel)
@@ -204,10 +198,10 @@ func TestHubStatusModelLiveSignals(t *testing.T) {
 		m = next.(HubStatusModel)
 	}
 	got := ansi.Strip(renderHubStatus(m.withLive(), false, 190, fleetStatusRows, statusNow))
-	if !strings.Contains(got, "PR #421 …") || !strings.Contains(got, "30m") {
+	if !strings.Contains(got, "PR #421 …") {
 		t.Errorf("live signals missing:\n%s", got)
 	}
-	if sel.Status.activity != nil || sel.Status.ci != ciUnknown {
+	if sel.Status.ci != ciUnknown {
 		t.Error("live signals written into the read selection")
 	}
 }
@@ -228,7 +222,7 @@ func drainBatch(cmd tea.Cmd) []tea.Msg {
 					walk(c())
 				}
 			}
-		case hubActivityMsg, hubCIMsg:
+		case hubCIMsg:
 			out = append(out, msg)
 		}
 	}
@@ -287,5 +281,13 @@ func TestCIChipComposesWithLinkAndVerdict(t *testing.T) {
 				t.Errorf("PR click span [%d,%d), want [%d,%d) (the PR text only)", pr.x0, pr.x1, start, start+len("PR #418"))
 			}
 		})
+	}
+}
+
+// sparkStatus is a working row with a title and no other facts.
+func sparkStatus() *hubStatus {
+	return &hubStatus{
+		Version: hubStatusVersion, Glyph: "●", State: "working", StateSince: statusNow.Add(-4 * time.Minute),
+		Title: "Add a CI chip to the hub status pane",
 	}
 }

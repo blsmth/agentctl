@@ -15,6 +15,10 @@ func TestStatusSplitArgs(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("statusSplitArgs = %v, want %v", got, want)
 	}
+	// The pane is one row tall.
+	if got, want := statusSplitArgs("%2", 1, cmd)[9:11], []string{"-l", "1"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("one-row split height args = %v, want %v", got, want)
+	}
 }
 
 func TestPaneHeightArgs(t *testing.T) {

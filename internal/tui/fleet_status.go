@@ -7,28 +7,28 @@ import (
 	"github.com/blsmth/agentctl/internal/tmux"
 )
 
-// The hub's status pane: a short pane stacked above the live viewer pane
-// running `agentctl hub-status`, which shows the selected row's detail (the
-// state and title, the needs-you line, the full recap wrapped and the facts) that the
-// list otherwise expands beneath the row. It opens and closes with the
-// viewer: every show of the viewer ensures it (found by its pane option, so
-// a hot-reloaded hub reuses the one it finds), and every hide of the viewer
-// kills it (tmux.HideLiveViewer). While it is open the list draws no inline
-// detail lines; with no viewer (narrow hub, Schedules section, activity pane
-// in the viewer's place, a failed show) the inline expansion is back. The
-// content comes from the hub selection file (HubSelection.Status).
+// The hub's status pane: a one-row pane stacked above the live viewer pane
+// running `agentctl hub-status`, which shows the selected row's state first
+// (the state pill and age, role and title, the needs-you text or the recap's
+// first sentence, and the PR/CI/verdict facts) so the viewer keeps nearly the
+// whole column. It opens and closes with the viewer: every show of the viewer
+// ensures it (found by its pane option, so a hot-reloaded hub reuses the one
+// it finds), and every hide of the viewer kills it (tmux.HideLiveViewer).
+// While it is open the list draws no inline detail lines; with no viewer
+// (narrow hub, Schedules section, activity pane in the viewer's place, a failed
+// show) the inline expansion is back. The content comes from the hub selection
+// file (HubSelection.Status).
 
-// Status pane geometry. fleetStatusRows fits a title, a needs-you line, up to
-// three recap lines and the facts (the height stays fixed so the viewer never
-// resizes when the selection changes; content packs upward and short rows
-// leave blanks). It matches the inline detail (three text lines plus chips)
-// plus its title, so nothing that fits under a row is lost, while the viewer
-// gives up only seven rows (with the divider).
-// Windows shorter than fleetStatusMinWindowRows keep every row for the
-// viewer and the list keeps the inline detail.
+// Status pane geometry. fleetStatusRows is one row: the height stays fixed so
+// the viewer never resizes when the selection changes. With tmux's divider
+// line between the panes (pane-border-lines is a window option, so it cannot
+// be dropped for this pane alone) the viewer gives up two rows. Windows shorter
+// than fleetStatusMinWindowRows keep every row for the viewer and the list
+// keeps the inline detail; that is the old six-row pane's threshold less the
+// five rows it no longer costs, so a short hub still gets the line.
 const (
-	fleetStatusRows          = 6
-	fleetStatusMinWindowRows = 24
+	fleetStatusRows          = 1
+	fleetStatusMinWindowRows = 16
 )
 
 // tmux seams for the status pane, stubbed in tests.

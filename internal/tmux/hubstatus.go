@@ -1,6 +1,7 @@
 // hubstatus.go holds the tmux primitives for the hub's status pane: a short
 // pane stacked above the live viewer pane running `agentctl hub-status`,
-// which shows the selected row's detail (title, recap, activity, chips).
+// which shows the selected row's state first, in one line (state and age,
+// title, needs-you text or recap sentence, PR/CI facts).
 // Like the viewer and activity panes it is found statelessly by a pane user
 // option, never by index, and only panes carrying that option are ever
 // resized or killed. It lives and dies with the viewer: ShowLiveViewer's

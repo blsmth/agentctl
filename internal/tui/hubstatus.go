@@ -17,27 +17,19 @@ import (
 )
 
 // HubStatusModel is `agentctl hub-status`, the hub's status pane above the
-// live viewer (see fleet_status.go): it follows the hub selection file and
-// shows, behind a one-column gutter bar in the state colour: the title line
-// (the title in bold, the project right-aligned, and left of it a 30-minute
-// tool-call sparkline when the whole title still fits; see
-// hubstatus_activity.go), the main line (a "needs you ▸ <tool>  <detail>" line
-// for a blocked row with a pending tool or a specific attention reason, then
-// the recap wrapped over the free rows, or "Waiting on you since ..." when an
-// idle row has none), and a facts line (ticket, PR, parent, cron job,
-// sub-agent dots, agent name and backend/account when they add information;
-// the PR carries a CI chip (hubstatus_ci.go) and its latest review verdict).
-// The PR and ticket facts are click targets that open in the browser. The
-// state, as a reverse-video pill with its age, sits at the right end of the
-// pane's last row (in a one-row pane, beside the title): when the content
-// reaches that row it shares it and gives way (facts drop whole segments, the
-// needs-you line and recap are truncated; the pill never is). The whole pane is drawn on the theme's surface colour when it has one.
-// Rows are kept in that priority when the pane is short, and the content packs
-// upward. Model, context, cost, branch and account usage are in the viewer's
-// statusline and never shown here, nor is the last command. It takes no input:
-// focus, a key or a click elsewhere hands focus to the viewer below, which is where
-// typing belongs. A status block from an older hub (no Version) is laid out
-// the old way, with its chips.
+// live viewer (see fleet_status.go): one state-first line that follows the hub
+// selection file. Left to right: the state as a reverse-video pill with its
+// age, the role and title, one middle slot (the needs-you line in bold when the
+// row needs the human, else the recap's first sentence, dim) and, at the right
+// edge, the facts (ticket, PR with its CI chip and latest review verdict, parent,
+// sub-agent dots, ...). The PR and ticket facts are click targets that open in
+// the browser. When the line is short the middle slot goes first, then the facts
+// (whole segments), and the title last. It never wraps. Project, sparkline and a
+// background tint are not drawn; nor are model, context, cost, length, branch or
+// account, which the viewer's statusline shows. It takes no input: focus, a key
+// or a click elsewhere hands focus to the viewer below, which is where typing
+// belongs. A status block from an older hub (no Version) gets a plain one-line
+// layout.
 type HubStatusModel struct {
 	read        func() (HubSelection, error)
 	focusViewer func() error
@@ -50,9 +42,8 @@ type HubStatusModel struct {
 	width, height int
 	reload        *reloader
 
-	activity *hubActivityCache // tool-call times per session (sparkline)
-	ci       *hubCICache       // CI result per PR
-	now      func() time.Time
+	ci  *hubCICache // CI result per PR
+	now func() time.Time
 }
 
 // hubLinkSpan is a clickable stretch of the pane: columns [x0, x1) of line y
@@ -80,7 +71,6 @@ func NewHubStatusModel() HubStatusModel {
 		width:         80,
 		height:        fleetStatusRows,
 		reload:        newReloader("hub-status", "hub-status"),
-		activity:      newHubActivityCache(),
 		ci:            newHubCICache(),
 		now:           time.Now,
 	}
@@ -114,8 +104,6 @@ func (m HubStatusModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		refreshThemeIfChanged()
 		m.poll()
 		return m, tea.Batch(hubStatusTick(), m.liveRefresh())
-	case hubActivityMsg:
-		m.activity.store(msg)
 	case hubCIMsg:
 		m.ci.store(msg, m.clock())
 	case tea.MouseClickMsg:
@@ -181,14 +169,6 @@ func (m HubStatusModel) View() tea.View {
 	return v
 }
 
-// hubStatusIndent indents the lines under the title to align with it (past
-// the glyph and its space).
-const hubStatusIndent = 2
-
-// hubStatusRecapMeasure caps the recap's line length: past it, wrapped text
-// on a wide pane is harder to read than a shorter column.
-const hubStatusRecapMeasure = 120
-
 // renderHubStatus lays sel's status out in exactly h lines of at most w
 // columns (see hubStatusLines); now ages the state and session length. With
 // no agent selected it is one muted placeholder line. Every line is padded to
@@ -214,21 +194,20 @@ func renderHubStatusLayout(sel HubSelection, readErr bool, w, h int, now time.Ti
 	if len(lines) > h {
 		lines = lines[:h]
 	}
-	bg := hubStatusBackground()
-	return renderHubStatusLines(lines, spans, w, h, bg)
+	return renderHubStatusLines(lines, spans, w, h)
 }
 
-// renderHubStatusLines clips lines to h rows of w columns, tints and pads
-// them, and drops spans on clipped rows.
-func renderHubStatusLines(lines []string, spans []hubLinkSpan, w, h int, bg string) (string, []hubLinkSpan) {
+// renderHubStatusLines clips lines to h rows of w columns and pads them, and
+// drops spans on clipped rows.
+func renderHubStatusLines(lines []string, spans []hubLinkSpan, w, h int) (string, []hubLinkSpan) {
 	if len(lines) > h {
 		lines = lines[:h]
 	}
 	for i, l := range lines {
-		lines[i] = hubStatusTint(ansi.Truncate(l, w, ""), w, bg)
+		lines[i] = hubStatusPad(ansi.Truncate(l, w, ""), w)
 	}
 	for len(lines) < h {
-		lines = append(lines, hubStatusTint("", w, bg))
+		lines = append(lines, hubStatusPad("", w))
 	}
 	var kept []hubLinkSpan
 	for _, sp := range spans {
@@ -239,46 +218,14 @@ func renderHubStatusLines(lines []string, spans []hubLinkSpan, w, h int, bg stri
 	return strings.Join(lines, "\n"), kept
 }
 
-// hubStatusBackground is the SGR sequence that sets the pane's background: the
-// theme's surface colour, or "" when the theme has none (or the terminal has no
-// colour), in which case the pane is left untinted.
-func hubStatusBackground() string { return hubStatusBackgroundFor(theme.Current()) }
-
-// hubStatusBackgroundFor is hubStatusBackground for theme t.
-func hubStatusBackgroundFor(t theme.Theme) string {
-	tint := hubStatusTintColor(t)
-	if tint == "" {
-		return ""
-	}
-	const probe = "x"
-	r := lipgloss.NewStyle().Background(lipgloss.Color(tint)).Render(probe)
-	if i := strings.Index(r, probe); i > 0 {
-		return r[:i]
-	}
-	return ""
-}
-
-// hubStatusTintColor is the pane's background colour: halfway between the
-// theme's base and surface colours, so it sits below the hub's selected-row
-// highlight; "" when the theme has no distinct surface colour.
-func hubStatusTintColor(t theme.Theme) string {
-	if t.Surface == "" || t.Surface == t.Base {
-		return ""
-	}
-	return midColor(t.Base, t.Surface)
-}
-
 // hubStatusMinContrast is the WCAG contrast ratio secondary text must reach
-// against the tint.
+// against the theme's base colour.
 const hubStatusMinContrast = 4.5
 
 // hubStatusDimColor is the secondary text colour for theme t: the midpoint of
-// subtle and text when it reads on the pane's tint, else the full text colour.
+// subtle and text when it reads on the base colour, else the full text colour.
 func hubStatusDimColor(t theme.Theme) string {
-	bg := hubStatusTintColor(t)
-	if bg == "" {
-		bg = t.Base
-	}
+	bg := t.Base
 	mid := midColor(t.Subtle, t.Text)
 	if c, ok := contrastRatio(mid, bg); !ok || c >= hubStatusMinContrast {
 		return mid
@@ -317,124 +264,129 @@ func relLuminance(c string) (float64, bool) {
 	return 0.2126*lin(v>>16&0xff) + 0.7152*lin(v>>8&0xff) + 0.0722*lin(v&0xff), true
 }
 
-// hubStatusTint pads line to w display columns and draws it on bg, restoring
-// bg after every style reset inside the line so the tint is one solid block.
-// With no bg it only pads.
-func hubStatusTint(line string, w int, bg string) string {
+// hubStatusPad pads line to w display columns.
+func hubStatusPad(line string, w int) string {
 	if pad := w - ansi.StringWidth(line); pad > 0 {
 		line += strings.Repeat(" ", pad)
 	}
-	if bg == "" {
-		return line
-	}
-	line = strings.ReplaceAll(line, "\x1b[m", "\x1b[m"+bg)
-	line = strings.ReplaceAll(line, "\x1b[0m", "\x1b[0m"+bg)
-	return bg + line + "\x1b[m"
+	return line
 }
 
-// hubStatusLines renders a selected row's status in at most h lines, each
-// behind a gutter bar in the state colour. Rows are kept in priority order
-// when the pane is short: the state/title line, the "needs you" line (a
-// pending tool or a specific attention reason), the recap, then the facts
-// line. The content packs upward: the facts follow the recap directly and the
-// rest of the pane is blank. With a single row left after the needs-you line
-// the recap wins over the facts.
+// hubStatusLines renders a selected row's status as the pane's rows: one
+// state-first line (see hubStatusLayout), then blank rows if the pane is
+// taller than that.
 func hubStatusLines(st *hubStatus, w, h int, now time.Time) []string {
 	lines, _ := hubStatusLayout(st, w, h, now)
 	return lines
 }
 
-// hubStatusRow is one body row (under the title): its text without the gutter
-// and a renderer that re-fits it to a narrower width, for when it shares the
-// pane's bottom row with the state pill.
-type hubStatusRow struct {
-	text  string
-	spans []footSpan
-	fit   func(w int) (string, []footSpan)
+// hubStatusGap separates the line's slots.
+const hubStatusGap = 2
+
+// hubStatusMidMin is the least width the middle slot gets; below it the slot
+// is dropped rather than shown as a stub.
+const hubStatusMidMin = 12
+
+// hubStatusLayout is hubStatusLines plus the clickable spans of the facts. The
+// pane is one line, left to right: the state pill with its age, "role · title"
+// (the title in bold), a middle slot (the needs-you text in bold when the row
+// needs the human, else the recap's first sentence, dim) and the facts (ticket,
+// PR with CI chip and verdict, ...) at the right edge. When the line is short
+// the middle slot goes first, then the facts (whole segments, then all of
+// them), and the title last, which is cut with an ellipsis. The line never
+// wraps. Every span is on row 0.
+func hubStatusLayout(st *hubStatus, w, h int, now time.Time) ([]string, []hubLinkSpan) {
+	if h <= 0 {
+		return nil, nil
+	}
+	var line string
+	var spans []hubLinkSpan
+	if st.Version < hubStatusVersion {
+		line = hubStatusLineLegacy(st, w)
+	} else {
+		line, spans = hubStatusLine(st, w, now)
+	}
+	return append([]string{line}, make([]string, h-1)...), spans
 }
 
-// hubStatusPillGap is the least gap between the bottom row's text and the pill.
-const hubStatusPillGap = 2
+// hubStatusLine is the one line for a current status block.
+func hubStatusLine(st *hubStatus, w int, now time.Time) (string, []hubLinkSpan) {
+	avail := w - 1 // one column of right margin
+	if avail <= 0 {
+		return "", nil
+	}
+	pill, pillW := hubStatusPill(st, avail, now)
+	head := pill + " "
+	headW := pillW + 1
+	if st.Role != "" {
+		head += hubStatusDim.Render(st.Role + " · ")
+		headW += lipgloss.Width(st.Role) + 3
+	}
+	titleW := lipgloss.Width(st.Title)
+	rest := avail - headW - titleW // room beside the whole title
+	if rest < 0 {
+		title := renderRecapTitle(truncateToWidth(st.Title, max(avail-headW, 0)), fleetRecapWorkingStyle.Bold(true))
+		return head + title, nil
+	}
+	title := renderRecapTitle(st.Title, fleetRecapWorkingStyle.Bold(true))
 
-// hubStatusLayout is hubStatusLines plus the clickable spans of the facts line.
-// The state pill sits at the right end of the pane's last row; when the content
-// reaches that row it shares it, and the row's text is cut to leave the pill
-// and a gap (facts drop whole segments, the needs-you line is truncated).
-func hubStatusLayout(st *hubStatus, w, h int, now time.Time) ([]string, []hubLinkSpan) {
-	if st.Version < hubStatusVersion {
-		return hubStatusLinesLegacy(st, w, h), nil
+	// Facts: whole segments only. A footer that had to be cut is dropped.
+	facts, factSpans, factsW := hubStatusFactsFit(st, rest-hubStatusGap, now)
+	room := rest
+	if factsW > 0 {
+		room -= factsW + hubStatusGap
 	}
-	tw := w - hubStatusIndent - 1 // one column of right margin
-	gutter := hubStatusGutter(st)
-	pill, pillW := hubStatusPill(st, tw, now)
-	if h == 1 {
-		// Title and pill share the row; the title gives way first.
-		if tw <= 0 {
-			line, _ := hubStatusTitleAt(st, w, now)
-			return []string{line}, nil
-		}
-		line, _ := hubStatusTitleAt(st, w-pillW-hubStatusPillGap, now)
-		return []string{hubStatusPillRow(line, pill, pillW, w)}, nil
+	mid, midW := "", 0
+	if room-hubStatusGap >= hubStatusMidMin {
+		mid, midW = hubStatusMiddle(st, room-hubStatusGap, false, now)
 	}
-	titleLine, titleCut := hubStatusTitleAt(st, w, now)
-	lines := []string{titleLine}
-	if tw <= 0 {
-		return lines, nil
-	}
-	var rows []hubStatusRow
-	free := h - 1
-	if needs := hubStatusNeeds(st, tw); needs != "" {
-		rows = append(rows, hubStatusRow{text: needs, fit: func(w int) (string, []footSpan) { return hubStatusNeeds(st, w), nil }})
-		free--
-	}
-	text, style := hubStatusBody(st, titleCut, now)
-	var facts hubStatusRow
-	if free >= 1 {
-		if f, sp := hubStatusFooterSpans(st, tw, now); f != "" && (free >= 2 || text == "") {
-			facts = hubStatusRow{text: f, spans: sp, fit: func(w int) (string, []footSpan) { return hubStatusFooterSpans(st, w, now) }}
-			free--
-		}
-	}
-	for _, l := range wrapLines(text, min(tw, hubStatusRecapMeasure), free) {
-		rows = append(rows, hubStatusRow{text: style.Render(l), fit: func(w int) (string, []footSpan) {
-			return style.Render(truncateToWidth(l, w)), nil
-		}})
-	}
-	if facts.fit != nil {
-		rows = append(rows, facts)
-	}
-	narrow := max(tw-pillW-hubStatusPillGap, 1)
-	if len(rows) == h-1 {
-		// The content reaches the bottom row: refit its last row beside the pill.
-		last := &rows[len(rows)-1]
-		last.text, last.spans = last.fit(narrow)
+	line := head + title
+	used := headW + titleW
+	if midW > 0 {
+		line += strings.Repeat(" ", hubStatusGap) + mid
+		used += hubStatusGap + midW
 	}
 	var spans []hubLinkSpan
-	for i, r := range rows {
-		for _, sp := range r.spans {
-			spans = append(spans, hubLinkSpan{y: i + 1, x0: hubStatusIndent + sp.x0, x1: hubStatusIndent + sp.x1, url: sp.url})
+	if factsW > 0 {
+		x := avail - factsW
+		line += strings.Repeat(" ", max(x-used, 0)) + facts
+		for _, sp := range factSpans {
+			spans = append(spans, hubLinkSpan{y: 0, x0: x + sp.x0, x1: x + sp.x1, url: sp.url})
 		}
-		lines = append(lines, gutter+r.text)
 	}
-	if len(rows) == h-1 {
-		lines[h-1] = hubStatusPillRow(lines[h-1], pill, pillW, w)
-		return lines, spans
-	}
-	for len(lines) < h-1 {
-		lines = append(lines, "")
-	}
-	return append(lines, hubStatusPillRow(gutter, pill, pillW, w)), spans
+	return line, spans
 }
 
-// hubStatusPillRow right-aligns pill (pillW columns) on line, one column from
-// the pane's right edge.
-func hubStatusPillRow(line, pill string, pillW, w int) string {
-	if pillW == 0 {
-		return line
+// hubStatusFactsFit is the facts footer in at most tw columns, with its
+// width: "" when there are none or they do not fit without cutting a segment.
+func hubStatusFactsFit(st *hubStatus, tw int, now time.Time) (string, []footSpan, int) {
+	if tw <= 0 {
+		return "", nil, 0
 	}
-	room := w - 1 - pillW
-	line = ansi.Truncate(line, max(room-hubStatusPillGap, 0), "")
-	return line + strings.Repeat(" ", max(room-lipgloss.Width(line), 0)) + pill
+	line, spans, cut := hubStatusFooterCut(st, tw, now)
+	if line == "" || cut {
+		return "", nil, 0
+	}
+	return line, spans, lipgloss.Width(line)
+}
+
+// hubStatusMiddle is the middle slot in at most tw columns, and its width: the
+// needs-you text (bold) when the row has one, else the first sentence of the
+// body text (the recap less a title it repeats), dim. "" when there is nothing.
+func hubStatusMiddle(st *hubStatus, tw int, titleCut bool, now time.Time) (string, int) {
+	if needs := hubStatusNeeds(st, tw); needs != "" {
+		return needs, lipgloss.Width(needs)
+	}
+	text, _ := hubStatusBody(st, titleCut, now)
+	text = flattenInline(text)
+	if first := fleet.FirstSentence(text); first != "" && strings.HasPrefix(text, first) {
+		text = first
+	}
+	if text == "" {
+		return "", 0
+	}
+	out := hubStatusDim.Render(truncateToWidth(text, tw))
+	return out, lipgloss.Width(out)
 }
 
 // hubStatusPill is the state as a reverse-video pill (glyph and state word, in
@@ -466,21 +418,12 @@ func hubStatusPill(st *hubStatus, tw int, now time.Time) (string, int) {
 			out += ageStyle.Render(age)
 			outW += lipgloss.Width(age)
 		}
-		if tw-outW-hubStatusPillGap >= fleetMinRecapWidth {
+		if tw-outW-hubStatusGap >= fleetMinRecapWidth {
 			break
 		}
 	}
 	return out, outW
 }
-
-// hubStatusGutter is the one-column bar in the row's state colour, and the
-// space after it, that starts every line of the pane.
-func hubStatusGutter(st *hubStatus) string {
-	return hubStatusGlyphStyle(st.Glyph).Render(hubStatusBar) + " "
-}
-
-// hubStatusBar is the gutter glyph (a plain block element, no icon font).
-const hubStatusBar = "▌"
 
 // hubStatusBody is the main-line text: the recap (less its first sentence when
 // that is the title) in the normal text colour; with no recap, "Waiting on you
@@ -574,49 +517,6 @@ func flattenInline(s string) string {
 	return strings.Join(strings.Fields(s), " ")
 }
 
-// hubStatusTitleAt renders the title line: the gutter bar, the role and the
-// title in bold, and the project right-aligned and dim, with the activity
-// sparkline left of it. The state pill is not on this line (it is at the
-// pane's bottom right, hubStatusPill). A narrow pane drops the sparkline, then
-// the project. The bool reports that the title had to be cut to fit.
-func hubStatusTitleAt(st *hubStatus, w int, now time.Time) (string, bool) {
-	var sb strings.Builder
-	sb.WriteString(hubStatusGutter(st))
-	if st.Role != "" {
-		sb.WriteString(hubStatusDim.Render(st.Role) + " ")
-	}
-	left := sb.String()
-	leftW := lipgloss.Width(left)
-	spark, sparkW := hubStatusSpark(st, now)
-	project, projectW := "", 0
-	room := w - leftW - 1
-	if st.Project != "" {
-		// The title wins: the project is shown only when the whole title
-		// still fits beside it.
-		need := max(fleetMinRecapWidth, lipgloss.Width(st.Title))
-		if r := room - lipgloss.Width(st.Project) - 2; r >= need {
-			project, projectW = hubStatusDim.Render(st.Project), lipgloss.Width(st.Project)
-			room = r
-		}
-	}
-	// The sparkline only takes room the title can spare, never cutting it; it
-	// is dropped before any other part of the line gives way
-	// (hubstatus_activity.go).
-	if sparkW == 0 || projectW == 0 && st.Project != "" || room-sparkW-2 < lipgloss.Width(st.Title) {
-		spark, sparkW = "", 0
-	} else {
-		room -= sparkW + 2
-	}
-	cut := lipgloss.Width(st.Title) > max(room, 0)
-	title := renderRecapTitle(truncateToWidth(st.Title, max(room, 0)), fleetRecapWorkingStyle.Bold(true))
-	line := left + title
-	if right, rightW := joinRight(spark, sparkW, project, projectW); rightW > 0 && room >= 0 {
-		pad := w - 1 - lipgloss.Width(line) - rightW
-		line += strings.Repeat(" ", max(pad, 2)) + right
-	}
-	return line, cut
-}
-
 // hubStatusAgeStyle is the age's style: dim, except that a row that has sat
 // in a waiting state (anything but working) for an hour or more escalates to
 // the attention colour.
@@ -627,61 +527,28 @@ func hubStatusAgeStyle(st *hubStatus, now time.Time) lipgloss.Style {
 	return hubStatusDim
 }
 
-// hubStatusLinesLegacy lays out a status block from an older hub (no facts,
-// just chips): title, recap, then the chip line.
-func hubStatusLinesLegacy(st *hubStatus, w, h int) []string {
-	lines := []string{hubStatusTitle(st, w)}
-	tw := w - hubStatusIndent - 1 // one column of right margin
-	indent := strings.Repeat(" ", hubStatusIndent)
-	var chips string
-	if len(st.Chips) > 0 && tw > 0 {
-		chips = renderChips(st.Chips, tw)
-	}
-	budget := h - 1
-	if chips != "" && budget > 1 {
-		budget--
-	} else if chips != "" {
-		chips = "" // one row left: the recap matters more
-	}
-	if st.Note != "" && budget > 0 {
-		for _, l := range wrapLines(st.Note, tw, budget) {
-			lines = append(lines, indent+fleetEmptyStyle.Render(l))
-		}
-	}
-	if st.Detail.Recap != "" && !st.Detail.RecapIsActivity && budget-len(lines)+1 > 0 {
-		for _, l := range wrapLines(st.Detail.Recap, tw, budget-(len(lines)-1)) {
-			lines = append(lines, indent+fleetActivityStyle.Render(l))
-		}
-	}
-	if chips != "" {
-		lines = append(lines, indent+chips)
-	}
-	return lines
-}
-
-// hubStatusTitle renders the legacy title line: glyph, role, title, and the
-// project right-aligned when it fits.
-func hubStatusTitle(st *hubStatus, w int) string {
+// hubStatusLineLegacy lays out a status block from an older hub (no facts,
+// no state word) as one line: glyph, role, title, then the recap's first
+// sentence or the note, dim, when there is room.
+func hubStatusLineLegacy(st *hubStatus, w int) string {
 	left := hubStatusGlyphStyle(st.Glyph).Render(st.Glyph) + " "
 	if st.Role != "" {
-		left += hubStatusDim.Render(st.Role) + " "
+		left += hubStatusDim.Render(st.Role + " · ")
 	}
-	project := ""
-	if st.Project != "" {
-		project = hubStatusDim.Render(st.Project)
+	avail := w - 1 // one column of right margin
+	room := avail - lipgloss.Width(left)
+	title := truncateToWidth(st.Title, max(room, 0))
+	line := left + renderRecapTitle(title, fleetRecapWorkingStyle.Bold(true))
+	room -= lipgloss.Width(title) + hubStatusGap
+	text := st.Note
+	if r := st.Detail.Recap; r != "" && !st.Detail.RecapIsActivity {
+		text = flattenInline(r)
+		if first := fleet.FirstSentence(text); first != "" && strings.HasPrefix(text, first) {
+			text = first
+		}
 	}
-	room := w - lipgloss.Width(left) - 1
-	pw := lipgloss.Width(project)
-	if pw > 0 && room-pw-2 >= fleetMinRecapWidth {
-		room -= pw + 2
-	} else {
-		project = ""
-	}
-	title := renderRecapTitle(truncateToWidth(st.Title, max(room, 0)), fleetRecapWorkingStyle.Bold(true))
-	line := left + title
-	if project != "" {
-		pad := w - 1 - lipgloss.Width(line) - lipgloss.Width(project)
-		line += strings.Repeat(" ", max(pad, 1)) + project
+	if text != "" && room >= hubStatusMidMin {
+		line += strings.Repeat(" ", hubStatusGap) + hubStatusDim.Render(truncateToWidth(text, room))
 	}
 	return line
 }

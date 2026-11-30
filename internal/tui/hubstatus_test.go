@@ -58,45 +58,35 @@ func TestRenderHubStatus(t *testing.T) {
 	InitStyles()
 	sel := HubSelection{Session: "agentctl-p", WindowID: "@1", RuntimeDir: "/p/.agentctl"}
 	sel.Status = hubStatusFor(statusTestRow(), fleetDisplay{}, nil)
-	const w, h = 44, fleetStatusRows
+	const w, h = 110, fleetStatusRows
 	out := renderHubStatus(sel, false, w, h, statusNow)
 	lines := strings.Split(out, "\n")
-	if len(lines) != h {
+	if h != 1 || len(lines) != h {
 		t.Fatalf("%d lines, want %d:\n%s", len(lines), h, out)
 	}
-	for i, l := range lines {
-		if lipgloss.Width(l) > w {
-			t.Errorf("line %d is %d wide, over %d: %q", i, lipgloss.Width(l), w, ansi.Strip(l))
-		}
+	if lipgloss.Width(lines[0]) > w {
+		t.Errorf("line is %d wide, over %d: %q", lipgloss.Width(lines[0]), w, ansi.Strip(lines[0]))
 	}
 	plain := ansi.Strip(out)
-	for _, want := range []string{"● WORKING", "Status pane", "agentctl", "Moving the selected row", "#42 │ go-engineer"} {
+	for _, want := range []string{"● WORKING", "Status pane", "Moving the selected row", "#42 │ go-engineer"} {
 		if !strings.Contains(plain, want) {
 			t.Errorf("missing %q in:\n%s", want, plain)
 		}
 	}
-	if strings.Contains(plain, "go test") {
-		t.Errorf("activity line shown:\n%s", plain)
+	// The project is not on the pane, and neither is the activity line.
+	if strings.Contains(plain, "agentctl") || strings.Contains(plain, "go test") {
+		t.Errorf("project or activity line shown:\n%s", plain)
 	}
-	// Title, four recap lines, facts: the recap wraps over every row left,
-	// cut with an ellipsis.
-	if got := strings.TrimSpace(ansi.Strip(lines[4])); !strings.HasSuffix(got, "…") {
-		t.Errorf("last recap line %q, want an ellipsis", got)
-	}
-	if got := ansi.Strip(lines[h-1]); !strings.Contains(got, "#42 │ go-engineer") || strings.Contains(got, "[") {
-		t.Errorf("last line %q, want the facts footer", got)
-	}
-
-	// A taller pane fits the whole recap.
-	if plain := ansi.Strip(renderHubStatus(sel, false, w, 12, statusNow)); strings.Contains(plain, "…") {
-		t.Errorf("tall pane still cut the recap:\n%s", plain)
+	// The recap is cut with an ellipsis, never wrapped.
+	if !strings.Contains(plain, "…") || strings.Contains(plain, "\n") {
+		t.Errorf("recap not cut to the line:\n%s", plain)
 	}
 }
 
 func TestRenderHubStatusIgnoresActivityFromOlderFile(t *testing.T) {
 	InitStyles()
 	st := &hubStatus{Glyph: "●", Title: "T", Detail: rowDetailParts{Recap: "ls", RecapIsActivity: true, Marker: "$ "}}
-	plain := ansi.Strip(renderHubStatus(HubSelection{Session: "s", WindowID: "@1", RuntimeDir: "/p", Status: st}, false, 60, 6, statusNow))
+	plain := ansi.Strip(renderHubStatus(HubSelection{Session: "s", WindowID: "@1", RuntimeDir: "/p", Status: st}, false, 60, 1, statusNow))
 	if strings.Contains(plain, "$ ") || strings.Contains(plain, "ls") || strings.Contains(plain, "nothing to summarise") {
 		t.Errorf("want no recap and no filler, got:\n%s", plain)
 	}
@@ -259,7 +249,7 @@ func TestFleetStatusPaneResize(t *testing.T) {
 	if len(wants) != 1 {
 		t.Errorf("a width-only change re-synced the status pane: %v", wants)
 	}
-	m = activityPump(t, m, tea.WindowSizeMsg{Width: 130, Height: 20})
+	m = activityPump(t, m, tea.WindowSizeMsg{Width: 130, Height: fleetStatusMinWindowRows - 1})
 	if len(wants) != 2 || wants[1] || m.statusPaneOpen() {
 		t.Errorf("short: wants = %v open = %v", wants, m.statusPaneOpen())
 	}
