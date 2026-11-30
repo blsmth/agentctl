@@ -98,9 +98,11 @@ func TestFireTime(t *testing.T) {
 		now  time.Time
 		want string
 	}{
-		{"same day", fire.Add(time.Hour), "Tue 07:01"},
-		{"just under a week", fire.Add(7*24*time.Hour - time.Minute), "Tue 07:01"},
-		{"exactly a week", fire.Add(7 * 24 * time.Hour), "Nov 24 07:01"},
+		{"same day is time only", fire.Add(time.Hour), "07:01"},
+		{"late same day", time.Date(2026, 11, 24, 23, 59, 0, 0, time.Local), "07:01"},
+		{"next day", time.Date(2026, 11, 25, 0, 5, 0, 0, time.Local), "Tue 07:01"},
+		{"five days", fire.Add(5 * 24 * time.Hour), "Tue 07:01"},
+		{"six calendar days, under 6x24h", time.Date(2026, 11, 30, 6, 0, 0, 0, time.Local), "Nov 24 07:01"},
 		{"older", fire.Add(30 * 24 * time.Hour), "Nov 24 07:01"},
 	}
 	for _, tt := range tests {

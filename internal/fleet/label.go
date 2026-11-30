@@ -26,14 +26,28 @@ type Scope struct {
 // labelNow is the clock Label reads; tests pin it.
 var labelNow = time.Now
 
-// FireTime renders when a cron run fired, in local time: "Mon 15:04", or
-// "Jan 2 15:04" once the run is a week or more old so the day is unambiguous.
-// The hub row title and Label share it so the two views agree.
+// FireTime renders when a cron run fired, in local time: "15:04" for a run
+// from today (the age column already says how long ago), "Mon 15:04" within
+// the last five days, and "Jan 2 15:04" from six calendar days back so a
+// weekday never reads as the current one. The hub row title and Label share it
+// so the two views agree.
 func FireTime(at, now time.Time) string {
-	if now.Sub(at) >= 7*24*time.Hour {
-		return at.Local().Format("Jan 2 15:04")
+	at, now = at.Local(), now.Local()
+	days := calendarDays(at, now)
+	switch {
+	case days <= 0:
+		return at.Format("15:04")
+	case days >= 6:
+		return at.Format("Jan 2 15:04")
 	}
-	return at.Local().Format("Mon 15:04")
+	return at.Format("Mon 15:04")
+}
+
+// calendarDays is how many local calendar days from's date is before to's.
+func calendarDays(from, to time.Time) int {
+	f := time.Date(from.Year(), from.Month(), from.Day(), 0, 0, 0, 0, time.UTC)
+	t := time.Date(to.Year(), to.Month(), to.Day(), 0, 0, 0, 0, time.UTC)
+	return int(t.Sub(f).Hours() / 24)
 }
 
 var reviewPRBranch = regexp.MustCompile(`review-pr-(\d+)`)

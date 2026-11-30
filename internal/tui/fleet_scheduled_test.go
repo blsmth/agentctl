@@ -216,3 +216,40 @@ func TestRoleTagRender(t *testing.T) {
 		})
 	}
 }
+
+// TestScheduledRowKeepsFireTimeNarrow: at the default 56-col list a PR badge
+// and a long job name shrink the job tag, never the fire time.
+func TestScheduledRowKeepsFireTimeNarrow(t *testing.T) {
+	InitStyles()
+	fixedFleetNow(t)
+	for _, width := range []int{44, 56} {
+		t.Run(fmt.Sprintf("cw%d", width), func(t *testing.T) {
+			cron := sampleRow("s", "proj", "@2", "triage:1", "triage", "working", false, fleet.LogInfo{Recap: "CRONPROMPT y"}, func(r *fleet.Row) {
+				r.ScheduledBy = "nightly-dependency-audit"
+				r.ScheduledAt = sidebarNow.Add(-26 * time.Hour)
+				r.PRNumber = 64
+			})
+			m := newFleetModel()
+			m.termWidth, m.termHeight, m.liveLeft = width, 30, width
+			m.liveShown = "x"
+			m.configureSplitPane()
+			m.loaded = true
+			m.groups = []fleet.Group{{Session: "s", Project: "proj", Rows: []fleet.Row{cron}}}
+			m.rebuildLines()
+			cw := m.contentWidth()
+			want := fleet.FireTime(cron.ScheduledAt, sidebarNow)
+			for _, l := range m.lines {
+				if l.kind != fleetLineRow {
+					continue
+				}
+				first := ansi.Strip(strings.Split(m.renderTreeRow(l.row, l.treePrefix, false, cw), "\n")[0])
+				if lipgloss.Width(first) > cw {
+					t.Errorf("width %d > cw %d: %q", lipgloss.Width(first), cw, first)
+				}
+				if !strings.Contains(first, want) || !strings.Contains(first, fleetScheduledGlyph) {
+					t.Errorf("row = %q, want tag and whole %q", first, want)
+				}
+			}
+		})
+	}
+}
