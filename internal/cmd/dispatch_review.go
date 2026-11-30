@@ -9,11 +9,13 @@ import (
 	"github.com/blsmth/agentctl/internal/config"
 	"github.com/blsmth/agentctl/internal/dispatch"
 	"github.com/blsmth/agentctl/internal/dispatchapproval"
+	"github.com/blsmth/agentctl/internal/dispatchplan"
 	"github.com/blsmth/agentctl/internal/fleet"
 	"github.com/blsmth/agentctl/internal/logging"
 	"github.com/blsmth/agentctl/internal/mailbox"
 	"github.com/blsmth/agentctl/internal/signal"
 	"github.com/blsmth/agentctl/internal/tmux"
+	"github.com/blsmth/agentctl/internal/windowstate"
 )
 
 // defaultReviewAgent is the agent `dispatch --review-pr` launches when
@@ -53,7 +55,7 @@ func dispatchReviewPR(opts DispatchOptions) (string, string, error) {
 	if err != nil {
 		return "", "", err
 	}
-	gate := newReviewerGate(req.AgentName, opts.Detached)
+	gate := newReviewerGate(req.AgentName, opts.Detached, opts.Repo, req.WorkDir)
 	if err := gate.check(req.WorkDir); err != nil {
 		return "", "", err
 	}
@@ -204,6 +206,20 @@ var (
 	dispatchArgs         = func() []string { return dispatchArgsFrom(os.Args) }
 	reviewerResolution   = agent.ResolvesGlobal
 	loadGateConfig       = config.Load
+	// callerWindowWorkDir is the calling window's recorded work dir, or ""
+	// when there is no window or record. A script can cd before running
+	// the dispatch, so the window's own project counts too.
+	callerWindowWorkDir = func() string {
+		id := approvalWindowID()
+		if id == "" {
+			return ""
+		}
+		ws, err := windowstate.Read(id)
+		if err != nil {
+			return ""
+		}
+		return ws.WorkDir
+	}
 )
 
 // reviewerGate closes the gap in the dispatch_approval review exemption. The
@@ -222,9 +238,9 @@ var (
 // exemption) needs the same proof whatever the reviewer resolves to; the
 // hook gates every such command, so an approved popup recorded it.
 //
-// No proof is needed under "off", for a Detached launch, or for a person in
-// a plain shell (no tracked Claude session), whom the popup never applies
-// to.
+// No proof is needed under "off" (for the projects involved, see
+// reviewApprovalMode), for a Detached launch, or for a person in a plain
+// shell (no tracked Claude session), whom the popup never applies to.
 type reviewerGate struct {
 	agent  string
 	cfg    *config.Config
@@ -240,18 +256,39 @@ type reviewerGate struct {
 	approval error
 }
 
-func newReviewerGate(agentName string, detached bool) *reviewerGate {
+func newReviewerGate(agentName string, detached bool, repo, workDir string) *reviewerGate {
 	g := &reviewerGate{agent: agentName}
 	if detached {
 		return g
 	}
 	g.cfg = loadGateConfig()
-	if g.cfg.EffectiveDispatchApproval() == config.DispatchApprovalOff {
+	if reviewApprovalMode(g.cfg, repo, workDir) == config.DispatchApprovalOff {
 		return g
 	}
 	g.always = agentName != defaultReviewAgent || !dispatchapproval.ReviewExempt(dispatchArgs())
 	g.needed = callerIsAgentSession()
 	return g
+}
+
+// reviewApprovalMode is the dispatch_approval mode a review launching into
+// workDir from this process's cwd is judged by, the way the hook judges it
+// (hooks.dispatchApprovalMode): the strictest mode of the projects of the
+// calling window's recorded work dir, the cwd and workDir, and the global mode as well when --repo names a repo
+// other than theirs. It may be stricter than the hook's (the hook also
+// counts the window's work dir and a cd before the dispatch), which only
+// asks for an approval the hook already recorded; it is never looser.
+func reviewApprovalMode(cfg *config.Config, repo, workDir string) string {
+	cwd, _ := os.Getwd()
+	dirs := []string{cwd, workDir}
+	judged := dirs
+	if wd := callerWindowWorkDir(); wd != "" {
+		judged = append([]string{wd}, dirs...)
+	}
+	mode := dispatchplan.ApprovalMode(cfg, judged...)
+	if len(cfg.DispatchApprovalProjects) > 0 && dispatchplan.RepoOutside(repo, dirs...) {
+		mode = config.StricterDispatchApproval(mode, cfg.EffectiveDispatchApproval())
+	}
+	return mode
 }
 
 // check resolves the reviewer from dirs (plus the cwd, as the launch's body

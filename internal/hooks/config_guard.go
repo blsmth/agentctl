@@ -16,23 +16,25 @@ import (
 )
 
 // The dispatch_approval guard keeps agents from loosening the global
-// dispatch_approval setting themselves (setting it to "off" would grant them
+// dispatch_approval setting or its per-project dispatch_approval_projects
+// overrides themselves (setting either to "off" would grant them
 // unattended dispatch). Orchestrators legitimately edit the global config for
 // other keys, so the Write/Edit side only denies an edit whose result is less
 // strict than the file today; the Bash side denies writes to the file
 // outright, like the cron tamper rules. The project-local
 // .agentctl/config.json needs no guard: a project may only tighten the
-// setting (config.sanitizeProjectConfig). Like the cron and serve rules this
+// setting and never set dispatch_approval_projects
+// (config.sanitizeProjectConfig). Like the cron and serve rules this
 // is a speed bump, not a sandbox: Write/Edit sees through symlinks and case
 // (sameFilePath) but Bash matches text, and a program written to disk can
 // still write the file.
 
 // configTamperReason is the deny reason for a change to dispatch_approval in
 // the global config, or a Bash write to that file.
-const configTamperReason = "\U0001F6D1 BLOCKED: dispatch_approval in the global agentctl config is human-only: " +
-	"agents may not loosen it or write that file from the shell. " +
-	"Edit other keys with the Edit tool (changes that keep or tighten dispatch_approval are allowed), " +
-	"read it with the Read tool, and ask the human to change dispatch_approval."
+const configTamperReason = "\U0001F6D1 BLOCKED: dispatch_approval and dispatch_approval_projects in the global agentctl config are human-only: " +
+	"agents may not loosen them or write that file from the shell. " +
+	"Edit other keys with the Edit tool (changes that keep or tighten dispatch approval are allowed), " +
+	"read it with the Read tool, and ask the human to change dispatch approval."
 
 // globalConfigFile is the global config file the guard protects. Seam for
 // tests.
@@ -53,7 +55,8 @@ const configDirPattern = `(?:\.config|XDG_CONFIG_HOME\}?)/agentctl\b`
 // checkConfigTamper reports whether command writes the global config file
 // (the same write shapes checkCronTamper denies: redirects, write commands,
 // in-place sed/perl, interpreters naming it), or mentions dispatch_approval
-// together with the file or its directory. Reads (cat, grep, jq without a
+// (or dispatch_approval_projects, which contains it) together with the file
+// or its directory. Reads (cat, grep, jq without a
 // redirect into it) pass. Arguments to agentctl are ignored
 // (maskAgentctlArgs).
 func checkConfigTamper(command string) string {
@@ -111,12 +114,16 @@ type editOp struct {
 }
 
 // globalConfigEditTarget returns the global config path when a file-editing
-// tool call would loosen its dispatch_approval, else "". The result of the
-// edit is computed against the current file and compared by
-// config.DispatchApprovalStrictness (unset = non-review, unknown = all).
-// When the result does not parse, the edit is denied if its text mentions
-// dispatch_approval, and otherwise judged as unset (that is how the loader
-// reads a broken file).
+// tool call would loosen dispatch approval for any project, else "". The
+// result of the edit is computed against the current file and compared by
+// config.DispatchApprovalSettings.LooserThan: a looser global
+// dispatch_approval, or a dispatch_approval_projects change that leaves
+// some project looser than before (an entry added looser than the global
+// mode, an entry loosened, an entry stricter than the global mode removed).
+// Unset = non-review, unknown = all. When the result does not parse, the
+// edit is denied if its text mentions dispatch_approval (which covers
+// dispatch_approval_projects), and otherwise judged as unset (that is how
+// the loader reads a broken file).
 func globalConfigEditTarget(toolName string, rawInput json.RawMessage) string {
 	if !fileEditTools[toolName] || len(rawInput) == 0 {
 		return ""
@@ -144,7 +151,7 @@ func globalConfigEditTarget(toolName string, rawInput json.RawMessage) string {
 	}
 	// An unreadable or unparseable current file loads as an empty config,
 	// so it is effectively unset.
-	before, _ := config.ParseDispatchApproval(current)
+	before, _ := config.ParseDispatchApprovalSettings(current)
 
 	var result string
 	switch toolName {
@@ -162,16 +169,16 @@ func globalConfigEditTarget(toolName string, rawInput json.RawMessage) string {
 		return p
 	}
 
-	after, err := config.ParseDispatchApproval([]byte(result))
+	after, err := config.ParseDispatchApprovalSettings([]byte(result))
 	if err != nil {
 		if strings.Contains(result, "dispatch_approval") {
 			return p
 		}
 		// The loader reads an unparseable file as an empty config, so the
-		// result is effectively unset: still no looser than today.
-		after = ""
+		// result is effectively unset.
+		after = config.DispatchApprovalSettings{}
 	}
-	if config.DispatchApprovalStrictness(after) < config.DispatchApprovalStrictness(before) {
+	if after.LooserThan(before) {
 		return p
 	}
 	return ""

@@ -71,8 +71,8 @@ func PreTool() {
 		denyFileEdit(input.ToolName, p, "agent history store", historyEditDenyReason(p), input.ToolInput)
 		return
 	}
-	// The same for loosening dispatch_approval in the global config (see
-	// checkConfigTamper for the Bash side).
+	// The same for loosening dispatch_approval or dispatch_approval_projects
+	// in the global config (see checkConfigTamper for the Bash side).
 	if p := globalConfigEditTarget(input.ToolName, input.ToolInput); p != "" {
 		denyFileEdit(input.ToolName, p, "dispatch_approval change in", configTamperReason, input.ToolInput)
 		return

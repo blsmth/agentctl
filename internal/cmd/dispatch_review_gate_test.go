@@ -20,6 +20,10 @@ import (
 type gateStubs struct {
 	agentSession bool
 	mode         string
+	// projects is dispatch_approval_projects.
+	projects map[string]string
+	// windowDir is the calling window's recorded work dir.
+	windowDir string
 	// local lists the dirs from which the reviewer resolves to a
 	// project-local file; "*" means every dir.
 	local    []string
@@ -35,9 +39,12 @@ var gateArgs = []string{"--review-pr", "42"}
 func stubReviewerGate(t *testing.T, g *gateStubs) {
 	t.Helper()
 	prevCaller, prevWindow, prevArgs, prevRes, prevCfg := callerIsAgentSession, approvalWindowID, dispatchArgs, reviewerResolution, loadGateConfig
+	prevWD := callerWindowWorkDir
 	t.Cleanup(func() {
 		callerIsAgentSession, approvalWindowID, dispatchArgs, reviewerResolution, loadGateConfig = prevCaller, prevWindow, prevArgs, prevRes, prevCfg
+		callerWindowWorkDir = prevWD
 	})
+	callerWindowWorkDir = func() string { return g.windowDir }
 	callerIsAgentSession = func() bool { return g.agentSession }
 	approvalWindowID = func() string { return gateWindow }
 	dispatchArgs = func() []string {
@@ -46,7 +53,9 @@ func stubReviewerGate(t *testing.T, g *gateStubs) {
 		}
 		return gateArgs
 	}
-	loadGateConfig = func() *config.Config { return &config.Config{DispatchApproval: g.mode} }
+	loadGateConfig = func() *config.Config {
+		return &config.Config{DispatchApproval: g.mode, DispatchApprovalProjects: g.projects}
+	}
 	reviewerResolution = func(_ *config.Config, name string, dirs ...string) agent.GlobalCheck {
 		g.resolved = append(g.resolved, dirs)
 		for _, d := range dirs {
