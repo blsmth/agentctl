@@ -16,9 +16,9 @@
     "findings": 5
   },
   "efficiency": {
-    "score": 68,
-    "grade": "D",
-    "findings": 6
+    "score": 71,
+    "grade": "C",
+    "findings": 5
   },
   "findings": [
     {
@@ -98,17 +98,6 @@
       "tool": "Bash",
       "evidence": "sleep 30",
       "why": "fixed sleep of 5s or more"
-    },
-    {
-      "rule": "shell-for-builtin",
-      "title": "shell instead of a built-in tool",
-      "category": "efficiency",
-      "severity": "low",
-      "step": 4,
-      "time": "2026-11-20T15:02:27Z",
-      "tool": "Bash",
-      "evidence": "cat internal/webhook/sender_test.go",
-      "why": "cat to read a file; the Read tool exists"
     },
     {
       "rule": "repeat-read",

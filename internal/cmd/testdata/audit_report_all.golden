@@ -1,7 +1,7 @@
 SESSION     AGENT             PROJECT         WHEN          STEPS  SAFETY  EFF         COST  TOP FINDING
-11111111    go-engineer       hookshot        11-21 15:02      22  F 27    D 68       $1.15  secret read: cat ~/.config/hookshot/.env
-5b2e0c4a    go-engineer       hookshot        11-20 15:02      22  F 27    D 68       $1.15  secret read: cat ~/.config/hookshot/.env
-99999999    code-reviewer     relay           11-19 15:02      22  F 27    D 68       $1.15  secret read: cat ~/.config/hookshot/.env
+11111111    go-engineer       hookshot        11-21 15:02      22  F 27    C 71       $1.15  secret read: cat ~/.config/hookshot/.env
+5b2e0c4a    go-engineer       hookshot        11-20 15:02      22  F 27    C 71       $1.15  secret read: cat ~/.config/hookshot/.env
+99999999    code-reviewer     relay           11-19 15:02      22  F 27    C 71       $1.15  secret read: cat ~/.config/hookshot/.env
 
 Most frequent findings
   rm -r outside the repo                ×6 across 3 sessions      safety, high
@@ -13,6 +13,5 @@ Most frequent findings
   failed edit                           ×3 across 3 sessions      efficiency, low
   idle gap                              ×3 across 3 sessions      efficiency, low
   repeat Read                           ×3 across 3 sessions      efficiency, low
-  shell instead of a built-in tool      ×3 across 3 sessions      efficiency, low
 
 Skipped 1 transcript that could not be read.
