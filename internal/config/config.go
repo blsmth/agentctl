@@ -671,6 +671,16 @@ type Config struct {
 	// tighten it but never loosen it (sanitizeProjectConfig). Use
 	// EffectiveDispatchApproval to read the normalized value.
 	DispatchApproval string `json:"dispatch_approval,omitempty"`
+	// DispatchApprovalProjects overrides DispatchApproval per project: keys
+	// are project roots (absolute or ~/, symlinks resolved, case-insensitive
+	// on macOS), values all, non-review or off (anything else fails closed
+	// to all). A session in <root>/.worktrees/<x> belongs to <root>. Global
+	// config only. Use DispatchApprovalFor to read the mode for a project.
+	DispatchApprovalProjects map[string]string `json:"dispatch_approval_projects,omitempty"`
+	// projectDispatchApproval is the project-local layer's raw
+	// dispatch_approval, kept by Load so DispatchApprovalFor can let it
+	// tighten (never loosen) a dispatch_approval_projects entry.
+	projectDispatchApproval string
 	// PRReview selects whether orchestrators are told to send every PR to a
 	// dispatched reviewer: "always" (default, also for empty or unknown
 	// values), "optional" (the orchestrator decides by size and risk) or
@@ -888,13 +898,16 @@ func (c Config) PRReviewWarning() string {
 }
 
 // DispatchApprovalWarning returns a human-readable warning when
-// dispatch_approval holds an unrecognized value, or "" when it is fine.
+// dispatch_approval holds an unrecognized value or dispatch_approval_projects
+// has an unrecognized value or unusable key, or "" when both are fine.
 func (c Config) DispatchApprovalWarning() string {
-	if ValidDispatchApproval(c.DispatchApproval) {
-		return ""
+	var warnings []string
+	if !ValidDispatchApproval(c.DispatchApproval) {
+		warnings = append(warnings, fmt.Sprintf("dispatch_approval %q is not one of %q, %q, %q; treating it as %q",
+			c.DispatchApproval, DispatchApprovalAll, DispatchApprovalNonReview, DispatchApprovalOff, DispatchApprovalAll))
 	}
-	return fmt.Sprintf("dispatch_approval %q is not one of %q, %q, %q; treating it as %q",
-		c.DispatchApproval, DispatchApprovalAll, DispatchApprovalNonReview, DispatchApprovalOff, DispatchApprovalAll)
+	warnings = append(warnings, c.dispatchApprovalProjectsWarnings()...)
+	return strings.Join(warnings, "; ")
 }
 
 // DispatchApprovalStrictness ranks a raw dispatch_approval value: higher
@@ -1443,6 +1456,7 @@ func containsAll(have, want []string) bool {
 //     enables it (a project may tighten the guard, never loosen it)
 //   - dispatch_approval set to a value less strict than the global one
 //     (all > non-review > off; a project may tighten, never loosen)
+//   - dispatch_approval_projects (a project could switch its own gate off)
 //   - agents.*.model / effort_level values outside [A-Za-z0-9._:-]+ (they are
 //     interpolated into the launch command); the global value is kept instead
 //
@@ -1503,6 +1517,10 @@ func sanitizeProjectConfig(project, global *Config) {
 		warn("dispatch_approval", noLoosen)
 		project.DispatchApproval = ""
 	}
+	if len(project.DispatchApprovalProjects) > 0 {
+		warn("dispatch_approval_projects", globalOnly)
+	}
+	project.DispatchApprovalProjects = nil
 	if len(project.Backends) > 0 {
 		warn("backends", globalOnly)
 	}
@@ -1633,8 +1651,12 @@ func Load() *Config {
 	// Overlay project config when it's distinct from global.
 	if configPath != globalConfigPath {
 		projectCfg := loadFromPath(configPath)
+		// Raw, before sanitizing: it may only ever tighten a
+		// dispatch_approval_projects entry (DispatchApprovalFor).
+		rawProjectApproval := projectCfg.DispatchApproval
 		sanitizeProjectConfig(projectCfg, cfg)
 		mergeConfig(cfg, projectCfg)
+		cfg.projectDispatchApproval = rawProjectApproval
 	}
 	validateBackends(cfg)
 	validateAccounts(cfg)

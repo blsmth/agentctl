@@ -20,6 +20,8 @@ import (
 type gateStubs struct {
 	agentSession bool
 	mode         string
+	// projects is dispatch_approval_projects.
+	projects map[string]string
 	// local lists the dirs from which the reviewer resolves to a
 	// project-local file; "*" means every dir.
 	local    []string
@@ -39,7 +41,9 @@ func stubReviewerGate(t *testing.T, g *gateStubs) {
 	callerIsAgentSession = func() bool { return g.agentSession }
 	approvalWindowID = func() string { return gateWindow }
 	dispatchArgs = func() []string { return gateArgs }
-	loadGateConfig = func() *config.Config { return &config.Config{DispatchApproval: g.mode} }
+	loadGateConfig = func() *config.Config {
+		return &config.Config{DispatchApproval: g.mode, DispatchApprovalProjects: g.projects}
+	}
 	reviewerResolution = func(_ *config.Config, name string, dirs ...string) agent.GlobalCheck {
 		g.resolved = append(g.resolved, dirs)
 		for _, d := range dirs {

@@ -37,3 +37,16 @@ func TestNoPrivateAgents(t *testing.T) {
 		}
 	}
 }
+
+func TestCandidates(t *testing.T) {
+	got := Candidates()
+	want := []string{"go-engineer", "python-engineer", "terraform-engineer"}
+	if len(got) != len(want) {
+		t.Fatalf("Candidates() = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("Candidates() = %v, want %v", got, want)
+		}
+	}
+}

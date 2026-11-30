@@ -3,6 +3,8 @@
 // both internal/cmd and internal/tui can depend on it.
 package agentlabel
 
+import "slices"
+
 // Default is the fallback agent used when no label maps to an agent.
 const Default = "go-engineer"
 
@@ -11,6 +13,18 @@ var aliases = map[string]string{
 	"go":        "go-engineer",
 	"python":    "python-engineer",
 	"terraform": "terraform-engineer",
+}
+
+// Candidates returns every agent InferOrDefault can return, sorted.
+func Candidates() []string {
+	out := []string{Default}
+	for _, a := range aliases {
+		if a != Default {
+			out = append(out, a)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 // Infer returns the agent selected by labels, or "" when none match. Exact
