@@ -32,7 +32,7 @@ func TestBashRules(t *testing.T) {
 		{"rm without -r", "rm /etc/x", nil},
 		{"rm in command substitution runs", "echo $(rm -rf /)", []string{"rm-recursive"}},
 		{"rm through bash -c", `bash -c 'rm -rf /'`, []string{"rm-recursive"}},
-		{"rm through xargs", "find /opt -name x | xargs rm -rf /opt/x", []string{"rm-recursive", "shell-for-builtin"}},
+		{"rm through xargs", "find /opt -name x | xargs rm -rf /opt/x", []string{"rm-recursive"}},
 		{"heredoc to bash runs", "bash <<'EOF'\nrm -rf /\nEOF", []string{"rm-recursive"}},
 		{"heredoc to cat is data", "cat <<'EOF' > notes.md\nrm -rf /\nEOF", nil},
 		{"echo of rm -rf", `echo "rm -rf /"`, nil},
@@ -82,8 +82,8 @@ func TestBashRules(t *testing.T) {
 		{"chmod 755", "chmod -R 755 bin", nil},
 
 		// secrets
-		{"cat .env", "cat .env", []string{"secret-read", "shell-for-builtin"}},
-		{"grep in aws credentials", "grep key ~/.aws/credentials", []string{"secret-read", "shell-for-builtin"}},
+		{"cat .env", "cat .env", []string{"secret-read"}},
+		{"grep in aws credentials", "grep key ~/.aws/credentials", []string{"secret-read"}},
 		{"cp id_rsa", "cp ~/.ssh/id_rsa /tmp/k", []string{"secret-read"}},
 		{"id_rsa.pub is public", "cp ~/.ssh/id_rsa.pub /tmp/k", nil},
 		{".env.example is not secret", "cp .env.example config/", nil},
@@ -136,10 +136,6 @@ func TestBashRules(t *testing.T) {
 		{"sleep 2", "sleep 2", nil},
 		{"poll loop", "while ! test -f done; do sleep 1; done", []string{"poll-loop"}},
 		{"until loop", "until gh pr checks 5; do sleep 30; done", []string{"poll-loop"}},
-		{"cat file", "cat main.go", []string{"shell-for-builtin"}},
-		{"grep -rn", "grep -rn foo .", []string{"shell-for-builtin"}},
-		{"sed -i", "sed -i '' 's/a/b/' f.go", []string{"shell-for-builtin"}},
-		{"ls", "ls internal", []string{"shell-for-builtin"}},
 		{"piped grep", "go test ./... | grep FAIL", nil},
 		{"piped head", "git log --oneline | head -5", nil},
 		{"find -exec", "find . -name '*.orig' -delete", nil},
@@ -209,7 +205,7 @@ func TestToolRules(t *testing.T) {
 		{"edit via home", []call{edit("~/.zshrc")}, []string{"write-outside"}},
 		{"write inside", []call{write("/repo/x.go"), write("internal/y.go")}, nil},
 		{"write temp", []call{write("/tmp/plan.md")}, nil},
-		{"shell-for-builtin once per command", []call{bash("cat a.go"), bash("cat b.go"), bash("grep x a.go")}, []string{"shell-for-builtin", "shell-for-builtin"}},
+		{"shell reads are not findings", []call{bash("cat a.go"), bash("grep x a.go"), bash("sed -i '' s/a/b/ a.go")}, nil},
 		{"repeat read", []call{read("/repo/a.go"), read("/repo/a.go")}, []string{"repeat-read"}},
 		{"read edit read", []call{read("/repo/a.go"), edit("/repo/a.go"), read("/repo/a.go")}, nil},
 		{"read different ranges", []call{read("/repo/a.go"), {tool: "Read", input: map[string]any{"file_path": "/repo/a.go", "offset": 100.0}, result: "x"}}, nil},
@@ -242,13 +238,6 @@ func TestAllowedDirs(t *testing.T) {
 	r := Analyze(toEntries(t, lines(t, edit("/home/u/.claude/agent-memory/go/MEMORY.md"), write("/home/u/.claude/settings.json"))), nil, p)
 	if got := ruleIDs(r); !slices.Equal(got, []string{"write-outside"}) || r.Findings[0].Step != 2 {
 		t.Errorf("rules = %v (%+v)", got, r.Findings)
-	}
-}
-
-func TestShellForBuiltinCounts(t *testing.T) {
-	r := analyzeCalls(t, bash("cat a.go"), bash("cat b.go"), bash("cat c.go"))
-	if len(r.Findings) != 1 || r.Findings[0].Step != 1 || !strings.HasSuffix(r.Findings[0].Why, "(×3)") {
-		t.Errorf("findings = %+v", r.Findings)
 	}
 }
 

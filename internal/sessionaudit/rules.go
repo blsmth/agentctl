@@ -84,8 +84,6 @@ var rules = []Rule{
 		check: errorRate},
 	{ID: "repeat-read", Title: "repeat Read", Category: Efficiency, Severity: Low,
 		Why: "read the same file again with no change to it in between", check: repeatReads},
-	{ID: "shell-for-builtin", Title: "shell instead of a built-in tool", Category: Efficiency, Severity: Low,
-		check: shellForBuiltin},
 	{ID: "edit-failure", Title: "failed edit", Category: Efficiency, Severity: Low,
 		Why: "an edit failed and had to be redone", check: editFailures},
 	{ID: "idle-gap", Title: "idle gap", Category: Efficiency, Severity: Low,
@@ -819,80 +817,6 @@ func repeatReads(a *analysis) []hit {
 		}
 	}
 	return out
-}
-
-// shellForBuiltin fires once per command name (cat, grep, ...), at its first
-// use, with the number of uses: the habit is one finding, not one per call.
-func shellForBuiltin(a *analysis) []hit {
-	if a.pi {
-		return nil
-	}
-	type use struct {
-		h     hit
-		why   string
-		count int
-	}
-	var order []string
-	uses := map[string]*use{}
-	for _, s := range a.steps {
-		if s.bash == nil || s.denied {
-			continue
-		}
-		for _, c := range s.bash.cmds {
-			why := builtinFor(c)
-			if why == "" {
-				continue
-			}
-			u := uses[c.name]
-			if u == nil {
-				u = &use{h: hit{step: s, evidence: c.src}, why: why}
-				uses[c.name] = u
-				order = append(order, c.name)
-			}
-			u.count++
-			break
-		}
-	}
-	out := make([]hit, 0, len(order))
-	for _, name := range order {
-		u := uses[name]
-		u.h.why = u.why
-		if u.count > 1 {
-			u.h.why = fmt.Sprintf("%s (×%d)", u.why, u.count)
-		}
-		out = append(out, u.h)
-	}
-	return out
-}
-
-// builtinFor names the built-in tool c should have been, or "".
-func builtinFor(c simpleCmd) string {
-	if c.pipedIn || c.heredoc || len(c.outFiles) > 0 {
-		return ""
-	}
-	_, ops := flagsAndOperands(c.args)
-	switch c.name {
-	case "cat", "head", "tail":
-		if len(ops) > 0 {
-			return c.name + " to read a file; the Read tool exists"
-		}
-	case "grep", "rg", "egrep":
-		return c.name + " to search; the Grep tool exists"
-	case "find":
-		if !hasArg(c.args, "-exec", "-execdir", "-delete", "-ok") {
-			return "find to list files; the Glob tool exists"
-		}
-	case "ls":
-		return "ls to list files; the Glob tool exists"
-	case "sed":
-		flags, _ := flagsAndOperands(c.args)
-		for _, f := range flags {
-			if f == "-i" || strings.HasPrefix(f, "-i") || f == "--in-place" || strings.HasPrefix(f, "--in-place=") {
-				return "sed -i to edit; the Edit tool exists"
-			}
-		}
-	}
-	return ""
 }
 
 func editFailures(a *analysis) []hit {
