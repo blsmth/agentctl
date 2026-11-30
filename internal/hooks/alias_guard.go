@@ -82,12 +82,32 @@ func checkAliasTricksDepth(command string, depth int) string {
 	if reason != "" || depth >= maxAliasDepth {
 		return reason
 	}
-	for _, line := range nestedCommandLines(f, command) {
+	for _, line := range append(nestedCommandLines(f, command), heredocBodies(f, command)...) {
 		if r := checkAliasTricksDepth(line, depth+1); r != "" {
 			return r
 		}
 	}
 	return ""
+}
+
+// heredocBodies returns the source of every heredoc body in f. The caller
+// passes a line with data-only heredoc bodies already removed
+// (stripDataHeredocs), so what is left may be executed: fed to a shell, or
+// written to a file the line also runs (`cat > s.sh <<X ... X; . s.sh`).
+func heredocBodies(f *syntax.File, command string) []string {
+	var out []string
+	syntax.Walk(f, func(n syntax.Node) bool {
+		r, ok := n.(*syntax.Redirect)
+		if !ok || r.Hdoc == nil || (r.Op != syntax.Hdoc && r.Op != syntax.DashHdoc) {
+			return true
+		}
+		s, e := r.Hdoc.Pos().Offset(), r.Hdoc.End().Offset()
+		if s < e && int(e) <= len(command) {
+			out = append(out, command[s:e])
+		}
+		return true
+	})
+	return out
 }
 
 // aliasTextReason is checkAliasTricks for a line the parser rejects.

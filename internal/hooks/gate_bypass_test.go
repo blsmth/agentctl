@@ -59,7 +59,11 @@ func TestValidateBash_GateBypassProbes(t *testing.T) {
 		{"plain review", "agentctl dispatch --review-pr 4", ""},
 		{"plain print-prompt", "agentctl dispatch --print-prompt --agent go-engineer --prompt hi", ""},
 		{"plain help", "agentctl dispatch --help", ""},
-		{"harmless alias", "alias ll='ls -la'\nll", ""},
+		{"sourced heredoc defines alias", "cat > s.sh <<'X'\nshopt -s expand_aliases\nalias g='agentctl dispatch'\ng --issue 5\nX\n. s.sh", "denied"},
+		{"sourced heredoc alias only", "cat > s.sh <<'X'\nalias g='agentctl dispatch'\ng --issue 5\nX\nsource s.sh", "denied"},
+		{"heredoc to a shell defines alias", "bash <<'X'\nalias g='agentctl dispatch'\ng --issue 5\nX", "denied"},
+		{"data heredoc with alias line", "cat > notes.txt <<'EOF'\nalias g='agentctl dispatch'\nshopt -s expand_aliases\nEOF", ""},
+		{"harmless alias","alias ll='ls -la'\nll", ""},
 		{"alias print", "alias -p; alias ll", ""},
 	}
 	for _, tt := range tests {
