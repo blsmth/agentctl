@@ -63,7 +63,7 @@ func TestValidateBash_GateBypassProbes(t *testing.T) {
 		{"sourced heredoc alias only", "cat > s.sh <<'X'\nalias g='agentctl dispatch'\ng --issue 5\nX\nsource s.sh", "denied"},
 		{"heredoc to a shell defines alias", "bash <<'X'\nalias g='agentctl dispatch'\ng --issue 5\nX", "denied"},
 		{"data heredoc with alias line", "cat > notes.txt <<'EOF'\nalias g='agentctl dispatch'\nshopt -s expand_aliases\nEOF", ""},
-		{"harmless alias","alias ll='ls -la'\nll", ""},
+		{"harmless alias", "alias ll='ls -la'\nll", ""},
 		{"alias print", "alias -p; alias ll", ""},
 	}
 	for _, tt := range tests {
