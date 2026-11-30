@@ -125,12 +125,12 @@ func templateSegments(command string) []cronSegment {
 		if !strings.HasSuffix(tokens[i].text, "agentctl") || tokens[i+1].text != "template" {
 			continue
 		}
-		sub := tokens[i+2].text
+		sub, leads := tokens[i+2].text, leadsCommand(tokens, i)
 		if trimmed := strings.TrimRight(sub, ";|&"); trimmed != sub {
-			segs = append(segs, cronSegment{sub: trimmed})
+			segs = append(segs, cronSegment{sub: trimmed, leads: leads})
 			continue
 		}
-		segs = append(segs, cronSegment{sub: sub, tokens: takeSegment(tokens[i+3:])})
+		segs = append(segs, cronSegment{sub: sub, tokens: takeSegment(tokens[i+3:]), leads: leads})
 	}
 	return segs
 }
@@ -139,7 +139,8 @@ func templateSegments(command string) []cronSegment {
 func gatedTemplateSegments(command string) []cronSegment {
 	var out []cronSegment
 	for _, s := range templateSegments(command) {
-		if templateGatedSubs[s.sub] && !segmentHasHelpFlags(s.tokens, isTemplateValueFlag) {
+		// --help exempts only a direct run (cronSegment.leads).
+		if templateGatedSubs[s.sub] && !(s.leads && segmentHasHelpFlags(s.tokens, isTemplateValueFlag)) {
 			out = append(out, s)
 		}
 	}

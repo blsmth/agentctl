@@ -66,6 +66,11 @@ var cronShortFlags = map[string]string{"-a": "agent", "-p": "prompt", "-k": "pro
 type cronSegment struct {
 	sub    string
 	tokens []cmdToken
+	// leads is dispatchInvocation.leads for this invocation: agentctl is
+	// run directly, so no wrapper can append or replace words. Exemptions
+	// that trust the segment's own words (--help, a plain `cron run`)
+	// require it.
+	leads bool
 }
 
 // cronSegments returns every `agentctl cron <sub>` invocation in command,
@@ -80,28 +85,30 @@ func cronSegments(command string) []cronSegment {
 		if !strings.HasSuffix(tokens[i].text, "agentctl") || tokens[i+1].text != "cron" {
 			continue
 		}
-		sub := tokens[i+2].text
+		sub, leads := tokens[i+2].text, leadsCommand(tokens, i)
 		if trimmed := strings.TrimRight(sub, ";|&"); trimmed != sub {
 			// "agentctl cron resume;" -- the invocation ends at the word.
-			segs = append(segs, cronSegment{sub: trimmed})
+			segs = append(segs, cronSegment{sub: trimmed, leads: leads})
 			continue
 		}
-		segs = append(segs, cronSegment{sub: sub, tokens: takeSegment(tokens[i+3:])})
+		segs = append(segs, cronSegment{sub: sub, tokens: takeSegment(tokens[i+3:]), leads: leads})
 	}
 	return segs
 }
 
 // gated reports whether the invocation needs human approval (see the file
-// comment for the rules).
+// comment for the rules). The help and plain-run exemptions hold only for an
+// invocation run directly (leads): `echo --force | xargs agentctl cron run
+// job` gets the --force the scan never sees.
 func (s cronSegment) gated() bool {
-	if segmentHasHelpFlags(s.tokens, isCronValueFlag) {
+	if s.leads && segmentHasHelpFlags(s.tokens, isCronValueFlag) {
 		return false
 	}
 	switch s.sub {
 	case "add", "edit", "resume":
 		return true
 	case "run":
-		return s.parse().force
+		return !s.leads || s.parse().force
 	}
 	return false
 }
