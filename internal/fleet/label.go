@@ -23,6 +23,19 @@ type Scope struct {
 	Job string
 }
 
+// labelNow is the clock Label reads; tests pin it.
+var labelNow = time.Now
+
+// FireTime renders when a cron run fired, in local time: "Mon 15:04", or
+// "Jan 2 15:04" once the run is a week or more old so the day is unambiguous.
+// The hub row title and Label share it so the two views agree.
+func FireTime(at, now time.Time) string {
+	if now.Sub(at) >= 7*24*time.Hour {
+		return at.Local().Format("Jan 2 15:04")
+	}
+	return at.Local().Format("Mon 15:04")
+}
+
 var reviewPRBranch = regexp.MustCompile(`review-pr-(\d+)`)
 
 // Label is the human-readable name of a session, built from where it came
@@ -61,7 +74,7 @@ func Label(r Row, scope Scope) string {
 		if r.ScheduledAt.IsZero() {
 			return r.ScheduledBy
 		}
-		return r.ScheduledBy + " · " + r.ScheduledAt.Local().Format("Mon 15:04")
+		return r.ScheduledBy + " · " + FireTime(r.ScheduledAt, labelNow())
 	}
 	if title != "" {
 		return oneLine(title)

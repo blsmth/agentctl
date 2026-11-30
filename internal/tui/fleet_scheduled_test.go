@@ -53,7 +53,15 @@ func TestScheduledRowRender(t *testing.T) {
 				if strings.Contains(strings.ReplaceAll(first, "nightly-triage", ""), l.row.AgentName) {
 					t.Errorf("%s shows the agent name: %q", l.row.WindowID, first)
 				}
-				cols[l.row.WindowID] = strings.Index(first, "RECAP") - strings.Index(first, "○")
+				marker := "RECAP"
+				if l.row.ScheduledBy != "" {
+					// The fire time replaces the job prompt as the title.
+					marker = fleet.FireTime(l.row.ScheduledAt, sidebarNow)
+					if strings.Contains(first, "CRONRECAP") {
+						t.Errorf("cron row still shows its prompt: %q", first)
+					}
+				}
+				cols[l.row.WindowID] = strings.Index(first, marker) - strings.Index(first, "○")
 				if l.row.ScheduledBy != "" {
 					if !strings.Contains(first, fleetScheduledGlyph+" nightly") {
 						t.Errorf("cron row missing marker: %q", first)
@@ -83,6 +91,62 @@ func TestScheduledTag(t *testing.T) {
 	r.ScheduledBy = "nightly-triage"
 	if got := scheduledTag(r); got != "⏲ nightly-triage" {
 		t.Errorf("tag = %q", got)
+	}
+}
+
+func TestScheduledTitle(t *testing.T) {
+	now := time.Date(2026, 11, 30, 12, 0, 0, 0, time.Local)
+	fire := time.Date(2026, 11, 29, 23, 1, 0, 0, time.Local)
+	mk := func(f func(*fleet.Row)) fleet.Row {
+		r := fleet.Row{}
+		r.ScheduledBy = "job"
+		r.ScheduledAt = fire
+		f(&r)
+		return r
+	}
+	tests := []struct {
+		name string
+		row  fleet.Row
+		want string
+	}{
+		{"not scheduled", fleet.Row{}, ""},
+		{"zero time keeps recap", mk(func(r *fleet.Row) { r.ScheduledAt = time.Time{} }), ""},
+		{"fire time", mk(func(*fleet.Row) {}), fleet.FireTime(fire, now)},
+		{"old run has date", mk(func(r *fleet.Row) { r.ScheduledAt = now.Add(-8 * 24 * time.Hour) }), fleet.FireTime(now.Add(-8*24*time.Hour), now)},
+		{"manual rename wins", mk(func(r *fleet.Row) { r.ShortTitle, r.ShortManual = "mine", true }), ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := scheduledTitle(tt.row, now); got != tt.want {
+				t.Errorf("got %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestScheduledRowShowsFireTime(t *testing.T) {
+	InitStyles()
+	fixedFleetNow(t)
+	cron := sampleRow("s", "proj", "@2", "triage:1", "triage", "working", false, fleet.LogInfo{Recap: "CRONPROMPT y"}, func(r *fleet.Row) {
+		r.ScheduledBy = "nightly-triage"
+		r.ScheduledAt = sidebarNow.Add(-time.Hour)
+	})
+	m := newFleetModel()
+	m.termWidth, m.termHeight, m.liveLeft = 120, 30, 120
+	m.liveShown = "x"
+	m.configureSplitPane()
+	m.loaded = true
+	m.groups = []fleet.Group{{Session: "s", Project: "proj", Rows: []fleet.Row{cron}}}
+	m.rebuildLines()
+	for _, l := range m.lines {
+		if l.kind != fleetLineRow {
+			continue
+		}
+		first := ansi.Strip(strings.Split(m.renderTreeRow(l.row, l.treePrefix, false, m.contentWidth()), "\n")[0])
+		want := fleetScheduledGlyph + " nightly-triage " + fleet.FireTime(cron.ScheduledAt, sidebarNow)
+		if !strings.Contains(first, want) || strings.Contains(first, "CRONPROMPT") {
+			t.Errorf("row = %q, want %q and no prompt", first, want)
+		}
 	}
 }
 

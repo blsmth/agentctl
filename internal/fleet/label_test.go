@@ -14,6 +14,9 @@ import (
 
 func TestLabel(t *testing.T) {
 	fire := time.Date(2026, 11, 24, 7, 1, 0, 0, time.Local) // a Tuesday
+	old := labelNow
+	labelNow = func() time.Time { return fire.Add(48 * time.Hour) }
+	t.Cleanup(func() { labelNow = old })
 	tests := []struct {
 		name  string
 		row   state.AgentState
@@ -30,6 +33,7 @@ func TestLabel(t *testing.T) {
 		{"cron run without time", state.AgentState{ScheduledBy: "nightly"}, Scope{}, "nightly"},
 		{"cron run in its job scope", state.AgentState{ScheduledBy: "nightly", ScheduledAt: fire}, Scope{Job: "nightly"}, ""},
 		{"cron run in another job's scope", state.AgentState{ScheduledBy: "nightly", ScheduledAt: fire}, Scope{Job: "weekly"}, "nightly · Tue 07:01"},
+		{"cron run a week old shows the date", state.AgentState{ScheduledBy: "nightly", ScheduledAt: fire.Add(-5 * 24 * time.Hour)}, Scope{}, "nightly · Nov 19 07:01"},
 		{"short title", state.AgentState{Mode: "adhoc", ShortTitle: "esc fix in hub", FirstPrompt: "please fix"}, Scope{}, "esc fix in hub"},
 		{"task line", state.AgentState{Mode: "adhoc", Task: "tidy the logs"}, Scope{}, "tidy the logs"},
 		{"first prompt is cut at a word", state.AgentState{FirstPrompt: "Please look at the flaky hub test\nand work out why it fails on CI every second run"}, Scope{}, "Please look at the flaky hub test and…"},
@@ -84,5 +88,26 @@ func TestLabelBareWindowFromRecord(t *testing.T) {
 	a := agentFromWindow(1, tmux.WindowInfo{ID: "@3"}, "x", recs)
 	if got, want := Label(Row{AgentState: a}, Scope{}), "Please look at the flaky hub test and…"; got != want {
 		t.Errorf("Label = %q, want %q", got, want)
+	}
+}
+
+func TestFireTime(t *testing.T) {
+	fire := time.Date(2026, 11, 24, 7, 1, 0, 0, time.Local)
+	tests := []struct {
+		name string
+		now  time.Time
+		want string
+	}{
+		{"same day", fire.Add(time.Hour), "Tue 07:01"},
+		{"just under a week", fire.Add(7*24*time.Hour - time.Minute), "Tue 07:01"},
+		{"exactly a week", fire.Add(7 * 24 * time.Hour), "Nov 24 07:01"},
+		{"older", fire.Add(30 * 24 * time.Hour), "Nov 24 07:01"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := FireTime(fire, tt.now); got != tt.want {
+				t.Errorf("FireTime = %q, want %q", got, tt.want)
+			}
+		})
 	}
 }

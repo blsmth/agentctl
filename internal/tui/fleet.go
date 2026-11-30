@@ -3727,7 +3727,12 @@ func (m FleetModel) rowLayout(l fleetLine, selected bool, hover fleetHoverRegion
 			lay.title = [2]int{start, start + max(available, lipgloss.Width(editor))}
 		} else {
 			title := fleet.TruncateWords(recap.Short(), max(available, 0))
-			if rowNeedsNameFallback(r, recap) {
+			if fired := scheduledTitle(r, fleetNow()); fired != "" {
+				// A cron run's recap is its job prompt, the same every time:
+				// the fire time tells the runs apart.
+				title = fleet.TruncateWords(fired, max(available, 0))
+				text = tag + renderRecapTitle(title, rs)
+			} else if rowNeedsNameFallback(r, recap) {
 				// No title and no recap text: the agent name keeps the row from
 				// being blank (a shell row's recap is empty by design).
 				title = truncateToWidth(fleet.BaseName(r), max(available, 0))
@@ -3834,6 +3839,19 @@ func scheduledTag(r fleet.Row) string {
 		return ""
 	}
 	return fleetScheduledGlyph + " " + r.ScheduledBy
+}
+
+// scheduledTitle is the title of a cron-launched row: the time it fired, so
+// runs of one job tell apart (the recap is the same prompt every time). It is
+// "" when the row is not scheduled, has no fire time, or was renamed by hand.
+func scheduledTitle(r fleet.Row, now time.Time) string {
+	if r.ScheduledBy == "" || r.ScheduledAt.IsZero() {
+		return ""
+	}
+	if r.ShortManual && strings.TrimSpace(r.ShortTitle) != "" {
+		return ""
+	}
+	return fleet.FireTime(r.ScheduledAt, now)
 }
 
 // rowRecap is the row's recap as loaded (fleet.TagLogs), or, for a row that
