@@ -15,6 +15,7 @@ import (
 	"github.com/blsmth/agentctl/internal/mailbox"
 	"github.com/blsmth/agentctl/internal/signal"
 	"github.com/blsmth/agentctl/internal/tmux"
+	"github.com/blsmth/agentctl/internal/windowstate"
 )
 
 // defaultReviewAgent is the agent `dispatch --review-pr` launches when
@@ -205,6 +206,20 @@ var (
 	dispatchArgs         = func() []string { return dispatchArgsFrom(os.Args) }
 	reviewerResolution   = agent.ResolvesGlobal
 	loadGateConfig       = config.Load
+	// callerWindowWorkDir is the calling window's recorded work dir, or ""
+	// when there is no window or record. A script can cd before running
+	// the dispatch, so the window's own project counts too.
+	callerWindowWorkDir = func() string {
+		id := approvalWindowID()
+		if id == "" {
+			return ""
+		}
+		ws, err := windowstate.Read(id)
+		if err != nil {
+			return ""
+		}
+		return ws.WorkDir
+	}
 )
 
 // reviewerGate closes the gap in the dispatch_approval review exemption. The
@@ -257,15 +272,19 @@ func newReviewerGate(agentName string, detached bool, repo, workDir string) *rev
 
 // reviewApprovalMode is the dispatch_approval mode a review launching into
 // workDir from this process's cwd is judged by, the way the hook judges it
-// (hooks.dispatchApprovalMode): the strictest mode of the cwd's and
-// workDir's projects, and the global mode as well when --repo names a repo
+// (hooks.dispatchApprovalMode): the strictest mode of the projects of the
+// calling window's recorded work dir, the cwd and workDir, and the global mode as well when --repo names a repo
 // other than theirs. It may be stricter than the hook's (the hook also
 // counts the window's work dir and a cd before the dispatch), which only
 // asks for an approval the hook already recorded; it is never looser.
 func reviewApprovalMode(cfg *config.Config, repo, workDir string) string {
 	cwd, _ := os.Getwd()
 	dirs := []string{cwd, workDir}
-	mode := dispatchplan.ApprovalMode(cfg, dirs...)
+	judged := dirs
+	if wd := callerWindowWorkDir(); wd != "" {
+		judged = append([]string{wd}, dirs...)
+	}
+	mode := dispatchplan.ApprovalMode(cfg, judged...)
 	if len(cfg.DispatchApprovalProjects) > 0 && dispatchplan.RepoOutside(repo, dirs...) {
 		mode = config.StricterDispatchApproval(mode, cfg.EffectiveDispatchApproval())
 	}

@@ -35,18 +35,23 @@ func TestDispatchReviewPR_PerProjectOff(t *testing.T) {
 		t.Fatal(err)
 	}
 	tests := []struct {
-		name    string
-		cwd     string
-		dir     string
-		repo    string
-		wantErr bool
+		name      string
+		cwd       string
+		dir       string
+		repo      string
+		windowDir string
+		wantErr   bool
 	}{
-		{"cwd and dir in the off project", off, off, "", false},
-		{"session in a worktree of the off project", wt, wt, "", false},
-		{"--repo of the off project", wt, off, "me/off", false},
-		{"dir in another project", off, other, "", true},
-		{"cwd in another project", other, off, "", true},
-		{"--repo of another repo", off, off, "me/other", true},
+		{"cwd and dir in the off project", off, off, "", "", false},
+		{"window work dir in the off project", off, off, "", wt, false},
+		// A script can cd into the off project first: the window's own
+		// stricter project still counts.
+		{"window work dir in a stricter project", off, off, "", other, true},
+		{"session in a worktree of the off project", wt, wt, "", "", false},
+		{"--repo of the off project", wt, off, "me/off", "", false},
+		{"dir in another project", off, other, "", "", true},
+		{"cwd in another project", other, off, "", "", true},
+		{"--repo of another repo", off, off, "me/other", "", true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -61,7 +66,7 @@ func TestDispatchReviewPR_PerProjectOff(t *testing.T) {
 			}
 			stubReviewerGate(t, &gateStubs{
 				agentSession: true, local: []string{"*"},
-				projects: map[string]string{off: "off"},
+				projects: map[string]string{off: "off"}, windowDir: tt.windowDir,
 			})
 			_, _, err := dispatchReviewPR(DispatchOptions{ReviewPR: 42, Dir: tt.dir, Repo: tt.repo})
 			if tt.wantErr {
