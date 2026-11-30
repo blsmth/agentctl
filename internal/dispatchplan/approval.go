@@ -23,9 +23,63 @@ func ApprovalMode(cfg *config.Config, dirs ...string) string {
 	}
 	mode := config.DispatchApprovalOff
 	for _, d := range dirs {
-		mode = config.StricterDispatchApproval(mode, cfg.DispatchApprovalFor(ProjectRoot(absDir(d))))
+		d = absDir(d)
+		// The textual root (a .worktrees/<x> path belongs to its parent)
+		// and the root git will launch in (worktree.MainRepoRoot) can
+		// differ: a symlink or a foreign repo's worktree placed under an
+		// off project's .worktrees/. Judge by the stricter of the two.
+		mode = config.StricterDispatchApproval(mode, cfg.DispatchApprovalFor(ProjectRoot(d)))
+		if root := GitProjectRoot(d); root != "" {
+			mode = config.StricterDispatchApproval(mode, cfg.DispatchApprovalFor(root))
+		}
 	}
 	return mode
+}
+
+// GitProjectRoot returns the main checkout git resolves dir to, the way
+// worktree.MainRepoRoot does with `git rev-parse --git-common-dir`, but
+// from the files alone: symlinks resolved (the longest existing prefix of
+// dir), the nearest ancestor with a .git entry, and for a linked worktree
+// (.git is a file) the parent of its common git dir. It returns "" when
+// no .git is found.
+func GitProjectRoot(dir string) string {
+	if dir == "" {
+		return ""
+	}
+	dir = resolveExisting(absDir(dir))
+	for d := dir; ; {
+		fi, err := os.Lstat(filepath.Join(d, ".git"))
+		if err == nil {
+			if fi.IsDir() {
+				return d
+			}
+			return filepath.Dir(gitCommonDir(d))
+		}
+		parent := filepath.Dir(d)
+		if parent == d {
+			return ""
+		}
+		d = parent
+	}
+}
+
+// resolveExisting evaluates the symlinks in the longest existing prefix of
+// p and appends the rest, so a dir that does not exist yet still resolves
+// through a symlinked parent.
+func resolveExisting(p string) string {
+	p = filepath.Clean(p)
+	var rest []string
+	for d := p; ; {
+		if r, err := filepath.EvalSymlinks(d); err == nil {
+			return filepath.Join(append([]string{r}, rest...)...)
+		}
+		parent := filepath.Dir(d)
+		if parent == d {
+			return p
+		}
+		rest = append([]string{filepath.Base(d)}, rest...)
+		d = parent
+	}
 }
 
 // absDir makes d absolute ("" stays ""), so a relative dir resolves to the

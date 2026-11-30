@@ -252,3 +252,19 @@ func TestCheckConfigTamper_DispatchApprovalProjects(t *testing.T) {
 		})
 	}
 }
+
+// A --dir under the off project's .worktrees/ that is really another repo
+// (here a symlink to it) is judged by that repo.
+func TestValidateBash_DispatchApprovalProjectsForeignWorktreeDir(t *testing.T) {
+	f := newProjectsFixture(t)
+	stubProjectSeams(t, "", nil, nil)
+	stubReviewerGlobal(t, true)
+	link := filepath.Join(f.off, ".worktrees", "x")
+	if err := os.Symlink(f.strict, link); err != nil {
+		t.Fatal(err)
+	}
+	cfg := &config.Config{DispatchApproval: "all", DispatchApprovalProjects: map[string]string{f.off: "off", f.strict: "all"}}
+	if gated, _ := runValidateBashPayload(t, cfg, "agentctl dispatch -a go-engineer -p hi --dir "+link, f.off); !gated {
+		t.Error("dispatch into another repo through the off project's .worktrees/ was not gated")
+	}
+}

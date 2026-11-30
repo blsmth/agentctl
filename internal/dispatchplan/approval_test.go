@@ -166,3 +166,82 @@ func TestRepoSlugOfAndRepoOutside(t *testing.T) {
 		})
 	}
 }
+
+// A dir under an off project's .worktrees/ that git resolves to another
+// repo (a symlink, or that repo's own linked worktree) is judged by that
+// repo too, since dispatch launches where git says (worktree.MainRepoRoot).
+func TestApprovalMode_ForeignDirUnderWorktrees(t *testing.T) {
+	base := t.TempDir()
+	off := mkRepo(t, filepath.Join(base, "off"), "")
+	strict := mkRepo(t, filepath.Join(base, "strict"), "")
+	if err := os.MkdirAll(filepath.Join(off, ".worktrees"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(off, ".worktrees", "link")
+	if err := os.Symlink(strict, link); err != nil {
+		t.Fatal(err)
+	}
+	// What `git -C strict worktree add off/.worktrees/wt` leaves behind.
+	wt := filepath.Join(off, ".worktrees", "wt")
+	gitdir := filepath.Join(strict, ".git", "worktrees", "wt")
+	for _, d := range []string{wt, gitdir} {
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(gitdir, "commondir"), []byte("../..\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(wt, ".git"), []byte("gitdir: "+gitdir+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// The off project's own worktree, for contrast.
+	ownWt := filepath.Join(off, ".worktrees", "own")
+	owngit := filepath.Join(off, ".git", "worktrees", "own")
+	for _, d := range []string{ownWt, owngit} {
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(owngit, "commondir"), []byte("../..\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(ownWt, ".git"), []byte("gitdir: "+owngit+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg := &config.Config{
+		DispatchApproval:         config.DispatchApprovalAll,
+		DispatchApprovalProjects: map[string]string{off: "off", strict: "all"},
+	}
+	tests := []struct {
+		name string
+		dirs []string
+		want string
+	}{
+		{"symlink to another repo", []string{off, link}, config.DispatchApprovalAll},
+		{"subdir through the symlink", []string{off, filepath.Join(link, "pkg")}, config.DispatchApprovalAll},
+		{"another repo's linked worktree", []string{off, wt}, config.DispatchApprovalAll},
+		{"the project's own linked worktree", []string{off, ownWt}, config.DispatchApprovalOff},
+		{"a dir that does not exist yet", []string{off, filepath.Join(off, ".worktrees", "new")}, config.DispatchApprovalOff},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := ApprovalMode(cfg, tt.dirs...); got != tt.want {
+				t.Errorf("ApprovalMode(%v) = %q, want %q", tt.dirs, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestGitProjectRoot(t *testing.T) {
+	base := t.TempDir()
+	repo := mkRepo(t, filepath.Join(base, "repo"), "")
+	resolved, _ := filepath.EvalSymlinks(repo)
+	if got := GitProjectRoot(filepath.Join(repo, "a", "b")); got != resolved {
+		t.Errorf("GitProjectRoot(subdir) = %q, want %q", got, resolved)
+	}
+	if got := GitProjectRoot(""); got != "" {
+		t.Errorf("GitProjectRoot(\"\") = %q", got)
+	}
+}

@@ -61,9 +61,15 @@ func (c Config) dispatchApprovalProjectEntry(root string) (string, bool) {
 // empty value becomes "all").
 // Relative keys are skipped (DispatchApprovalWarning reports them).
 func dispatchApprovalProjectModes(m map[string]string) map[string]string {
+	return projectModesBy(m, normalizeProjectKey)
+}
+
+// projectModesBy is dispatchApprovalProjectModes with the key normalizer
+// norm.
+func projectModesBy(m map[string]string, norm func(string) (string, bool)) map[string]string {
 	out := make(map[string]string, len(m))
 	for k, v := range m {
-		nk, ok := normalizeProjectKey(k)
+		nk, ok := norm(k)
 		if !ok {
 			continue
 		}
@@ -85,6 +91,19 @@ func dispatchApprovalProjectModes(m map[string]string) map[string]string {
 // resolved when the path exists, and case-folded on macOS (whose default
 // file system ignores case). ok is false for a relative or empty key.
 func normalizeProjectKey(p string) (string, bool) {
+	p, ok := lexicalProjectKey(p)
+	if !ok {
+		return "", false
+	}
+	if r, err := filepath.EvalSymlinks(p); err == nil {
+		p = foldCase(r)
+	}
+	return p, true
+}
+
+// lexicalProjectKey is normalizeProjectKey without symlink resolution: the
+// key as written, ~ expanded, cleaned and case-folded on macOS.
+func lexicalProjectKey(p string) (string, bool) {
 	p = strings.TrimSpace(p)
 	if p == "~" {
 		home, err := os.UserHomeDir()
@@ -97,14 +116,15 @@ func normalizeProjectKey(p string) (string, bool) {
 	if p == "" || !filepath.IsAbs(p) {
 		return "", false
 	}
-	p = filepath.Clean(p)
-	if r, err := filepath.EvalSymlinks(p); err == nil {
-		p = r
-	}
+	return foldCase(filepath.Clean(p)), true
+}
+
+// foldCase lower-cases p on macOS, whose default file system ignores case.
+func foldCase(p string) string {
 	if runtime.GOOS == "darwin" {
-		p = strings.ToLower(p)
+		return strings.ToLower(p)
 	}
-	return p, true
+	return p
 }
 
 // dispatchApprovalProjectsWarnings lists the problems with
@@ -158,12 +178,23 @@ func ParseDispatchApprovalSettings(data []byte) (DispatchApprovalSettings, error
 // the global mode) is looser. That covers adding an entry looser than the
 // global mode, loosening an entry, and removing an entry that was stricter
 // than the global mode. Unrecognized values rank as "all".
+//
+// Keys are compared both resolved (symlinks followed, so ~/x and /home/u/x
+// are one project) and as written: otherwise a strict entry's key could be
+// renamed to a symlink pointing at it, which resolves alike, and the
+// symlink removed afterwards, dropping the entry.
 func (s DispatchApprovalSettings) LooserThan(prev DispatchApprovalSettings) bool {
 	if DispatchApprovalStrictness(s.Mode) < DispatchApprovalStrictness(prev.Mode) {
 		return true
 	}
-	before := dispatchApprovalProjectModes(prev.Projects)
-	after := dispatchApprovalProjectModes(s.Projects)
+	return s.projectsLooser(prev, normalizeProjectKey) || s.projectsLooser(prev, lexicalProjectKey)
+}
+
+// projectsLooser reports whether some project key, normalized by norm, has
+// a looser effective mode in s than in prev.
+func (s DispatchApprovalSettings) projectsLooser(prev DispatchApprovalSettings, norm func(string) (string, bool)) bool {
+	before := projectModesBy(prev.Projects, norm)
+	after := projectModesBy(s.Projects, norm)
 	effective := func(m map[string]string, global, key string) int {
 		if v, ok := m[key]; ok {
 			return DispatchApprovalStrictness(v)

@@ -156,6 +156,14 @@ func TestLoadDispatchApprovalProjectsWithProjectLayer(t *testing.T) {
 func TestDispatchApprovalSettingsLooserThan(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	strict := filepath.Join(home, "strict")
+	if err := os.MkdirAll(strict, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(home, "link")
+	if err := os.Symlink(strict, link); err != nil {
+		t.Fatal(err)
+	}
 	parse := func(s string) DispatchApprovalSettings {
 		t.Helper()
 		got, err := ParseDispatchApprovalSettings([]byte(s))
@@ -183,6 +191,11 @@ func TestDispatchApprovalSettingsLooserThan(t *testing.T) {
 		{"map removed with stricter entry", `{"dispatch_approval":"off","dispatch_approval_projects":{"/a":"all","/b":"off"}}`, `{"dispatch_approval":"off"}`, true},
 		{"key respelled same project", `{"dispatch_approval_projects":{"~/a":"all"}}`, `{"dispatch_approval_projects":{"` + filepath.Join(home, "a") + `":"all"}}`, false},
 		{"duplicate looser key added", `{"dispatch_approval_projects":{"~/a":"all"}}`, `{"dispatch_approval_projects":{"~/a":"all","` + filepath.Join(home, "a") + `":"off"}}`, false},
+		// The symlink resolves to the same project today, but deleting it
+		// later would drop the strict entry: the literal key counts too.
+		{"strict key renamed to a symlink to it", `{"dispatch_approval":"off","dispatch_approval_projects":{"` + strict + `":"all"}}`, `{"dispatch_approval":"off","dispatch_approval_projects":{"` + link + `":"all"}}`, true},
+		{"symlink key added beside the strict key", `{"dispatch_approval":"off","dispatch_approval_projects":{"` + strict + `":"all"}}`, `{"dispatch_approval":"off","dispatch_approval_projects":{"` + strict + `":"all","` + link + `":"all"}}`, false},
+		{"off key renamed to a symlink of a strict project", `{"dispatch_approval":"all","dispatch_approval_projects":{"/elsewhere":"off"}}`, `{"dispatch_approval":"all","dispatch_approval_projects":{"` + link + `":"off"}}`, true},
 		{"global loosened but entry kept", `{"dispatch_approval":"all","dispatch_approval_projects":{"/a":"all"}}`, `{"dispatch_approval":"non-review","dispatch_approval_projects":{"/a":"all"}}`, true},
 		{"global tightened entry looser stays", `{"dispatch_approval":"non-review","dispatch_approval_projects":{"/a":"off"}}`, `{"dispatch_approval":"all","dispatch_approval_projects":{"/a":"off"}}`, false},
 	}
