@@ -42,7 +42,7 @@ func agentsRevertSegments(command string) []cronSegment {
 		seg := takeSegment(tokens[i+2:])
 		for _, t := range seg {
 			if t.text == "revert" {
-				segs = append(segs, cronSegment{sub: "revert", tokens: seg})
+				segs = append(segs, cronSegment{sub: "revert", tokens: seg, leads: leadsCommand(tokens, i)})
 				break
 			}
 		}
@@ -51,10 +51,10 @@ func agentsRevertSegments(command string) []cronSegment {
 }
 
 // isAgentctlAgentsRevert reports whether command runs `agentctl agents
-// revert` (other than asking for its help).
+// revert` (other than asking for its help directly; see cronSegment.leads).
 func isAgentctlAgentsRevert(command string) bool {
 	for _, s := range agentsRevertSegments(command) {
-		if !segmentHasHelpFlags(s.tokens, func(string) bool { return false }) {
+		if !s.leads || !segmentHasHelpFlags(s.tokens, func(string) bool { return false }) {
 			return true
 		}
 	}

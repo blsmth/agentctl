@@ -215,14 +215,23 @@ var (
 // THIS dispatch: a dispatchapproval marker the hook recorded when the popup
 // was approved, keyed by window and arguments, consumed here.
 //
-// No proof is needed for any other agent (the hook always gates those
-// unless dispatch_approval is "off"), under "off", for a Detached launch,
-// or for a person in a plain shell (no tracked Claude session), whom the
-// popup never applies to.
+// The hook also exempts a review only by the words it can see, and a
+// wrapper can append more (`echo -a go-engineer | xargs agentctl dispatch
+// --review-pr 4`). So a review whose own argv is not an exempt review
+// (dispatchapproval.ReviewExempt: another agent, or a flag outside the
+// exemption) needs the same proof whatever the reviewer resolves to; the
+// hook gates every such command, so an approved popup recorded it.
+//
+// No proof is needed under "off", for a Detached launch, or for a person in
+// a plain shell (no tracked Claude session), whom the popup never applies
+// to.
 type reviewerGate struct {
 	agent  string
 	cfg    *config.Config
 	needed bool // proof is required when the reviewer is local
+	// always is set when the argv is not an exempt review, so proof is
+	// required whatever the reviewer resolves to.
+	always bool
 	// claimed is set once the approval marker has been looked up; approval
 	// is the result (nil = approved). The marker is consumed on the first
 	// check whatever the reviewer resolves to, so an approval is never left
@@ -233,13 +242,14 @@ type reviewerGate struct {
 
 func newReviewerGate(agentName string, detached bool) *reviewerGate {
 	g := &reviewerGate{agent: agentName}
-	if agentName != defaultReviewAgent || detached {
+	if detached {
 		return g
 	}
 	g.cfg = loadGateConfig()
 	if g.cfg.EffectiveDispatchApproval() == config.DispatchApprovalOff {
 		return g
 	}
+	g.always = agentName != defaultReviewAgent || !dispatchapproval.ReviewExempt(dispatchArgs())
 	g.needed = callerIsAgentSession()
 	return g
 }
@@ -259,6 +269,16 @@ func (g *reviewerGate) check(dirs ...string) error {
 		if g.approval == nil {
 			logging.Log("dispatch-approval: consumed window=%s args=%s", win, dispatchapproval.ShortKey(win, args))
 		}
+	}
+	if g.always {
+		if err := g.approval; err != nil {
+			logging.Warn("dispatch: refusing review by %s with arguments outside the review exemption: %v", g.agent, err)
+			return fmt.Errorf("--review-pr: these dispatch arguments are not a plain %s review, and no human approval was recorded for this dispatch (%v): "+
+				"rerun this exact command as its own Bash call, starting with agentctl (no xargs, find -exec, env, timeout or other wrapper in front, "+
+				"no shell-expanded words), so the approval popup is shown", defaultReviewAgent, err)
+		}
+		logging.Log("dispatch: review by %s outside the review exemption launched with a recorded human approval", g.agent)
+		return nil
 	}
 	if cwd, err := os.Getwd(); err == nil {
 		dirs = append(dirs, cwd)

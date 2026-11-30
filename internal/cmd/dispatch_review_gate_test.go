@@ -24,6 +24,8 @@ type gateStubs struct {
 	// project-local file; "*" means every dir.
 	local    []string
 	resolved [][]string
+	// args is the dispatch argv the CLI sees; nil means gateArgs.
+	args []string
 }
 
 const gateWindow = "@7"
@@ -38,7 +40,12 @@ func stubReviewerGate(t *testing.T, g *gateStubs) {
 	})
 	callerIsAgentSession = func() bool { return g.agentSession }
 	approvalWindowID = func() string { return gateWindow }
-	dispatchArgs = func() []string { return gateArgs }
+	dispatchArgs = func() []string {
+		if g.args != nil {
+			return g.args
+		}
+		return gateArgs
+	}
 	loadGateConfig = func() *config.Config { return &config.Config{DispatchApproval: g.mode} }
 	reviewerResolution = func(_ *config.Config, name string, dirs ...string) agent.GlobalCheck {
 		g.resolved = append(g.resolved, dirs)
@@ -115,8 +122,24 @@ func TestDispatchReviewPR_ReviewerApproval(t *testing.T) {
 			gate: gateStubs{agentSession: false, local: []string{"*"}}, approval: -1},
 		{name: "dispatch_approval off is not checked",
 			gate: gateStubs{agentSession: true, local: []string{"*"}, mode: config.DispatchApprovalOff}, approval: -1},
-		{name: "other agents are not checked",
-			gate: gateStubs{agentSession: true, local: []string{"*"}}, agent: "other-reviewer", approval: -1},
+		{name: "other agent without approval is refused",
+			gate: gateStubs{agentSession: true}, agent: "other-reviewer", approval: -1,
+			wantErr: "not a plain code-reviewer review"},
+		{name: "other agent with approval launches and consumes it",
+			gate: gateStubs{agentSession: true}, agent: "other-reviewer", approval: 0, wantConsumed: true},
+		{name: "other agent from a plain shell is not checked",
+			gate: gateStubs{agentSession: false}, agent: "other-reviewer", approval: -1},
+		{name: "other agent under dispatch_approval off is not checked",
+			gate: gateStubs{agentSession: true, mode: config.DispatchApprovalOff}, agent: "other-reviewer", approval: -1},
+		// Words a wrapper appended after the hook looked (xargs, find -exec).
+		{name: "appended --agent without approval is refused",
+			gate: gateStubs{agentSession: true, args: []string{"--review-pr", "42", "-a", "go-engineer"}}, agent: "go-engineer", approval: -1,
+			wantErr: "not a plain code-reviewer review"},
+		{name: "appended flag outside the exemption is refused",
+			gate: gateStubs{agentSession: true, args: []string{"--review-pr", "42", "--no-worktree"}}, approval: -1,
+			wantErr: "not a plain code-reviewer review"},
+		{name: "exempt review argv with global reviewer launches",
+			gate: gateStubs{agentSession: true, args: []string{"--review-pr", "42", "--model", "sonnet", "--wait"}}, approval: -1},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

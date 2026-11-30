@@ -729,6 +729,11 @@ func checkGlobalDenyListIn(command, cwd string) string {
 	if reason := checkConfigTamper(command); reason != "" {
 		return reason
 	}
+	// An alias can run a gated command (or a tamper write) out of sight of
+	// every word-scanning rule above and the approval gates below.
+	if reason := checkAliasTricks(command); reason != "" {
+		return reason
+	}
 	// Last, so a go run that tampers with serve or cron gets that reason.
 	return checkGoRunAgentctl(command, cwd)
 }
