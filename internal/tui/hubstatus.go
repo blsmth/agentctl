@@ -343,7 +343,7 @@ func hubStatusLine(st *hubStatus, w int, now time.Time) (string, []hubLinkSpan) 
 	)
 	if needs := hubStatusNeeds(st, 1000); needs != "" {
 		if room := rest - hubStatusGap; room >= hubStatusNeedsMin {
-			mid, midW = hubStatusNeeds(st, room), 0
+			mid = hubStatusNeeds(st, room)
 			midW = lipgloss.Width(mid)
 			rest -= midW + hubStatusGap
 		}
