@@ -312,21 +312,20 @@ published for one release.
 Layout (one row, `hubStatusLayout`), left to right:
 1. **State pill:** the state as a reverse-video pill (`● WORKING`, `⏸ BLOCKED`,
    `✓ DONE`, `✓ YOUR TURN` for a bare window at a turn end, `○ IDLE`) with its
-   age from `StateSince` right after it. The age is dim, and from one hour on
+   age from `StateSince` after it, set off by a plain space. The age is dim, and from one hour on
    in any state but working it turns the attention colour. On a very narrow
    pane the pill sheds the state word, then the age; it is never dropped.
 2. `role · title`: the role chip (review, fix, build, ...) when the row has
    one, then the title in bold.
 3. One middle slot. A blocked row with a pending tool (`Row.PendingTool`, set
    only while blocked) or a row with a specific attention reason shows bold
-   `needs you ▸ <tool>  <detail>` (the detail flattened, ANSI-sanitised); any
+   `▸ <tool>  <detail>` (the detail flattened, ANSI-sanitised; the pill already says it needs you). It is sized first, to its full width, and the facts get what is left; the recap, by contrast, takes what the facts leave; any
    other row shows the first sentence of its recap, dim (an untitled row, whose
    title is the recap's first sentence, shows the next one; with no recap an
    idle or your-turn row says `Waiting on you since <15:04 | yesterday 04:10 |
    Jan 2>`, a working row its note, if any; never filler). Truncated with an
    ellipsis, never wrapped.
-4. The facts at the right edge, joined by ` │ `: `#ticket`, agent base name
-   (only when it differs from the title), `PR #N` (an OSC 8 link, underlined in
+4. The facts at the right edge, joined by ` │ `: `#ticket`, `PR #N` (an OSC 8 link, underlined in
    the link colour like the ticket when it is clickable; only the `PR #N` text
    is the click target), its CI chip (`✓` all checks passed, green; `✗` any
    failed, red; `…` pending, dim; nothing when unknown), then `· changes |
@@ -343,7 +342,7 @@ session length, branch and account usage are not shown either: the viewer
 right below carries Claude Code's statusline with them.
 
 When the line is short, things go in this order: the middle slot first, then
-facts (the cron job's fire time, the verdict, the agent, the parent cut to 16
+facts (the cron job's fire time, the verdict, the parent cut to 16
 columns and then gone, backend/account), and if even the ticket, PR, cron job
 and sub-agent dots do not fit beside the whole title, all the facts; the title
 is cut (with an ellipsis) last. A fact is never cut mid-word. A left click on

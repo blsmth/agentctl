@@ -60,7 +60,7 @@ func TestHubStatusMatrix(t *testing.T) {
 					if strings.Contains(first, "nothing to summarise") || strings.Contains(first, "\x1b") {
 						t.Errorf("filler or raw escape in %q", first)
 					}
-					if w >= 100 && st.PendingTool != "" && !strings.Contains(first, "needs you ▸ Bash") {
+					if w >= 100 && st.PendingTool != "" && !strings.Contains(first, "▸ Bash") {
 						t.Errorf("needs-you lost: %q", first)
 					}
 					if w >= 100 && name == "your turn no recap" && !strings.Contains(first, "Waiting on you") {
@@ -111,18 +111,18 @@ func TestHubStatusNeedsWinsMiddleSlot(t *testing.T) {
 	st := matrixStatuses()["blocked with tool"]
 	st.Detail.Recap = "A recap that must lose to the needs-you text."
 	got := renderPlain(st, 190, 1)[0]
-	if !strings.Contains(got, "needs you ▸ Bash  rm -rf node_modules && pnpm") || strings.Contains(got, "A recap") {
+	if !strings.Contains(got, "▸ Bash  rm -rf node_modules && pnpm") || strings.Contains(got, "A recap") {
 		t.Errorf("blocked line = %q", got)
 	}
 	// Needs-you text is bold, the recap is not.
 	sel := HubSelection{Session: "s", WindowID: "@1", RuntimeDir: "/p", Status: st}
-	if raw := renderHubStatus(sel, false, 190, 1, statusNow); !strings.Contains(raw, fleetBlockedStyle.Bold(true).Render("needs you ▸ Bash")) {
+	if raw := renderHubStatus(sel, false, 190, 1, statusNow); !strings.Contains(raw, fleetBlockedStyle.Bold(true).Render("▸ Bash")) {
 		t.Errorf("needs-you not bold: %q", raw)
 	}
 	// Attention without a pending tool is the same slot.
 	att := layoutStatus()
 	att.Attention = "ci failing: build"
-	if got := renderPlain(att, 190, 1)[0]; !strings.Contains(got, "needs you ▸ ci failing: build") || strings.Contains(got, "Moving") {
+	if got := renderPlain(att, 190, 1)[0]; !strings.Contains(got, "▸ ci failing: build") || strings.Contains(got, "Moving") {
 		t.Errorf("attention line = %q", got)
 	}
 	// The slot is cut with an ellipsis, never wrapped.
@@ -215,5 +215,42 @@ func TestHubStatusLegacyHasNoFiller(t *testing.T) {
 	st := &hubStatus{Glyph: "●", Title: "Old"}
 	if all := strings.Join(renderPlain(st, 60, 1), "\n"); strings.Contains(all, "nothing to summarise") {
 		t.Errorf("legacy filler:\n%s", all)
+	}
+}
+
+// TestHubStatusNeedsSizedBeforeFacts checks a blocked row's reason is laid out
+// before the facts: tight, the facts go and the reason stays; wide, the full
+// reason shows before any fact appears.
+func TestHubStatusNeedsSizedBeforeFacts(t *testing.T) {
+	InitStyles()
+	st := matrixStatuses()["blocked with tool"]
+	st.PendingToolDetail = "rm -rf node_modules && pnpm install --frozen-lockfile"
+	got := renderPlain(st, 70, 1)[0]
+	if !strings.Contains(got, "▸ Bash  rm -rf") || strings.Contains(got, "#42") || strings.Contains(got, "PR #7") {
+		t.Errorf("70 cols: %q, want the tool and some detail and no facts", got)
+	}
+	// The reason's full width is shown before any fact appears.
+	full := lipgloss.Width("▸ Bash  " + st.PendingToolDetail)
+	for w := 1; w <= 190; w++ {
+		line := renderPlain(st, w, 1)[0]
+		if strings.Contains(line, "PR #7") && !strings.Contains(line, st.PendingToolDetail) {
+			t.Fatalf("w=%d: a fact before the full reason (need %d cols for it): %q", w, full, line)
+		}
+	}
+	if got := renderPlain(st, 190, 1)[0]; !strings.Contains(got, "PR #7") {
+		t.Errorf("190 cols: facts lost: %q", got)
+	}
+}
+
+func TestHubStatusPillAgeSeparated(t *testing.T) {
+	InitStyles()
+	for _, w := range []int{40, 100} {
+		if got := renderPlain(layoutStatus(), w, 1)[0]; !strings.Contains(got, "WORKING  4m") && !strings.Contains(got, "●  4m") {
+			t.Errorf("w=%d: age not set off from the pill: %q", w, got)
+		}
+	}
+	pill, wid := hubStatusPill(layoutStatus(), 100, statusNow)
+	if wid != lipgloss.Width(ansi.Strip(pill)) {
+		t.Errorf("pill width %d, drawn %d", wid, lipgloss.Width(ansi.Strip(pill)))
 	}
 }

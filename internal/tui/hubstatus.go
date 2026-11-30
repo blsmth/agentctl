@@ -287,6 +287,9 @@ const hubStatusGap = 2
 // is dropped rather than shown as a stub.
 const hubStatusMidMin = 12
 
+// hubStatusNeedsMin is the least width a needs-you reason gets.
+const hubStatusNeedsMin = 8
+
 // hubStatusLayout is hubStatusLines plus the clickable spans of the facts. The
 // pane is one line, left to right: the state pill with its age, "role · title"
 // (the title in bold), a middle slot (the needs-you text in bold when the row
@@ -330,15 +333,30 @@ func hubStatusLine(st *hubStatus, w int, now time.Time) (string, []hubLinkSpan) 
 	}
 	title := renderRecapTitle(st.Title, fleetRecapWorkingStyle.Bold(true))
 
-	// Facts: whole segments only. A footer that had to be cut is dropped.
-	facts, factSpans, factsW := hubStatusFactsFit(st, rest-hubStatusGap, now)
-	room := rest
-	if factsW > 0 {
-		room -= factsW + hubStatusGap
-	}
-	mid, midW := "", 0
-	if room-hubStatusGap >= hubStatusMidMin {
-		mid, midW = hubStatusMiddle(st, room-hubStatusGap, false, now)
+	// A needs-you reason is sized first, to its full width, and the facts get
+	// what is left; the recap goes last, in what the facts leave. Facts are
+	// whole segments only: a footer that had to be cut is dropped.
+	var (
+		mid, facts   string
+		midW, factsW int
+		factSpans    []footSpan
+	)
+	if needs := hubStatusNeeds(st, 1000); needs != "" {
+		if room := rest - hubStatusGap; room >= hubStatusNeedsMin {
+			mid, midW = hubStatusNeeds(st, room), 0
+			midW = lipgloss.Width(mid)
+			rest -= midW + hubStatusGap
+		}
+		facts, factSpans, factsW = hubStatusFactsFit(st, rest-hubStatusGap, now)
+	} else {
+		facts, factSpans, factsW = hubStatusFactsFit(st, rest-hubStatusGap, now)
+		room := rest
+		if factsW > 0 {
+			room -= factsW + hubStatusGap
+		}
+		if room-hubStatusGap >= hubStatusMidMin {
+			mid, midW = hubStatusMiddle(st, room-hubStatusGap, false, now)
+		}
 	}
 	line := head + title
 	used := headW + titleW
@@ -415,8 +433,8 @@ func hubStatusPill(st *hubStatus, tw int, now time.Time) (string, int) {
 		out = gs.Bold(true).Reverse(true).Render(body)
 		outW = lipgloss.Width(body)
 		if v.age && age != "" {
-			out += ageStyle.Render(age)
-			outW += lipgloss.Width(age)
+			out += " " + ageStyle.Render(age)
+			outW += 1 + lipgloss.Width(age)
 		}
 		if tw-outW-hubStatusGap >= fleetMinRecapWidth {
 			break
@@ -481,13 +499,13 @@ func afterFirstSentence(s string) string {
 	return strings.TrimLeft(flat[len(first):], ".!? ")
 }
 
-// hubStatusNeeds is the "needs you ▸ <tool>  <detail>" line, in bold: for a
+// hubStatusNeeds is the "▸ <tool>  <detail>" line, in bold: for a
 // blocked row with a pending tool, else for a specific attention reason ("" for
 // neither: a blocked row with nothing pending just says blocked). The detail
 // is untrusted: flattened to one line, escape sequences and control characters
 // removed, then end-truncated by display width.
 func hubStatusNeeds(st *hubStatus, tw int) string {
-	const label = "needs you ▸ "
+	const label = "▸ "
 	if st.State == "blocked" && st.PendingTool != "" {
 		head := label + fleet.PendingLabel(st.PendingTool)
 		out := fleetBlockedStyle.Bold(true).Render(truncateToWidth(head, tw))

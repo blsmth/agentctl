@@ -68,7 +68,7 @@ func TestRenderHubStatus(t *testing.T) {
 		t.Errorf("line is %d wide, over %d: %q", lipgloss.Width(lines[0]), w, ansi.Strip(lines[0]))
 	}
 	plain := ansi.Strip(out)
-	for _, want := range []string{"● WORKING", "Status pane", "Moving the selected row", "#42 │ go-engineer"} {
+	for _, want := range []string{"● WORKING", "Status pane", "Moving the selected row", "#42"} {
 		if !strings.Contains(plain, want) {
 			t.Errorf("missing %q in:\n%s", want, plain)
 		}

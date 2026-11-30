@@ -79,7 +79,7 @@ func hubStatusFooterCut(st *hubStatus, tw int, now time.Time) (string, []footSpa
 		func(p *footPlan) { p.parent = 2 },
 		func(p *footPlan) { p.dropExtra = true },
 	}
-	var plan footPlan
+	plan := footPlan{dropAgent: true} // the agent name costs recap room on one line
 	sep := hubStatusDim.Render(hubStatusFooterSep)
 	sepW := lipgloss.Width(hubStatusFooterSep)
 	for i := 0; ; i++ {
