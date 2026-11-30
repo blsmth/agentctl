@@ -197,6 +197,32 @@ func scopeBlock(summaryPath string) string {
 	return b.String()
 }
 
+// ScopePaths are the files and dirs an improve session may write, as scopeBlock
+// describes them: every account's agents, shared, CLAUDE.md and settings.json,
+// agentctl's global config file and templates dir, the improve runs dir, and
+// projectDir's .claude/agents. Paths that cannot be resolved are left out.
+func ScopePaths(projectDir string) []string {
+	var out []string
+	for _, a := range claudehome.All() {
+		out = append(out,
+			filepath.Join(a.Dir, "agents"), filepath.Join(a.Dir, "shared"),
+			filepath.Join(a.Dir, "CLAUDE.md"), filepath.Join(a.Dir, "settings.json"))
+	}
+	if p, err := config.GlobalFilePath(); err == nil {
+		out = append(out, p)
+	}
+	if d, err := prompttemplate.GlobalDir(); err == nil {
+		out = append(out, d)
+	}
+	if d, err := improverun.RunsDir(); err == nil {
+		out = append(out, d)
+	}
+	if projectDir != "" {
+		out = append(out, filepath.Join(projectDir, ".claude", "agents"))
+	}
+	return out
+}
+
 // buildFocusBlock returns the improvement-focus fragment: a themed directive
 // when the caller specified one, otherwise generic guidance.
 func buildFocusBlock(theme string) string {

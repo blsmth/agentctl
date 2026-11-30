@@ -100,11 +100,20 @@ func Dir(id string) (string, error) {
 	if id == "" || strings.ContainsAny(id, "/\\") || id == "." || id == ".." {
 		return "", fmt.Errorf("invalid run id %q", id)
 	}
+	root, err := RunsDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(root, id), nil
+}
+
+// RunsDir is the directory holding every run's dir.
+func RunsDir() (string, error) {
 	sd, err := stateDir()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(sd, "improve", id), nil
+	return filepath.Join(sd, "improve"), nil
 }
 
 // SummaryPath is where the session writes its rationale.

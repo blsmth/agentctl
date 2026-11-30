@@ -19,6 +19,7 @@ import (
 	"github.com/blsmth/agentctl/internal/auditnarrate"
 	"github.com/blsmth/agentctl/internal/claudehome"
 	"github.com/blsmth/agentctl/internal/config"
+	"github.com/blsmth/agentctl/internal/improve"
 	"github.com/blsmth/agentctl/internal/logging"
 	"github.com/blsmth/agentctl/internal/logstream"
 	"github.com/blsmth/agentctl/internal/paths"
@@ -54,6 +55,7 @@ var (
 	}
 	reportLoc                   = func() *time.Location { return time.Local }
 	reportAllowedDirs           = claudeManagedDirs
+	reportImproveScope          = improve.ScopePaths
 	reportNarrator              = auditnarrate.New
 	reportNoteErr     io.Writer = os.Stderr
 )
@@ -207,6 +209,9 @@ func auditTranscript(path string, s sessions.Session) (*sessionaudit.Report, err
 	}
 	p.AllowedDirs = reportAllowedDirs()
 	id, cwd := transcriptIdentity(entries, path)
+	if agent := sessionAgent(entries, s); agent == improve.DefaultFleetAgent {
+		p.AllowedDirs = append(p.AllowedDirs, reportImproveScope(projectRoot(cwd))...)
+	}
 	if s.ID == "" {
 		s.ID = id
 	}
@@ -259,6 +264,31 @@ func transcriptIdentity(entries []logstream.Entry, path string) (id, cwd string)
 		id = transcript.SessionIDFromLog(filepath.Base(path))
 	}
 	return id, cwd
+}
+
+// sessionAgent is the scanned agent, else the transcript's agentSetting.
+func sessionAgent(entries []logstream.Entry, s sessions.Session) string {
+	if s.Agent != "" {
+		return s.Agent
+	}
+	for _, e := range entries {
+		if e.Raw == nil {
+			continue
+		}
+		if a, _ := e.Raw["agentSetting"].(string); a != "" {
+			return a
+		}
+	}
+	return ""
+}
+
+// projectRoot is cwd with any /.worktrees/ suffix cut off, "" for no cwd.
+func projectRoot(cwd string) string {
+	root := strings.TrimRight(cwd, "/")
+	if i := strings.Index(root, "/.worktrees/"); i > 0 {
+		root = root[:i]
+	}
+	return root
 }
 
 func isPiTranscript(entries []logstream.Entry) bool {

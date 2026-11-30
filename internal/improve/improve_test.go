@@ -367,3 +367,18 @@ func TestPromptScopeAndRationalePath(t *testing.T) {
 		}
 	}
 }
+
+func TestScopePaths(t *testing.T) {
+	got := ScopePaths("/repo")
+	if len(got) == 0 || got[len(got)-1] != "/repo/.claude/agents" {
+		t.Fatalf("ScopePaths = %v", got)
+	}
+	for _, p := range got {
+		if !filepath.IsAbs(p) {
+			t.Errorf("relative path %q", p)
+		}
+	}
+	if len(ScopePaths("")) != len(got)-1 {
+		t.Error("empty project dir should add no project path")
+	}
+}
