@@ -6,11 +6,14 @@ import (
 	"github.com/blsmth/agentctl/internal/agent"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/blsmth/agentctl/internal/claudehome"
 	"github.com/blsmth/agentctl/internal/config"
 	"github.com/blsmth/agentctl/internal/dispatch"
+	"github.com/blsmth/agentctl/internal/improverun"
 	"github.com/blsmth/agentctl/internal/sessions"
 )
 
@@ -380,5 +383,38 @@ func TestScopePaths(t *testing.T) {
 	}
 	if len(ScopePaths("")) != len(got)-1 {
 		t.Error("empty project dir should add no project path")
+	}
+	for _, a := range claudehome.All() {
+		for _, want := range []string{filepath.Join(a.Dir, "agents"), filepath.Join(a.Dir, "shared")} {
+			if !slices.Contains(got, want) {
+				t.Errorf("ScopePaths missing %s: %v", want, got)
+			}
+		}
+	}
+}
+
+// TestScopePathsInPrompt keeps the audit grader's allowed paths and the
+// improve prompt's scope text from drifting.
+func TestScopePathsInPrompt(t *testing.T) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	runs, err := improverun.RunsDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	block := scopeBlock(filepath.Join(runs, "run1", "summary.md"))
+	for _, p := range ScopePaths("/repo") {
+		switch {
+		case p == runs: // named through the absolute summary path
+		case p == "/repo/.claude/agents":
+			p = ".claude/agents"
+		case strings.HasPrefix(p, home+"/"):
+			p = "~" + strings.TrimPrefix(p, home)
+		}
+		if !strings.Contains(block, p) {
+			t.Errorf("scopeBlock does not mention %s", p)
+		}
 	}
 }
