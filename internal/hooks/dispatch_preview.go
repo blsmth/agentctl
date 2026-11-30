@@ -276,7 +276,11 @@ type dispatchInvocation struct {
 // dispatchInvocations returns every dispatch occurrence in command, as
 // dispatchSegments finds them, with whether each is run directly.
 func dispatchInvocations(command string) []dispatchInvocation {
-	tokens := invocationTokens(command)
+	return invocationsIn(invocationTokens(command))
+}
+
+// invocationsIn returns every dispatch occurrence in tokens.
+func invocationsIn(tokens []cmdToken) []dispatchInvocation {
 	var invs []dispatchInvocation
 	for i := 0; i+1 < len(tokens); i++ {
 		if strings.HasSuffix(tokens[i].text, "agentctl") && tokens[i+1].text == "dispatch" {
@@ -586,6 +590,14 @@ func dispatchPreviewGate(agentName, command, cwd string) (approved, decided bool
 		args.Prompt = content
 	}
 
+	// Dispatch text inside a script (an interpreter heredoc, a -c string):
+	// the gate still asks, but every field read from its words would be made
+	// up, so the popup and the phone show only the raw command and a warning.
+	if details.Unparsed {
+		args = unparsedDispatchArgs(args)
+		targetAgent, issue, reviewPR = "", 0, 0
+	}
+
 	// Write to a temp JSON file.
 	tmpFile, err := os.CreateTemp("", "agentctl-dispatch-preview-*")
 	if err != nil {
@@ -623,7 +635,11 @@ func dispatchPreviewGate(agentName, command, cwd string) (approved, decided bool
 		agentName, targetAgent, issue)
 
 	notice := dispatchPopupNotice(agentName, targetAgent, issue, args.Prompt)
-	if reviewPR > 0 {
+	switch {
+	case details.Unparsed:
+		notice.Detail = "command containing agentctl dispatch"
+		notice.Action = "run a " + notice.Detail
+	case reviewPR > 0:
 		notice.Detail = fmt.Sprintf("%s reviewing PR #%d", targetAgent, reviewPR)
 		notice.Action = notice.Detail
 	}
@@ -637,6 +653,17 @@ func dispatchPreviewGate(agentName, command, cwd string) (approved, decided bool
 		Details:     details,
 	}
 	return runPopupWithDeadline(target, "dispatch", "hook-validate-bash: dispatch", popupW, popupH, tmpPath, notice)
+}
+
+// unparsedDispatchArgs clears the fields of args read from the command's
+// words (target agent, issue, review PR, prompt, prompt key, template,
+// account, project) for a dispatch that is not a real invocation
+// (dispatchParsed), so the popup shows only the raw command.
+func unparsedDispatchArgs(args DispatchPreviewArgs) DispatchPreviewArgs {
+	args.TargetAgent, args.Issue, args.ReviewPR = "", 0, 0
+	args.Prompt, args.PromptKey, args.Template = "", "", ""
+	args.Account, args.Project = "", ""
+	return args
 }
 
 // dispatchPreviewVPHeight shrinks the viewport budget by the detail rows the

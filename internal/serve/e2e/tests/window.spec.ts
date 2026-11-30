@@ -513,6 +513,33 @@ test("a dispatch approval shows where and how the agent runs, and folds a long p
   expect(actions[0]).toMatchObject({ kind: "approval", id, decision: "allow" });
 });
 
+test("an unparsed dispatch shows a warning and the raw command, never made-up fields", async ({ page, control }) => {
+  const command = [
+    "cd internal/hooks && python3 - <<'EOF'",
+    "p='zz_probe_test.go'",
+    "new='''",
+    "        \"aliases[x]='agentctl dispatch -a go-engineer -p hi'\\neval x\",",
+    "'''",
+    "EOF",
+  ].join("\n");
+  const id = await control.openApproval({
+    kind: "dispatch", session: SHOP, window_id: "@14", asking_agent: "code-reviewer", command, details: { unparsed: true },
+  });
+  await page.goto(`/#/approvals/${id}`);
+  const card = page.locator("section.approval");
+  await expect(card.locator(".approval-head strong")).toHaveText("code-reviewer wants to run a command containing agentctl dispatch");
+  const warning = card.locator('.approval-row[data-row="warning"]');
+  await expect(warning.locator(".approval-flag")).toHaveText("dispatch text inside a script; fields not shown");
+  await expect(card.locator(".approval-row")).toHaveCount(1);
+  await expect(card.getByText("target")).toHaveCount(0);
+  await expect(card.locator("pre.approval-text")).toHaveText(command);
+  if (process.env.UNPARSED_SHOT) await card.screenshot({ path: process.env.UNPARSED_SHOT });
+
+  // Only the raw command to go on: approving asks for confirmation.
+  await card.getByRole("button", { name: "Approve…" }).tap();
+  await expect(sheet(page)).toHaveCount(1);
+});
+
 test("a cron window says which job started it", async ({ page, control }) => {
   const groups = await control.fleet();
   groups[0].windows.push({ id: "@16", index: 6, agent: "triage", state: "idle", mode: "adhoc", scheduled_by: "nightly-triage", activity: "triaged 3 issues" });

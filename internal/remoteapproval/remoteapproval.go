@@ -134,6 +134,12 @@ type Details struct {
 	// Template is the prompt template a dispatch runs (`dispatch --template`)
 	// or a template command changes; "" otherwise.
 	Template string `json:"template"`
+	// Unparsed is set when the approval gate matched dispatch text that is
+	// not a top-level invocation (inside an interpreter heredoc, a -c
+	// string, eval text): no field could be read from a real argv, so every
+	// other field is empty and the phone and popup show only a warning and
+	// the raw command.
+	Unparsed bool `json:"unparsed"`
 }
 
 // Cancel withdraws a remote approval (the laptop answered, or the hook gave
