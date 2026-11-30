@@ -101,14 +101,12 @@ type hubStatus struct {
 	// in by the status pane itself and never published.
 	Verdict string `json:"-"`
 
-	// SessionID and LogPath name the selected session's transcript, which the
-	// pane reads for its activity sparkline (hubstatus_activity.go).
+	// SessionID and LogPath name the selected session's transcript.
 	SessionID string `json:"session_id,omitempty"`
 	LogPath   string `json:"log_path,omitempty"`
 
 	// Live signals the pane attaches before rendering; never published.
-	activity []time.Time // tool-call times in the sparkline window
-	ci       ciResult    // the PR head's CI state
+	ci ciResult // the PR head's CI state
 }
 
 // hubStatusFor builds the status pane content for row r; groups resolve the

@@ -31,10 +31,10 @@ func matrixStatuses() map[string]*hubStatus {
 func TestHubStatusMatrix(t *testing.T) {
 	InitStyles()
 	// Statusline fields never appear in the pane.
-	banned := []string{"opus", "sonnet", "ctx", "context", "cost", "$", "branch", "agent/", "usage"}
+	banned := []string{"opus", "sonnet", "ctx", "context", "cost", "$", "branch", "agent/", "usage", "apppack", "agentctl"}
 	for name, st := range matrixStatuses() {
-		for _, w := range []int{40, 70, 100} {
-			for h := 1; h <= 6; h++ {
+		for _, w := range []int{20, 40, 70, 100, 170} {
+			for h := 1; h <= 3; h++ {
 				t.Run(fmt.Sprintf("%s/w%d/h%d", name, w, h), func(t *testing.T) {
 					lines := renderPlain(st, w, h)
 					if len(lines) != h {
@@ -44,36 +44,27 @@ func TestHubStatusMatrix(t *testing.T) {
 						if lipgloss.Width(l) > w {
 							t.Errorf("line %d is %d wide, over %d: %q", i, lipgloss.Width(l), w, l)
 						}
+						if i > 0 && strings.TrimSpace(l) != "" {
+							t.Errorf("line %d not blank: %q", i, l)
+						}
 					}
-					all := strings.Join(lines, "\n")
-					if !strings.Contains(lines[0], "▌") || !strings.Contains(lines[0], st.Title[:min(len(st.Title), 6)]) {
-						t.Errorf("title row lacks gutter or title: %q", lines[0])
-					}
-					if h > 1 && strings.Contains(lines[0], st.Glyph) {
-						t.Errorf("state glyph on the title row of a %d-row pane: %q", h, lines[0])
-					}
-					// The pill is right-aligned on the last row, for every height.
-					last := lines[h-1]
-					at := strings.LastIndex(last, st.Glyph)
-					if at < 0 || lipgloss.Width(last[:at]) < w/2 {
-						t.Errorf("state pill not at the right of the last row: %q", last)
-					}
-					if tw := lipgloss.Width(strings.TrimRight(last, " ")); tw < w-2 || tw > w-1 {
-						t.Errorf("last row ends at %d, not flush right of %d: %q", tw, w, last)
+					first := lines[0]
+					if !strings.HasPrefix(first, " "+st.Glyph) && !strings.HasPrefix(first, st.Glyph) {
+						t.Errorf("state pill not first: %q", first)
 					}
 					for _, b := range banned {
-						if strings.Contains(strings.ToLower(all), b) {
-							t.Errorf("statusline field %q in:\n%s", b, all)
+						if strings.Contains(strings.ToLower(first), b) {
+							t.Errorf("dropped or statusline field %q in %q", b, first)
 						}
 					}
-					if strings.Contains(all, "nothing to summarise") || strings.Contains(all, "\x1b") {
-						t.Errorf("filler or raw escape in:\n%s", all)
+					if strings.Contains(first, "nothing to summarise") || strings.Contains(first, "\x1b") {
+						t.Errorf("filler or raw escape in %q", first)
 					}
-					if st.PendingTool != "" && h >= 2 && !strings.Contains(lines[1], "needs you ▸ Bash") {
-						t.Errorf("needs-you line lost at h=%d:\n%s", h, all)
+					if w >= 100 && st.PendingTool != "" && !strings.Contains(first, "▸ Bash") {
+						t.Errorf("needs-you lost: %q", first)
 					}
-					if name == "your turn no recap" && h >= 2 && !strings.Contains(lines[1], "Waiting on you") {
-						t.Errorf("waiting line missing:\n%s", all)
+					if w >= 100 && name == "your turn no recap" && !strings.Contains(first, "Waiting on you") {
+						t.Errorf("waiting text missing: %q", first)
 					}
 				})
 			}
@@ -81,83 +72,62 @@ func TestHubStatusMatrix(t *testing.T) {
 	}
 }
 
-// TestHubStatusPillCornerClickSpans checks that the PR and ticket click spans
-// cover exactly what is drawn, at every size, including where the pill takes
-// width from the facts line.
-func TestHubStatusPillCornerClickSpans(t *testing.T) {
+// TestHubStatusClickSpans checks that the PR and ticket click spans are on row 0
+// and cover exactly what is drawn, at every width.
+func TestHubStatusClickSpans(t *testing.T) {
 	InitStyles()
 	for name, st := range matrixStatuses() {
-		for _, w := range []int{40, 70, 100} {
-			for h := 1; h <= 6; h++ {
-				t.Run(fmt.Sprintf("%s/w%d/h%d", name, w, h), func(t *testing.T) {
-					sel := HubSelection{Session: "s", WindowID: "@1", RuntimeDir: "/p", Status: st}
-					out, spans := renderHubStatusLayout(sel, false, w, h, statusNow)
-					lines := strings.Split(ansi.Strip(out), "\n")
-					for _, sp := range spans {
-						cells := ansi.Cut(lines[sp.y], sp.x0, sp.x1)
-						if sp.url == st.PRURL && !strings.HasPrefix(strings.TrimSpace(cells), "PR #") {
-							t.Errorf("PR span %+v covers %q in %q", sp, cells, lines[sp.y])
-						}
-						if sp.url == st.TicketURL && st.TicketURL != "" && !strings.HasPrefix(strings.TrimSpace(cells), "#") {
-							t.Errorf("ticket span %+v covers %q in %q", sp, cells, lines[sp.y])
-						}
+		for w := 30; w <= 180; w += 3 {
+			t.Run(fmt.Sprintf("%s/w%d", name, w), func(t *testing.T) {
+				sel := HubSelection{Session: "s", WindowID: "@1", RuntimeDir: "/p", Status: st}
+				out, spans := renderHubStatusLayout(sel, false, w, 1, statusNow)
+				line := ansi.Strip(out)
+				for _, sp := range spans {
+					if sp.y != 0 {
+						t.Errorf("span %+v not on row 0", sp)
 					}
-				})
-			}
+					cells := ansi.Cut(line, sp.x0, sp.x1)
+					if sp.url == st.PRURL && !strings.HasPrefix(strings.TrimSpace(cells), "PR #") {
+						t.Errorf("PR span %+v covers %q in %q", sp, cells, line)
+					}
+					if sp.url == st.TicketURL && st.TicketURL != "" && !strings.HasPrefix(strings.TrimSpace(cells), "#") {
+						t.Errorf("ticket span %+v covers %q in %q", sp, cells, line)
+					}
+				}
+			})
 		}
 	}
-}
-
-// TestHubStatusPillBeatsFacts squeezes the facts line against the pill on a
-// shared bottom row: the pill stays whole at the right, and the PR span still
-// matches what is drawn.
-func TestHubStatusPillBeatsFacts(t *testing.T) {
-	InitStyles()
+	// A PR link survives at a width where only the title and facts fit.
 	st := layoutStatus()
-	st.Detail.Recap = ""
 	sel := HubSelection{Session: "s", WindowID: "@1", RuntimeDir: "/p", Status: st}
-	for _, w := range []int{40, 50, 60, 70, 100} {
-		out, spans := renderHubStatusLayout(sel, false, w, 2, statusNow)
-		row := strings.Split(ansi.Strip(out), "\n")[1]
-		if !strings.Contains(row, "●") {
-			t.Errorf("w=%d: pill lost on the shared row: %q", w, row)
-		}
-		pillAt := strings.LastIndex(row, "●")
-		for _, sp := range spans {
-			got := strings.TrimSpace(ansi.Cut(row, sp.x0, sp.x1))
-			if sp.url == st.PRURL && got != "PR #7" {
-				t.Errorf("w=%d: PR span covers %q in %q", w, got, row)
-			}
-			if sp.x1+hubStatusPillGap > lipgloss.Width(row[:pillAt]) {
-				t.Errorf("w=%d: span %+v leaves under %d cells before the pill in %q", w, sp, hubStatusPillGap, row)
-			}
-		}
+	_, spans := renderHubStatusLayout(sel, false, 62, 1, statusNow)
+	if len(spans) == 0 || spans[0].url != st.PRURL {
+		t.Errorf("no PR span at w=62: %+v", spans)
 	}
 }
 
-func TestHubStatusNeedsSurvivesTightRows(t *testing.T) {
+func TestHubStatusNeedsWinsMiddleSlot(t *testing.T) {
 	InitStyles()
 	st := matrixStatuses()["blocked with tool"]
-	for h := 2; h <= 3; h++ {
-		lines := renderPlain(st, 70, h)
-		if !strings.Contains(lines[1], "needs you ▸ Bash  rm -rf node_modules && pnpm") {
-			t.Errorf("h=%d needs line = %q", h, lines[1])
-		}
+	st.Detail.Recap = "A recap that must lose to the needs-you text."
+	got := renderPlain(st, 190, 1)[0]
+	if !strings.Contains(got, "▸ Bash  rm -rf node_modules && pnpm") || strings.Contains(got, "A recap") {
+		t.Errorf("blocked line = %q", got)
 	}
-	// Attention without a pending tool is the same line.
+	// Needs-you text is bold, the recap is not.
+	sel := HubSelection{Session: "s", WindowID: "@1", RuntimeDir: "/p", Status: st}
+	if raw := renderHubStatus(sel, false, 190, 1, statusNow); !strings.Contains(raw, fleetBlockedStyle.Bold(true).Render("▸ Bash")) {
+		t.Errorf("needs-you not bold: %q", raw)
+	}
+	// Attention without a pending tool is the same slot.
 	att := layoutStatus()
 	att.Attention = "ci failing: build"
-	if got := renderPlain(att, 70, 2)[1]; !strings.Contains(got, "needs you ▸ ci failing: build") {
+	if got := renderPlain(att, 190, 1)[0]; !strings.Contains(got, "▸ ci failing: build") || strings.Contains(got, "Moving") {
 		t.Errorf("attention line = %q", got)
 	}
-}
-
-func TestHubStatusContentPacksUp(t *testing.T) {
-	InitStyles()
-	st := layoutStatus() // one-line recap, facts
-	lines := renderPlain(st, 100, 6)
-	if !strings.Contains(lines[2], "PR #7") || strings.TrimSpace(lines[3]) != "" {
-		t.Errorf("facts not directly under the recap:\n%s", strings.Join(lines, "\n"))
+	// The slot is cut with an ellipsis, never wrapped.
+	if got := renderPlain(st, 60, 2); lipgloss.Width(got[0]) > 60 || strings.TrimSpace(got[1]) != "" {
+		t.Errorf("wrapped or overflowed: %q", got)
 	}
 }
 
@@ -243,7 +213,44 @@ func TestHubStatusKidsDots(t *testing.T) {
 func TestHubStatusLegacyHasNoFiller(t *testing.T) {
 	InitStyles()
 	st := &hubStatus{Glyph: "●", Title: "Old"}
-	if all := strings.Join(renderPlain(st, 60, 4), "\n"); strings.Contains(all, "nothing to summarise") {
+	if all := strings.Join(renderPlain(st, 60, 1), "\n"); strings.Contains(all, "nothing to summarise") {
 		t.Errorf("legacy filler:\n%s", all)
+	}
+}
+
+// TestHubStatusNeedsSizedBeforeFacts checks a blocked row's reason is laid out
+// before the facts: tight, the facts go and the reason stays; wide, the full
+// reason shows before any fact appears.
+func TestHubStatusNeedsSizedBeforeFacts(t *testing.T) {
+	InitStyles()
+	st := matrixStatuses()["blocked with tool"]
+	st.PendingToolDetail = "rm -rf node_modules && pnpm install --frozen-lockfile"
+	got := renderPlain(st, 70, 1)[0]
+	if !strings.Contains(got, "▸ Bash  rm -rf") || strings.Contains(got, "#42") || strings.Contains(got, "PR #7") {
+		t.Errorf("70 cols: %q, want the tool and some detail and no facts", got)
+	}
+	// The reason's full width is shown before any fact appears.
+	full := lipgloss.Width("▸ Bash  " + st.PendingToolDetail)
+	for w := 1; w <= 190; w++ {
+		line := renderPlain(st, w, 1)[0]
+		if strings.Contains(line, "PR #7") && !strings.Contains(line, st.PendingToolDetail) {
+			t.Fatalf("w=%d: a fact before the full reason (need %d cols for it): %q", w, full, line)
+		}
+	}
+	if got := renderPlain(st, 190, 1)[0]; !strings.Contains(got, "PR #7") {
+		t.Errorf("190 cols: facts lost: %q", got)
+	}
+}
+
+func TestHubStatusPillAgeSeparated(t *testing.T) {
+	InitStyles()
+	for _, w := range []int{40, 100} {
+		if got := renderPlain(layoutStatus(), w, 1)[0]; !strings.Contains(got, "WORKING  4m") && !strings.Contains(got, "●  4m") {
+			t.Errorf("w=%d: age not set off from the pill: %q", w, got)
+		}
+	}
+	pill, wid := hubStatusPill(layoutStatus(), 100, statusNow)
+	if wid != lipgloss.Width(ansi.Strip(pill)) {
+		t.Errorf("pill width %d, drawn %d", wid, lipgloss.Width(ansi.Strip(pill)))
 	}
 }

@@ -51,69 +51,84 @@ func TestHubStatusLayout(t *testing.T) {
 	untitled := &hubStatus{Version: hubStatusVersion, Glyph: "●", Title: "Fixed the build", TitleFromRecap: true, State: "working",
 		Detail: rowDetailParts{Recap: "Fixed the build. Then added tests."}}
 
-	untitledLong := &hubStatus{Version: hubStatusVersion, Glyph: "●", TitleFromRecap: true, State: "working",
-		Title:  "Refactoring the authentication middleware to use the new session store",
-		Detail: rowDetailParts{Recap: "Refactoring the authentication middleware to use the new session store."}}
+	idleRecap := layoutStatus()
+	idleRecap.State, idleRecap.Glyph, idleRecap.PRNumber, idleRecap.PRURL = "idle", "○", 0, ""
+	idleRecap.Detail.Recap = "Moving the detail out of the hub list. Then it kept going."
+	withRole := layoutStatus()
+	withRole.Role = "review"
+	noPR := layoutStatus()
+	noPR.PRNumber, noPR.PRURL, noPR.Ticket, noPR.Agent, noPR.ParentTitle = 0, "", 0, "", ""
 
 	tests := []struct {
 		name    string
 		st      *hubStatus
-		w, h    int
-		want    []string // substrings of the plain output
+		w       int
+		want    []string // substrings of the plain line, in order
 		wantNot []string
-		rows    map[int]string // 0-based row index -> substring required there
 	}{
-		{"working wide", layoutStatus(), 166, 6,
-			[]string{"● WORKING", "4m", "agentctl", "#42 │ go-engineer │ PR #7 │ ← Fleet view overhaul work"},
-			[]string{"opus", "ctx", "$1", "47m", "issue-42"}, map[int]string{2: "← Fleet view", 5: "● WORKING 4m"}},
-		{"working 90", layoutStatus(), 90, 6, []string{"WORKING 4m", "agentctl", "#42 │ go-engineer │ PR #7"}, nil, map[int]string{2: "PR #7"}},
-		{"blocked with tool", blocked, 90, 6,
-			[]string{"BLOCKED", "needs you ▸ Bash  rm -rf node_modules"}, nil, map[int]string{1: "needs you", 2: "Moving", 3: "PR #7", 5: "⏸ BLOCKED"}},
-		{"blocked on folder trust", trust, 90, 6,
-			[]string{"needs you ▸ folder trust  /repo/.worktrees/agent-x"}, []string{"needs you ▸ trust"}, map[int]string{1: "folder trust"}},
-		{"blocked without tool", blockedNoTool, 90, 6, []string{"BLOCKED"}, []string{"needs you"}, nil},
-		{"cron no recap", cron, 90, 6, []string{"nightly", "no prompt yet", "⏲ nightly │ fired 3h"}, nil, map[int]string{2: "fired 3h"}},
-		{"done with PR", donePR, 90, 6, []string{"DONE", "PR #12"}, nil, map[int]string{2: "PR #12"}},
-		{"child tally", kids, 90, 6, []string{"⏸ ● ● │ acct work"}, nil, map[int]string{2: "acct work"}},
-		{"agent only shows its name", fresh, 60, 6, []string{"IDLE"}, []string{"ctx", "$", "│  │"}, nil},
-		{"agent differing from title", agentOnly, 90, 6, []string{"WORKING 4m", "Recap sentence", "go-engineer"}, nil, map[int]string{2: "go-engineer"}},
-		{"narrow 60", layoutStatus(), 60, 6, []string{"WORKING 4m", "PR #7"}, nil, map[int]string{2: "PR #7"}},
-		{"narrow 40", layoutStatus(), 40, 6, []string{"WORKING", "PR #7"}, nil, nil},
-		{"h=2 recap wins over facts", layoutStatus(), 90, 2, []string{"Moving the detail", "WORKING"}, []string{"PR #7"}, map[int]string{1: "WORKING"}},
-		{"h=1 title and pill", layoutStatus(), 90, 1, []string{"Status pane", "WORKING"}, []string{"Moving"}, map[int]string{0: "● WORKING"}},
-		{"h=2 needs wins over recap", blocked, 90, 2, []string{"needs you ▸ Bash", "BLOCKED"}, []string{"Moving", "PR #7"}, map[int]string{1: "BLOCKED"}},
-		{"h=3 needs then recap", blocked, 90, 3, []string{"needs you ▸ Bash", "Moving the detail"}, []string{"PR #7"}, map[int]string{1: "needs you", 2: "Moving"}},
-		{"untitled narrow keeps full recap", untitledLong, 40, 6, []string{"middleware to use the new session", "store."}, nil, nil},
-		{"untitled recap not repeated", untitled, 90, 6, []string{"Fixed the build", "Then added tests"}, nil, nil},
+		{"working wide", layoutStatus(), 190,
+			[]string{"● WORKING  4m", "Status pane", "Moving the detail out of the hub list into a pane", "#42 │ PR #7 │ ← Fleet view overhaul work"},
+			[]string{"go-engineer", "agentctl", "opus", "ctx", "$1", "▌"}},
+		{"blocked: needs-you beats the recap", blocked, 190,
+			[]string{"⏸ BLOCKED", "Status pane", "▸ Bash  rm -rf node_modules", "PR #7"}, []string{"Moving"}},
+		{"blocked on folder trust", trust, 190,
+			[]string{"▸ folder trust  /repo/.worktrees/agent-x"}, []string{"Moving"}},
+		{"blocked without a tool shows the recap", blockedNoTool, 190, []string{"BLOCKED", "Moving the detail"}, []string{"▸"}},
+		{"idle with recap", idleRecap, 150, []string{"IDLE", "Status pane", "Moving the detail out of the hub list"}, []string{"Then it kept going", "▸"}},
+		{"role chip", withRole, 100, []string{"WORKING", "review · Status pane"}, nil},
+		{"cron no recap", cron, 100, []string{"nightly", "no prompt yet", "⏲ nightly │ fired 3h"}, nil},
+		{"done with PR", donePR, 100, []string{"DONE", "PR #12"}, nil},
+		{"child tally", kids, 100, []string{"⏸ ● ● │ acct work"}, nil},
+		{"no PR", noPR, 100, []string{"WORKING", "Status pane", "Moving the detail"}, []string{"PR #"}},
+		{"agent only shows its name", fresh, 60, []string{"IDLE"}, []string{"ctx", "$", "│  │"}},
+		{"agent name is not a fact on the line", agentOnly, 100, []string{"WORKING  4m", "Recap sentence"}, []string{"go-engineer"}},
+		{"untitled recap not repeated", untitled, 100, []string{"Fixed the build", "Then added tests"}, nil},
+		// Narrow: the middle slot goes first, then facts, the title last.
+		{"narrow 1: middle slot dropped first", layoutStatus(), 62,
+			[]string{"WORKING  4m", "Status pane", "#42 │ PR #7"}, []string{"Moving", "go-engineer"}},
+		{"narrow 2: facts drop whole segments", layoutStatus(), 52,
+			[]string{"WORKING", "Status pane", "#42 │ PR #7"}, []string{"Moving", "go-engineer", "←"}},
+		{"narrow 3: then all facts, title kept", layoutStatus(), 30,
+			[]string{"WORKING", "Status pane"}, []string{"Moving", "PR #7", "#42"}},
+		{"narrow 4: title cut last", layoutStatus(), 12, []string{"…"}, []string{"Moving", "PR #7"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			lines := renderPlain(tt.st, tt.w, tt.h)
-			if len(lines) != tt.h {
-				t.Fatalf("%d lines, want %d", len(lines), tt.h)
+			lines := renderPlain(tt.st, tt.w, 1)
+			if len(lines) != 1 {
+				t.Fatalf("%d lines, want 1", len(lines))
 			}
-			for i, l := range lines {
-				if lipgloss.Width(l) > tt.w {
-					t.Errorf("line %d is %d wide, over %d: %q", i, lipgloss.Width(l), tt.w, l)
-				}
+			if lipgloss.Width(lines[0]) > tt.w {
+				t.Errorf("line is %d wide, over %d: %q", lipgloss.Width(lines[0]), tt.w, lines[0])
 			}
-			all := strings.Join(lines, "\n")
+			at := 0
 			for _, w := range tt.want {
-				if !strings.Contains(all, w) {
-					t.Errorf("missing %q in:\n%s", w, all)
+				i := strings.Index(lines[0][at:], w)
+				if i < 0 {
+					t.Errorf("missing %q (in order) in:\n%s", w, lines[0])
+					continue
 				}
+				at += i + len(w)
 			}
 			for _, w := range tt.wantNot {
-				if strings.Contains(all, w) {
-					t.Errorf("unexpected %q in:\n%s", w, all)
-				}
-			}
-			for i, want := range tt.rows {
-				if i >= len(lines) || !strings.Contains(lines[i], want) {
-					t.Errorf("row %d lacks %q:\n%s", i, want, all)
+				if strings.Contains(lines[0], w) {
+					t.Errorf("unexpected %q in:\n%s", w, lines[0])
 				}
 			}
 		})
+	}
+}
+
+func TestHubStatusLayoutTallerPaneStaysOneLine(t *testing.T) {
+	InitStyles()
+	lines := renderPlain(layoutStatus(), 100, 4)
+	if len(lines) != 4 || !strings.Contains(lines[0], "WORKING") {
+		t.Fatalf("lines = %q", lines)
+	}
+	for _, l := range lines[1:] {
+		if strings.TrimSpace(l) != "" {
+			t.Errorf("content below the line: %q", lines)
+		}
 	}
 }
 
@@ -126,9 +141,8 @@ func TestHubStatusFooterDropOrder(t *testing.T) {
 	if !strings.Contains(full, "⏸ ● ● │ acct work") {
 		t.Fatalf("full footer = %q", full)
 	}
-	// Whole facts go, never half of one: agent first, then the parent, then
-	// the account; each stays gone as the width shrinks.
-	markers := []string{"go-engineer", "←", "acct work"}
+	// Whole facts go, never half of one: the parent, then the account; each stays gone as the width shrinks.
+	markers := []string{"←", "acct work"}
 	gone := make([]int, len(markers)) // widest width at which each is absent
 	for w := 400; w >= 40; w-- {
 		got := ansi.Strip(hubStatusFooter(st, w, statusNow))
@@ -149,8 +163,11 @@ func TestHubStatusFooterDropOrder(t *testing.T) {
 			}
 		}
 	}
-	if gone[0] == 0 || gone[0] < gone[1] || gone[1] < gone[2] {
-		t.Errorf("drop widths agent=%d parent=%d account=%d, want agent first, then parent, then account", gone[0], gone[1], gone[2])
+	if gone[0] == 0 || gone[0] < gone[1] {
+		t.Errorf("drop widths parent=%d account=%d, want the parent first, then the account", gone[0], gone[1])
+	}
+	if strings.Contains(full, "go-engineer") {
+		t.Errorf("agent name in the one-line facts: %q", full)
 	}
 	// Overflowing never-drop facts are end-truncated.
 	st3 := &hubStatus{Version: hubStatusVersion, PRNumber: 1234, Ticket: 99, Extra: []string{"acct a-very-long-account-name"}}
@@ -192,10 +209,14 @@ func TestHubStatusPRHyperlink(t *testing.T) {
 func TestHubStatusLegacyBlockStillRenders(t *testing.T) {
 	InitStyles()
 	st := &hubStatus{Glyph: "●", Title: "Old", Project: "p", Chips: []string{"#1", "go-engineer"},
-		Detail: rowDetailParts{Recap: "recap text"}}
-	lines := renderPlain(st, 60, 6)
-	if !strings.Contains(lines[0], "Old") || !strings.Contains(strings.Join(lines, "\n"), "[#1] [go-engineer]") {
-		t.Errorf("legacy block lost content: %q", lines)
+		Detail: rowDetailParts{Recap: "recap text. More."}}
+	lines := renderPlain(st, 60, 1)
+	if len(lines) != 1 || !strings.Contains(lines[0], "● Old") || !strings.Contains(lines[0], "recap text") ||
+		strings.Contains(lines[0], "More") || strings.Contains(lines[0], "[#1]") {
+		t.Errorf("legacy block: %q", lines)
+	}
+	if narrow := renderPlain(st, 14, 1); lipgloss.Width(narrow[0]) > 14 || !strings.Contains(narrow[0], "Old") {
+		t.Errorf("narrow legacy block: %q", narrow)
 	}
 }
 

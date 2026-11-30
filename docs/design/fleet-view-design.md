@@ -281,25 +281,23 @@ resets the toggle. Quitting the hub process kills it, and it dies with the
 hub session. In the activity pane the mouse wheel scrolls the feed; a click
 focuses it (tmux), after which the HUD keys work.
 
-**Status pane.** The selected row's detail (title line, a "needs you" line
-when blocked, the recap, a facts footer when there are facts; never the activity line) shows in a
+**Status pane.** The selected row's state (state pill and age, role and title, the "needs you" text or the recap's first sentence, the facts; never the activity line) shows on one line in a
 pane stacked above the live viewer
 running `agentctl hub-status` (`HubStatusModel`, `internal/tui/hubstatus.go`;
 the hub side is `internal/tui/fleet_status.go`, the tmux side
 `internal/tmux/hubstatus.go`). It is a vertical split of the viewer pane
-(`split-window -v -b -d -l 6` on the viewer, so it stays in the viewer's
+(`split-window -v -b -d -l 1` on the viewer, so it stays in the viewer's
 column and the list and activity panes keep their full height), marked with
 the `@agentctl_status` pane option and found by it, never by index; only
-marked panes are resized or killed. Six rows hold the layout below, for
-seven viewer rows (with the divider); the nested
+marked panes are resized or killed. One row holds the layout below, so the viewer gives up two rows (with the divider); the nested
 viewer client simply gets a shorter terminal. Every show of the viewer
 ensures it (`tmux.EnsureHubStatusPane`, under the viewer mutex): an
 existing marked pane is reused, so a hot-reloaded hub never opens a second
 one, and a viewer recreated from scratch gets a fresh one (the stale pane is
 killed with the old viewer). `HideLiveViewer` kills it, so it closes
 whenever the viewer does (the activity pane taking the
-viewer's place, a failed show). Windows under 24 rows get none, and a
-window height change re-pins it to 6 rows (tmux spreads height changes over
+viewer's place, a failed show). Windows under 16 rows get none, and a
+window height change re-pins it to 1 row (tmux spreads height changes over
 the column). The content comes through the same `hub-selection.json` the
 activity pane follows: while either pane is open the hub publishes the
 selection with a `status` block built from the row's own helpers (`rowGlyph`,
@@ -311,71 +309,60 @@ its tick. New fields are additive and omitempty; a block without `v: 2`
 (an older hub) is laid out the old way from its `chips`, which are still
 published for one release.
 
-Layout (exactly the pane's rows, `hubStatusLines`), every row behind a
-one-column `▌` gutter bar in the state colour:
-1. Title: the title in bold, the project right-aligned and dim. A one-row
-   pane puts the state pill on this row too (see "State pill" below).
-   Left of the project, an activity sparkline: tool calls over the last 30
-   minutes (`▁▂▃▄▅▆▇█`, 15 cells of two minutes each, oldest left; a cell
-   with no call is a dim `▁`) and a dim `30m`. It is absent with no tool call
-   in the window or no transcript, never cuts the title, and is dropped
-   before anything else on the line: it shows only when the whole title still
-   fits beside it. See "Live signals" below.
-2. Only for a blocked row with a pending tool (`Row.PendingTool`, set only
-   while blocked) or a specific attention reason: bold
-   `needs you ▸ <tool>  <detail>`, one line, the detail flattened,
-   ANSI-sanitised and truncated by display width.
-3. The recap in the normal text colour, wrapped at up to 120 columns over the
-   free rows. With no recap: an idle or your-turn row says
-   `Waiting on you since <15:04 | yesterday 04:10 | Jan 2>`; a working row
-   shows its note, if any; never filler. Row priority when the pane is short:
-   title, needs-you, recap, facts. With one row left the recap wins over the
-   facts; the "needs you" line never yields to either.
-4. The facts, directly under the recap (the content packs upward), joined by
-   ` │ `: `#ticket`, agent base name (only when it differs from the title),
-   `PR #N` (an OSC 8 link, underlined in the link colour like the ticket when it is clickable; only the `PR #N` text is the click target), its CI chip (`✓` all checks passed, green; `✗` any failed, red; `…` pending, dim; nothing when unknown), then `· changes | needs you` from the latest BLOCKED / NEEDS-BRENDAN review verdict in `internal/verdicts`, cached by file mtime and looked up only when `pr_url` names the repo; approvals show nothing), `← <parent title>`; or `⏲ <job> │ fired <age>`
-   for a cron row; then one glyph per sub-agent in the hub rows' state colours, worst state first (blocked, needs attention, working, done, idle; the first 8, then `+N`, drawn from the published per-state counts), then a non-default backend / `acct <name>`
-   (`Extra` is empty for the defaults). Model, context, cost, session length,
-   branch and account usage are not shown: the viewer right below carries
-   Claude Code's statusline with them. Facts drop whole as the pane narrows:
-   when the cron job fired, the agent, the parent (cut to 16 columns, then
-   gone), then backend/account; the verdict goes before the agent. The PR, ticket, cron job and sub-agent dots
-   stay; if those overflow, the line is end-truncated. A left click on the PR
-   fact opens `pr_url`, on the ticket fact the issue URL (`ticket_url`), in the
-   browser (`open` / `xdg-open`); any other click hands focus to the viewer. The
-   pane is drawn on a tint halfway between the theme's base and surface colours
-   (none when the theme has no distinct surface), with secondary text picked to
-   reach a 4.5 contrast ratio on it; the project is dropped before the title is cut, every row padded to the full width.
-   **State pill:** the state as a reverse-video pill (`● WORKING`, `⏸ BLOCKED`,
+Layout (one row, `hubStatusLayout`), left to right:
+1. **State pill:** the state as a reverse-video pill (`● WORKING`, `⏸ BLOCKED`,
    `✓ DONE`, `✓ YOUR TURN` for a bare window at a turn end, `○ IDLE`) with its
-   age from `StateSince` right after it, flush right on the pane's last row
-   (one column in from the edge), not on the title row. The pane height is
-   fixed and content packs upward, so with blank rows the pill sits alone on
-   the last row; when the content reaches it the pill shares the row and the
-   row's text gives way: facts drop whole segments, the needs-you line and the
-   recap are truncated, with at least 2 cells before the pill. The pill always
-   wins and is never dropped; on a narrow pane it sheds the state word, then
-   the age. Click spans follow what is drawn after the drop. In a one-row pane
-   the title shares the row and is truncated first; in a two-row pane the
-   needs-you line shares row 2 and is truncated before the pill, never
-   dropped. The age is dim, and from one hour on in any state but working it
-   turns the attention colour.
-   An untitled row (title = the recap's first sentence, published as
-   `title_from_recap`) leaves that sentence out of the recap body, so it is
-   not printed twice. While it is open the list draws no inline
-detail lines, and `lineHeight` (scrolling, hit testing, the hover card)
-counts none; without it the inline expansion is back. Focus, keys and
-clicks in it are handed to the viewer pane, and the hub's `enter`/`tab`
-select the viewer by its marker rather than "next pane", which would be
-the status pane.
+   age from `StateSince` after it, set off by a plain space. The age is dim, and from one hour on
+   in any state but working it turns the attention colour. On a very narrow
+   pane the pill sheds the state word, then the age; it is never dropped.
+2. `role · title`: the role chip (review, fix, build, ...) when the row has
+   one, then the title in bold.
+3. One middle slot. A blocked row with a pending tool (`Row.PendingTool`, set
+   only while blocked) or a row with a specific attention reason shows bold
+   `▸ <tool>  <detail>` (the detail flattened, ANSI-sanitised; the pill already says it needs you). It is sized first, to its full width, and the facts get what is left; the recap, by contrast, takes what the facts leave; any
+   other row shows the first sentence of its recap, dim (an untitled row, whose
+   title is the recap's first sentence, shows the next one; with no recap an
+   idle or your-turn row says `Waiting on you since <15:04 | yesterday 04:10 |
+   Jan 2>`, a working row its note, if any; never filler). Truncated with an
+   ellipsis, never wrapped.
+4. The facts at the right edge, joined by ` │ `: `#ticket`, `PR #N` (an OSC 8 link, underlined in
+   the link colour like the ticket when it is clickable; only the `PR #N` text
+   is the click target), its CI chip (`✓` all checks passed, green; `✗` any
+   failed, red; `…` pending, dim; nothing when unknown), then `· changes |
+   needs you` from the latest BLOCKED / NEEDS-BRENDAN review verdict in
+   `internal/verdicts`, cached by file mtime and looked up only when `pr_url`
+   names the repo; approvals show nothing), `← <parent title>`; or `⏲ <job> │
+   fired <age>` for a cron row; then one glyph per sub-agent in the hub rows'
+   state colours, worst state first (the first 8, then `+N`), then a
+   non-default backend / `acct <name>` (`Extra` is empty for the defaults).
 
-**Live signals.** The sparkline and the CI chip are computed in the status
-pane process (`hubstatus_activity.go`, `hubstatus_ci.go`), not the hub: the
-hub's tick joins every row and must stay cheap, while the pane only follows
-one selection. The hub publishes the selected session's `session_id` and
-`log_path`; the pane reads the transcript's last 2 MB in a `tea.Cmd` at most
-every 10s per session (pi records go through `internal/transcript`) and
-buckets the cached tool-call times at render time. The CI chip is fetched
+Not drawn: the project, the activity sparkline, a background tint and a corner
+pill (the pane has the terminal's own background). Model, context, cost,
+session length, branch and account usage are not shown either: the viewer
+right below carries Claude Code's statusline with them.
+
+When the line is short, things go in this order: the middle slot first, then
+facts (the cron job's fire time, the verdict, the parent cut to 16
+columns and then gone, backend/account), and if even the ticket, PR, cron job
+and sub-agent dots do not fit beside the whole title, all the facts; the title
+is cut (with an ellipsis) last. A fact is never cut mid-word. A left click on
+the PR fact opens `pr_url`, on the ticket fact the issue URL (`ticket_url`), in
+the browser (`open` / `xdg-open`); the spans are always on row 0 and follow
+what was drawn after the drops. Any other click hands focus to the viewer. A
+pane taller than one row (not what the hub creates) leaves the rest blank. A
+block from an older hub (no `v: 2`) gets a plain line: glyph, role, title and
+the first sentence of the recap or the note.
+
+**Geometry.** The pane is `fleetStatusRows = 1` row; with tmux's divider line
+between it and the viewer (`pane-border-lines` is a window option, so the
+divider cannot be dropped for this pane alone) the viewer gives up two rows,
+and the nested viewer never resizes when the selection changes. A hub window
+under `fleetStatusMinWindowRows` (16) rows gets no pane and keeps the inline
+detail.
+
+**Live signals.** The CI chip is computed in the status pane process
+(`hubstatus_ci.go`), not the hub: the hub's tick joins every row and must stay
+cheap, while the pane only follows one selection. The CI chip is fetched
 only for the selected row's GitHub PR, in a `tea.Cmd`, over the REST API
 (`gh api repos/{o}/{r}/pulls/{n}`, then the head commit's `check-runs` and
 `status`; never GraphQL, whose quota the fleet shares). A closed PR shows no

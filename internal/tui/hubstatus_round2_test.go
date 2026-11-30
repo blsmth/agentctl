@@ -49,20 +49,15 @@ func colOf(t *testing.T, out string, y int, sub string) int {
 
 func TestHubStatusClickOpensLinks(t *testing.T) {
 	InitStyles()
-	for _, w := range []int{100, 70, 52} {
-		t.Run(strings.Join([]string{"w", string(rune('0' + w/10%10)), string(rune('0' + w%10))}, ""), func(t *testing.T) {
+	for _, w := range []int{140, 100, 70} {
+		t.Run("w"+strconv.Itoa(w), func(t *testing.T) {
 			opened := stubOpener(t)
 			focused := 0
-			m := HubStatusModel{sel: r2Selection(), width: w, height: 6, focusViewer: func() error { focused++; return nil }}
-			out, spans := renderHubStatusLayout(m.sel, false, w, 6, statusNow)
+			m := HubStatusModel{sel: r2Selection(), width: w, height: 1, focusViewer: func() error { focused++; return nil }}
+			out, spans := renderHubStatusLayout(m.sel, false, w, 1, statusNow)
 			plain := strings.Split(ansi.Strip(out), "\n")
-			y := -1
-			for i, l := range plain {
-				if strings.Contains(l, "PR #418") {
-					y = i
-				}
-			}
-			if y < 0 {
+			y := 0
+			if len(plain) != 1 || !strings.Contains(plain[0], "PR #418") {
 				t.Fatalf("no PR fact at w=%d:\n%s", w, ansi.Strip(out))
 			}
 			click := func(x, y int, b tea.MouseButton) {
@@ -88,12 +83,12 @@ func TestHubStatusClickOpensLinks(t *testing.T) {
 			n := len(*opened)
 			click(px-1, y, tea.MouseLeft) // the separator before the PR fact
 			click(px, y, tea.MouseRight)  // not a left click
-			click(px, 0, tea.MouseLeft)   // the title line
+			click(0, 0, tea.MouseLeft)    // the state pill
 			if len(*opened) != n || focused != 3 {
 				t.Fatalf("elsewhere: opened %v, focused %d; want focus x3 and no open", *opened, focused)
 			}
 			for _, sp := range spans {
-				if sp.x1 > w || sp.x0 < hubStatusIndent {
+				if sp.y != 0 || sp.x1 > w || sp.x0 < 0 {
 					t.Errorf("span %+v outside the pane (w=%d)", sp, w)
 				}
 			}
@@ -194,58 +189,24 @@ func TestTicketURLFor(t *testing.T) {
 	}
 }
 
-func TestHubStatusTintFullWidth(t *testing.T) {
+// TestHubStatusNoTint checks the pane is padded to the full width with no
+// background colour, whatever the theme's surface colour.
+func TestHubStatusNoTint(t *testing.T) {
 	InitStyles()
-	dark := theme.Theme{Name: "dark", Base: "#1e1e2e", Surface: "#313244"}
-	light := theme.Theme{Name: "light", Base: "#eff1f5", Surface: "#ccd0da"}
-	for _, th := range []theme.Theme{dark, light} {
-		bg := hubStatusBackgroundFor(th)
-		if bg == "" {
-			t.Fatalf("%s: no background sequence", th.Name)
-		}
-		for _, w := range []int{40, 70, 100} {
-			t.Run(th.Name+"/"+strconv.Itoa(w), func(t *testing.T) {
-				lines, spans := hubStatusLayout(r2Selection().Status, w, 6, statusNow)
-				out, _ := renderHubStatusLines(lines, spans, w, 6, bg)
-				rows := strings.Split(out, "\n")
-				if len(rows) != 6 {
-					t.Fatalf("%d lines, want 6", len(rows))
+	for _, w := range []int{20, 40, 70, 100} {
+		t.Run(strconv.Itoa(w), func(t *testing.T) {
+			lines, spans := hubStatusLayout(r2Selection().Status, w, 1, statusNow)
+			out, _ := renderHubStatusLines(lines, spans, w, 1)
+			if got := lipgloss.Width(out); got != w {
+				t.Errorf("line is %d wide, want %d", got, w)
+			}
+			// SGR 48 sets a background; 40-47 and 100-107 are the basic ones.
+			for _, seq := range []string{"\x1b[48;", ";48;", "\x1b[4" + "0m"} {
+				if strings.Contains(out, seq) {
+					t.Errorf("background colour %q in %q", seq, out)
 				}
-				for i, l := range rows {
-					if got := lipgloss.Width(l); got != w {
-						t.Errorf("line %d is %d wide, want %d", i, got, w)
-					}
-					if !strings.HasPrefix(l, bg) {
-						t.Errorf("line %d not tinted: %q", i, l)
-					}
-					// Every reset in the line is followed by the background again.
-					body := strings.TrimSuffix(l, "\x1b[m")
-					if strings.Count(body, "\x1b[m") != strings.Count(body, "\x1b[m"+bg) {
-						t.Errorf("line %d loses the background after a reset: %q", i, l)
-					}
-				}
-				// The reverse-video pill is still there, on the last row, and still reverse.
-				if last := rows[5]; !strings.Contains(last, "\x1b[1;7;") && !strings.Contains(last, ";7;") && !strings.Contains(last, "[7;") {
-					t.Errorf("last line lost its reverse-video pill: %q", last)
-				}
-			})
-		}
-	}
-}
-
-func TestHubStatusNoSurfaceNoTint(t *testing.T) {
-	InitStyles()
-	for _, th := range []theme.Theme{{Name: "none", Base: "#000000"}, {Name: "same", Base: "#112233", Surface: "#112233"}} {
-		if bg := hubStatusBackgroundFor(th); bg != "" {
-			t.Fatalf("%s: background %q with no suitable surface colour", th.Name, bg)
-		}
-	}
-	lines, spans := hubStatusLayout(r2Selection().Status, 50, 6, statusNow)
-	out, _ := renderHubStatusLines(lines, spans, 50, 6, "")
-	for i, l := range strings.Split(out, "\n") {
-		if lipgloss.Width(l) != 50 {
-			t.Errorf("line %d is %d wide", i, lipgloss.Width(l))
-		}
+			}
+		})
 	}
 }
 
@@ -271,20 +232,16 @@ func TestHubStatusPollNoVerdictWithoutRepo(t *testing.T) {
 	}
 }
 
-func TestHubStatusDimReadsOnTint(t *testing.T) {
+func TestHubStatusDimReadsOnBase(t *testing.T) {
 	palettes := []theme.Theme{
 		{Name: "dark", Base: "#1e1e2e", Surface: "#313244", Subtle: "#6c7086", Text: "#cdd6f4"},
 		{Name: "light", Base: "#eff1f5", Surface: "#ccd0da", Subtle: "#8c8fa1", Text: "#4c4f69"},
 	}
 	for _, th := range palettes {
 		t.Run(th.Name, func(t *testing.T) {
-			tint := hubStatusTintColor(th)
-			if tint == "" || tint == th.Surface {
-				t.Fatalf("tint = %q: want a colour below the selected-row surface %q", tint, th.Surface)
-			}
-			c, ok := contrastRatio(hubStatusDimColor(th), tint)
+			c, ok := contrastRatio(hubStatusDimColor(th), th.Base)
 			if !ok || c < hubStatusMinContrast {
-				t.Errorf("dim %s on %s: contrast %.2f < %.1f", hubStatusDimColor(th), tint, c, hubStatusMinContrast)
+				t.Errorf("dim %s on %s: contrast %.2f < %.1f", hubStatusDimColor(th), th.Base, c, hubStatusMinContrast)
 			}
 		})
 	}
@@ -308,25 +265,23 @@ func TestHubStatusLinksAreMarked(t *testing.T) {
 	}
 }
 
-func TestHubStatusTitleWinsOverProject(t *testing.T) {
+func TestHubStatusTitleWinsOverEverything(t *testing.T) {
 	InitStyles()
 	st := layoutStatus()
-	st.Title = strings.Repeat("A long and descriptive title ", 2)
-	st.Title = strings.TrimSpace(st.Title)
-	st.Project = "a-very-long-project-name"
-	for _, w := range []int{100, 80, 70} {
-		line, cut := hubStatusTitleAt(st, w, statusNow)
-		plain := ansi.Strip(line)
-		if cut {
-			continue
-		}
-		if !strings.Contains(plain, st.Title) {
-			t.Errorf("w=%d: title lost: %q", w, plain)
+	st.Title = "A long and descriptive title for the row"
+	st.Detail.Recap = "A recap that is not needed when the line is short."
+	// The title is whole at every width where it fits beside the pill; the
+	// middle slot and the facts go first.
+	for w := 100; w >= 60; w-- {
+		got := renderPlain(st, w, 1)[0]
+		if !strings.Contains(got, st.Title) {
+			t.Errorf("w=%d: title cut while room remained: %q", w, got)
 		}
 	}
-	// Narrow enough that the project would force a cut: it goes first.
-	line, cut := hubStatusTitleAt(st, 60, statusNow)
-	if strings.Contains(ansi.Strip(line), st.Project) && cut {
-		t.Errorf("project kept while the title is cut: %q", ansi.Strip(line))
+	// Only when even the title does not fit is it cut, with an ellipsis, and
+	// by then nothing else is on the line.
+	got := renderPlain(st, 30, 1)[0]
+	if !strings.Contains(got, "…") || strings.Contains(got, "PR #") || strings.Contains(got, "recap") {
+		t.Errorf("w=30: %q", got)
 	}
 }
