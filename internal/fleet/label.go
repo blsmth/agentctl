@@ -23,6 +23,33 @@ type Scope struct {
 	Job string
 }
 
+// labelNow is the clock Label reads; tests pin it.
+var labelNow = time.Now
+
+// FireTime renders when a cron run fired, in local time: "15:04" for a run
+// from today (the age column already says how long ago), "Mon 15:04" within
+// the last five days, and "Jan 2 15:04" from six calendar days back so a
+// weekday never reads as the current one. The hub row title and Label share it
+// so the two views agree.
+func FireTime(at, now time.Time) string {
+	at, now = at.Local(), now.Local()
+	days := calendarDays(at, now)
+	switch {
+	case days <= 0:
+		return at.Format("15:04")
+	case days >= 6:
+		return at.Format("Jan 2 15:04")
+	}
+	return at.Format("Mon 15:04")
+}
+
+// calendarDays is how many local calendar days from's date is before to's.
+func calendarDays(from, to time.Time) int {
+	f := time.Date(from.Year(), from.Month(), from.Day(), 0, 0, 0, 0, time.UTC)
+	t := time.Date(to.Year(), to.Month(), to.Day(), 0, 0, 0, 0, time.UTC)
+	return int(t.Sub(f).Hours() / 24)
+}
+
 var reviewPRBranch = regexp.MustCompile(`review-pr-(\d+)`)
 
 // Label is the human-readable name of a session, built from where it came
@@ -61,7 +88,7 @@ func Label(r Row, scope Scope) string {
 		if r.ScheduledAt.IsZero() {
 			return r.ScheduledBy
 		}
-		return r.ScheduledBy + " · " + r.ScheduledAt.Local().Format("Mon 15:04")
+		return r.ScheduledBy + " · " + FireTime(r.ScheduledAt, labelNow())
 	}
 	if title != "" {
 		return oneLine(title)
