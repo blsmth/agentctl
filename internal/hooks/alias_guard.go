@@ -52,7 +52,10 @@ func checkAliasTricks(command string) string {
 }
 
 func checkAliasTricksDepth(command string, depth int) string {
-	if !strings.Contains(command, "alias") {
+	// Every definition needs an =, `ali'a's` and `\alias` hide the word,
+	// and bash's alias table is BASH_ALIASES; only a line with none of
+	// these skips the parse.
+	if !strings.ContainsAny(command, "=\\'\"$`") && !strings.Contains(strings.ToLower(command), "alias") {
 		return ""
 	}
 	f, err := syntax.NewParser().Parse(strings.NewReader(command), "")
@@ -64,8 +67,15 @@ func checkAliasTricksDepth(command string, depth int) string {
 		if reason != "" {
 			return false
 		}
-		if call, ok := n.(*syntax.CallExpr); ok {
-			reason = callAliasReason(call)
+		switch x := n.(type) {
+		case *syntax.CallExpr:
+			reason = callAliasReason(x)
+		case *syntax.Assign:
+			// An assignment (plain, indexed, +=, or a typeset/declare
+			// argument) to an alias table defines aliases like `alias`.
+			if x.Name != nil && aliasTables[x.Name.Value] {
+				reason = aliasReason
+			}
 		}
 		return reason == ""
 	})
@@ -98,9 +108,16 @@ func aliasTextReason(command string) string {
 // callAliasReason checks one simple command: `alias` (behind builtin or
 // command) with an opaque definition, or a shell option that enables alias
 // expansion.
+//
+// The command word is compared after quote removal (wordText), since
+// `'alias'`, `\alias` and `ali'a's` all run the builtin. A command word the
+// shell expands (`$A x=...`) could be alias too, so any argument that would
+// be an opaque definition denies it. A command that writes an alias table
+// by name (`set -A aliases ...`, `read -A aliases`, `printf -v
+// 'BASH_ALIASES[x]'`) is denied as well.
 func callAliasReason(call *syntax.CallExpr) string {
 	args := call.Args
-	for len(args) > 0 && (args[0].Lit() == "builtin" || args[0].Lit() == "command") {
+	for len(args) > 0 && (cmdWordText(args[0]) == "builtin" || cmdWordText(args[0]) == "command") {
 		args = args[1:]
 	}
 	if len(args) == 0 {
@@ -109,10 +126,21 @@ func callAliasReason(call *syntax.CallExpr) string {
 	if enablesExpandAliases(args) {
 		return expandAliasesReason
 	}
-	if args[0].Lit() != "alias" {
+	name := cmdWordText(args[0])
+	if aliasTableWriters[path.Base(name)] {
+		for _, w := range args[1:] {
+			if aliasTableWord(wordText(w)) {
+				return aliasReason
+			}
+		}
+	}
+	if name != "alias" && !wordExpands(args[0]) {
 		return ""
 	}
 	for _, w := range args[1:] {
+		if name != "alias" && !strings.Contains(wordText(w), "=") {
+			continue
+		}
 		if aliasDefinitionOpaque(w) {
 			return aliasReason
 		}
@@ -120,14 +148,64 @@ func callAliasReason(call *syntax.CallExpr) string {
 	return ""
 }
 
+// aliasTables are the shell parameters that hold aliases: zsh's aliases,
+// galiases and saliases (and their disabled dis_ forms), bash's
+// BASH_ALIASES. Assigning to them defines aliases without `alias`.
+var aliasTables = map[string]bool{
+	"aliases": true, "galiases": true, "saliases": true,
+	"dis_aliases": true, "dis_galiases": true, "dis_saliases": true,
+	"BASH_ALIASES": true,
+}
+
+// aliasTableWriters are builtins that can assign to a parameter named in
+// their arguments.
+var aliasTableWriters = map[string]bool{
+	"set": true, "read": true, "printf": true, "mapfile": true, "readarray": true,
+	"getopts": true, "zparseopts": true, "vared": true, "typeset": true, "declare": true,
+	"local": true, "export": true, "readonly": true,
+}
+
+// aliasTableWord reports whether an argument names an alias table, bare,
+// indexed (`aliases[x]`) or as an option value (`-vBASH_ALIASES[x]`).
+func aliasTableWord(text string) bool {
+	text = strings.TrimLeft(text, "-+")
+	for name := range aliasTables {
+		for _, form := range []string{text, strings.TrimPrefix(text, "v"), strings.TrimPrefix(text, "A")} {
+			if form == name || strings.HasPrefix(form, name+"[") || strings.HasPrefix(form, name+"=") || strings.HasPrefix(form, name+"+=") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// wordExpands reports whether the shell builds w by expansion (a parameter,
+// command or arithmetic substitution), so its final text is unknown.
+func wordExpands(w *syntax.Word) bool {
+	for _, p := range w.Parts {
+		switch q := p.(type) {
+		case *syntax.Lit, *syntax.SglQuoted:
+		case *syntax.DblQuoted:
+			for _, dp := range q.Parts {
+				if _, ok := dp.(*syntax.Lit); !ok {
+					return true
+				}
+			}
+		default:
+			return true
+		}
+	}
+	return false
+}
+
 // enablesExpandAliases reports whether a simple command turns alias
 // expansion on: `shopt -s ... expand_aliases`, or a shell started with
 // `-O expand_aliases`.
 func enablesExpandAliases(args []*syntax.Word) bool {
-	name := path.Base(wordText(args[0]))
+	name := path.Base(cmdWordText(args[0]))
 	set := false
 	for i, w := range args {
-		text := wordText(w)
+		text := cmdWordText(w)
 		if text != "expand_aliases" {
 			if name == "shopt" && strings.HasPrefix(text, "-") && strings.Contains(text, "s") {
 				set = true
@@ -137,7 +215,7 @@ func enablesExpandAliases(args []*syntax.Word) bool {
 		if name == "shopt" && set {
 			return true
 		}
-		if i > 0 && wordText(args[i-1]) == "-O" {
+		if i > 0 && cmdWordText(args[i-1]) == "-O" {
 			return true
 		}
 	}
@@ -152,18 +230,8 @@ func enablesExpandAliases(args []*syntax.Word) bool {
 // glob/brace character), or that names agentctl or a word in
 // aliasBodyWords (or a shell), counts. A bare NAME (print it) does not.
 func aliasDefinitionOpaque(w *syntax.Word) bool {
-	for _, p := range w.Parts {
-		switch q := p.(type) {
-		case *syntax.Lit, *syntax.SglQuoted:
-		case *syntax.DblQuoted:
-			for _, dp := range q.Parts {
-				if _, ok := dp.(*syntax.Lit); !ok {
-					return true
-				}
-			}
-		default:
-			return true
-		}
+	if wordExpands(w) {
+		return true
 	}
 	text := wordText(w)
 	if strings.HasPrefix(text, "-") {
@@ -191,4 +259,25 @@ func aliasBodyOpaque(body string) bool {
 		}
 	}
 	return false
+}
+
+// cmdWordText is wordText with the backslash escapes of unquoted parts
+// removed, as the shell sees a command word: `\alias` is alias.
+func cmdWordText(w *syntax.Word) string {
+	var b strings.Builder
+	for _, p := range w.Parts {
+		lit, ok := p.(*syntax.Lit)
+		if !ok {
+			b.WriteString(wordText(&syntax.Word{Parts: []syntax.WordPart{p}}))
+			continue
+		}
+		v := lit.Value
+		for i := 0; i < len(v); i++ {
+			if v[i] == '\\' && i+1 < len(v) {
+				i++
+			}
+			b.WriteByte(v[i])
+		}
+	}
+	return b.String()
 }

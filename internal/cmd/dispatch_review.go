@@ -250,9 +250,6 @@ func newReviewerGate(agentName string, detached bool) *reviewerGate {
 		return g
 	}
 	g.always = agentName != defaultReviewAgent || !dispatchapproval.ReviewExempt(dispatchArgs())
-	if agentName != defaultReviewAgent && !g.always {
-		return g
-	}
 	g.needed = callerIsAgentSession()
 	return g
 }
