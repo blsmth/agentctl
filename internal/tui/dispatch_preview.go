@@ -356,6 +356,18 @@ func (m DispatchPreviewModel) isBash() bool {
 	return m.kind == PreviewKindBash
 }
 
+// isUnparsed reports whether this is a dispatch popup for dispatch text the
+// hook could not read as a real invocation (Details.Unparsed): only the
+// warning and the raw command are shown.
+func (m DispatchPreviewModel) isUnparsed() bool {
+	return !m.isBash() && !m.isCron() && !m.isTemplate() && m.details.Unparsed
+}
+
+// UnparsedDispatchWarning is the line shown instead of the dispatch fields
+// when Details.Unparsed is set. The phone shows the same text
+// (internal/serve/web/logic.js).
+const UnparsedDispatchWarning = "dispatch text inside a script; fields not shown"
+
 // isCron reports whether this model previews an `agentctl cron` command
 // (PreviewKindCron): the job summary and prompt are in the viewport, the
 // job name and schedule in the metadata rows.
@@ -696,6 +708,9 @@ func (m DispatchPreviewModel) preToggle() string {
 		title = m.cronTitle()
 	case m.isTemplate():
 		title = m.templateTitle()
+	case m.details.Unparsed:
+		// No target agent or project could be read from a real argv.
+		title = textutil.Truncate(fmt.Sprintf("%s wants to run a command containing agentctl dispatch", m.agentName), width-4, "…")
 	case m.project != "":
 		// One line (inside the title's 2-column padding), so PopupSize's
 		// line budget holds.
@@ -721,7 +736,7 @@ func (m DispatchPreviewModel) toggleText() string {
 	}
 	toggleLabel := "View prompt"
 	switch {
-	case m.isBash():
+	case m.isBash(), m.isUnparsed():
 		toggleLabel = "View command"
 	case m.isCron():
 		toggleLabel = "View job"
@@ -826,6 +841,18 @@ func (m DispatchPreviewModel) metadataLines() []string {
 		}
 	}
 
+	if m.isUnparsed() {
+		// Three rows, like the dispatch layout (PopupSize's line budget),
+		// and none read from the command's words: they would be made up.
+		avail := m.effectiveContentWidth() - dpLabelWidth
+		lineCount := strings.Count(m.command, "\n") + 1
+		return []string{
+			dpLabelStyle.Render("Requested by") + dpSubtleStyle.Render(m.agentName),
+			dpLabelStyle.Render("Warning") + dpWarnStyle.Render(textutil.Truncate(UnparsedDispatchWarning, avail, "…")),
+			dpLabelStyle.Render("Command") + dpDimStyle.Render(textutil.Truncate(fmt.Sprintf("%d lines, shown below", lineCount), avail, "…")),
+		}
+	}
+
 	lines := []string{
 		dpLabelStyle.Render("Requested by") + dpSubtleStyle.Render(m.agentName),
 		dpLabelStyle.Render("Dispatching") + dpTargetStyle.Render(m.targetAgent) + m.accountSuffix(),
@@ -865,7 +892,7 @@ func (m DispatchPreviewModel) detailRows() []struct {
 	label string
 	segs  []dpSeg
 } {
-	if m.isBash() || m.isCron() || m.isTemplate() {
+	if m.isBash() || m.isCron() || m.isTemplate() || m.isUnparsed() {
 		return nil
 	}
 	d := m.details

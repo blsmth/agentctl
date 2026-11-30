@@ -502,6 +502,7 @@ func TestApprovalPush(t *testing.T) {
 		{"dispatch", nil, remoteapproval.KindDispatch, true, "orch wants to dispatch go-engineer", ""},
 		{"dispatch to a project", nil, remoteapproval.KindDispatch, true, "orch wants to dispatch go-engineer to blsmth.com", "blsmth.com"},
 		{"bash", nil, remoteapproval.KindBash, true, "orch wants to run a command", ""},
+		{"unparsed dispatch", nil, remoteapproval.KindDispatch, true, "orch wants to run a command containing agentctl dispatch", ""},
 		{"cron", nil, remoteapproval.KindCron, true, "orch wants to schedule go-engineer", ""},
 		{"quiet hours ignored", func(o *Options) { o.Config.Push.QuietHours = "00:00-23:59" }, remoteapproval.KindDispatch, true, "orch wants to dispatch go-engineer", ""},
 		{"muted project", func(o *Options) { o.Config.Push.MutedProjects = []string{"proj"} }, remoteapproval.KindDispatch, false, "", ""},
@@ -516,6 +517,8 @@ func TestApprovalPush(t *testing.T) {
 			req := e.request(t)
 			req.Kind = tc.kind
 			req.Details.Project = tc.project
+			// Dispatch text inside a script: no target agent is named.
+			req.Details.Unparsed = tc.name == "unparsed dispatch"
 			e.open(t, req)
 			calls := e.pusher.waitCalls(t, 1)
 			if !tc.wantPush {

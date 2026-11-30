@@ -511,6 +511,10 @@ func (s *Server) pushApproval(p *pendingApproval) {
 	body := asking + " wants to run a command"
 	switch p.req.Kind {
 	case remoteapproval.KindDispatch:
+		if p.req.Details.Unparsed {
+			body = asking + " wants to run a command containing agentctl dispatch"
+			break
+		}
 		body = fmt.Sprintf("%s wants to dispatch %s", asking, target)
 		if proj := p.req.Details.Project; proj != "" {
 			body += " to " + proj

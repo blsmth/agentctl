@@ -1900,6 +1900,7 @@ export function approvalProject(a) {
 export function approvalSummary(a) {
   const who = a.asking_agent || "An agent";
   if (a.kind === "dispatch") {
+    if (a.details?.unparsed) return `${who} wants to run a command containing agentctl dispatch`;
     const agent = a.details?.agent || a.target_agent || "an agent";
     const project = approvalProject(a);
     return `${who} wants to dispatch ${agent}${project ? ` to ${project}` : ""}`;
@@ -1911,6 +1912,13 @@ export function approvalSummary(a) {
   }
   return `${who} wants to run a command`;
 }
+
+/**
+ * UNPARSED_DISPATCH_WARNING is shown instead of a dispatch's fields when the
+ * hook could not read them from a real invocation (details.unparsed). Same
+ * text as tui.UnparsedDispatchWarning.
+ */
+export const UNPARSED_DISPATCH_WARNING = "dispatch text inside a script; fields not shown";
 
 /**
  * approvalRows is a dispatch approval's resolved where/how block as compact
@@ -1926,6 +1934,12 @@ export function approvalRows(a) {
   const add = (label, value, detail = "", flag = "") => {
     if (value) rows.push({ label, value, detail, flag });
   };
+  // Dispatch text inside a script (heredoc, -c string): nothing was read
+  // from a real argv, so only a warning; the raw command is shown below.
+  if (a.kind === "dispatch" && d.unparsed) {
+    add("Warning", "not parsed", "", UNPARSED_DISPATCH_WARNING);
+    return rows;
+  }
   add("Template", d.template);
   // A template change has no launch to describe: its name, action and agent.
   if (a.kind === "template") {
@@ -1984,10 +1998,12 @@ function approvalConfirmTitle(kind) {
 /**
  * approvalNeedsConfirm says whether answering needs the confirm sheet. A
  * dispatch approval's card already shows everything, so allowing it sends
- * straight away; Deny and every other kind keep the sheet.
+ * straight away; Deny, an unparsed dispatch (only the raw command to go on)
+ * and every other kind keep the sheet.
  */
 export function approvalNeedsConfirm(a, decision) {
-  return !(a.kind === "dispatch" && decision === "allow");
+  // An unparsed dispatch card shows only the raw command, like a bash one.
+  return !(a.kind === "dispatch" && decision === "allow" && !a.details?.unparsed);
 }
 
 /** approvalConfirm is the confirm sheet for answering an approval: everything that runs, in full. */

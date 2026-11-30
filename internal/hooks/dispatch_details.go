@@ -103,8 +103,13 @@ func resolveDispatchDetails(cfg *config.Config, command, cwd string, tmpl *promp
 	return dispatchDetails(cfg, command, cwd, tmpl)
 }
 
-// dispatchDetails is resolveDispatchDetails without the panic guard.
+// dispatchDetails is resolveDispatchDetails without the panic guard. When
+// the gated dispatch is not a real invocation (dispatchParsed), it resolves
+// nothing and returns Details{Unparsed: true}.
 func dispatchDetails(cfg *config.Config, command, cwd string, tmpl *prompttemplate.Template) remoteapproval.Details {
+	if !dispatchParsed(command) {
+		return remoteapproval.Details{Unparsed: true}
+	}
 	f := parseDispatchPlanFlags(command)
 	f.plan.Cwd = cwd
 	if tmpl != nil {

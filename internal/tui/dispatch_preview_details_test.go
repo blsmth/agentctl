@@ -164,3 +164,34 @@ func TestDispatchPreviewDetails_JSONRoundTrip(t *testing.T) {
 		t.Errorf("round trip: %v %+v", err, d)
 	}
 }
+
+// Dispatch text the hook could not read as a real invocation: no field from
+// the command's words, a warning, and the raw command in the viewport.
+func TestDispatchPreviewDetails_Unparsed(t *testing.T) {
+	command := "python3 - <<'EOF'\nprint('agentctl dispatch -a go-engineer -m opus -p hi')\nEOF"
+	m := NewDispatchPreview("code-reviewer", "", 0, "", "", command, WithDetails(remoteapproval.Details{Unparsed: true}))
+	v := ansi.Strip(m.View().Content)
+	for _, want := range []string{
+		"code-reviewer wants to run a command containing agentctl dispatch",
+		"Warning      " + UnparsedDispatchWarning,
+		"Command      3 lines, shown below",
+		"View command",
+		"print('agentctl dispatch",
+	} {
+		if !strings.Contains(v, want) {
+			t.Errorf("view missing %q:\n%s", want, v)
+		}
+	}
+	for _, bad := range []string{"Dispatching", "Prompt", "Model", "Project", "Runs", "wants to dispatch"} {
+		if strings.Contains(v, bad) {
+			t.Errorf("unparsed view must not show %q:\n%s", bad, v)
+		}
+	}
+	if n := DispatchDetailRows(remoteapproval.Details{Unparsed: true}); n != 0 {
+		t.Errorf("DispatchDetailRows = %d, want 0", n)
+	}
+	// The popup budget (PopupSize) holds: the view is no taller than it.
+	if got, budget := lipgloss.Height(m.View().Content)+2, m.PopupSize().Height; got > budget {
+		t.Errorf("view height %d exceeds popup budget %d", got, budget)
+	}
+}

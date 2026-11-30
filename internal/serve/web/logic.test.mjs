@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import {
   SWIPE_REVEAL, canSwipeClose, swipeAxis, swipeCommit, swipeOffset,
   ansiColor, approvalBannerText, approvalConfirm, approvalNeedsConfirm, approvalHash, approvalsForWindow, approvalSummary, buildApprovalRequest,
-  approvalProject, approvalRows, approvalRowText, promptFold, PROMPT_FOLD_LINES,
+  approvalProject, approvalRows, approvalRowText, promptFold, PROMPT_FOLD_LINES, UNPARSED_DISPATCH_WARNING,
   DISPATCH_UPLOAD_PATH, buildDispatchRequest, buildShellRequest, canShell, templateFill, templateLabel, templatesPath, choiceLabel, confirmLines, dispatchHash, formatCountdown, launchOptionsPath, modelPicker, normalizePane,
   parseAnsi, parseRoute, removeApproval, resolvedText, secondsLeft, splitPane, upsertApproval, withReceived,
   handleHash, handleApiPath, handleOutcome, windowWho,
@@ -252,6 +252,16 @@ assert.ok(confd.lines[0].includes("project: blsmth.com (~/code/personal/blsmth.c
 assert.ok(confd.lines[0].includes("model: opus (agent file)"));
 assert.ok(!confd.lines[0].includes("target agent:"));
 assert.ok(conf.lines[0].includes("target agent: go-engineer"));
+// Dispatch text inside a script: no fields, a warning, the raw command.
+const apu = { kind: "dispatch", asking_agent: "code-reviewer", target_agent: "", command: "python3 - <<'EOF'\n...\nEOF", details: { unparsed: true } };
+assert.equal(approvalSummary(apu), "code-reviewer wants to run a command containing agentctl dispatch");
+assert.deepEqual(approvalRows(apu), [{ label: "Warning", value: "not parsed", detail: "", flag: UNPARSED_DISPATCH_WARNING }]);
+const confu = approvalConfirm(apu, "allow");
+assert.ok(!confu.lines[0].includes("target agent:"));
+assert.ok(confu.lines[0].includes(`warning: not parsed (⚠ ${UNPARSED_DISPATCH_WARNING})`));
+assert.equal(confu.lines.at(-1), apu.command);
+assert.equal(approvalNeedsConfirm(apu, "allow"), true);
+assert.equal(approvalNeedsConfirm(apd, "allow"), false);
 // Long prompts fold.
 assert.deepEqual(promptFold(""), { lines: 0, fold: false, label: "Show all" });
 assert.equal(promptFold("one").fold, false);
