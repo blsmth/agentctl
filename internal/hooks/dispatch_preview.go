@@ -11,6 +11,7 @@ import (
 
 	"github.com/blsmth/agentctl/internal/config"
 	ctxstore "github.com/blsmth/agentctl/internal/context"
+	"github.com/blsmth/agentctl/internal/dispatchapproval"
 	"github.com/blsmth/agentctl/internal/logging"
 	"github.com/blsmth/agentctl/internal/prompttemplate"
 	"github.com/blsmth/agentctl/internal/remoteapproval"
@@ -121,7 +122,7 @@ func dispatchNeedsApproval(command, mode string) bool {
 		return false
 	case config.DispatchApprovalNonReview:
 		for _, inv := range dispatchInvocations(command) {
-			if !inv.readOnly() && !segmentIsReview(inv.seg) {
+			if !inv.readOnly() && !inv.isReview() {
 				return true
 			}
 		}
@@ -129,6 +130,14 @@ func dispatchNeedsApproval(command, mode string) bool {
 	default:
 		return true
 	}
+}
+
+// isReview reports whether a dispatch invocation is an exempt review: run
+// directly (leads), so no wrapper can append words the scan never sees
+// (`echo -a go-engineer | xargs agentctl dispatch --review-pr 4`), and its
+// segment is a review (segmentIsReview).
+func (inv dispatchInvocation) isReview() bool {
+	return inv.leads && segmentIsReview(inv.seg)
 }
 
 // segmentIsReview reports whether a dispatch segment is exempt from the
@@ -151,13 +160,15 @@ func dispatchNeedsApproval(command, mode string) bool {
 // Quoting does not matter for flags (the shell strips it). It fails closed
 // on anything the shell could turn into extra or different arguments: an
 // expanding word in flag position, an unquoted expanding value (word
-// splitting), or an attached short flag ("-ax").
+// splitting), an unquoted glob or brace character (*?[{), or an attached
+// short flag ("-ax"). Words a wrapper appends are the caller's concern
+// (dispatchInvocation.isReview).
 func segmentIsReview(seg []cmdToken) bool {
 	found, ok := false, false
 	agent, agentOK := config.DefaultReviewAgent, true
 	for i := 0; i < len(seg); i++ {
 		t := seg[i]
-		if t.expands {
+		if t.expands || t.pattern {
 			return false
 		}
 		name, inline, hasInline := t.text, "", false
@@ -179,7 +190,7 @@ func segmentIsReview(seg []cmdToken) bool {
 			}
 			i++
 			value = seg[i]
-			if value.expands && !value.quoted {
+			if value.expands && !value.quoted || value.pattern {
 				return false
 			}
 		}
@@ -193,19 +204,13 @@ func segmentIsReview(seg []cmdToken) bool {
 	return found && ok && agentOK && agent == config.DefaultReviewAgent
 }
 
-// reviewExemptValueFlags are the value-taking dispatch flags an exempt
-// review dispatch may carry. --prompt/--prompt-key are review focus;
-// --model only picks the model (orchestrators pass --model sonnet for small
-// PRs).
-var reviewExemptValueFlags = map[string]bool{
-	"--review-pr": true, "--agent": true, "-a": true, "--author": true,
-	"--prompt": true, "-p": true, "--prompt-key": true, "-k": true,
-	"--repo": true, "--timeout": true, "--model": true, "-m": true,
-}
-
-// reviewExemptBoolFlags are the boolean dispatch flags an exempt review
-// dispatch may carry.
-var reviewExemptBoolFlags = map[string]bool{"--wait": true}
+// reviewExemptValueFlags and reviewExemptBoolFlags are the flags an exempt
+// review dispatch may carry, shared with the CLI's check
+// (dispatchapproval.ReviewExempt).
+var (
+	reviewExemptValueFlags = dispatchapproval.ReviewValueFlags
+	reviewExemptBoolFlags  = dispatchapproval.ReviewBoolFlags
+)
 
 // positiveLiteral reports whether t is a non-expanding positive integer.
 func positiveLiteral(t cmdToken) bool {
@@ -263,6 +268,8 @@ type dispatchInvocation struct {
 	// right after an unquoted control operator). Otherwise something else
 	// runs it (xargs, find -exec, parallel, timeout, env, a variable
 	// assignment, a keyword) and may append arguments the scan never sees.
+	// Every exemption that trusts the invocation's own words (help,
+	// --print-prompt, the review exemption) requires it.
 	leads bool
 }
 
@@ -369,10 +376,12 @@ func redirectionNeedsTarget(tok string) bool {
 }
 
 // readOnly reports whether a dispatch invocation launches nothing: a help
-// lookup, or a --print-prompt preview run directly (see leads). Every gate
+// lookup or a --print-prompt preview, run directly (see leads). Every gate
 // skips such invocations, and any other dispatch on the line is still gated.
+// A wrapper in front (xargs -I, find -exec, parallel) can replace or append
+// words, so a wrapped --help is not trusted either.
 func (inv dispatchInvocation) readOnly() bool {
-	return segmentHasHelp(inv.seg) || inv.leads && segmentIsPrintOnly(inv.seg)
+	return inv.leads && (segmentHasHelp(inv.seg) || segmentIsPrintOnly(inv.seg))
 }
 
 // segmentIsPrintOnly reports whether a dispatch segment is a

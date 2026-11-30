@@ -5,7 +5,8 @@
 // The PreToolUse hook (internal/hooks) records a marker when the human
 // approves a dispatch popup; the CLI consumes it when a launch needs proof of
 // approval (today: a --review-pr whose code-reviewer is not the global
-// definition, see internal/cmd/dispatch_review.go). A marker is keyed by the
+// definition, or whose arguments are not an exempt review, see ReviewExempt
+// and internal/cmd/dispatch_review.go). A marker is keyed by the
 // issuing tmux window and the dispatch arguments, is single-use and expires
 // after TTL.
 //
