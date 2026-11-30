@@ -138,7 +138,9 @@ func callAliasReason(call *syntax.CallExpr) string {
 		return ""
 	}
 	for _, w := range args[1:] {
-		if name != "alias" && !strings.Contains(wordText(w), "=") {
+		// For an expanded command word only a NAME=BODY can define an
+		// alias; an option (--timeout=5m, -DFOO=1) alone defines nothing.
+		if text := wordText(w); name != "alias" && (!strings.Contains(text, "=") || strings.HasPrefix(text, "-")) {
 			continue
 		}
 		if aliasDefinitionOpaque(w) {
