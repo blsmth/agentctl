@@ -43,8 +43,12 @@ func TestDispatchParsed(t *testing.T) {
 		{"after data heredoc mentioning dispatch", "cat > f <<'EOF'\nagentctl dispatch --model evil\nEOF\n" + realDispatch, true},
 		{"real then python heredoc", realDispatch + " && " + pythonProbe, true},
 		{"after a heredoc on the same line", "python3 - <<'EOF' && " + realDispatch + "\nprint('agentctl dispatch -m x')\nEOF", true},
+		{"prompt from a heredoc in a cmd subst", "agentctl dispatch -a x -p \"$(cat <<'EOF'\nhello\nEOF\n)\"", true},
+		{"heredoc prompt mentioning dispatch", "agentctl dispatch -a x -p \"$(cat <<'EOF'\nthen agentctl dispatch -m evil\nEOF\n)\"", true},
 
 		// Dispatch text inside a script: gated, but nothing to read.
+		{"eval cmd subst heredoc", "eval \"$(cat <<'EOF'\n" + realDispatch + "\nEOF\n)\"", false},
+		{"bash -c cmd subst heredoc", "bash -c \"$(cat <<'EOF'\n" + realDispatch + "\nEOF\n)\"", false},
 		{"python heredoc", pythonProbe, false},
 		{"sh heredoc", "sh <<'EOF'\n" + realDispatch + "\nEOF\n", false},
 		{"bash heredoc piped", "cat <<EOF | bash\n" + realDispatch + "\nEOF\n", false},
@@ -113,6 +117,7 @@ func TestDispatchDetails_Unparsed(t *testing.T) {
 		{"python heredoc", pythonProbe, remoteapproval.Details{Unparsed: true}},
 		{"bash -c", "bash -c '" + realDispatch + "'", remoteapproval.Details{Unparsed: true}},
 		{"real dispatch", realDispatch, real},
+		{"heredoc prompt", realDispatch + " -p \"$(cat <<'EOF'\nagentctl dispatch -m evil\nEOF\n)\"", real},
 		{"real then python heredoc", realDispatch + " && " + pythonProbe, realCdLater},
 	}
 	for _, tt := range tests {

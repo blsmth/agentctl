@@ -62,10 +62,19 @@ func topLevelText(command string) (string, bool) {
 	return cutSpans(command, span{0, uint(len(command))}, heredocBodySpans(f, command)), true
 }
 
-// heredocBodySpans returns the byte ranges of every heredoc body in f.
+// heredocBodySpans returns the byte ranges of the heredoc bodies in f that
+// are not inside a command or process substitution. A substitution's body
+// is part of the word it sits in (`-p "$(cat <<'EOF' ... EOF)"`, the usual
+// way to pass a multi-line prompt), and both views must keep that word
+// whole; a quoted one stays a single word either way, so `eval "$(cat
+// <<EOF ...)"` is still unparsed.
 func heredocBodySpans(f *syntax.File, command string) []span {
 	var spans []span
 	syntax.Walk(f, func(n syntax.Node) bool {
+		switch n.(type) {
+		case *syntax.CmdSubst, *syntax.ProcSubst:
+			return false
+		}
 		r, ok := n.(*syntax.Redirect)
 		if !ok || (r.Op != syntax.Hdoc && r.Op != syntax.DashHdoc) || r.Hdoc == nil {
 			return true
