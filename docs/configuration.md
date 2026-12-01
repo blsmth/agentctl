@@ -461,7 +461,7 @@ Agents talk to each other with Claude Code's native cross-session tools, `ListAg
 
 If an agent's `.md` frontmatter has a `tools:` list, Claude Code hides any tool not on it. Add `SendMessage` and `ListAgents` to that list; `agentctl dispatch` prints a warning naming the file when either is missing. Agents with no `tools:` line get every tool.
 
-agentctl delivers no messages into a session. A worker reports with `SendMessage`; an orchestrator that wants to know when a worker finishes or exits subscribes right after the dispatch with `SendMessage` and `notify_when_idle: true` to the worker's session. A worker stuck on a permission prompt, or a launch that died, shows in `agentctl status list` and the hub. Projects that used the old mailbox may still have a `.agentctl/inbox/` directory; nothing reads it, and it can be deleted.
+agentctl delivers no messages into a session. A worker reports with `SendMessage`; an orchestrator that wants to know when a worker finishes or exits subscribes right after the dispatch with `SendMessage` to the worker's session, `notify_when_idle: true` and no message (a pure subscription), for a one-shot notice when it next goes idle or exits. A worker stuck on a permission prompt, or a launch that died, shows in `agentctl status list` and the hub. Projects that used the old mailbox may still have a `.agentctl/inbox/` directory; nothing reads it, and it can be deleted.
 
 ## Per-agent settings
 

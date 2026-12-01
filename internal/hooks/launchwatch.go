@@ -107,9 +107,9 @@ func trustFolder(text string, ws windowstate.WindowState) string {
 
 // reportTrustPrompt marks windowID blocked on the folder-trust dialog
 // (PendingTool windowstate.PendingTrust, the folder as its detail, ⏸ in the
-// window name), then sends the blocked desktop notification. The mark is made at most once: a
-// window whose session already started, or already marked, is left alone
-// and nothing is sent. The first hook of the session clears it
+// window name), then sends the blocked desktop notification. The mark is
+// made at most once: a window whose session already started, or already
+// marked, is left alone and nothing is sent. The first hook of the session clears it
 // (windowstate.ClearPendingTrust).
 func reportTrustPrompt(windowID, pane, folder string) {
 	marked := false

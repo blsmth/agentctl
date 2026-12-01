@@ -193,8 +193,8 @@ type Result struct {
 	Harness string
 	// MessagesAuthor is true for a ModeReviewPR launch whose prompt names the
 	// PR author's window as reachable with SendMessage (author known, same
-	// account, messaging harness). Only then does the prompt tell the
-	// reviewer to introduce itself to the author.
+	// account, messaging harness), which is also when the prompt tells the
+	// reviewer to introduce itself. Informational: no caller acts on it.
 	MessagesAuthor bool
 }
 

@@ -120,7 +120,7 @@ const orchWatchSection = "### Watch\n" +
 
 const orchWaitMessagingSection = "### Wait\n" +
 	"- Never `sleep` or loop-and-poll. Workers report with SendMessage; end your turn and let the reports arrive\n" +
-	"- Right after a dispatch, `SendMessage` the worker's session (its ListAgents row, matched by `@N`) with `notify_when_idle: true` for a one-shot notice when it finishes or exits\n" +
+	"- Right after a dispatch, `SendMessage` the worker's session (its ListAgents row, matched by `@N`) with `notify_when_idle: true` and no message (a pure subscription) for a one-shot notice when it next goes idle or exits\n" +
 	"- A worker stuck on a permission prompt, or a launch that died, shows in `agentctl status list` and the hub, not as a message\n" +
 	"- CI or any single long command: run it as a background Bash command (`run_in_background`), e.g. `gh pr checks <N> --watch --interval 60`, and act on its exit notice; exit code 8 means checks are pending, not failed\n" +
 	"- A condition with output worth streaming: the Monitor tool (default deadline 5m, max 30m; re-arm if still needed)\n" +

@@ -88,7 +88,7 @@ type Harness interface {
 
 `Invocation` is today's `ClaudeInvocation` minus Claude vocabulary: agent name, session name, session ID, resume/fork, model, effort, permission mode (mapped per harness), system-prompt file, first message.
 
-`Caps` flags what a harness can and cannot do (`PreassignSessionID`, `BlockingPreTool`, `BlockedSignal`, `ContextInjection`, `NativeMessaging`, `Statusline`, `ResumeByID`). Callers check caps instead of harness names, and the UI shows a degraded indicator rather than lying (e.g. no blocked state → chrome bar never shows ⏸ for that window, and `status --verify` falls back to pane classification).
+`Caps` flags what a harness can and cannot do (`PreassignSessionID`, `BlockingPreTool`, `BlockedSignal`, `NativeMessaging`, `Statusline`, `ResumeByID`). Callers check caps instead of harness names, and the UI shows a degraded indicator rather than lying (e.g. no blocked state → chrome bar never shows ⏸ for that window, and `status --verify` falls back to pane classification).
 
 ### 2. Neutral hook events
 

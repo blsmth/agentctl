@@ -127,9 +127,10 @@ func parseStatus(s string) state.AgentStatus {
 }
 
 // Finish fires the Gone transition (From is the record's state) unless the
-// window is shell/improve~ or unidentifiable, and closes the live windows it dispatched (see closeChildren). The same
-// tracked windows get one line in the closed ledger (internal/closedlog). A
-// handler panic is recovered and logged.
+// window is shell/improve~ or unidentifiable, and closes the live windows it
+// dispatched (see closeChildren). The same tracked windows get one line in
+// the closed ledger (internal/closedlog). A handler panic is recovered and
+// logged.
 func Finish(c Claimed, d Deps) {
 	instance, base := identity(c.Record)
 	logging.Log("reconcile: window gone window=%s instance=%q (was %q)", c.WindowID, instance, c.Record.State)
