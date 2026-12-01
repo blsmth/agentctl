@@ -43,17 +43,21 @@ func sendMessageBody(raw json.RawMessage) string {
 // `dispatch --review-pr`, no `gh` call is made to learn the head branch, so
 // when no window records the PR the author fields stay empty.
 func recordVerdict(toolInput json.RawMessage, windowID, sessionID, agentName string) {
-	pr, verdict, rounds, ok := verdicts.Parse(sendMessageBody(toolInput))
+	body := sendMessageBody(toolInput)
+	pr, verdict, rounds, ok := verdicts.Parse(body)
 	if !ok {
 		return
 	}
+	headSHA, followups := verdicts.ParseDetails(body)
 	rec := verdicts.Record{
-		PR:       pr,
-		Verdict:  verdict,
-		Rounds:   rounds,
-		Reviewer: windowID,
-		RevAgent: agentName,
-		RevSess:  sessionID,
+		PR:        pr,
+		Verdict:   verdict,
+		Rounds:    rounds,
+		Reviewer:  windowID,
+		RevAgent:  agentName,
+		RevSess:   sessionID,
+		HeadSHA:   headSHA,
+		Followups: followups,
 	}
 	all := allWindowRecords()
 	// Recorded at dispatch: no scan, no gh. Otherwise look the PR up.

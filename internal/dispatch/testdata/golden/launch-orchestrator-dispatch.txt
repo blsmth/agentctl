@@ -15,7 +15,7 @@ env:
   AGENTCTL=1
   AGENTCTL_AGENT_NAME=lead
   AGENTCTL_BIN=<BIN>
-  AGENTCTL_CLAUDE_NAME=lead-002-1
+  AGENTCTL_CLAUDE_NAME=lead-002-1-jolly-clarke
   AGENTCTL_INSTANCE=launchtest
   AGENTCTL_INSTANCE_NAME=lead
   AGENTCTL_MODE=dispatch
@@ -33,7 +33,7 @@ env:
   DISABLE_AUTOUPDATER=1
 command:
   unset AGENTCTL_WINDOW_ID AGENTCTL_WINDOW_INDEX AGENTCTL_BRANCH AGENTCTL_WORKTREE AGENTCTL_IMPROVE_RUN AGENTCTL_SPAWNED_BY AGENTCTL_SPAWNED_BY_SESSION AGENTCTL_BACKEND AGENTCTL_ACCOUNT AGENTCTL_HARNESS AGENTCTL_PI_PROVIDER
-  claude --agent 'lead' -n 'lead-002-1' --session-id '<UUID>' --model 'sonnet' --permission-mode 'auto' --settings '$PROJECT/.agentctl/settings/lead.json' --append-system-prompt-file '$PROJECT/.agentctl/launch/dispatch-sys-<RAND>.txt' '## Issue #7: Fix it
+  claude --agent 'lead' -n 'lead-002-1-jolly-clarke' --session-id '<UUID>' --model 'sonnet' --permission-mode 'auto' --settings '$PROJECT/.agentctl/settings/lead.json' --append-system-prompt-file '$PROJECT/.agentctl/launch/dispatch-sys-<RAND>.txt' '## Issue #7: Fix it
   
   body
   
@@ -50,7 +50,7 @@ windowstate:
   agent=lead
   mode=dispatch
   log_path=$HOME/.claude/projects/<SLUG:$PROJECT>/<UUID>.jsonl
-  session_name=lead-002-1
+  session_name=lead-002-1-jolly-clarke
   backend=
   account=
 system-prompt-file:
@@ -91,7 +91,7 @@ You are running inside an agentctl-managed tmux session. The following tools are
 - An agent with `role: orchestrator` in its frontmatter never gets finishing steps. Dispatched from your session it runs autonomously; launched by a person (the phone, or a plain shell) it starts as an interactive session with the prompt as its first message
 - Prompts: single-quote them; newlines inside the quotes are preserved and render in the approval popup. For a literal apostrophe, close the quote, add an escaped quote and reopen (`'don'\''t'`). Never `$(cat file)`
 - A launch can die after the CLI prints Dispatched; no need to peek for it (see Wait). An approval popup left unanswered denies after 9 minutes
-- Output `Dispatched ... (window @N)` gives the window ID used by status/peek and for matching the worker's ListAgents row
+- Output `Dispatched ... (window @N)` gives the window ID used by status/peek. The `dispatch-result: {json}` line after it carries `window`, `pane`, `handle`, `branch`, `worktree`, and for a PR review whether the PR author's window was found (`author_found`, `author_window`); its `session_name` is the name to give SendMessage and `notify_when_idle`, so do not call ListAgents or ToolSearch to find the worker
 
 ### Models
 - Pick the cheapest model that can do the job. Plan usage is shared across every session on an account, and long Opus sessions use it up fastest
@@ -102,7 +102,7 @@ You are running inside an agentctl-managed tmux session. The following tools are
 ### Review
 - Every PR gets a review: `agentctl dispatch --review-pr <N> --agent code-reviewer` (author auto-detected from the PR branch, `--author @N` to override, `--model sonnet` by default, Opus only for hooks/concurrency/auth/security-sensitive PRs)
 - The reviewer works fixes out directly with the author and sends you a `REVIEW PR #<N> — VERDICT: ...` line. You do not review diffs yourself
-- On MERGE (or MERGE-WITH-FOLLOWUPS, keeping the follow-ups), read `gh pr checks <N>` before merging; otherwise re-dispatch or escalate to the human
+- The verdict carries `Head:`, `CI:`, `Mergeable:` and `Follow-ups:` lines: on MERGE (or MERGE-WITH-FOLLOWUPS, keeping the follow-ups) with `CI: green`, `Mergeable: yes` and a `Head:` that is still the PR's head, merge without re-running `gh pr checks`; re-check only if a push happened after the verdict. Otherwise re-dispatch or escalate to the human
 
 ### Watch
 - `agentctl status list [--json] [--blocked] [--state <s>] [--session <name>]` — all agents and their state
@@ -111,7 +111,7 @@ You are running inside an agentctl-managed tmux session. The following tools are
 
 ### Wait
 - Never `sleep` or loop-and-poll. Workers report with SendMessage; end your turn and let the reports arrive
-- Right after a dispatch, `SendMessage` the worker's session (its ListAgents row, matched by `@N`) with `notify_when_idle: true` and no message (a pure subscription) for a one-shot notice when it next goes idle or exits
+- Right after a dispatch, `SendMessage` the worker's session (`session_name` from the `dispatch-result:` line; no ListAgents lookup needed) with `notify_when_idle: true` and no message (a pure subscription) for a one-shot notice when it next goes idle or exits
 - When notify_when_idle fires or a worker is quiet, run `agentctl status list --json`: `launch` is `failed` for a launch that died (`launch_error` has its first error line), `trust-prompt` for one stuck on the folder-trust dialog, `pending` while it starts; `last_error` is the last API error (rate_limit, server_error, ...). A permission prompt shows as state `blocked`. None of these arrive as a message
 - CI or any single long command: run it as a background Bash command (`run_in_background`), e.g. `gh pr checks <N> --watch --interval 60`, and act on its exit notice; exit code 8 means checks are pending, not failed
 - A condition with output worth streaming: the Monitor tool (default deadline 5m, max 30m; re-arm if still needed)

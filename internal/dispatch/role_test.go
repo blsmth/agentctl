@@ -146,6 +146,7 @@ func launchedSystemPrompt(t *testing.T, l launchtest.Launch) string {
 // of an orchestrator launched by a human (interactive, prompt as the first
 // message) and by cron (autonomous), and checks where the prompt lands.
 func TestLaunchGoldenOrchestrator(t *testing.T) {
+	t.Cleanup(SetRandomWordsForTest(func() string { return "jolly-clarke" }))
 	no := false
 	tests := []struct {
 		name       string

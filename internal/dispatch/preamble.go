@@ -109,8 +109,8 @@ const orchDelegateSection = "### Delegate\n" +
 	"- An agent with `role: orchestrator` in its frontmatter never gets finishing steps. Dispatched from your session it runs autonomously; launched by a person (the phone, or a plain shell) it starts as an interactive session with the prompt as its first message\n" +
 	"- Prompts: single-quote them; newlines inside the quotes are preserved and render in the approval popup. For a literal apostrophe, close the quote, add an escaped quote and reopen (`'don'\\''t'`). Never `$(cat file)`\n" +
 	"- A launch can die after the CLI prints Dispatched; no need to peek for it (see Wait). An approval popup left unanswered denies after 9 minutes\n" +
-	"- Output `Dispatched ... (window @N)` gives the window ID used by status/peek"
-const orchDelegateMatchMessaging = " and for matching the worker's ListAgents row\n"
+	"- Output `Dispatched ... (window @N)` gives the window ID used by status/peek. The `dispatch-result: {json}` line after it carries `window`, `pane`, `handle`, `branch`, `worktree`, and for a PR review whether the PR author's window was found (`author_found`, `author_window`)"
+const orchDelegateMatchMessaging = "; its `session_name` is the name to give SendMessage and `notify_when_idle`, so do not call ListAgents or ToolSearch to find the worker\n"
 const orchDelegateMatchNoMessaging = "\n"
 
 const orchWatchSection = "### Watch\n" +
@@ -120,7 +120,7 @@ const orchWatchSection = "### Watch\n" +
 
 const orchWaitMessagingSection = "### Wait\n" +
 	"- Never `sleep` or loop-and-poll. Workers report with SendMessage; end your turn and let the reports arrive\n" +
-	"- Right after a dispatch, `SendMessage` the worker's session (its ListAgents row, matched by `@N`) with `notify_when_idle: true` and no message (a pure subscription) for a one-shot notice when it next goes idle or exits\n" +
+	"- Right after a dispatch, `SendMessage` the worker's session (`session_name` from the `dispatch-result:` line; no ListAgents lookup needed) with `notify_when_idle: true` and no message (a pure subscription) for a one-shot notice when it next goes idle or exits\n" +
 	"- When notify_when_idle fires or a worker is quiet, run `agentctl status list --json`: `launch` is `failed` for a launch that died (`launch_error` has its first error line), `trust-prompt` for one stuck on the folder-trust dialog, `pending` while it starts; `last_error` is the last API error (rate_limit, server_error, ...). A permission prompt shows as state `blocked`. None of these arrive as a message\n" +
 	"- CI or any single long command: run it as a background Bash command (`run_in_background`), e.g. `gh pr checks <N> --watch --interval 60`, and act on its exit notice; exit code 8 means checks are pending, not failed\n" +
 	"- A condition with output worth streaming: the Monitor tool (default deadline 5m, max 30m; re-arm if still needed)\n" +
@@ -170,7 +170,7 @@ const workerWaitSection = "### Wait\n" +
 const orchReviewSection = "### Review\n" +
 	"- Every PR gets a review: `agentctl dispatch --review-pr <N> --agent code-reviewer` (author auto-detected from the PR branch, `--author @N` to override, `--model sonnet` by default, Opus only for hooks/concurrency/auth/security-sensitive PRs)\n" +
 	"- The reviewer works fixes out directly with the author and sends you a `REVIEW PR #<N> — VERDICT: ...` line. You do not review diffs yourself\n" +
-	"- On MERGE (or MERGE-WITH-FOLLOWUPS, keeping the follow-ups), read `gh pr checks <N>` before merging; otherwise re-dispatch or escalate to the human\n"
+	"- The verdict carries `Head:`, `CI:`, `Mergeable:` and `Follow-ups:` lines: on MERGE (or MERGE-WITH-FOLLOWUPS, keeping the follow-ups) with `CI: green`, `Mergeable: yes` and a `Head:` that is still the PR's head, merge without re-running `gh pr checks`; re-check only if a push happened after the verdict. Otherwise re-dispatch or escalate to the human\n"
 
 // orchModelsSection is the model-choice guidance. backendLines (one line per
 // configured backend, from backendGuidance) is appended when non-empty.
@@ -223,7 +223,7 @@ const orchOtherSection = "### Other\n" +
 const orchReviewOptionalSection = "### Review\n" +
 	"- A review via `agentctl dispatch --review-pr <N> --agent code-reviewer` is recommended for large or risky PRs (concurrency, auth, hooks, anything security-relevant) and may be skipped for small or mechanical ones (author auto-detected from the PR branch, `--author @N` to override, `--model sonnet` by default, Opus only for hooks/concurrency/auth/security-sensitive PRs)\n" +
 	"- When you skip it, check that the PR title and body match the ask and that `gh pr checks <N>` is green before merging\n" +
-	"- When a reviewer is used, it works fixes out directly with the author and sends you a `REVIEW PR #<N> — VERDICT: ...` line; you do not review diffs yourself. On MERGE (or MERGE-WITH-FOLLOWUPS, keeping the follow-ups), read `gh pr checks <N>` before merging; otherwise re-dispatch or escalate to the human\n"
+	"- When a reviewer is used, it works fixes out directly with the author and sends you a `REVIEW PR #<N> — VERDICT: ...` line; you do not review diffs yourself. The verdict carries `Head:`, `CI:`, `Mergeable:` and `Follow-ups:` lines: on MERGE (or MERGE-WITH-FOLLOWUPS, keeping the follow-ups) with `CI: green`, `Mergeable: yes` and a `Head:` that is still the PR's head, merge without re-running `gh pr checks`; re-check only if a push happened after the verdict. Otherwise re-dispatch or escalate to the human\n"
 
 // orchReviewOffSection forbids dispatched reviewers (pr_review: off).
 const orchReviewOffSection = "### Review\n" +

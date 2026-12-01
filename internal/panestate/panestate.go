@@ -290,3 +290,44 @@ func reviewPageWithQuestion(lines []string) bool {
 	}
 	return false
 }
+
+// separatorLine reports whether a pane line is a horizontal rule, optionally
+// carrying a label ("──── lead ──"), as Claude Code draws above and below the
+// input box.
+func separatorLine(line string) bool {
+	t := strings.TrimSpace(line)
+	return strings.HasPrefix(t, "───")
+}
+
+// InputBoxPromptCount returns the number of "❯" prompt lines inside the input
+// box: the lines between the last two separator rules. Transcript lines above
+// the box that echo a user message ("❯ do the thing") are not counted, which
+// PromptCount cannot tell apart.
+//
+// When the capture holds fewer than two separators the box cannot be
+// delimited (a short tail capture cut off its top rule), so the result is
+// capped at 1 rather than guessing from scrollback.
+func InputBoxPromptCount(text string) int {
+	lines := strings.Split(text, "\n")
+	var seps []int
+	for i, l := range lines {
+		if separatorLine(l) {
+			seps = append(seps, i)
+		}
+	}
+	if len(seps) < 2 {
+		return min(PromptCount(text), 1)
+	}
+	box := strings.Join(lines[seps[len(seps)-2]+1:seps[len(seps)-1]], "\n")
+	return PromptCount(box)
+}
+
+// StagedInput reports whether text sits unsubmitted in the input box: more
+// than one prompt line inside the box while the pane is not busy. A busy
+// agent's box may legitimately hold typed-ahead or queued text.
+func StagedInput(text string) bool {
+	if Classify(text) == Busy {
+		return false
+	}
+	return InputBoxPromptCount(text) > 1
+}

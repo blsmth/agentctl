@@ -7,6 +7,10 @@
   var TYPES = ["number", "percent", "currency", "duration", "date", "datetime", "text", "status"];
   var UNKNOWN = "unknown";
   var CHECK_STATUSES = ["done", "todo", "blocked", "skipped"];
+  var CHARTS = ["line", "area", "bar", "stacked_bar", "doughnut", "scatter"];
+  var STACK_NULL = "a stacked area cannot contain null (unknown values would misstate the stack)";
+  var LEVELS = ["low", "medium", "high"];
+  var TOTAL_TYPES = ["number", "currency", "duration"];
 
   // ---- pinned CDN libraries (loaded only when a block needs them) ----
   var LIBS = {
@@ -140,7 +144,7 @@
     summary: {
       title: S({ t: "str" }),
       items: S({ t: "arr", req: 1, of: {
-        tone: { t: "enum", v: TONES }, title: { t: "str" }, text: { t: "str", req: 1 } } })
+        tone: { t: "enum", v: TONES }, title: { t: "str" }, text: { t: "str", req: 1, inl: 1 } } })
     },
     kpis: {
       title: S({ t: "str" }),
@@ -148,13 +152,21 @@
         label: { t: "str", req: 1 }, value: { t: "strnum", req: 1, nul: 1 },
         format: { t: "enum", v: ["number", "percent", "currency", "duration", "text"] }, currency: { t: "cur" },
         delta: { t: "strnum" }, trend: { t: "enum", v: ["good", "bad", "neutral"] }, note: { t: "str" },
+        spark: { t: "nums" },
         breakdown: { t: "arr", of: { label: { t: "str", req: 1 }, value: { t: "strnum", req: 1, nul: 1 } } } } })
+    },
+    progress: {
+      title: S({ t: "str" }),
+      items: S({ t: "arr", req: 1, of: {
+        label: { t: "str", req: 1 }, value: { t: "num", req: 1 }, max: { t: "num" },
+        format: { t: "enum", v: ["number", "currency", "duration"] }, currency: { t: "cur" },
+        tone: { t: "enum", v: TONES }, note: { t: "str" } } })
     },
     chart: {
       title: S({ t: "str" }),
-      chart: S({ t: "enum", req: 1, v: ["line", "bar", "stacked_bar", "doughnut"] }),
-      labels: S({ t: "strs", req: 1 }),
-      series: S({ t: "arr", req: 1, of: { name: { t: "str", req: 1 }, values: { t: "nums", req: 1 } } }),
+      chart: S({ t: "enum", req: 1, v: CHARTS }),
+      labels: S({ t: "strs" }),
+      series: S({ t: "arr", req: 1, of: { name: { t: "str", req: 1 }, values: { t: "nums", req: 1 }, x: { t: "nums" } } }),
       unit: S({ t: "str" }), x_label: S({ t: "str" }), y_label: S({ t: "str" }), note: S({ t: "str" }),
       excluded: S({ t: "strs" }),
       horizontal: S({ t: "bool" }), x_axis: S({ t: "enum", v: ["date"] })
@@ -164,21 +176,22 @@
       columns: S({ t: "arr", req: 1, of: {
         key: { t: "str", req: 1 }, label: { t: "str", req: 1 }, type: { t: "enum", v: TYPES }, currency: { t: "cur" } } }),
       rows: S({ t: "rows", req: 1 }),
+      totals: S({ t: "strs" }), totals_label: S({ t: "str" }),
       sortable: S({ t: "bool" }), sort_by: S({ t: "str" }), sort_dir: S({ t: "enum", v: ["asc", "desc"] }), note: S({ t: "str" })
     },
-    text: { title: S({ t: "str" }), text: S({ t: "str", req: 1 }) },
+    text: { title: S({ t: "str" }), text: S({ t: "str", req: 1, inl: 1 }) },
     mermaid: { title: S({ t: "str" }), source: S({ t: "str", req: 1 }), caption: S({ t: "str" }) },
     comparison: {
       title: S({ t: "str" }),
       options: S({ t: "arr", req: 1, of: {
         name: { t: "str", req: 1 }, description: { t: "str" }, pros: { t: "strs" }, cons: { t: "strs" },
         effort: { t: "str" }, recommended: { t: "bool" } } }),
-      recommendation: S({ t: "str" })
+      recommendation: S({ t: "str", inl: 1 })
     },
     timeline: {
       title: S({ t: "str" }),
       items: S({ t: "arr", req: 1, of: {
-        date: { t: "str", req: 1 }, title: { t: "str", req: 1 }, text: { t: "str" }, tone: { t: "enum", v: TONES } } })
+        date: { t: "str", req: 1 }, title: { t: "str", req: 1 }, text: { t: "str", inl: 1 }, tone: { t: "enum", v: TONES } } })
     },
     image: {
       title: S({ t: "str" }),
@@ -192,12 +205,18 @@
     },
     steps: {
       title: S({ t: "str" }),
-      items: S({ t: "arr", req: 1, of: { title: { t: "str", req: 1 }, text: { t: "str" }, code: { t: "str" }, language: { t: "str" } } })
+      items: S({ t: "arr", req: 1, of: { title: { t: "str", req: 1 }, text: { t: "str", inl: 1 }, code: { t: "str" }, language: { t: "str" } } })
     },
     checklist: {
       title: S({ t: "str" }),
       items: S({ t: "arr", req: 1, of: {
-        text: { t: "str", req: 1 }, status: { t: "enum", v: CHECK_STATUSES }, owner: { t: "str" }, due: { t: "isodate" } } })
+        text: { t: "str", req: 1, inl: 1 }, status: { t: "enum", v: CHECK_STATUSES }, owner: { t: "str" }, due: { t: "isodate" } } })
+    },
+    risks: {
+      title: S({ t: "str" }),
+      items: S({ t: "arr", req: 1, of: {
+        risk: { t: "str", req: 1 }, likelihood: { t: "enum", req: 1, v: LEVELS }, impact: { t: "enum", req: 1, v: LEVELS },
+        owner: { t: "str" }, mitigation: { t: "str" }, status: { t: "str" } } })
     },
     facts: {
       title: S({ t: "str" }),
@@ -210,6 +229,9 @@
       items: S({ t: "arr", req: 1, of: { label: { t: "str", req: 1 }, url: { t: "url" }, note: { t: "str" } } })
     }
   };
+  // accepted on every block: span sits it beside a neighbour, collapsed folds it under its title
+  var COMMON = { span: { t: "enum", v: ["full", "half"] }, collapsed: { t: "bool" } };
+  Object.keys(SCHEMA).forEach(function (k) { Object.keys(COMMON).forEach(function (f) { SCHEMA[k][f] = COMMON[f]; }); });
   var TOP = {
     kind: { t: "enum", req: 1, v: ["report", "dashboard", "comparison", "diagram"] },
     title: { t: "str", req: 1 }, summary: { t: "str" }, date: { t: "isodate" }, author: { t: "str" }, scope: { t: "str" },
@@ -242,6 +264,43 @@
     return "";
   }
 
+  // ---- inline subset: **bold**, `code`, [label](url) ----
+  // Scanned left to right per line, no nesting: inside a code span or bold run the text is literal and an
+  // unclosed marker is literal text. The Go validator (internal/artifactkit/inline.go) scans the same way.
+  // The label has no brackets or newline; the url runs to the first ")" and has no space (ASCII-only classes).
+  var LINK = /\[([^\[\]\n]+)\]\(([^) \t\r\n]*)\)/y;
+  function isHttp(u) { return /^https?:\/\//.test(u); }
+  // tokens: {t:"text"|"b"|"code"|"a", s, href}
+  function inlineTokens(line) {
+    var out = [], lit = "", i = 0, j;
+    function flush() { if (lit) { out.push({ t: "text", s: lit }); lit = ""; } }
+    while (i < line.length) {
+      var c = line.charAt(i);
+      if (c === "`" && (j = line.indexOf("`", i + 1)) > i + 1) {
+        flush(); out.push({ t: "code", s: line.slice(i + 1, j) }); i = j + 1; continue;
+      }
+      if (c === "*" && line.charAt(i + 1) === "*" && (j = line.indexOf("**", i + 2)) > i + 2) {
+        flush(); out.push({ t: "b", s: line.slice(i + 2, j) }); i = j + 2; continue;
+      }
+      if (c === "[") {
+        LINK.lastIndex = i;
+        var m = LINK.exec(line);
+        if (m) { flush(); out.push({ t: "a", s: m[1], href: m[2] }); i += m[0].length; continue; }
+      }
+      lit += c; i++;
+    }
+    flush();
+    return out;
+  }
+  function inlineProblem(str) {
+    var lines = str.split("\n");
+    for (var a = 0; a < lines.length; a++) {
+      var toks = inlineTokens(lines[a]);
+      for (var b = 0; b < toks.length; b++) if (toks[b].t === "a" && !isHttp(toks[b].href)) return "link " + JSON.stringify(toks[b].href) + " must be an http(s) URL";
+    }
+    return "";
+  }
+
   function check(val, s, path, errs) {
     if (val === undefined) { if (s.req) errs.push([path, "required"]); return; }
     if (val === null) {
@@ -254,6 +313,7 @@
       case "str":
         if (typeof val !== "string") errs.push([path, "expected a string"]);
         else if (s.req && val.trim() === "") errs.push([path, "must not be empty"]);
+        else if (s.inl) { var ip0 = inlineProblem(val); if (ip0) errs.push([path, ip0]); }
         break;
       case "num": if (!isNum(val)) errs.push([path, "expected a number"]); break;
       case "strnum": if (typeof val !== "string" && !isNum(val)) errs.push([path, "expected a string or number"]); break;
@@ -307,24 +367,48 @@
   // cross-field rules that the per-field schema cannot express
   var POST = {
     chart: function (b, errs) {
-      if (!Array.isArray(b.labels) || !Array.isArray(b.series)) return;
+      if (!Array.isArray(b.series)) return;
+      var scatter = b.chart === "scatter", hasLabels = Array.isArray(b.labels), labels = hasLabels ? b.labels : [];
+      if (scatter && hasLabels) errs.push(["labels", "a scatter chart does not use labels; give each series an x array"]);
+      else if (!scatter && !hasLabels) errs.push(["labels", "required"]);
       b.series.forEach(function (s, i) {
-        if (isObj(s) && Array.isArray(s.values) && s.values.length !== b.labels.length)
-          errs.push(["series[" + i + "].values", "has " + s.values.length + " values but labels has " + b.labels.length]);
+        if (!isObj(s) || !Array.isArray(s.values)) return;
+        var hasX = Array.isArray(s.x), p = "series[" + i + "].x";
+        if (scatter) {
+          if (!hasX) { errs.push([p, "required for a scatter chart"]); return; }
+          if (s.x.length !== s.values.length) errs.push([p, "has " + s.x.length + " values but values has " + s.values.length]);
+          s.x.forEach(function (x, j) { if (x === null) errs.push([p + "[" + j + "]", "expected a number, not null"]); });
+        } else if (hasX) errs.push([p, "only a scatter chart takes x"]);
+        else if (s.values.length !== labels.length)
+          errs.push(["series[" + i + "].values", "has " + s.values.length + " values but labels has " + labels.length]);
       });
-      if (b.chart !== "doughnut" && b.x_axis === "date") {
-        b.labels.forEach(function (l, i) {
+      if (b.chart === "area" && b.series.length > 1) b.series.forEach(function (s, i) {
+        if (isObj(s) && Array.isArray(s.values)) s.values.forEach(function (v, j) {
+          if (v === null) errs.push(["series[" + i + "].values[" + j + "]", STACK_NULL]);
+        });
+      });
+      if (b.chart !== "doughnut" && !scatter) {
+        if (b.x_axis === "date") labels.forEach(function (l, i) {
           if (typeof l !== "string" || !isDateOnly(l)) errs.push(["labels[" + i + "]", "x_axis \"date\" needs ISO dates YYYY-MM-DD (got " + JSON.stringify(l) + ")"]);
         });
+        return;
       }
-      if (b.chart === "doughnut") {
-        ["horizontal", "x_axis"].forEach(function (k) {
-          if (Object.prototype.hasOwnProperty.call(b, k)) errs.push([k, "a doughnut does not support this field"]);
+      ["horizontal", "x_axis"].forEach(function (k) {
+        if (Object.prototype.hasOwnProperty.call(b, k)) errs.push([k, "a " + b.chart + " chart does not support this field"]);
+      });
+      if (scatter) return;
+      if (b.series.length !== 1) errs.push(["series", "a doughnut needs exactly one series"]);
+      else if (isObj(b.series[0]) && Array.isArray(b.series[0].values) && b.series[0].values.indexOf(null) >= 0)
+        errs.push(["series[0].values", "a doughnut cannot contain null"]);
+    },
+    progress: function (b, errs) {
+      b.items.forEach(function (m, i) {
+        var p = "items[" + i + "].";
+        if (typeof m.max === "number" && m.max <= 0) errs.push([p + "max", "must be greater than 0"]);
+        if (m.max === undefined) ["format", "currency"].forEach(function (k) {
+          if (m[k] !== undefined) errs.push([p + k, "needs max: without it value is a percent"]);
         });
-        if (b.series.length !== 1) errs.push(["series", "a doughnut needs exactly one series"]);
-        else if (isObj(b.series[0]) && Array.isArray(b.series[0].values) && b.series[0].values.indexOf(null) >= 0)
-          errs.push(["series[0].values", "a doughnut cannot contain null"]);
-      }
+      });
     },
     table: function (b, errs) {
       if (!Array.isArray(b.columns) || !Array.isArray(b.rows)) return;
@@ -344,6 +428,15 @@
             errs.push(["rows[" + i + "]." + k, type === "date" ? "expected an ISO date YYYY-MM-DD or an RFC 3339 datetime" : "expected an RFC 3339 datetime such as 2026-11-24T09:30:00Z"]);
         });
       });
+      var totals = Array.isArray(b.totals) ? b.totals : [];
+      totals.forEach(function (t, i) {
+        var ci = keys.indexOf(t);
+        if (ci < 0) errs.push(["totals[" + i + "]", "no column with this key"]);
+        else if (TOTAL_TYPES.indexOf(b.columns[ci].type || "text") < 0)
+          errs.push(["totals[" + i + "]", "only number, currency and duration columns can be totalled (column " + JSON.stringify(t) + " is " + (b.columns[ci].type || "text") + ")"]);
+      });
+      if (b.totals_label !== undefined && !totals.length) errs.push(["totals_label", "needs totals"]);
+      if (totals.length && keys.every(function (k) { return totals.indexOf(k) >= 0; })) errs.push(["totals", "leave at least one column untotalled to carry the label"]);
       if (typeof b.sort_by === "string" && keys.indexOf(b.sort_by) < 0) errs.push(["sort_by", "no column with this key"]);
     },
     image: function (b, errs) {
@@ -373,6 +466,8 @@
       if (k !== "type" && !Object.prototype.hasOwnProperty.call(schema, k)) errs.push([k, "unknown field"]);
     });
     Object.keys(schema).forEach(function (k) { check(b[k], schema[k], k, errs); });
+    if (b.collapsed === true && (typeof b.title !== "string" || b.title.trim() === ""))
+      errs.push(["collapsed", "needs a title: the title is the line left showing when the block is closed"]);
     if (!errs.length && POST[b.type]) POST[b.type](b, errs);
     return errs;
   }
@@ -424,6 +519,26 @@
 
   var state = { redraws: [], resizers: [] };
 
+  // Builds the inline subset into parent with DOM nodes and textContent only, never innerHTML. A link target
+  // that is not http(s) (validation already rejects it) is shown as plain text.
+  // Scanned one line at a time, like the validators: a marker never spans a line break.
+  function inl(parent, text) {
+    String(text).split("\n").forEach(function (line, n) {
+      if (n) parent.append(doc.createTextNode("\n"));
+      inlineTokens(line).forEach(function (t) {
+        if (t.t === "text") parent.append(doc.createTextNode(t.s));
+        else if (t.t === "b") parent.append(h("strong", "", t.s));
+        else if (t.t === "code") parent.append(h("code", "", t.s));
+        else if (isHttp(t.href)) {
+          var a = h("a", "ext", t.s);
+          a.href = t.href; a.target = "_blank"; a.rel = "noopener noreferrer";
+          parent.append(a);
+        } else parent.append(doc.createTextNode("[" + t.s + "](" + t.href + ")"));
+      });
+    });
+    return parent;
+  }
+
   function section(b, cls, defaultTitle) {
     var s = h("section", "block block-" + cls);
     var t = b.title || defaultTitle;
@@ -439,7 +554,7 @@
     b.items.forEach(function (it) {
       var c = h("div", "card callout " + (it.tone || "info"));
       if (it.title) c.append(h("b", "", it.title));
-      c.append(doc.createTextNode(it.text));
+      inl(c, it.text);
       g.append(c);
     });
     s.append(g);
@@ -470,6 +585,7 @@
         c.append(d);
       }
       if (k.note) c.append(h("div", "note", k.note));
+      if (k.spark) { var sp = spark(k.spark, k.trend, type, k.currency); if (sp) c.append(sp); }
       if (k.breakdown && k.breakdown.length) {
         var ul = h("ul", "breakdown");
         k.breakdown.forEach(function (r) {
@@ -487,6 +603,44 @@
     return s;
   };
 
+  // A small inline trend line, drawn with SVG DOM calls (no Chart.js, so it works offline and in print).
+  // null is a gap; the colour follows the tile's trend tone or is muted.
+  var SVGNS = "http://www.w3.org/2000/svg";
+  function svgEl(name, attrs) {
+    var e = doc.createElementNS(SVGNS, name);
+    Object.keys(attrs || {}).forEach(function (k) { e.setAttribute(k, String(attrs[k])); });
+    return e;
+  }
+  function spark(values, trend, type, code) {
+    var nums = values.filter(function (v) { return v !== null; });
+    if (nums.length < 2) return null;
+    var W = 120, H = 28, pad = 3, lo = Math.min.apply(null, nums), hi = Math.max.apply(null, nums);
+    var svg = svgEl("svg", { "class": "spark " + (trend === "good" || trend === "bad" ? trend : "muted"), viewBox: "0 0 " + W + " " + H, width: W, height: H, role: "img",
+      "aria-label": "Trend over " + values.length + " points, from " + fmt.number(nums[0]) + " to " + fmt.number(nums[nums.length - 1]) });
+    function px(i) { return pad + (values.length === 1 ? 0 : i * (W - 2 * pad) / (values.length - 1)); }
+    function py(v) { return hi === lo ? H / 2 : H - pad - (v - lo) * (H - 2 * pad) / (hi - lo); }
+    var run = [];
+    function flush() {
+      if (run.length > 1) svg.append(svgEl("polyline", { points: run.join(" "), fill: "none" }));
+      else if (run.length === 1) { var p = run[0].split(","); svg.append(svgEl("circle", { cx: p[0], cy: p[1], r: 1.5, "class": "pt" })); }
+      run = [];
+    }
+    var last = null, gap = false;
+    values.forEach(function (v, i) {
+      if (v === null) { flush(); gap = true; return; }
+      // a gap between two known points is bridged with a dashed segment; leading and trailing gaps are not
+      if (gap && last) svg.append(svgEl("line", { x1: last[0].toFixed(1), y1: last[1].toFixed(1), x2: px(i).toFixed(1), y2: py(v).toFixed(1), "class": "bridge" }));
+      gap = false;
+      run.push(px(i).toFixed(1) + "," + py(v).toFixed(1));
+      last = [px(i), py(v)];
+    });
+    flush();
+    svg.append(svgEl("circle", { cx: last[0].toFixed(1), cy: last[1].toFixed(1), r: 2.5, "class": "pt" }));
+    var wrap = h("div", "spark-wrap");
+    wrap.append(svg, h("div", "spark-range", fmt.by(type, lo, code) + " to " + fmt.by(type, hi, code)));
+    return wrap;
+  }
+
   function compare(type, a, b) {
     var an = isNil(a), bn = isNil(b);
     if (an || bn) return an === bn ? 0 : an ? 1 : -1; // unknown always last (handled by caller for direction)
@@ -495,10 +649,36 @@
     return String(a).localeCompare(String(b), "en", { numeric: true });
   }
 
+  // the footer row: the sum of each totalled column, formatted with the column's type; null and non-numeric
+  // cells are skipped. The label sits in the first column that is not totalled.
+  function totalsFoot(columns, rows, totals, label, cellClass) {
+    var tf = h("tfoot"), tr = h("tr", "totals"), placed = false;
+    columns.forEach(function (c, ci) {
+      var td = h("td", cellClass(c, ci));
+      if (totals.indexOf(c.key) >= 0) {
+        var sum = 0, n = 0;
+        rows.forEach(function (r) { if (isNum(r[c.key])) { sum += r[c.key]; n++; } });
+        var skipped = rows.length - n;
+        if (n) {
+          td.textContent = fmt.by(c.type, sum, c.currency) + (skipped ? "+" : "");
+          if (skipped) {
+            var why = "excludes " + skipped + " unknown value" + (skipped === 1 ? "" : "s");
+            td.title = why; td.setAttribute("aria-label", td.textContent + ", " + why);
+            tf.skipped = (tf.skipped || 0) + skipped;
+          }
+        } else td.append(h("span", "unknown", UNKNOWN));
+      } else if (!placed) { placed = true; td.textContent = label || "Total"; }
+      tr.append(td);
+    });
+    tf.append(tr);
+    return tf;
+  }
+
   function buildTable(columns, rows, opts) {
     opts = opts || {};
     var wrap = h("div", "table-wrap"), table = h("table");
     var thead = h("thead"), hr = h("tr"), tbody = h("tbody");
+    var totals = opts.totals || [];
     var sort = { i: -1, dir: 1 };
     var ths = [];
     function numeric(c) { return c.type === "number" || c.type === "percent" || c.type === "currency" || c.type === "duration"; }
@@ -557,6 +737,7 @@
     }
     thead.append(hr);
     table.append(thead, tbody);
+    if (totals.length) table.append(totalsFoot(columns, rows, totals, opts.totalsLabel, cellClass));
     wrap.append(table);
     paint();
     return wrap;
@@ -564,7 +745,10 @@
 
   R.table = function (b) {
     var s = section(b, "table");
-    s.append(buildTable(b.columns, b.rows, { sortable: b.sortable, sortBy: b.sort_by, sortDir: b.sort_dir }));
+    var wrap = buildTable(b.columns, b.rows, { sortable: b.sortable, sortBy: b.sort_by, sortDir: b.sort_dir, totals: b.totals, totalsLabel: b.totals_label });
+    s.append(wrap);
+    var foot = wrap.querySelector("tfoot");
+    if (foot && foot.skipped) s.append(h("p", "chart-note totals-note", "Totals exclude unknown values"));
     if (b.note) s.append(h("p", "chart-note", b.note));
     return s;
   };
@@ -579,11 +763,11 @@
       if (/^[-*] /.test(l)) {
         para = null;
         if (!list) { list = h("ul"); box.append(list); }
-        list.append(h("li", "", l.slice(2).trim()));
+        list.append(inl(h("li"), l.slice(2).trim()));
       } else {
         list = null;
-        if (!para) { para = h("p", "", l); box.append(para); }
-        else para.textContent += " " + l;
+        if (!para) { para = h("p"); box.append(para); } else para.append(doc.createTextNode(" "));
+        inl(para, l);
       }
     });
     s.append(box);
@@ -624,7 +808,7 @@
     b.items.forEach(function (it) {
       var li = h("li");
       li.append(h("b", "", it.title));
-      if (it.text) li.append(h("p", "", it.text));
+      if (it.text) li.append(inl(h("p"), it.text));
       if (it.code) li.append(codePre(it.code, { language: it.language }));
       ol.append(li);
     });
@@ -642,7 +826,7 @@
       var g = h("span", "glyph " + CHECK_TONES[st], CHECK_GLYPHS[st]);
       g.setAttribute("aria-hidden", "true");
       var body = h("div", "body");
-      body.append(h("span", "text", it.text));
+      body.append(inl(h("span", "text"), it.text));
       if (st === "todo") body.append(h("span", "sr", " (to do)"));
       var meta = h("div", "meta"), parts = [];
       if (st !== "todo") { var stw = h("span", "st", st.charAt(0).toUpperCase() + st.slice(1)); parts.push(stw); }
@@ -651,6 +835,68 @@
       parts.forEach(function (x, j) { if (j) meta.append(doc.createTextNode(" · ")); meta.append(x); });
       if (parts.length) body.append(meta);
       li.append(g, body);
+      ul.append(li);
+    });
+    s.append(ul);
+    return s;
+  };
+
+  // progress: a bar plus the numbers in words, so it reads in a greyscale print. value is a percent unless max is given
+  R.progress = function (b) {
+    var s = section(b, "progress"), ul = h("ul", "progress");
+    b.items.forEach(function (it) {
+      var type = it.format || "number", max = it.max === undefined ? 100 : it.max;
+      var tone = it.tone || "info";
+      var text = it.max === undefined ? fmt.percent(it.value) : fmt.by(type, it.value, it.currency) + " of " + fmt.by(type, max, it.currency);
+      if (it.max !== undefined && it.value > max) text += " · " + fmt.percent(it.value / max * 100);
+      var li = h("li", "tone-" + tone);
+      var top = h("div", "top");
+      top.append(h("span", "lab", it.label), h("span", "num", text));
+      var bar = h("div", "bar");
+      bar.setAttribute("role", "progressbar");
+      bar.setAttribute("aria-label", it.label);
+      bar.setAttribute("aria-valuemin", "0");
+      bar.setAttribute("aria-valuemax", String(max));
+      bar.setAttribute("aria-valuenow", String(it.value));
+      bar.setAttribute("aria-valuetext", text);
+      var fill = h("span", "fill");
+      fill.style.width = Math.max(0, Math.min(100, it.value / max * 100)) + "%";
+      bar.append(fill);
+      li.append(top, bar);
+      if (tone !== "info") li.append(h("span", "sr", " (" + tone + ")"));
+      if (it.note) li.append(h("div", "note", it.note));
+      ul.append(li);
+    });
+    s.append(ul);
+    return s;
+  };
+
+  // risk severity from the likelihood/impact pair: high+high is bad, any high or medium+medium warn, the rest neutral
+  var SEVERITY = { bad: "Severe", warn: "Moderate", "": "Minor" };
+  function severity(l, i) {
+    if (l === "high" && i === "high") return "bad";
+    if (l === "high" || i === "high" || (l === "medium" && i === "medium")) return "warn";
+    return "";
+  }
+  function cap(w) { return w.charAt(0).toUpperCase() + w.slice(1); }
+  R.risks = function (b) {
+    var s = section(b, "risks"), ul = h("ul", "risks");
+    b.items.forEach(function (it) {
+      var sev = severity(it.likelihood, it.impact);
+      var li = h("li", "card risk " + (sev || "neutral") + (it.status && /^(mitigated|closed)$/i.test(it.status) ? " resolved" : ""));
+      var head = h("div", "head");
+      head.append(h("span", "badge " + sev, SEVERITY[sev]), h("b", "name", it.risk));
+      li.append(head);
+      var meta = h("div", "meta");
+      meta.append(doc.createTextNode("Likelihood " + cap(it.likelihood) + " · Impact " + cap(it.impact)));
+      if (it.owner) meta.append(doc.createTextNode(" · " + it.owner));
+      if (it.status) { meta.append(doc.createTextNode(" · ")); meta.append(h("span", "badge " + statusTone(it.status), it.status)); }
+      li.append(meta);
+      if (it.mitigation) {
+        var mt = h("div", "mitigation");
+        mt.append(h("b", "", "Mitigation: "), doc.createTextNode(it.mitigation));
+        li.append(mt);
+      }
       ul.append(li);
     });
     s.append(ul);
@@ -705,7 +951,7 @@
     s.append(g);
     if (b.recommendation) {
       var r = h("div", "card reco");
-      r.append(h("b", "", "Recommendation"), h("p", "", b.recommendation));
+      r.append(h("b", "", "Recommendation"), inl(h("p"), b.recommendation));
       s.append(r);
     }
     return s;
@@ -716,7 +962,7 @@
     b.items.forEach(function (it) {
       var li = h("li", it.tone && it.tone !== "info" ? it.tone : "");
       li.append(h("div", "when", fmt.date(it.date)), h("b", "", it.title));
-      if (it.text) li.append(h("div", "", it.text));
+      if (it.text) li.append(inl(h("div"), it.text));
       ol.append(li);
     });
     s.append(ol);
@@ -819,6 +1065,11 @@
     var f = new Intl.DateTimeFormat(undefined, o);
     return function (l) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(l); return f.format(new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]))); };
   }
+  // "#rrggbb" plus an alpha; any other colour string is used as is
+  function withAlpha(col, a) {
+    var m = /^#([0-9a-f]{6})$/i.exec(col);
+    return m ? "#" + m[1] + ("0" + Math.round(a * 255).toString(16)).slice(-2) : col;
+  }
   function wrapLabel(s, n) {
     var lines = [], cur = "";
     String(s).split(/\s+/).forEach(function (w) {
@@ -888,22 +1139,30 @@
       Chart.defaults.font.family = cssVar("--font");
       var unit = b.unit ? " " + b.unit : "";
       var dough = b.chart === "doughnut";
-      var type = b.chart === "stacked_bar" ? "bar" : b.chart;
+      var scatter = b.chart === "scatter", area = b.chart === "area";
+      var type = b.chart === "stacked_bar" ? "bar" : area ? "line" : b.chart;
+      var stackedArea = area && b.series.length > 1;
       var datasets = b.series.map(function (se, i) {
         var col = pal[i % pal.length];
+        if (scatter) return { label: se.name, data: se.values.map(function (v, j) { return v === null ? null : { x: se.x[j], y: v }; }).filter(function (p) { return p !== null; }),
+          borderColor: col, backgroundColor: col, pointRadius: 4, pointHoverRadius: 6 };
         if (dough) return { label: se.name, data: se.values, backgroundColor: b.labels.map(function (_, j) { return pal[j % pal.length]; }), borderColor: cardBg, borderWidth: 2 };
         var ds = { label: se.name, data: se.values, borderColor: col, backgroundColor: col, tension: 0.25, borderWidth: 2, pointRadius: 2, spanGaps: false };
         // a point between two gaps would otherwise vanish: make it visible
+        if (area) {
+          ds.fill = stackedArea && i > 0 ? "-1" : "origin";
+          ds.backgroundColor = withAlpha(col, stackedArea ? 0.55 : 0.2);
+        }
         if (type === "line") ds.pointRadius = function (c) {
           var d = c.dataset.data, i = c.dataIndex;
           return (i === 0 || d[i - 1] === null) && (i === d.length - 1 || d[i + 1] === null) ? 4 : 2;
         };
         return ds;
       });
-      var horiz = isHorizontal(b), isDate = !dough && b.x_axis === "date";
+      var horiz = isHorizontal(b), isDate = !dough && !scatter && b.x_axis === "date";
       var shortDate = isDate ? dateFormatter(b.labels) : null, longDate = isDate ? dateFormatter(b.labels, { weekday: "short", year: "numeric" }) : null;
-      var shown = isDate ? b.labels.map(shortDate) : b.labels;
-      var stacked = b.chart === "stacked_bar";
+      var shown = scatter ? [] : isDate ? b.labels.map(shortDate) : b.labels;
+      var stacked = b.chart === "stacked_bar" || stackedArea;
       // a horizontal chart needs a row per category, so its box grows with the data
       if (horiz) {
         var rows = shown.reduce(function (n, l) { return n + Math.max(1, wrapLabel(l, 18).length) * 14 + (stacked ? 12 : b.series.length * 16); }, 0);
@@ -920,22 +1179,27 @@
         plugins: {
           legend: { display: dough || b.series.length > 1, position: "bottom", labels: { color: fg, usePointStyle: true, boxWidth: 8, boxHeight: 8 } },
           tooltip: { callbacks: {
-            title: function (items) { return isDate && items.length ? longDate(b.labels[items[0].dataIndex]) : items.length ? items[0].label : ""; },
+            title: function (items) { return scatter ? "" : isDate && items.length ? longDate(b.labels[items[0].dataIndex]) : items.length ? items[0].label : ""; },
             label: function (c) {
               var name = dough ? c.label : c.dataset.label;
               if (c.raw === null || c.raw === undefined) return name + ": no data";
               var v = c.parsed && typeof c.parsed === "object" ? (horiz ? c.parsed.x : c.parsed.y) : c.parsed;
+              if (scatter) return name + ": (" + fmt.number(c.parsed.x) + ", " + fmt.withUnit(v, b.unit) + ")";
               return name + ": " + fmt.withUnit(v, b.unit);
             } } }
         }
       };
       var plugins = [];
-      if (!dough) {
+      if (scatter) {
+        var lin = function (title) { return { type: "linear", grid: { color: line }, ticks: { color: muted, maxRotation: 0, callback: function (v) { return fmt.number(v); } }, title: title }; };
+        options.scales = { x: lin(axisTitle(b.x_label, false)), y: lin(axisTitle(b.y_label, true)) };
+        options.interaction = { mode: "nearest", intersect: true };
+      } else if (!dough) {
         // category axis: never rotated; thinned (line/date) or fully shown (horizontal) instead
         var cat = { stacked: stacked, grid: { color: line }, title: axisTitle(b.x_label, false),
           ticks: { color: muted, minRotation: 0, maxRotation: 0, autoSkip: !horiz, autoSkipPadding: 14 } };
         if (horiz) cat.ticks.callback = function (v) { return wrapLabel(shown[v], 18); };
-        var val = { stacked: stacked, beginAtZero: type === "bar", grid: { color: line }, ticks: { color: muted, maxRotation: 0, callback: function (v) { return fmt.number(v); } }, title: axisTitle(b.y_label, true) };
+        var val = { stacked: stacked, beginAtZero: type === "bar" || area, grid: { color: line }, ticks: { color: muted, maxRotation: 0, callback: function (v) { return fmt.number(v); } }, title: axisTitle(b.y_label, true) };
         options.scales = horiz ? { x: val, y: cat } : { x: cat, y: val };
         if (horiz) options.indexAxis = "y";
         // hover anywhere in a category, so a null (no bar) still gets a "no data" tooltip
@@ -955,6 +1219,13 @@
     }, function () {
       box.remove();
       card.append(h("p", "muted", "Charts need internet access to load Chart.js; the numbers are shown as a table instead."));
+      if (b.chart === "scatter") {
+        var srows = [];
+        b.series.forEach(function (se) { se.values.forEach(function (v, j) { srows.push({ s: se.name, x: se.x[j], y: v }); }); });
+        card.append(buildTable([{ key: "s", label: "Series", type: "text" }, { key: "x", label: b.x_label || "x", type: "number" },
+          { key: "y", label: b.y_label || (b.unit ? "y (" + b.unit + ")" : "y"), type: pctUnit(b.unit) ? "percent" : "number" }], srows, { sortable: false }));
+        return;
+      }
       var cols = [{ key: "label", label: b.x_label || "Label", type: "text" }].concat(b.series.map(function (se, i) {
         return { key: "s" + i, label: se.name + (pctUnit(b.unit) ? (b.unit.slice(1).trim() ? " (" + b.unit.slice(1).trim() + ")" : "") : b.unit ? " (" + b.unit + ")" : ""), type: pctUnit(b.unit) ? "percent" : "number" };
       }));
@@ -979,6 +1250,25 @@
     return hd;
   }
 
+  // A collapsed block: the title becomes the summary line of a details element. It is closed on screen and
+  // open when printing (render time with ?print=1, and beforeprint) so a PDF shows everything.
+  function collapse(el, title) {
+    var head = el.querySelector(":scope > h2");
+    if (head) head.remove();
+    var d = h("details", "block collapsible");
+    d.open = isPrint();
+    d.append(h("summary", "", title), el);
+    d.addEventListener("toggle", function () { state.resizers.forEach(function (f) { f(); }); });
+    return d;
+  }
+  function setDetails(open) {
+    var all = doc.querySelectorAll("details.collapsible");
+    for (var i = 0; i < all.length; i++) {
+      if (open) { all[i].setAttribute("data-was", all[i].open ? "1" : "0"); all[i].open = true; }
+      else if (all[i].getAttribute("data-was") !== null) { all[i].open = all[i].getAttribute("data-was") === "1"; all[i].removeAttribute("data-was"); }
+    }
+  }
+
   function render() {
     var main = doc.getElementById("kit-main") || doc.querySelector("main");
     if (!main) { main = doc.createElement("main"); doc.body.prepend(main); }
@@ -998,17 +1288,33 @@
 
     var blocks = Array.isArray(spec.blocks) ? spec.blocks : [];
     var hasSources = false;
+    // Two consecutive half-width blocks share a row (kit.css stacks them on narrow screens and in print);
+    // a lone half block, or one whose neighbour is a full block or an error card, takes the full width.
+    var pending = null;
+    function place(el, half) {
+      if (half && !pending) { pending = el; return; }
+      if (half) {
+        var row = h("div", "pair");
+        row.append(pending, el);
+        pending = null;
+        main.append(row);
+        return;
+      }
+      if (pending) { main.append(pending); pending = null; }
+      main.append(el);
+    }
     blocks.forEach(function (b, i) {
       var errs = validateBlock(b);
       if (errs.length) {
-        main.append(errorCard("Block " + i + (isObj(b) && typeof b.type === "string" ? " (" + b.type + ")" : ""),
-          errs.map(function (e) { return ["blocks[" + i + "]." + e[0], e[1]]; })));
+        place(errorCard("Block " + i + (isObj(b) && typeof b.type === "string" ? " (" + b.type + ")" : ""),
+          errs.map(function (e) { return ["blocks[" + i + "]." + e[0], e[1]]; })), false);
         return;
       }
       if (b.type === "sources") hasSources = true;
-      try { main.append(R[b.type](b)); }
-      catch (e) { main.append(errorCard("Block " + i + " (" + b.type + ") failed to render", [["blocks[" + i + "]", String(e && e.message || e)]])); }
+      try { place(b.collapsed ? collapse(R[b.type](b), b.title) : R[b.type](b), b.span === "half"); }
+      catch (e) { place(errorCard("Block " + i + " (" + b.type + ") failed to render", [["blocks[" + i + "]", String(e && e.message || e)]]), false); }
     });
+    if (pending) { main.append(pending); pending = null; }
     if (!hasSources && (spec.kind === "report" || spec.kind === "dashboard")) {
       var w = h("div", "card callout warn");
       w.append(h("b", "", "No sources"), doc.createTextNode("This " + spec.kind + " has no sources block, so its numbers cannot be traced. Add one."));
@@ -1017,7 +1323,7 @@
     return Promise.all(state.work);
   }
 
-  var Kit = { version: 1, render: render, validate: validateSpec, validateBlock: validateBlock, fmt: fmt, isDark: isDark, blockTypes: Object.keys(SCHEMA) };
+  var Kit = { version: 1, render: render, validate: validateSpec, validateBlock: validateBlock, fmt: fmt, isDark: isDark, inline: inl, inlineTokens: inlineTokens, inlineProblem: inlineProblem, blockTypes: Object.keys(SCHEMA) };
   global.Kit = Kit;
 
   if (global.matchMedia) {
@@ -1033,15 +1339,22 @@
     var nmq = global.matchMedia(NARROW_MQ), onNarrow = function () { state.redraws.forEach(function (f) { f(); }); };
     if (nmq.addEventListener) nmq.addEventListener("change", onNarrow); else if (nmq.addListener) nmq.addListener(onNarrow);
   }
+  // halves share a row from 900px up: charts inside them must resize when the row appears or goes
+  if (global.matchMedia) {
+    var wmq = global.matchMedia("(min-width: 900px)");
+    if (wmq.addEventListener) wmq.addEventListener("change", onPrintLayout); else if (wmq.addListener) wmq.addListener(onPrintLayout);
+  }
   if (global.addEventListener) {
     global.addEventListener("beforeprint", function () {
       printing = true;
+      setDetails(true);
       doc.documentElement.setAttribute("data-print", "");
       state.redraws.forEach(function (f) { f(); });
       onPrintLayout();
     });
     global.addEventListener("afterprint", function () {
       printing = false;
+      setDetails(false);
       doc.documentElement.removeAttribute("data-print");
       state.redraws.forEach(function (f) { f(); });
       onPrintLayout();

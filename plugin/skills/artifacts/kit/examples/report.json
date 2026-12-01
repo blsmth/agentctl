@@ -8,7 +8,7 @@
   "blocks": [
     {"type": "summary", "items": [
       {"tone": "bad", "title": "Regression", "text": "p95 is up 55% since 14 Nov and over the 400 ms SLO."},
-      {"tone": "good", "title": "Fix is small", "text": "Caching tax rates for 5 minutes brought p95 to 330 ms in staging."},
+      {"tone": "good", "title": "Fix is small", "text": "Caching tax rates for 5 minutes brought p95 to 330 ms in staging; see the [change](https://example.com/pr/123)."},
       {"tone": "warn", "title": "Caveat", "text": "Staging traffic is about 10% of production, so confirm after rollout."}
     ]},
     {"type": "kpis", "title": "Checkout p95", "items": [
@@ -20,7 +20,7 @@
     {"type": "chart", "title": "p95 latency by day", "chart": "line", "unit": "ms", "x_label": "Day",
      "labels": ["Nov 10", "Nov 12", "Nov 14", "Nov 16", "Nov 18", "Nov 20", "Nov 22"],
      "series": [{"name": "p95", "values": [305, 312, 450, 482, 470, 495, 478]}, {"name": "SLO", "values": [400, 400, 400, 400, 400, 400, 400]}]},
-    {"type": "text", "title": "Findings", "text": "The deploy on 14 Nov added a synchronous call to tax-service on every checkout.\n\n- 71% of the added time is that call (median 140 ms).\n- Errors rose only on requests that hit a tax-service timeout.\n- No change in database time."},
+    {"type": "text", "title": "Findings", "text": "The deploy on 14 Nov added a **synchronous call** to `tax-service` on every checkout.\n\n- 71% of the added time is that call (median 140 ms).\n- Errors rose only on requests that hit a tax-service timeout.\n- No change in database time."},
     {"type": "table", "title": "Slowest endpoints", "columns": [
       {"key": "endpoint", "label": "Endpoint"},
       {"key": "status", "label": "Status", "type": "status"},
@@ -44,6 +44,10 @@
     {"type": "facts", "title": "Environment", "items": [
       {"label": "Cluster", "value": "prod-eu-1"}, {"label": "Replicas", "value": 6},
       {"label": "Cache TTL", "value": "5 min"}, {"label": "On call", "value": null}
+    ]},
+    {"type": "risks", "title": "Risks", "items": [
+      {"risk": "Stale tax rates after a rate change", "likelihood": "medium", "impact": "high", "owner": "Sam", "mitigation": "Purge the cache when rates are published.", "status": "open"},
+      {"risk": "Cache outage", "likelihood": "low", "impact": "medium", "mitigation": "Fall back to the live call."}
     ]},
     {"type": "checklist", "title": "Next steps", "items": [
       {"text": "Ship the cache", "status": "done", "owner": "Sam", "due": "2026-11-26"},

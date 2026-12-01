@@ -2,6 +2,7 @@ package improve
 
 import (
 	"errors"
+	"github.com/blsmth/agentctl/internal/dispatch"
 	"github.com/blsmth/agentctl/internal/improverun"
 	"os"
 	"path/filepath"
@@ -20,6 +21,7 @@ import (
 // prove the harness refactor changed nothing for Claude; regenerate with
 // AGENTCTL_UPDATE_GOLDEN=1 only for an intended change.
 func TestLaunchSessionGolden(t *testing.T) {
+	t.Cleanup(dispatch.SetRandomWordsForTest(func() string { return "jolly-clarke" }))
 	env := launchtest.Setup(t, "", map[string]string{
 		"golden": "---\nname: golden\ndescription: golden test agent\n---\nYou are the golden test agent.\n",
 	})
@@ -65,6 +67,7 @@ func TestLaunchSessionWorkDir(t *testing.T) {
 // agent's configured "opus". Compared with improve.txt (the popup, focused),
 // the only differences are the new-window focus flag and the model.
 func TestRunUnfocusedModelOverrideGolden(t *testing.T) {
+	t.Cleanup(dispatch.SetRandomWordsForTest(func() string { return "jolly-clarke" }))
 	env := launchtest.Setup(t, "", map[string]string{
 		"golden": "---\nname: golden\ndescription: golden test agent\nmodel: haiku\n---\nYou are the golden test agent.\n",
 	})
@@ -119,6 +122,7 @@ func TestRunFleetDryRunUsesFleetHeader(t *testing.T) {
 // fleet mode on the default fleet-improver agent, unattended (worker permission
 // mode auto), unfocused, in the job's directory, with the job's model.
 func TestCronFleetImproveGolden(t *testing.T) {
+	t.Cleanup(dispatch.SetRandomWordsForTest(func() string { return "jolly-clarke" }))
 	env := launchtest.Setup(t, "", map[string]string{
 		"fleet-improver": "---\nname: fleet-improver\ndescription: fleet review\nrole: orchestrator\nmodel: opus\n---\nYou review the fleet.\n",
 	})
