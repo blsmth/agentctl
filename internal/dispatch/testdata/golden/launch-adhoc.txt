@@ -15,7 +15,7 @@ env:
   AGENTCTL=1
   AGENTCTL_AGENT_NAME=golden
   AGENTCTL_BIN=<BIN>
-  AGENTCTL_CLAUDE_NAME=golden-002-1
+  AGENTCTL_CLAUDE_NAME=golden-002-1-jolly-clarke
   AGENTCTL_INSTANCE=launchtest
   AGENTCTL_INSTANCE_NAME=golden
   AGENTCTL_MODE=adhoc
@@ -32,7 +32,7 @@ env:
   MAX_THINKING_TOKENS=4096
 command:
   unset AGENTCTL_WINDOW_ID AGENTCTL_WINDOW_INDEX AGENTCTL_BRANCH AGENTCTL_WORKTREE AGENTCTL_TICKET AGENTCTL_TICKET_TITLE AGENTCTL_IMPROVE_RUN AGENTCTL_SPAWNED_BY AGENTCTL_SPAWNED_BY_SESSION AGENTCTL_BACKEND AGENTCTL_ACCOUNT AGENTCTL_HARNESS AGENTCTL_PI_PROVIDER
-  claude --agent 'golden' -n 'golden-002-1' --session-id '<UUID>' --model 'opus' --effort 'high' --permission-mode 'auto' --settings '$PROJECT/.agentctl/settings/golden.json' --append-system-prompt-file '$PROJECT/.agentctl/launch/adhoc-sys-<RAND>.txt' '## Task
+  claude --agent 'golden' -n 'golden-002-1-jolly-clarke' --session-id '<UUID>' --model 'opus' --effort 'high' --permission-mode 'auto' --settings '$PROJECT/.agentctl/settings/golden.json' --append-system-prompt-file '$PROJECT/.agentctl/launch/adhoc-sys-<RAND>.txt' '## Task
   
   say hi
   
@@ -56,7 +56,7 @@ windowstate:
   agent=golden
   mode=adhoc
   log_path=$HOME/.claude/projects/<SLUG:$PROJECT>/<UUID>.jsonl
-  session_name=golden-002-1
+  session_name=golden-002-1-jolly-clarke
   backend=
   account=
 settings:
