@@ -59,7 +59,7 @@ const spec = {
       { name: "Delta", team: "api", n: null, tags: [], old: true, draft: false },
     ],
     filters: ["team", "tags"], search: true,
-    toggles: [{ label: "Old", column: "old" }, { label: "Include drafts", column: "draft", default: false, exclude: true }],
+    toggles: [{ label: "Old", column: "old" }, { label: "Include drafts", column: "draft", default: false, mode: "include" }],
     totals: ["n"],
   }],
 };
@@ -148,6 +148,45 @@ function count(main) { return main.all("p").find((p) => /count-note/.test(p.clas
   main.all("thead")[0].all("button")[0].fire("click");
   eq("sort by link text, unknown last", first(), ["a first", "b second", "c third", "unknown"]);
   eq("link cell renders an anchor", main.all("a").length, 3);
+}
+
+{
+  // badges as strings or {text, tone}; relative dates from the spec date; only/include toggles
+  const spec2 = { kind: "comparison", title: "T", date: "2026-11-30T12:00:00Z", blocks: [{ type: "table",
+    columns: [{ key: "a", label: "A" }, { key: "b", label: "B", type: "badges" }, { key: "u", label: "U", type: "datetime", relative: true }, { key: "d", label: "D", type: "date", relative: true }, { key: "f", label: "F", type: "boolean", hidden: true }],
+    rows: [
+      { a: "x", b: ["ok", { text: "lint", tone: "warn" }], u: "2026-11-27T12:00:00Z", d: "2026-11-30", f: true },
+      { a: "y", b: [{ text: "ok", tone: "bad" }], u: "2026-11-30T11:59:30Z", d: "2026-09-30", f: false },
+      { a: "z", b: null, u: null, d: null, f: true },
+    ],
+    filters: ["b"], search: true,
+    toggles: [{ label: "Flagged", column: "f" }, { label: "Include f", column: "f", mode: "include", default: true }] }] };
+  const { main, Kit } = setup(spec2, { on: false });
+  Kit.render();
+  eq("validates", Kit.validate(spec2), []);
+  eq("badge classes", main.all("span").filter((s) => /^badge /.test(s.className)).map((s) => s.className), ["badge good", "badge warn", "badge bad"]);
+  const cells = main.all("tbody")[0].all("tr").map((tr) => tr.children.map((c) => c.textContent));
+  eq("relative text", cells.map((r) => [r[2], r[3]]), [["3 days", "today"], ["just now", "2 mo"], ["unknown", "unknown"]]);
+  const tds = main.all("tbody")[0].all("tr")[0].children;
+  eq("absolute date in title", tds[2].title.length > 0, true);
+  const bar = main.all("div").find((d) => d.className === "table-controls");
+  const labels = bar.all("label");
+  const sel = labels[0].all("select")[0], search = labels[1].all("input")[0];
+  eq("filter uses badge text", sel.all("option").map((o) => o.value), ["", "lint", "ok"]);
+  sel.value = "lint"; sel.fire("change");
+  eq("filtered by text", main.all("tbody")[0].all("tr").length, 1);
+  sel.value = ""; sel.fire("change");
+  search.value = "LINT"; search.fire("input");
+  eq("search uses badge text", main.all("tbody")[0].all("tr").length, 1);
+  search.value = ""; search.fire("input");
+  const flagged = labels[2].all("input")[0], incl = labels[3].all("input")[0];
+  incl.checked = false; incl.fire("change");
+  eq("include unchecked hides true rows", main.all("tbody")[0].all("tr").map((tr) => tr.children[0].textContent), ["y"]);
+  incl.checked = true; incl.fire("change");
+  flagged.checked = true; flagged.fire("change");
+  eq("only checked shows true rows", main.all("tbody")[0].all("tr").map((tr) => tr.children[0].textContent), ["x", "z"]);
+  eq("exclude is rejected", Kit.validateBlock({ type: "table", columns: [{ key: "f", label: "F", type: "boolean" }], rows: [], toggles: [{ label: "x", column: "f", exclude: true }] }).map((e) => e[0]), ["toggles[0].exclude"]);
+  eq("relative text edge", ["2026-11-30T11:30:00Z", "2026-11-30T09:00:00Z", "2025-11-30T12:00:00Z", "2026-12-02T12:00:00Z"].map((v) => Kit.relativeText(v, Date.parse("2026-11-30T12:00:00Z"))), ["30 min", "3 h", "1 yr", "in 2 days"]);
 }
 
 process.stdout.write(JSON.stringify(bad));

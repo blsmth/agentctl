@@ -104,5 +104,12 @@
   "table-badges-non-string-element": {"path": "blocks[0].rows[0].b[1]"},
   "table-array-in-text-column": {"path": "blocks[0].rows[0].b"},
   "table-boolean-cell-not-bool": {"path": "blocks[0].rows[0].b"},
-  "table-totals-hidden-column": {"path": "blocks[0].totals[0]"}
+  "table-totals-hidden-column": {"path": "blocks[0].totals[0]"},
+  "table-toggle-exclude": {"path": "blocks[0].toggles[0].exclude"},
+  "table-toggle-bad-mode": {"path": "blocks[0].toggles[0].mode"},
+  "table-badge-bad-tone": {"path": "blocks[0].rows[0].a[0].tone"},
+  "table-badge-missing-text": {"path": "blocks[0].rows[0].a[0].text"},
+  "table-badge-object-in-tags": {"path": "blocks[0].rows[0].a"},
+  "table-relative-without-date": {"path": "blocks[0].columns[0].relative"},
+  "table-relative-on-text": {"path": "blocks[0].columns[0].relative"}
 }
