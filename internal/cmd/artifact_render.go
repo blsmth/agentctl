@@ -163,3 +163,18 @@ func newOnlyFlagsError(o ArtifactRenderOptions) error {
 	}
 	return fmt.Errorf("%s %s to a new artifact; %s cannot be combined with --update", strings.Join(flags, ", "), verb, pron)
 }
+
+// RunArtifactBlocks prints the block reference generated from the kit schema:
+// every block on one line, or one block field by field.
+func RunArtifactBlocks(w io.Writer, typ string) error {
+	if typ == "" {
+		_, err := io.WriteString(w, artifactkit.Cheatsheet())
+		return err
+	}
+	help, err := artifactkit.BlockHelp(typ)
+	if err != nil {
+		return err
+	}
+	_, err = io.WriteString(w, help)
+	return err
+}

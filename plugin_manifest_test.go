@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/blsmth/agentctl/internal/artifactkit"
 	"gopkg.in/yaml.v3"
 )
 
@@ -179,12 +180,14 @@ func TestPluginSkillsHaveFrontmatter(t *testing.T) {
 
 const artifactsDir = "plugin/skills/artifacts"
 
-// kitBlockTypes is the closed set of block types; keep in sync with kit.js
-// SCHEMA and kit/SPEC.md.
-var kitBlockTypes = map[string]bool{
-	"summary": true, "kpis": true, "chart": true, "table": true, "text": true,
-	"mermaid": true, "comparison": true, "timeline": true, "html": true, "sources": true,
-}
+// kitBlockTypes is the closed set of block types, derived from the Go schema.
+var kitBlockTypes = func() map[string]bool {
+	m := map[string]bool{}
+	for _, typ := range artifactkit.BlockTypes() {
+		m[typ] = true
+	}
+	return m
+}()
 
 // kitRegion locates the text between begin and end marker lines. start is the
 // offset just after the begin marker line; end is the offset of the end marker.
@@ -304,4 +307,34 @@ func TestArtifactTemplateSpecs(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestArtifactSkillCheatsheet keeps the block reference in SKILL.md equal to
+// the one `agentctl artifact blocks` prints. UPDATE_ARTIFACT_KIT=1 rewrites it.
+func TestArtifactSkillCheatsheet(t *testing.T) {
+	const begin, end = "<!-- blocks:begin -->", "<!-- blocks:end -->"
+	path := filepath.Join(artifactsDir, "SKILL.md")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(data)
+	want := "```text\n" + artifactkit.Cheatsheet() + "```\n"
+	if len(want) > 4096 {
+		t.Errorf("cheat sheet is %d bytes, want <= 4096", len(want))
+	}
+	start, stop, ok := kitRegion(src, begin, end)
+	if !ok {
+		t.Fatalf("SKILL.md: missing %q ... %q markers", begin, end)
+	}
+	if src[start:stop] == want {
+		return
+	}
+	if os.Getenv("UPDATE_ARTIFACT_KIT") == "1" {
+		if err := os.WriteFile(path, []byte(src[:start]+want+src[stop:]), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	t.Error("SKILL.md block reference differs from the schema; run UPDATE_ARTIFACT_KIT=1 go test -run ArtifactSkillCheatsheet .")
 }

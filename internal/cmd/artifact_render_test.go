@@ -346,3 +346,16 @@ func TestArtifactRenderMissingImageNamesBlock(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+func TestRunArtifactBlocks(t *testing.T) {
+	var all, one bytes.Buffer
+	if err := RunArtifactBlocks(&all, ""); err != nil || !strings.Contains(all.String(), "\nkpis: items*[") {
+		t.Fatalf("all blocks: err=%v out=%q", err, all.String())
+	}
+	if err := RunArtifactBlocks(&one, "risks"); err != nil || !strings.Contains(one.String(), "likelihood*: low|medium|high") {
+		t.Fatalf("one block: err=%v out=%q", err, one.String())
+	}
+	if err := RunArtifactBlocks(&one, "nope"); err == nil {
+		t.Error("unknown type accepted")
+	}
+}

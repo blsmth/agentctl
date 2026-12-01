@@ -1,0 +1,137 @@
+package artifactkit
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+)
+
+// Cheatsheet is the compact block reference generated from the schema. It is
+// inlined into the artifacts SKILL.md (a root-package test keeps it in sync)
+// and printed by `agentctl artifact blocks`.
+func Cheatsheet() string {
+	var b strings.Builder
+	b.WriteString("Spec = JSON object. Closed: unknown fields and block types are errors. `*` required, `a|b` enum, `[...]` array of objects, `T[]` array of T, `~` supports **bold** `code` [label](url).\n")
+	b.WriteString("Types: str (default), num, bool, sn = str or number, cur = ISO code (USD), date = YYYY-MM-DD, url = http(s), img = local path/https/data URI, nums = numbers or null, rows = objects of scalar cells keyed by column key. `?` after a type: null = unknown allowed.\n")
+	b.WriteString("top: " + fieldList(topSchema, nil) + "\n")
+	b.WriteString("every block: type* (one of the names below), " + fieldList(commonFields, nil) + "\n")
+	for _, typ := range blockOrder {
+		b.WriteString(typ + ": " + fieldList(blockSchemas[typ], commonFields) + "\n")
+	}
+	return b.String()
+}
+
+// BlockHelp describes one block type field by field, or reports the known
+// types when typ is not one.
+func BlockHelp(typ string) (string, error) {
+	schema, ok := blockSchemas[typ]
+	if !ok {
+		return "", fmt.Errorf("unknown block type %q (one of %s)", typ, strings.Join(blockOrder, ", "))
+	}
+	var b strings.Builder
+	b.WriteString(typ + " block (* = required)\n")
+	b.WriteString("  type*: \"" + typ + "\"\n")
+	writeFields(&b, orderFields(schema), "  ")
+	return b.String(), nil
+}
+
+func writeFields(b *strings.Builder, fs []field, indent string) {
+	for _, f := range fs {
+		req := ""
+		if f.req {
+			req = "*"
+		}
+		fmt.Fprintf(b, "%s%s%s: %s\n", indent, f.name, req, typeDesc(f))
+		if f.t == tArr {
+			writeFields(b, orderFields(f.of), indent+"  ")
+		}
+	}
+}
+
+// orderFields lists required fields first, keeping schema order otherwise.
+func orderFields(fs []field) []field {
+	out := slices.Clone(fs)
+	slices.SortStableFunc(out, func(a, b field) int {
+		switch {
+		case a.req && !b.req:
+			return -1
+		case !a.req && b.req:
+			return 1
+		}
+		return 0
+	})
+	return out
+}
+
+func fieldList(fs []field, skip []field) string {
+	var parts []string
+	for _, f := range orderFields(fs) {
+		if slices.ContainsFunc(skip, func(s field) bool { return s.name == f.name }) {
+			continue
+		}
+		parts = append(parts, short(f))
+	}
+	return strings.Join(parts, ", ")
+}
+
+// short renders one field for the one-line form: name*, name:type, name:a|b,
+// name[nested fields].
+func short(f field) string {
+	s := f.name
+	if f.req {
+		s += "*"
+	}
+	switch f.t {
+	case tStr:
+		if f.inline {
+			s += ":~"
+		}
+	case tArr:
+		return s + "[" + fieldList(f.of, nil) + "]"
+	default:
+		s += ":" + typeDesc(f)
+	}
+	return s
+}
+
+func typeDesc(f field) string {
+	var s string
+	switch f.t {
+	case tStr:
+		s = "str"
+		if f.inline {
+			s = "str~"
+		}
+	case tStrNum:
+		s = "sn"
+	case tNum:
+		s = "num"
+	case tBool:
+		s = "bool"
+	case tEnum:
+		s = strings.Join(f.enum, "|")
+	case tCur:
+		s = "cur"
+	case tURL:
+		s = "url"
+	case tStrs:
+		s = "str[]"
+	case tNums:
+		s = "nums"
+	case tRows:
+		s = "rows"
+	case tArr:
+		s = "array of objects"
+	case tISODate:
+		s = "date"
+	case tImgSrc:
+		s = "img"
+	}
+	if f.nul {
+		s += "?"
+	}
+	return s
+}
+
+// BlockTypes returns the closed set of block types in reference order.
+func BlockTypes() []string { return slices.Clone(blockOrder) }

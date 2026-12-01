@@ -139,7 +139,7 @@ type CLI struct {
 	Ctl        CtlCmd        `cmd:"" help:"Send operator control command"`
 	Models     ModelsCmd     `cmd:"" help:"Inspect the model registry (context window, pricing, resolution)"`
 	Race       RaceCmd       `cmd:"" help:"Replay a session as a race against a human typing and reading the same work"`
-	Artifact   ArtifactCmd   `cmd:"" help:"Publish reports, mockups and charts as artifacts and get a URL to open them (add, update, render, list, show, url, open, pdf, pin, rm, prune)"`
+	Artifact   ArtifactCmd   `cmd:"" help:"Publish reports, mockups and charts as artifacts and get a URL to open them (add, update, render, blocks, list, show, url, open, pdf, pin, rm, prune)"`
 
 	// Setup
 	Init             InitCmd             `cmd:"" help:"Initialize agentctl in current project"`
@@ -1863,7 +1863,15 @@ type ArtifactCmd struct {
 	Unpin    ArtifactUnpinCmd    `cmd:"" help:"Unpin an artifact"`
 	Rm       ArtifactRmCmd       `cmd:"" help:"Delete an artifact and all its revisions"`
 	Prune    ArtifactPruneCmd    `cmd:"" help:"Delete unpinned artifacts not updated recently"`
+	Blocks   ArtifactBlocksCmd   `cmd:"" help:"Print the render spec's block reference (all blocks, or one type in detail)"`
 }
+
+// ArtifactBlocksCmd prints the block reference generated from the kit schema.
+type ArtifactBlocksCmd struct {
+	Type string `arg:"" optional:"" help:"Block type to describe field by field (default: every block, one line each)"`
+}
+
+func (c *ArtifactBlocksCmd) Run() error { return cmd.RunArtifactBlocks(os.Stdout, c.Type) }
 
 type ArtifactAddCmd struct {
 	Path        string `arg:"" help:"File, directory, or - to read stdin"`

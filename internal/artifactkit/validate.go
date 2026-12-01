@@ -97,7 +97,7 @@ func validateBlock(b any, path string, errs *Errors) {
 	var local Errors
 	for _, k := range sortedKeys(m) {
 		if k != "type" && !hasField(schema, k) {
-			local = append(local, Error{k, "unknown field"})
+			local = append(local, Error{k, unknownField(schema)})
 		}
 	}
 	for _, f := range schema {
@@ -114,6 +114,16 @@ func validateBlock(b any, path string, errs *Errors) {
 	for _, e := range local {
 		*errs = append(*errs, Error{path + "." + e.Path, e.Msg})
 	}
+}
+
+// unknownField is the message for a key the schema does not have, listing
+// the keys it does.
+func unknownField(schema []field) string {
+	names := make([]string, len(schema))
+	for i, f := range schema {
+		names[i] = f.name
+	}
+	return "unknown field (allowed: " + strings.Join(names, ", ") + ")"
 }
 
 func has(m map[string]any, k string) bool { _, ok := m[k]; return ok }
@@ -146,7 +156,7 @@ func join(path, k string) string {
 func checkObj(obj map[string]any, schema []field, path string, errs *Errors) {
 	for _, k := range sortedKeys(obj) {
 		if !hasField(schema, k) {
-			*errs = append(*errs, Error{join(path, k), "unknown field"})
+			*errs = append(*errs, Error{join(path, k), unknownField(schema)})
 		}
 	}
 	for _, f := range schema {
