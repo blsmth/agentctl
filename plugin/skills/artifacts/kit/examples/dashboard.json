@@ -115,7 +115,8 @@
       "main",
       {
        "text": "e2e flaky",
-       "tone": "warn"
+       "tone": "warn",
+       "url": "https://gitlab.example.com/acme/platform/web/-/pipelines/1470"
       }
      ],
      "ran": "2026-11-30T22:03:00Z",
@@ -223,22 +224,26 @@
     },
     {
      "key": "priority",
-     "label": "Priority"
+     "label": "Priority",
+     "empty": "—"
     },
     {
      "key": "size",
-     "label": "Size"
+     "label": "Size",
+     "empty": "—"
     },
     {
      "key": "assignees",
      "label": "Assignees",
-     "type": "tags"
+     "type": "tags",
+     "empty": ""
     },
     {
      "key": "updated",
      "label": "Updated",
      "type": "date",
-     "relative": true
+     "relative": true,
+     "tone_after": 14
     },
     {
      "key": "stale",
@@ -301,7 +306,7 @@
      "status": "Todo",
      "title": "Dashboards for the on-call rota",
      "priority": "Low",
-     "size": "S",
+     "size": null,
      "assignees": [],
      "updated": "2026-11-12",
      "stale": true
@@ -352,18 +357,21 @@
     },
     {
      "key": "author",
-     "label": "Author"
+     "label": "Author",
+     "empty": "—"
     },
     {
      "key": "labels",
      "label": "Labels",
-     "type": "badges"
+     "type": "badges",
+     "empty": ""
     },
     {
      "key": "updated",
      "label": "Updated",
      "type": "datetime",
-     "relative": true
+     "relative": true,
+     "tone_after": 14
     },
     {
      "key": "stale",
@@ -395,7 +403,8 @@
      "labels": [
       {
        "text": "ci failing",
-       "tone": "bad"
+       "tone": "bad",
+       "url": "https://gitlab.example.com/acme/platform/-/merge_requests/412/pipelines"
       }
      ],
      "draft": false,
@@ -455,9 +464,7 @@
      "title": "Drop legacy cron wrapper",
      "author": "ana",
      "updated": "2026-10-30T08:00:00Z",
-     "labels": [
-      "review"
-     ],
+     "labels": null,
      "draft": false,
      "stale": true,
      "tone": "warn"
@@ -499,18 +506,21 @@
     },
     {
      "key": "assignee",
-     "label": "Assignee"
+     "label": "Assignee",
+     "empty": "—"
     },
     {
      "key": "labels",
      "label": "Labels",
-     "type": "badges"
+     "type": "badges",
+     "empty": ""
     },
     {
      "key": "updated",
      "label": "Updated",
      "type": "datetime",
-     "relative": true
+     "relative": true,
+     "tone_after": 14
     },
     {
      "key": "stale",

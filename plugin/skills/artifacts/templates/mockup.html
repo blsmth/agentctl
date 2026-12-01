@@ -88,10 +88,12 @@ a.ext{text-underline-offset:2px;overflow-wrap:anywhere}
 .badge.warn{border-color:var(--warn);color:var(--warn)}
 .badge.bad{border-color:var(--bad);color:var(--bad)}
 .badge.info{border-color:var(--info);color:var(--info)}
+a.badge{text-decoration:none}
+a.badge:hover,a.badge:focus-visible{text-decoration:underline;text-underline-offset:2px}
 
 /* KPI tiles */
-.kpis{display:grid;gap:10px;grid-template-columns:repeat(2,minmax(0,1fr))}
-@media(min-width:700px){.kpis{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}}
+.kpis{display:grid;gap:10px;align-items:start;grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(min-width:700px){.kpis{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
 .kpi .label{color:var(--muted);font-size:.875rem}
 .kpi .value{font-size:1.7rem;line-height:1.2;font-weight:650;font-variant-numeric:tabular-nums}
 .kpi .delta{font-size:.875rem;font-variant-numeric:tabular-nums;color:var(--muted)}
@@ -144,22 +146,31 @@ li.risk .mitigation{margin-top:6px;font-size:.9rem}
 table{border-collapse:separate;border-spacing:0;width:100%;min-width:480px;font-variant-numeric:tabular-nums}
 th,td{padding:8px 12px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
 tbody tr:last-child td{border-bottom:0}
-thead th{position:sticky;top:0;z-index:1;background:var(--card);white-space:nowrap;padding:0}
+thead th{position:sticky;top:0;z-index:1;background:var(--card);white-space:nowrap;overflow-wrap:normal;padding:0}
 thead th>span,thead th>button{display:block;width:100%;padding:8px 12px;text-align:inherit}
-td{min-width:9rem;overflow-wrap:break-word}
+thead th>span,thead th>button{white-space:nowrap;overflow-wrap:normal;word-break:normal;overflow:visible;text-overflow:clip}
+td{min-width:6rem;overflow-wrap:break-word}
+td.long{min-width:12rem}
+td .empty-cell{color:var(--muted)}
+td.stale{color:var(--warn);font-weight:600}
 th.num,td.num{text-align:right;white-space:nowrap;overflow-wrap:normal;min-width:0}
 td.nowrap{white-space:nowrap;overflow-wrap:normal;min-width:0}
 td.num,td.nowrap{width:1%}
 td.nowrap{font-size:.85rem;padding-left:6px;padding-right:6px}
-@media(max-width:699px){table{min-width:0}td{min-width:6rem}}
+@media(max-width:699px){table{min-width:0}}
+@media(max-width:639px){td.long{min-width:11rem}}
+/* a table that scrolls sideways fades out on the right while more columns wait there */
+.table-wrap.more{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent)}
 /* pinned first column: opaque in both palettes, with an edge so it reads as pinned */
-th.pin,td.pin{position:sticky;left:0;background:var(--bg);box-shadow:1px 0 0 var(--line),4px 0 6px -4px rgba(0,0,0,.35)}
+th.pin,td.pin{position:sticky;left:0;background:var(--bg);box-shadow:var(--pin-edge,0 0 0 transparent)}
+.table-wrap.scrolled{--pin-edge:1px 0 0 var(--line),4px 0 6px -4px rgba(0,0,0,.35)}
 thead th.pin{z-index:2;background:var(--card)}
 td .unknown{white-space:nowrap}
 th button.sort{min-height:var(--tap);background:none;border:0;color:inherit;font:inherit;font-weight:650;cursor:pointer}
-th button.sort::after{content:" \2195";color:var(--muted);font-weight:400}
-th[aria-sort=ascending] button.sort::after{content:" \25B2";color:var(--accent)}
-th[aria-sort=descending] button.sort::after{content:" \25BC";color:var(--accent)}
+th button.sort::after{content:" \2195";color:var(--muted);font-weight:400;visibility:hidden}
+th button.sort:hover::after,th button.sort:focus-visible::after{visibility:visible}
+th[aria-sort=ascending] button.sort::after{content:" \25B2";color:var(--accent);visibility:visible}
+th[aria-sort=descending] button.sort::after{content:" \25BC";color:var(--accent);visibility:visible}
 th button.sort:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 thead th>span{font-weight:650;min-height:var(--tap)}
 
@@ -182,10 +193,10 @@ tr.tone-good td:first-child{box-shadow:inset 3px 0 0 var(--good)}
 tr.tone-warn td:first-child{box-shadow:inset 3px 0 0 var(--warn)}
 tr.tone-bad td:first-child{box-shadow:inset 3px 0 0 var(--bad)}
 tr.tone-info td:first-child{box-shadow:inset 3px 0 0 var(--info)}
-tr.tone-good td.pin:first-child{box-shadow:inset 3px 0 0 var(--good),1px 0 0 var(--line)}
-tr.tone-warn td.pin:first-child{box-shadow:inset 3px 0 0 var(--warn),1px 0 0 var(--line)}
-tr.tone-bad td.pin:first-child{box-shadow:inset 3px 0 0 var(--bad),1px 0 0 var(--line)}
-tr.tone-info td.pin:first-child{box-shadow:inset 3px 0 0 var(--info),1px 0 0 var(--line)}
+tr.tone-good td.pin:first-child{box-shadow:inset 3px 0 0 var(--good),var(--pin-edge,0 0 0 transparent)}
+tr.tone-warn td.pin:first-child{box-shadow:inset 3px 0 0 var(--warn),var(--pin-edge,0 0 0 transparent)}
+tr.tone-bad td.pin:first-child{box-shadow:inset 3px 0 0 var(--bad),var(--pin-edge,0 0 0 transparent)}
+tr.tone-info td.pin:first-child{box-shadow:inset 3px 0 0 var(--info),var(--pin-edge,0 0 0 transparent)}
 
 /* totals row: heavier and ruled off from the body; it stays at the bottom when the body is sorted */
 tfoot td{border-top:2px solid var(--muted);border-bottom:0;font-weight:650;background:var(--card)}
@@ -339,7 +350,7 @@ ul.items .note{color:var(--muted);font-size:.85rem}
 
 /* tabs: a run of consecutive blocks with a tab label; the label heading shows only in print */
 .tabs-block{margin:0 0 28px;min-width:0}
-.tablist{display:flex;gap:2px;border-bottom:1px solid var(--line);margin:0 0 14px;overflow-x:auto}
+.tablist{display:flex;gap:2px;border-bottom:1px solid var(--line);margin:0 0 14px;padding-bottom:1px;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
 .tab{background:none;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;padding:6px 14px;min-height:var(--tap);color:var(--muted);font:inherit;font-weight:600;white-space:nowrap;cursor:pointer}
 .tab[aria-selected=true]{color:var(--fg);border-bottom-color:var(--accent)}
 .tab:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
@@ -359,15 +370,19 @@ main.dashboard{max-width:1160px;padding:12px}
 .dashboard .block-sources>h2{background:none;border:0;padding:0;text-transform:none;letter-spacing:0}
 .dashboard .pair{gap:14px;margin-bottom:14px}
 .dashboard .pair>.block{margin-bottom:0}
-.dashboard .kpis{gap:10px}
+.dashboard .kpis{gap:10px;grid-template-columns:repeat(auto-fit,minmax(165px,1fr))}
 .dashboard .kpi{padding:12px 14px}
-.dashboard .kpi .value{font-size:2.3rem;font-weight:700}
+.dashboard .kpi .value{font-size:2.1rem;font-weight:700}
 .dashboard .kpi .label{text-transform:uppercase;letter-spacing:.05em;font-size:.75rem}
 .dashboard .tablist{margin-bottom:12px}
 .dashboard .tabpanel>.block:last-child{margin-bottom:0}
-.dashboard th,.dashboard td{padding:5px 10px;font-size:.85rem}
+.dashboard th,.dashboard td{padding:5px 8px;font-size:.85rem}
 .dashboard thead th{padding:0}
-.dashboard thead th>span,.dashboard thead th>button,.dashboard th button.sort{padding:5px 10px;min-height:0}
+.dashboard thead th>span,.dashboard thead th>button,.dashboard th button.sort{padding:5px 8px;min-height:0}
+.dashboard td{min-width:5.5rem}
+.dashboard td.long{min-width:10rem}
+.dashboard td.num,.dashboard td.nowrap{min-width:0}
+@media(max-width:639px){.dashboard td.long{min-width:11rem}}
 .dashboard .table-wrap{border:0;border-radius:0;max-height:60vh}
 .dashboard .table-controls{margin-bottom:2px}
 .dashboard ul.items li{padding:5px 0 5px 10px}
@@ -397,7 +412,12 @@ main.dashboard{max-width:1160px;padding:12px}
   table{min-width:0;width:100%;table-layout:auto}
   thead{display:table-header-group}
   tfoot{display:table-row-group}
-  thead th{position:static;padding:8px 12px}
+  thead th{position:static;padding:4px 6px}
+  th,td{padding:4px 6px;font-size:.8rem}
+  .dashboard th,.dashboard td{padding:4px 6px;font-size:.8rem}
+  .dashboard thead th{padding:4px 6px}
+  .dashboard td,.dashboard td.long{min-width:0}
+  td.long{min-width:0}
   th.pin,td.pin,thead th.pin{position:static;box-shadow:none}
   .table-controls,.count-note{display:none}
   tr.tone-good td:first-child{border-left:3px solid var(--good)}
@@ -410,8 +430,12 @@ main.dashboard{max-width:1160px;padding:12px}
   thead th>button{display:contents;font-weight:650}
   thead th>span{display:inline;padding:0;min-height:0}
   tr,.table-wrap tr{break-inside:avoid}
-  td{min-width:0;overflow-wrap:anywhere}
-  th button.sort::after{content:none}
+  td{min-width:0;overflow-wrap:break-word;word-break:normal;hyphens:manual}
+  th{overflow-wrap:normal;word-break:normal;white-space:nowrap}
+  .table-wrap.more{-webkit-mask-image:none;mask-image:none}
+  /* links in a table cell print their text only: the url would bloat a narrow column */
+  td a.ext::after{content:none}
+  td a.ext{overflow-wrap:normal}
   pre{overflow:visible;white-space:pre-wrap;overflow-wrap:anywhere}
   /* a code block taller than a page may split; its lines wrap and are never clipped */
   pre.code{break-inside:auto}

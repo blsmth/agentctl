@@ -59,7 +59,7 @@ const byClass = (el, cls) => { const out = []; (function walk(e) { e.children.fo
   eq("dashboard class on main", main.className, "dashboard");
   eq("example validates", Kit.validate(example), []);
   const tabs = main.all("button").filter((b) => b.className === "tab");
-  eq("two tabs", tabs.map((b) => b.textContent), ["Merge requests (4)", "Issues (4)"]);
+  eq("two tabs", tabs.map((b) => b.textContent), ["Merge requests (4 of 5)", "Issues (4)"]);
   eq("first tab active", tabs.map((b) => b.attrs["aria-selected"]), ["true", "false"]);
   const panels = byClass(main, "tabpanel");
   eq("panels hidden", panels.map((p) => !!p.hidden), [false, true]);
@@ -69,22 +69,22 @@ const byClass = (el, cls) => { const out = []; (function walk(e) { e.children.fo
   tabs[1].fire("keydown", { key: "ArrowLeft" });
   eq("arrow key moves to the previous tab", panels.map((p) => !!p.hidden), [false, true]);
   const counts = byClass(main, "count").map((c) => c.textContent);
-  eq("counts", counts, ["(5)", "(3)", "(4)", "(5)", "(4)", "(4)", "(2)"]);
+  eq("counts", counts, ["(5)", "(3)", "(4)", "(5)", "(4 of 5)", "(4)", "(2)"]);
   const kv = byClass(main, "value").map((v) => v.className);
   eq("kpi value tones", kv, ["value tone-info", "value tone-warn", "value tone-bad", "value tone-warn", "value tone-good"]);
   // the MR table count follows its controls: stale-only toggle
   const mrPanel = panels[0];
   const box = mrPanel.all("div").find((d) => d.className === "table-block");
   const toggles = box.all("input").filter((i) => i.type === "checkbox");
-  eq("tab button carries the count", tabs.map((b) => b.textContent), ["Merge requests (4)", "Issues (4)"]);
+  eq("tab button carries the count", tabs.map((b) => b.textContent), ["Merge requests (4 of 5)", "Issues (4)"]);
   eq("tab titled like its label drops the block h2", mrPanel.all("h2").map((h) => h.className), ["tab-label"]);
   const cnt = byClass(tabs[0], "count")[0];
-  eq("draft toggle default hides the draft", cnt.textContent, "(4)");
+  eq("draft toggle default hides the draft", cnt.textContent, "(4 of 5)");
   toggles[0].checked = true; toggles[0].fire("change");
   eq("count includes drafts", cnt.textContent, "(5)");
   toggles[1].checked = true; toggles[1].fire("change");
-  eq("count follows stale-only", cnt.textContent, "(2)");
-  eq("tab button text follows", tabs[0].textContent, "Merge requests (2)");
+  eq("count follows stale-only", cnt.textContent, "(2 of 5)");
+  eq("tab button text follows", tabs[0].textContent, "Merge requests (2 of 5)");
 }
 
 {
