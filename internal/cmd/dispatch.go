@@ -152,6 +152,7 @@ func RunDispatch(opts DispatchOptions) {
 		wid, resolvedAgent = res.WindowID, res.AgentName
 		fmt.Printf("Dispatched review of PR #%d → %s (window %s)\n", opts.ReviewPR, resolvedAgent, linkWindow(wid, wid))
 	case issueNumber != 0:
+		warnDuplicateIssue(os.Stderr, issueNumber, duplicateRepoSlug(workDir, repo))
 		res, err = dispatchIssueResult(issueNumber, agentName, workDir, model, backend, account, harnessName, repo, !noWorktree)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Error: %v\n", err)

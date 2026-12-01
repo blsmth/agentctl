@@ -1349,6 +1349,9 @@ type StatusListCmd struct {
 	Verify  bool   `help:"Capture each pane and flag any that contradict the recorded state"`
 	Closed  bool   `help:"List agent windows closed recently (newest first) instead of live ones"`
 	Since   string `help:"With --closed: how far back to look (e.g. 36h, 7d, 2w; default 7d)"`
+
+	Children      bool `help:"Only windows dispatched by the window argument (default: this window), matched on spawned_by and spawned_by_session"`
+	IncludeClosed bool `name:"include-closed" help:"With --children: also list the parent's closed children (closed: true in --json)"`
 }
 
 func (c *StatusListCmd) Run() error {
@@ -1361,7 +1364,10 @@ func (c *StatusListCmd) Run() error {
 	if c.Since != "" {
 		return fmt.Errorf("--since needs --closed")
 	}
-	if c.Window != "" {
+	if c.IncludeClosed && !c.Children {
+		return fmt.Errorf("--include-closed needs --children")
+	}
+	if c.Window != "" && !c.Children {
 		return cmd.RunStatusDetail(c.Window, c.JSON)
 	}
 	return cmd.RunStatus(cmd.StatusOptions{
@@ -1370,6 +1376,10 @@ func (c *StatusListCmd) Run() error {
 		State:   c.State,
 		Blocked: c.Blocked,
 		Verify:  c.Verify,
+
+		Children:      c.Children,
+		ChildrenOf:    c.Window,
+		IncludeClosed: c.IncludeClosed,
 	})
 }
 

@@ -97,6 +97,7 @@ You are running inside an agentctl-managed tmux session. The following tools are
 
 ### Watch
 - `agentctl status list [--json] [--blocked] [--state <s>] [--session <name>]` — all agents and their state
+- `agentctl status list --children [@N] [--include-closed] --json` — only the workers you dispatched (default: this window), with `pr_url`, `pr_number`, `verdict`, `done`; closed ones carry `closed: true`. Use it instead of joining the list against `gh pr list`
 - `agentctl status peek @N [--lines N]` — a window's pane contents and what they imply
 - Use these instead of `tmux capture-pane`, `tmux list-windows` or reading `.agentctl/windows/*.json`; output is plain text when piped
 
