@@ -59,3 +59,11 @@ func (v PaneVerdict) AgreesWith(recorded string) bool {
 func ClassifyPaneFor(harnessName, text string) PaneVerdict {
 	return PaneVerdict(harness.For(harnessName).ClassifyPane(text))
 }
+
+// InputBoxPromptCount returns the "❯" lines inside the input box only. See
+// panestate.InputBoxPromptCount.
+func InputBoxPromptCount(text string) int { return panestate.InputBoxPromptCount(text) }
+
+// StagedInput reports unsubmitted text in the input box of a non-busy pane.
+// See panestate.StagedInput.
+func StagedInput(text string) bool { return panestate.StagedInput(text) }
