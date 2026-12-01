@@ -161,3 +161,27 @@ func TestNewFieldsOutsideDashboard(t *testing.T) {
 		}
 	}
 }
+
+// TestDashboardPrintResets: every .dashboard rule that clips (max-height or
+// overflow) needs a print reset, or a long table is cut off in a PDF.
+func TestDashboardPrintResets(t *testing.T) {
+	css, err := os.ReadFile(filepath.Join(kitDir, "kit.css"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(css)
+	i := strings.Index(s, "@media print{")
+	if i < 0 {
+		t.Fatal("no print block")
+	}
+	screen, print := s[:i], s[i:]
+	for _, line := range strings.Split(screen, "\n") {
+		if !strings.HasPrefix(line, ".dashboard ") || !(strings.Contains(line, "max-height:") || strings.Contains(line, "overflow:")) {
+			continue
+		}
+		sel := line[:strings.Index(line, "{")]
+		if !strings.Contains(print, sel+"{") {
+			t.Errorf("print block lacks a reset for %q", sel)
+		}
+	}
+}
