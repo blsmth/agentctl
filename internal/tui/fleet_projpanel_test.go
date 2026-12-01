@@ -75,8 +75,13 @@ func ppLabels(items []fleetPPItem) []string {
 
 // ppItemY is the screen row of item i of the open panel.
 func ppItemY(m FleetModel, i int) int {
-	r := m.projPanelRect(len(m.projPanelLines()))
-	return r.y + m.projPanel.ppFirstItemRow() + i
+	l := m.projPanelLayout()
+	for j, row := range l.rows {
+		if row.item == i {
+			return l.rect.y + 1 + j
+		}
+	}
+	return -1
 }
 
 func TestProjPanelOpensOnHeaderRightClick(t *testing.T) {
@@ -87,12 +92,12 @@ func TestProjPanelOpensOnHeaderRightClick(t *testing.T) {
 	if m.projPanel.session != "s1" || m.splitPane.Cursor() != 0 {
 		t.Errorf("panel for %q, cursor %d", m.projPanel.session, m.splitPane.Cursor())
 	}
-	r := m.projPanelRect(len(m.projPanelLines()))
+	r := m.projPanelRect()
 	if wantX := min(10, m.contentWidth()-r.w); r.x != wantX || r.y != 3 {
 		t.Errorf("panel at (%d,%d), want under the click (%d,3)", r.x, r.y, wantX)
 	}
 	out := ansi.Strip(m.render())
-	for _, want := range []string{"new cron", "close", "agents keep running", "kill"} {
+	for _, want := range []string{"new", "detach", "agents keep running", "kill"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("panel lacks %q:\n%s", want, out)
 		}
@@ -111,10 +116,10 @@ func TestProjPanelItems(t *testing.T) {
 		g    fleet.Group
 		want []string
 	}{
-		{"launchable project", m.groups[0], []string{"new", "new cron", "sweep", "close", "kill"}},
-		{"no project dir", m.groups[1], []string{"sweep", "close", "kill"}},
-		{"no runtime dir", fleet.Group{Session: "s3"}, []string{"close"}},
-		{"hub session", fleet.Group{Session: tmux.HubSessionName, ProjectDir: "/h", RuntimeDir: "/h/.agentctl"}, []string{"new", "new cron"}},
+		{"launchable project", m.groups[0], []string{"new", "sweep", "detach", "kill"}},
+		{"no project dir", m.groups[1], []string{"sweep", "detach", "kill"}},
+		{"no runtime dir", fleet.Group{Session: "s3"}, []string{"detach"}},
+		{"hub session", fleet.Group{Session: tmux.HubSessionName, ProjectDir: "/h", RuntimeDir: "/h/.agentctl"}, []string{"new"}},
 		{"viewer session", fleet.Group{Session: tmux.ViewerSessionName, RuntimeDir: "/v/.agentctl"}, []string{"sweep"}},
 	}
 	for _, tt := range tests {
@@ -124,13 +129,13 @@ func TestProjPanelItems(t *testing.T) {
 				t.Errorf("items = %v, want %v", got, tt.want)
 			}
 			for _, l := range got {
-				if (l == "kill" || l == "close") && (tt.g.Session == tmux.HubSessionName || tmux.IsAnyViewerSession(tt.g.Session)) {
+				if (l == "kill" || l == "detach") && (tt.g.Session == tmux.HubSessionName || tmux.IsAnyViewerSession(tt.g.Session)) {
 					t.Errorf("%s offered for %s", l, tt.g.Session)
 				}
 			}
 		})
 	}
-	if got := ppLabels(m.projItems(m.groups[0], true)); !reflect.DeepEqual(got, []string{"no", "yes, kill"}) {
+	if got := ppLabels(m.projItems(m.groups[0], true)); !reflect.DeepEqual(got, []string{"yes, kill", "no"}) {
 		t.Errorf("confirm items = %v", got)
 	}
 }
@@ -138,7 +143,7 @@ func TestProjPanelItems(t *testing.T) {
 func TestProjPanelClamp(t *testing.T) {
 	t.Run("right edge", func(t *testing.T) {
 		m := projPanelModel(t, 500)
-		r := m.projPanelRect(len(m.projPanelLines()))
+		r := m.projPanelRect()
 		if cw := m.contentWidth(); r.x+r.w != cw || r.w != fleetPPPanelW {
 			t.Errorf("rect %+v on %d columns", r, cw)
 		}
@@ -159,7 +164,7 @@ func TestProjPanelClamp(t *testing.T) {
 		}
 		m.projPanel.animOn = false
 		cw := m.contentWidth()
-		r := m.projPanelRect(len(m.projPanelLines()))
+		r := m.projPanelRect()
 		if r.x != 0 || r.w != cw {
 			t.Errorf("cw=%d rect %+v", cw, r)
 		}
@@ -182,14 +187,13 @@ func TestProjPanelClamp(t *testing.T) {
 		next, _ := m.Update(tea.MouseClickMsg{Button: tea.MouseRight, X: 3, Y: y})
 		m = next.(FleetModel)
 		m.projPanel.animOn = false
-		full := len(m.projPanelLines())
-		r := m.projPanelRect(full)
+		r := m.projPanelRect()
 		bottom := m.fleetListTop() + m.fleetListRows()
 		if r.y+r.h > bottom || r.y < fleetNsPanelTop {
 			t.Errorf("rect %+v outside rows [%d,%d)", r, fleetNsPanelTop, bottom)
 		}
-		if y+1+full > bottom && r.y+full > y {
-			t.Errorf("panel %+v covers the header at %d although it fits above", r, y)
+		if r.y <= y && r.y+r.h > y {
+			t.Errorf("panel %+v covers its header at %d", r, y)
 		}
 	})
 }
@@ -203,8 +207,8 @@ func TestProjPanelSlide(t *testing.T) {
 	next, _ := m.Update(tea.MouseClickMsg{Button: tea.MouseRight, X: 5, Y: 2})
 	m = next.(FleetModel)
 	gen := m.ppAnimGen
-	full := len(m.projPanelLines())
-	if r := m.projPanelRect(full); !m.projPanel.animOn || r.h != 0 {
+	full := m.ppWantRows() + 2
+	if r := m.projPanelRect(); !m.projPanel.animOn || r.h != 0 {
 		t.Fatalf("not sliding from 0: %+v", r)
 	}
 	now = now.Add(fleetNsSlideDur / 3)
@@ -214,13 +218,13 @@ func TestProjPanelSlide(t *testing.T) {
 	}
 	next, _ = m.Update(ppDropTickMsg{gen: gen})
 	m = next.(FleetModel)
-	if h := m.projPanelRect(full).h; h <= 0 || h >= full {
+	if h := m.projPanelRect().h; h <= 0 || h >= full {
 		t.Errorf("mid-slide rows %d of %d", h, full)
 	}
 	now = now.Add(fleetNsSlideDur)
 	next, cmd = m.Update(ppDropTickMsg{gen: gen})
 	m = next.(FleetModel)
-	if cmd != nil || m.projPanel.animOn || m.projPanelRect(full).h != full {
+	if cmd != nil || m.projPanel.animOn || m.projPanelRect().h != full {
 		t.Errorf("not settled: %+v", m.projPanel)
 	}
 	m, _ = ppKey(t, m, "esc")
@@ -271,10 +275,10 @@ func TestProjPanelKillConfirm(t *testing.T) {
 		m := projPanelModel(t, 5)
 		m.projPanel.hl = killIdx(m)
 		m, cmd := ppKey(t, m, "enter")
-		if cmd != nil || !m.projPanel.confirm || m.projPanel.hl != 0 {
+		if cmd != nil || !m.projPanel.confirm || m.projItemsNow()[m.projPanel.hl].act != ppActKillNo {
 			t.Fatalf("enter on kill: cmd=%v confirm=%v hl=%d", cmd != nil, m.projPanel.confirm, m.projPanel.hl)
 		}
-		if out := ansi.Strip(m.render()); !strings.Contains(out, "kill s1: 2 agents running?") {
+		if out := ansi.Strip(m.render()); !strings.Contains(out, "kill s1?") || !strings.Contains(out, "ends 2 agents · 2 idle") {
 			t.Errorf("no question:\n%s", out)
 		}
 		return m
@@ -323,8 +327,8 @@ func TestProjPanelKillConfirm(t *testing.T) {
 	t.Run("click yes kills", func(t *testing.T) {
 		stub := installProjStub(t)
 		m := armed(t)
-		r := m.projPanelRect(len(m.projPanelLines()))
-		next, cmd := m.Update(tea.MouseClickMsg{Button: tea.MouseLeft, X: r.x + 3, Y: ppItemY(m, 1)})
+		r := m.projPanelRect()
+		next, cmd := m.Update(tea.MouseClickMsg{Button: tea.MouseLeft, X: r.x + 3, Y: ppItemY(m, 0)})
 		if cmd == nil || next.(FleetModel).projPanelOpen() {
 			t.Fatal("yes did not run")
 		}
@@ -378,7 +382,7 @@ func TestProjPanelDetach(t *testing.T) {
 					idx = i
 				}
 			}
-			r := m.projPanelRect(len(m.projPanelLines()))
+			r := m.projPanelRect()
 			next, cmd := m.Update(tea.MouseClickMsg{Button: tea.MouseLeft, X: r.x + 2, Y: ppItemY(m, idx)})
 			m = next.(FleetModel)
 			if cmd == nil || m.projPanelOpen() {
@@ -404,18 +408,9 @@ func TestProjPanelNewAndSweepItems(t *testing.T) {
 			t.Errorf("open=%v armed=%q", m.projPanelOpen(), m.newSession)
 		}
 	})
-	t.Run("new cron opens the form", func(t *testing.T) {
-		m := projPanelModel(t, 5)
-		m, _ = ppKey(t, m, "down")
-		m, _ = ppKey(t, m, "enter")
-		if m.projPanelOpen() || formDir(t, m) != "/p/one" {
-			t.Errorf("open=%v", m.projPanelOpen())
-		}
-	})
 	t.Run("sweep previews", func(t *testing.T) {
 		stub := installSweepStub(t)
 		m := projPanelModel(t, 5)
-		m, _ = ppKey(t, m, "down")
 		m, _ = ppKey(t, m, "down")
 		m, cmd := ppKey(t, m, "enter")
 		if cmd == nil || m.projPanelOpen() || m.sweepBusy != "s1" {
@@ -430,7 +425,7 @@ func TestProjPanelNewAndSweepItems(t *testing.T) {
 func TestProjPanelMouse(t *testing.T) {
 	t.Run("hover highlights, list hover cleared", func(t *testing.T) {
 		m := projPanelModel(t, 5)
-		r := m.projPanelRect(len(m.projPanelLines()))
+		r := m.projPanelRect()
 		next, _ := m.Update(tea.MouseMotionMsg{X: r.x + 2, Y: ppItemY(m, 2)})
 		m = next.(FleetModel)
 		if m.projPanel.hl != 2 || m.hover != (fleetHover{}) {
@@ -455,7 +450,7 @@ func TestProjPanelMouse(t *testing.T) {
 	})
 	t.Run("click on the project name row does nothing", func(t *testing.T) {
 		m := projPanelModel(t, 5)
-		r := m.projPanelRect(len(m.projPanelLines()))
+		r := m.projPanelRect()
 		next, cmd := m.Update(tea.MouseClickMsg{Button: tea.MouseLeft, X: r.x + 2, Y: r.y + 1})
 		if !next.(FleetModel).projPanelOpen() || cmd != nil {
 			t.Error("title row click acted")
@@ -506,5 +501,126 @@ func TestProjPanelFooterHints(t *testing.T) {
 	m.projPanel.confirm = true
 	if f := footerText(m); !strings.Contains(f, "y kill") || !strings.Contains(f, "n cancel") {
 		t.Errorf("confirm footer %q", f)
+	}
+}
+
+// A double click on "kill" must never confirm it: the second click lands on
+// "no", whatever the item count or pane height.
+func TestProjPanelDoubleClickKillIsNo(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		header int // line of the header to open
+		height int
+	}{
+		{"3 items", 5, 40},
+		{"4 items", 0, 40},
+		{"4 items, short pane", 0, 9},
+		{"3 items, short pane", 5, 10},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			stub := installProjStub(t)
+			m := buttonTestModel(t)
+			m.termHeight = tt.height
+			m.configureSplitPane()
+			m.rebuildLines()
+			m.resolveSelection()
+			m.selectLine(tt.header)
+			y, ok := m.lineScreenY(tt.header)
+			if !ok {
+				t.Fatal("header off screen")
+			}
+			next, _ := m.Update(tea.MouseClickMsg{Button: tea.MouseRight, X: 3, Y: y})
+			m = next.(FleetModel)
+			if !m.projPanelOpen() {
+				t.Fatal("not open")
+			}
+			m.projPanel.animOn = false
+			kill := -1
+			for i, it := range m.projItemsNow() {
+				if it.act == ppActKill {
+					kill = i
+				}
+			}
+			m.projPanel.hl = kill // keyboard or hover brought it into view
+			ky := ppItemY(m, kill)
+			if ky < 0 {
+				t.Fatalf("kill not drawn: %+v", m.projPanelLayout())
+			}
+			x := m.projPanelRect().x + 2
+			for range 2 {
+				next, cmd := m.Update(tea.MouseClickMsg{Button: tea.MouseLeft, X: x, Y: ky})
+				m = next.(FleetModel)
+				if cmd != nil {
+					cmd()
+				}
+			}
+			for _, c := range stub.calls {
+				if strings.HasPrefix(c, "kill") {
+					t.Fatalf("double click killed: %v", stub.calls)
+				}
+			}
+			if !m.projPanelOpen() || m.projPanel.confirm {
+				t.Errorf("want back on the item list: %+v", m.projPanel)
+			}
+		})
+	}
+}
+
+// On a 9-row pane the panel still draws its bottom border inside the list,
+// and every item the keys can reach is drawn.
+func TestProjPanelShortPane(t *testing.T) {
+	m := buttonTestModel(t)
+	m.termHeight = 9
+	m.configureSplitPane()
+	m.rebuildLines()
+	m.resolveSelection()
+	m.selectLine(0)
+	y, ok := m.lineScreenY(0)
+	if !ok {
+		t.Fatal("header off screen")
+	}
+	next, _ := m.Update(tea.MouseClickMsg{Button: tea.MouseRight, X: 3, Y: y})
+	m = next.(FleetModel)
+	if !m.projPanelOpen() {
+		t.Fatal("not open")
+	}
+	m.projPanel.animOn = false
+	bottom := m.fleetListTop() + m.fleetListRows()
+	for i := range m.projItemsNow() {
+		m.projPanel.hl = i
+		l := m.projPanelLayout()
+		if l.rect.y+l.rect.h > bottom {
+			t.Errorf("hl %d: panel %+v past the list bottom %d", i, l.rect, bottom)
+		}
+		lines := l.lines()
+		if last := ansi.Strip(lines[len(lines)-1]); !strings.HasPrefix(last, "╰") {
+			t.Errorf("hl %d: no bottom border: %q", i, last)
+		}
+		if ppItemY(m, i) < 0 {
+			t.Errorf("hl %d: highlighted item not drawn", i)
+		}
+		out := strings.Split(ansi.Strip(m.render()), "\n")
+		if row := out[l.rect.y+l.rect.h-1]; !strings.Contains(row, "╰") {
+			t.Errorf("hl %d: rendered bottom row %q", i, row)
+		}
+	}
+}
+
+func TestPPKillText(t *testing.T) {
+	if got := ppKillQuestion("a-very-long-project-name-indeed", 20); !strings.HasSuffix(got, "?") || ansi.StringWidth(got) > 20 || !strings.HasPrefix(got, "kill ") {
+		t.Errorf("question %q", got)
+	}
+	row := func(st string) fleet.Row { return testRow("a", "s", st, "") }
+	for _, tt := range []struct {
+		rows []fleet.Row
+		want string
+	}{
+		{nil, "no agents running"},
+		{[]fleet.Row{row("idle")}, "ends 1 agent · 1 idle"},
+		{[]fleet.Row{row("working"), row("working"), row("blocked")}, "ends 3 agents · 2 working, 1 blocked"},
+	} {
+		if got := ppKillTally(fleet.Group{Rows: tt.rows}); got != tt.want {
+			t.Errorf("tally = %q, want %q", got, tt.want)
+		}
 	}
 }

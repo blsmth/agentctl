@@ -19,10 +19,10 @@ import (
 // The project panel: a right click on a project header opens a small panel
 // anchored at the click, drawn like the "+ open" dropdown (fleet_panel.go).
 // It offers the header's project actions, one per line: new (arms the
-// shell | cron | agent selector), new cron, sweep, close (detach every client
-// attached to the project session; its agents keep running) and kill (end
-// the session and every process in it, after an inline y/n confirm whose
-// default is no). The hub's own session is never a target.
+// shell | cron | agent selector), sweep, detach (detach every client attached
+// to the project session; its agents keep running) and kill (end the session
+// and every process in it, after an inline y/n confirm whose default is no).
+// The hub's own session is never a target.
 
 const (
 	// fleetPPPanelW is the panel's preferred width including its border.
@@ -36,7 +36,6 @@ type fleetPPAction int
 
 const (
 	ppActNew fleetPPAction = iota
-	ppActNewCron
 	ppActSweep
 	ppActDetach
 	ppActKill
@@ -245,23 +244,23 @@ func (m *FleetModel) applyProjPanelTick(msg ppDropTickMsg) tea.Cmd {
 // confirmation's no / yes when confirm is set.
 func (m FleetModel) projItems(g fleet.Group, confirm bool) []fleetPPItem {
 	if confirm {
-		return []fleetPPItem{{label: "no", act: ppActKillNo}, {label: "yes, kill", act: ppActKillYes}}
+		// Bottom-aligned when drawn: "no" lands on the row "kill" was on,
+		// so a double click on kill never confirms it.
+		return []fleetPPItem{{label: "yes, kill", act: ppActKillYes}, {label: "no", act: ppActKillNo}}
 	}
 	var items []fleetPPItem
 	if groupCanLaunch(g) {
-		items = append(items,
-			fleetPPItem{label: "new", note: "shell | cron | agent", act: ppActNew},
-			fleetPPItem{label: "new cron", act: ppActNewCron})
+		items = append(items, fleetPPItem{label: "new", note: "shell | cron | agent", act: ppActNew})
 	}
 	if groupCanSweep(g) {
-		note := ""
+		note := "nothing done"
 		if n := groupSweepable(g); n > 0 {
 			note = fmt.Sprintf("%d done", n)
 		}
 		items = append(items, fleetPPItem{label: fleetSweepLabel, note: note, act: ppActSweep})
 	}
 	if projectCanDetach(g) {
-		items = append(items, fleetPPItem{label: "close", note: "detach · agents keep running", act: ppActDetach})
+		items = append(items, fleetPPItem{label: "detach", note: "agents keep running", act: ppActDetach})
 	}
 	if projectCanKill(g) {
 		items = append(items, fleetPPItem{label: "kill", note: "ends every agent", act: ppActKill})
@@ -298,7 +297,7 @@ func (m *FleetModel) runProjItem(act fleetPPAction) tea.Cmd {
 	}
 	switch act {
 	case ppActKill:
-		m.projPanel.confirm, m.projPanel.hl = true, 0 // default: no
+		m.projPanel.confirm, m.projPanel.hl = true, 1 // default: no
 		return nil
 	case ppActKillNo:
 		m.projPanel.confirm = false
@@ -312,8 +311,6 @@ func (m *FleetModel) runProjItem(act fleetPPAction) tea.Cmd {
 	case ppActNew:
 		m.selectLine(idx)
 		m.armNew(idx)
-	case ppActNewCron:
-		return m.cronForGroup(m.groupForSession(gv.Session))
 	case ppActSweep:
 		m.selectLine(idx)
 		return m.startSweep(idx)
@@ -338,7 +335,7 @@ func (m *FleetModel) applyProjDetached(msg fleetProjDetachedMsg) tea.Cmd {
 	m.clearInfo()
 	switch {
 	case msg.err != nil:
-		m.jumpErr = "close " + msg.project + ": " + msg.err.Error()
+		m.jumpErr = "detach " + msg.project + ": " + msg.err.Error()
 	case msg.n == 0:
 		m.setSuccess("nothing attached to " + msg.project)
 	default:
@@ -397,30 +394,118 @@ func (m *FleetModel) handleProjPanelKey(key string) tea.Cmd {
 
 // ── Layout and drawing ──────────────────────────────────────────────────────
 
-// projPanelRows renders the panel's inner rows (padded to iw): the project
-// name, then the items, or the kill question and no / yes.
-func (m FleetModel) projPanelRows(iw int) []string {
+// ppRow is one inner row of the panel: rendered text and the item it shows
+// (-1 for the title, the kill question and filler rows).
+type ppRow struct {
+	text string
+	item int
+}
+
+// ppWantRows is how many inner rows the panel wants: the project name and
+// one per item. The kill confirmation keeps that height.
+func (m FleetModel) ppWantRows() int {
+	g := m.groupForSession(m.projPanel.session)
+	if g == nil {
+		return 0
+	}
+	return 1 + len(m.projItems(*g, false))
+}
+
+// projPanelRows lays out the panel's inner rows in at most maxRows rows of
+// width iw. Items: the project name, then the items; when they do not fit
+// the name goes, then the items scroll so the highlighted one shows. Kill
+// confirmation: "kill <project>?", a dim tally of what ends, blank filler
+// and the answers bottom-aligned, "no" last (on the row "kill" was on).
+func (m FleetModel) projPanelRows(iw, maxRows int) []ppRow {
 	p := m.projPanel
 	g := m.groupForSession(p.session)
-	if g == nil {
+	if g == nil || maxRows <= 0 {
 		return nil
 	}
+	items := m.projItems(*g, p.confirm)
 	project := m.projectLabel(g.Session)
-	rows := []string{fleetDimStyle.Render(padToWidth(truncateToWidth(project, iw), iw))}
 	if p.confirm {
-		n := groupAgentCount(*g)
-		q := fmt.Sprintf("kill %s: %d agent%s running?", project, n, plural(n))
-		rows = append(rows, fleetErrStyle.Render(padToWidth(truncateToWidth(q, iw), iw)))
+		return ppConfirmRows(*g, project, items, p.hl, iw, min(m.ppWantRows(), maxRows))
 	}
-	for i, it := range m.projItems(*g, p.confirm) {
-		rows = append(rows, ppItemRow(it, iw, i == p.hl))
+	var rows []ppRow
+	if 1+len(items) <= maxRows {
+		rows = append(rows, ppRow{fleetDimStyle.Render(padToWidth(truncateToWidth(project, iw), iw)), -1})
+	}
+	room := maxRows - len(rows)
+	first := 0
+	if len(items) > room {
+		first = max(min(p.hl-room+1, len(items)-room), 0)
+	}
+	for i := first; i < len(items) && i < first+room; i++ {
+		rows = append(rows, ppRow{ppItemRow(items[i], iw, i == p.hl), i})
 	}
 	return rows
 }
 
+// ppConfirmRows lays out the kill confirmation in exactly h rows (fewer
+// only below the two answers).
+func ppConfirmRows(g fleet.Group, project string, answers []fleetPPItem, hl, iw, h int) []ppRow {
+	var rows []ppRow
+	if h >= len(answers)+1 {
+		rows = append(rows, ppRow{fleetErrStyle.Render(padToWidth(ppKillQuestion(project, iw), iw)), -1})
+	}
+	if h >= len(answers)+2 {
+		rows = append(rows, ppRow{fleetDimStyle.Render(padToWidth(truncateToWidth(ppKillTally(g), iw), iw)), -1})
+	}
+	for len(rows) < h-len(answers) {
+		rows = append(rows, ppRow{strings.Repeat(" ", iw), -1})
+	}
+	if h < len(answers) {
+		// No room for both: the highlighted answer alone (y/n still work).
+		i := min(max(hl, 0), len(answers)-1)
+		return append(rows, ppRow{ppItemRow(answers[i], iw, true), i})
+	}
+	for i, a := range answers {
+		rows = append(rows, ppRow{ppItemRow(a, iw, i == hl), i})
+	}
+	return rows
+}
+
+// ppKillQuestion is "kill <project>?" in iw columns: the name is truncated,
+// the question mark always stays.
+func ppKillQuestion(project string, iw int) string {
+	const pre, post = "kill ", "?"
+	room := iw - lipgloss.Width(pre) - lipgloss.Width(post)
+	if room < 1 {
+		return truncateToWidth(pre+project+post, iw)
+	}
+	return pre + truncateToWidth(project, room) + post
+}
+
+// ppKillTally says what a kill ends: "ends 3 agents · 2 working, 1 blocked"
+// (zero states left out), "ends 1 agent", or "no agents running".
+func ppKillTally(g fleet.Group) string {
+	n := groupAgentCount(g)
+	if n == 0 {
+		return "no agents running"
+	}
+	out := fmt.Sprintf("ends %d agent%s", n, plural(n))
+	c := groupStateCounts(g, 1, 1)
+	var parts []string
+	for _, st := range []struct {
+		n    int
+		name string
+	}{{c.working, "working"}, {c.blocked, "blocked"}, {c.attention, "need attention"}, {c.done, "done"}, {c.idle, "idle"}} {
+		if st.n > 0 {
+			parts = append(parts, fmt.Sprintf("%d %s", st.n, st.name))
+		}
+	}
+	if len(parts) > 0 {
+		out += " · " + strings.Join(parts, ", ")
+	}
+	return out
+}
+
 // ppItemRow renders one item: the label, and its note right-aligned when it
-// fits (dropped on narrow panels).
+// fits (dropped on narrow panels). Kill and its yes keep their red when
+// highlighted.
 func ppItemRow(it fleetPPItem, iw int, hl bool) string {
+	danger := it.act == ppActKill || it.act == ppActKillYes
 	label := truncateToWidth(it.label, iw)
 	text := label
 	if it.note != "" {
@@ -430,55 +515,75 @@ func ppItemRow(it fleetPPItem, iw int, hl bool) string {
 	}
 	text = padToWidth(text, iw)
 	if hl {
+		if danger {
+			return fleetErrStyle.Reverse(true).Render(text)
+		}
 		return fleetBlockedStyle.Reverse(true).Render(text)
 	}
 	st := lipgloss.NewStyle()
-	if it.act == ppActKill || it.act == ppActKillYes {
+	if danger {
 		st = fleetErrStyle
 	}
-	if it.note == "" || text == padToWidth(label, iw) {
+	if text == padToWidth(label, iw) {
 		return st.Render(text)
 	}
 	return st.Render(label) + fleetDimStyle.Render(text[len(label):])
 }
 
-// ppFirstItemRow is the panel row (0 = top border) of the first item.
-func (p *fleetProjPanel) ppFirstItemRow() int {
-	r := 2 // top border, project name
-	if p.confirm {
-		r++ // the kill question
-	}
-	return r
+// ppLayout is the placed panel: its full rectangle (before the slide-in
+// clips it) and its inner rows.
+type ppLayout struct {
+	rect fleetPanelRect
+	rows []ppRow
 }
 
-// projPanelLines renders the whole panel, border included.
-func (m FleetModel) projPanelLines() []string {
-	cw := m.contentWidth()
-	iw := max(fleetPanelWidth(cw, fleetPPPanelW)-fleetNsChrome, 1)
-	return fleetPanelBox(m.projPanelRows(iw))
-}
-
-// projPanelRect places the panel: below the clicked header at the click
-// column, clamped to the content width; above the header when it does not
-// fit below; pinned to the list bottom when it fits neither way. The slide-in
-// and the list bottom bound the visible height.
-func (m FleetModel) projPanelRect(full int) fleetPanelRect {
+// projPanelLayout places the panel: below the clicked header at the click
+// column, clamped to the content width; above the header when it fits only
+// there. When it fits on neither side it shrinks to the larger side (the
+// rows drop the title and scroll), so it never covers its own header while
+// a side has room for the border and one row.
+func (m FleetModel) projPanelLayout() ppLayout {
 	p := m.projPanel
 	cw := m.contentWidth()
 	w := fleetPanelWidth(cw, fleetPPPanelW)
 	x := max(min(p.anchorX, cw-w), 0)
 	top := fleetNsPanelTop
 	bottom := m.fleetListTop() + m.fleetListRows() // first row past the list
-	y := p.headerY + 1
+	full := m.ppWantRows() + 2
+	below := bottom - (p.headerY + 1)
+	above := p.headerY - top
+	y, h := p.headerY+1, full
 	switch {
-	case y+full <= bottom:
-	case p.headerY-full >= top:
+	case full <= below:
+	case full <= above:
 		y = p.headerY - full
+	case below >= above && below >= 3:
+		h = below
+	case above >= 3:
+		y, h = top, above
 	default:
-		y = max(bottom-full, top)
+		y, h = top, max(min(full, bottom-top), 3)
 	}
-	h := max(min(p.slideRows(full), bottom-y), 0)
-	return fleetPanelRect{x: x, y: y, w: w, h: h}
+	iw := max(w-fleetNsChrome, 1)
+	rows := m.projPanelRows(iw, h-2)
+	return ppLayout{rect: fleetPanelRect{x: x, y: y, w: w, h: len(rows) + 2}, rows: rows}
+}
+
+// lines renders the whole panel, border included.
+func (l ppLayout) lines() []string {
+	texts := make([]string, len(l.rows))
+	for i, r := range l.rows {
+		texts[i] = r.text
+	}
+	return fleetPanelBox(texts)
+}
+
+// projPanelRect is the panel's visible rectangle: the slide-in clips its
+// height.
+func (m FleetModel) projPanelRect() fleetPanelRect {
+	r := m.projPanelLayout().rect
+	r.h = m.projPanel.slideRows(r.h)
+	return r
 }
 
 // withProjPanel draws the panel over the rendered hub.
@@ -486,8 +591,10 @@ func (m FleetModel) withProjPanel(out string) string {
 	if !m.projPanelOpen() || m.groupForSession(m.projPanel.session) == nil {
 		return out
 	}
-	lines := m.projPanelLines()
-	return m.withPanel(out, lines, m.projPanelRect(len(lines)))
+	l := m.projPanelLayout()
+	r := l.rect
+	r.h = m.projPanel.slideRows(r.h)
+	return m.withPanel(out, l.lines(), r)
 }
 
 // projItemAt maps a screen cell to the panel item drawn there, or -1.
@@ -495,15 +602,17 @@ func (m FleetModel) projItemAt(x, y int) int {
 	if !m.projPanelOpen() || m.groupForSession(m.projPanel.session) == nil {
 		return -1
 	}
-	r := m.projPanelRect(len(m.projPanelLines()))
+	l := m.projPanelLayout()
+	r := l.rect
+	r.h = m.projPanel.slideRows(r.h)
 	if !r.contains(x, y) {
 		return -1
 	}
-	i := y - r.y - m.projPanel.ppFirstItemRow()
-	if i < 0 || i >= len(m.projItemsNow()) {
+	i := y - r.y - 1 // top border
+	if i < 0 || i >= len(l.rows) {
 		return -1
 	}
-	return i
+	return l.rows[i].item
 }
 
 // clickProjPanel handles a click while the panel is open. A left click on an
@@ -514,8 +623,7 @@ func (m *FleetModel) clickProjPanel(x, y int, left bool) tea.Cmd {
 		m.closeProjPanel()
 		return nil
 	}
-	r := m.projPanelRect(len(m.projPanelLines()))
-	if !r.contains(x, y) {
+	if !m.projPanelRect().contains(x, y) {
 		m.closeProjPanel()
 		return nil
 	}
