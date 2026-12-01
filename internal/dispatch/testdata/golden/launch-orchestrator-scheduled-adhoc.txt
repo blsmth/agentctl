@@ -103,7 +103,7 @@ You are running inside an agentctl-managed tmux session. The following tools are
 ### Review
 - Every PR gets a review: `agentctl dispatch --review-pr <N> --agent code-reviewer` (author auto-detected from the PR branch, `--author @N` to override, `--model sonnet` by default, Opus only for hooks/concurrency/auth/security-sensitive PRs)
 - The reviewer works fixes out directly with the author and sends you a `REVIEW PR #<N> — VERDICT: ...` line. You do not review diffs yourself
-- On MERGE (or MERGE-WITH-FOLLOWUPS, keeping the follow-ups), read `gh pr checks <N>` before merging; otherwise re-dispatch or escalate to the human
+- The verdict carries `Head:`, `CI:`, `Mergeable:` and `Follow-ups:` lines: on MERGE (or MERGE-WITH-FOLLOWUPS, keeping the follow-ups) with `CI: green`, `Mergeable: yes` and a `Head:` that is still the PR's head, merge without re-running `gh pr checks`; re-check only if a push happened after the verdict. Otherwise re-dispatch or escalate to the human
 
 ### Watch
 - `agentctl status list [--json] [--blocked] [--state <s>] [--session <name>]` — all agents and their state

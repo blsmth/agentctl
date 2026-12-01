@@ -3,6 +3,8 @@ package verdicts
 import (
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -109,5 +111,31 @@ func TestByAuthorDedupesReviewerSession(t *testing.T) {
 	}
 	if s := got[Unknown]; s.Total != 2 {
 		t.Fatalf("unknown = %+v", s)
+	}
+}
+
+func TestParseDetails(t *testing.T) {
+	const sha = "0123456789abcdef0123456789abcdef01234567"
+	tests := []struct {
+		name      string
+		body      string
+		head      string
+		followups []string
+	}{
+		{"both lines", "REVIEW PR #1 — VERDICT: MERGE-WITH-FOLLOWUPS\nHead: " + sha + "\nCI: green\nMergeable: yes\nFollow-ups: add test; rename flag\nok", sha, []string{"add test", "rename flag"}},
+		{"none", "REVIEW PR #1 — VERDICT: MERGE\nHead: " + sha + "\nFollow-ups: none\n", sha, nil},
+		{"missing lines", "REVIEW PR #1 — VERDICT: MERGE\nlooks good", "", nil},
+		{"short sha", "REVIEW PR #1 — VERDICT: MERGE\nHead: abc123\nFollow-ups: x", "", []string{"x"}},
+		{"non-hex sha", "REVIEW PR #1 — VERDICT: MERGE\nHead: " + sha[:39] + "z", "", nil},
+		{"uppercase sha", "REVIEW PR #1 — VERDICT: MERGE\nHead: " + strings.ToUpper(sha), sha, nil},
+		{"empty followups", "REVIEW PR #1 — VERDICT: MERGE\nFollow-ups:   \n", "", nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h, f := ParseDetails(tt.body)
+			if h != tt.head || !slices.Equal(f, tt.followups) {
+				t.Fatalf("ParseDetails = %q %q, want %q %q", h, f, tt.head, tt.followups)
+			}
+		})
 	}
 }

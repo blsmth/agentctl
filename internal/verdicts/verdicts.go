@@ -59,11 +59,15 @@ type Record struct {
 	AuthAgent string    `json:"author_agent,omitempty"`
 	AuthSess  string    `json:"author_session_id,omitempty"`
 	Branch    string    `json:"branch,omitempty"`
+	HeadSHA   string    `json:"head_sha,omitempty"`
+	Followups []string  `json:"followups,omitempty"`
 }
 
 var (
-	verdictRe = regexp.MustCompile(`^\s*REVIEW PR #(\d+)\s*[—–-]+\s*VERDICT:\s*(MERGE-WITH-FOLLOWUPS|MERGE|BLOCKED|NEEDS-BRENDAN)`)
-	roundsRe  = regexp.MustCompile(`(?i)\brounds?:\s*(\d+)|\bround\s+(\d+)\b|\b(\d+)(?:st|nd|rd|th)\s+round\b`)
+	verdictRe   = regexp.MustCompile(`^\s*REVIEW PR #(\d+)\s*[—–-]+\s*VERDICT:\s*(MERGE-WITH-FOLLOWUPS|MERGE|BLOCKED|NEEDS-BRENDAN)`)
+	headRe      = regexp.MustCompile(`(?im)^\s*Head:\s*([0-9a-f]{40})\s*$`)
+	followupsRe = regexp.MustCompile(`(?im)^\s*Follow-ups:[ \t]*(.*)$`)
+	roundsRe    = regexp.MustCompile(`(?i)\brounds?:\s*(\d+)|\bround\s+(\d+)\b|\b(\d+)(?:st|nd|rd|th)\s+round\b`)
 )
 
 // Parse extracts the PR number, verdict and stated review round from a
@@ -86,6 +90,25 @@ func Parse(body string) (pr int, verdict string, rounds int, ok bool) {
 		rounds, _ = strconv.Atoi(r[1] + r[2] + r[3])
 	}
 	return pr, m[2], rounds, true
+}
+
+// ParseDetails extracts the optional "Head:" and "Follow-ups:" lines of a
+// verdict body. headSHA is "" unless the line holds a full 40-character hex
+// sha (a malformed one is ignored); followups is nil when the line is absent
+// or says "none".
+func ParseDetails(body string) (headSHA string, followups []string) {
+	if m := headRe.FindStringSubmatch(body); m != nil {
+		headSHA = strings.ToLower(m[1])
+	}
+	if m := followupsRe.FindStringSubmatch(body); m != nil {
+		for _, f := range strings.Split(m[1], ";") {
+			f = strings.TrimSpace(f)
+			if f != "" && !strings.EqualFold(f, "none") {
+				followups = append(followups, f)
+			}
+		}
+	}
+	return headSHA, followups
 }
 
 // FileName is the ledger file holding t.

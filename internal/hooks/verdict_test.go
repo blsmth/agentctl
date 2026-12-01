@@ -36,6 +36,21 @@ func TestRecordVerdict(t *testing.T) {
 			t.Fatalf("record = %+v", r)
 		}
 	})
+	t.Run("head and follow-ups", func(t *testing.T) {
+		got = nil
+		sha := "0123456789abcdef0123456789abcdef01234567"
+		recordVerdict(msg("REVIEW PR #12 — VERDICT: MERGE-WITH-FOLLOWUPS\nHead: "+sha+"\nCI: green\nMergeable: yes\nFollow-ups: a; b\nfine"), "@2", "rev-sess", "code-reviewer")
+		if len(got) != 1 || got[0].HeadSHA != sha || len(got[0].Followups) != 2 || got[0].Followups[1] != "b" {
+			t.Fatalf("records = %+v", got)
+		}
+	})
+	t.Run("malformed sha and no lines", func(t *testing.T) {
+		got = nil
+		recordVerdict(msg("REVIEW PR #12 — VERDICT: MERGE\nHead: abc"), "@2", "rev-sess", "code-reviewer")
+		if len(got) != 1 || got[0].HeadSHA != "" || got[0].Followups != nil {
+			t.Fatalf("records = %+v", got)
+		}
+	})
 	t.Run("unresolved author keeps what is known", func(t *testing.T) {
 		got = nil
 		recordVerdict(msg("REVIEW PR #99 — VERDICT: MERGE"), "@2", "rev-sess", "code-reviewer")

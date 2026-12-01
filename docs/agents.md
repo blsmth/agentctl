@@ -26,7 +26,7 @@ Every change runs in this order. The lead does not skip steps; the only shortcut
 2. **Build** (`go-engineer`). The prompt names files, behavior, edge cases and tests. Engineers never write `docs/specs/`; the lead archives specs.
 3. **Review** (`code-reviewer`). Every PR. The reviewer applies the load-bearing rules in CLAUDE.md (detach/`os.Executable` stubs, `testenv` `TestMain`, `assets.go`, gated-command guards) and runs `just web-test` when `web/` or JS fixtures change.
 4. **UI check** (`ux-designer`). Only when the PR changes something a person sees in the hub, chrome bar, popups, HUD, statusline or phone. Feeds back through the reviewer before the verdict.
-5. **Merge** (`brandon`). On `MERGE` / `MERGE-WITH-FOLLOWUPS` and green `gh pr checks` (read them; workers claim green early). Follow-ups go to the lead's notes or a new dispatch.
+5. **Merge** (`brandon`). On `MERGE` / `MERGE-WITH-FOLLOWUPS` whose `Head:` is still the PR head with `CI: green` and `Mergeable: yes` (the reviewer waited for CI; re-run `gh pr checks` only if a push happened after the verdict, or when no review was used: workers claim green early). Follow-ups go to the lead's notes or a new dispatch.
 6. **Install** (`brandon`). `git pull origin main` in the main checkout, then `just install`. Never `just upgrade` / `just restart` without asking Brendan.
 7. **QA** (`qa`). For any user-visible change. `BROKEN` → a fix dispatch to the original engineer; live-only checks it could not do go to Brendan as one-minute steps.
 
