@@ -596,20 +596,17 @@ func hubStatusGlyphStyle(glyph string) lipgloss.Style {
 	return hubStatusDim
 }
 
-// hubClosedLine is the status pane's line for the hub's Closed view: the
-// selected closed row ("closed 12m ago · agent · project · title", resume hint
-// at the right), or a pointer back when no row is selected.
+// hubClosedLine is the status pane's line for a selected closed row
+// ("<title> · <agent> · closed 12m ago", resume hint at the right).
 func hubClosedLine(c *hubClosed, w int, now time.Time) string {
-	if c.At.IsZero() {
-		return hubStatusDim.Render(" " + truncateToWidth("Closed sessions · C back to active", w-1))
-	}
 	hint := "⏎ resume"
-	parts := []string{"closed " + closedAgeWords(now, c.At)}
-	for _, p := range []string{c.Agent, c.Project, c.Title} {
+	var parts []string
+	for _, p := range []string{c.Title, c.Agent} {
 		if p != "" {
 			parts = append(parts, p)
 		}
 	}
+	parts = append(parts, "closed "+closedAgeWords(now, c.At))
 	left := " " + strings.Join(parts, " · ")
 	room := w - 1 - lipgloss.Width(hint) - 2
 	if room < 12 {

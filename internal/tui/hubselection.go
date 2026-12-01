@@ -36,18 +36,17 @@ type HubSelection struct {
 	// Status is the selected row's detail for the hub's status pane (see
 	// hubStatusFor); nil with the zero selection.
 	Status *hubStatus `json:"status,omitempty"`
-	// Closed is set while the hub shows its Closed view: the selected closed
-	// row for the status pane (zero At = no row selected). It never makes
-	// the selection valid, so the live viewer is not retargeted.
+	// Closed is set while a closed row of a project's Closed tab is selected:
+	// the row for the status pane. It never makes the selection valid, so the
+	// live viewer is not retargeted.
 	Closed *hubClosed `json:"closed,omitempty"`
 }
 
 // hubClosed is the closed row the status pane describes.
 type hubClosed struct {
-	At      time.Time `json:"at,omitempty"`
-	Agent   string    `json:"agent,omitempty"`
-	Project string    `json:"project,omitempty"`
-	Title   string    `json:"title,omitempty"`
+	At    time.Time `json:"at,omitempty"`
+	Agent string    `json:"agent,omitempty"`
+	Title string    `json:"title,omitempty"`
 }
 
 // hubStatusVersion marks a status block written for the facts-footer layout.
@@ -297,13 +296,9 @@ func writeFileAtomic(path string, data []byte) error {
 // follow-hub HUD: the selected agent row, or the zero value when nothing, a
 // header or a shell row is selected, or the row has no known runtime dir.
 func (m FleetModel) hubSelection() HubSelection {
-	if m.showClosed {
-		c := &hubClosed{}
-		if idx := m.splitPane.Cursor(); idx >= 0 && idx < len(m.lines) && m.lines[idx].kind == fleetLineClosed {
-			r := m.lines[idx].closed
-			c = &hubClosed{At: r.ClosedAt, Agent: r.Agent, Project: r.Project(), Title: r.Title()}
-		}
-		return HubSelection{Closed: c}
+	if idx := m.splitPane.Cursor(); idx >= 0 && idx < len(m.lines) && m.lines[idx].kind == fleetLineClosed {
+		r := m.lines[idx].closed
+		return HubSelection{Closed: &hubClosed{At: r.ClosedAt, Agent: r.Agent, Title: r.Title()}}
 	}
 	if m.selIsHeader || m.selSession == "" || m.selWindowID == "" {
 		return HubSelection{}

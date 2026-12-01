@@ -14,6 +14,7 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/blsmth/agentctl/internal/closedlog"
 	"github.com/blsmth/agentctl/internal/config"
 	"github.com/blsmth/agentctl/internal/cron"
 	"github.com/blsmth/agentctl/internal/launchd"
@@ -570,5 +571,43 @@ func TestPaneMarkersOfFakePane(t *testing.T) {
 	onlyReal, onlyFake := MarkerDiff([]string{"a", "b"}, []string{"b", "c"})
 	if len(onlyReal) != 1 || onlyReal[0] != "a" || len(onlyFake) != 1 || onlyFake[0] != "c" {
 		t.Errorf("MarkerDiff = %v, %v", onlyReal, onlyFake)
+	}
+}
+
+func TestWriteWorldClosedLedger(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	l, err := NewLayout(filepath.Join(t.TempDir(), "agentctl-demo"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	scene := "closed:\n" +
+		"  - {project: acme-api, agent: go-engineer, title: Fix login, ago: 14m, done: true, pr: 12}\n" +
+		"  - {project: acme-api, agent: reviewer, title: Review, ago: 2h}\n" + minimalScene
+	s, err := ParseScene([]byte(scene))
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	if err := WriteWorld(l, s, t.TempDir(), now, "/x/agentctl-demo"); err != nil {
+		t.Fatal(err)
+	}
+	var lines int
+	for _, ago := range []time.Duration{14 * time.Minute, 2 * time.Hour} {
+		data, err := os.ReadFile(filepath.Join(l.StateHome(), "agentctl", "closed", closedlog.FileName(now.Add(-ago))))
+		if err != nil {
+			t.Fatal(err)
+		}
+		lines = len(strings.Split(strings.TrimSpace(string(data)), "\n"))
+		if !strings.Contains(string(data), `"project_dir":"`+l.Repo("acme-api")+`"`) {
+			t.Errorf("ledger = %s", data)
+		}
+	}
+	if lines < 1 {
+		t.Error("empty ledger")
+	}
+	if _, err := ParseScene([]byte("closed:\n  - {project: nope, title: x, ago: 1h}\n" + minimalScene)); err == nil {
+		t.Error("an unknown project in closed: was accepted")
 	}
 }

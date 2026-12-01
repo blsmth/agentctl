@@ -99,6 +99,14 @@ schedules:                            # optional `agentctl cron` jobs for the hu
     runs:                             # runs.ndjson entries, oldest first
       - {ago: 4h, result: "failed:launch", note: "worktree exists"}   # fired | failed:<reason> | skipped:<kind> | timeout
 
+closed:                               # optional closed-ledger records for the hub's per-project Closed tabs (C)
+  - project: acme-api                 # must be in projects; the record's project dir is its checkout
+    agent: go-engineer
+    title: Webhook Retry Backoff      # required (the record's short title)
+    ago: 14m                          # how long before now, e.g. 3h
+    done: true                        # a finished session (✓), default false (○)
+    pr: 412                           # optional PR number
+
 workers:                              # optional: scripts dispatched workers play (see Storyboards)
   - key: api                          # default: the agent; trigger.after names it
     agent: go-engineer                # required: the dispatch's --agent
