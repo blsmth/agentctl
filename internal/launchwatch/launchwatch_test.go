@@ -4,20 +4,17 @@ import (
 	"errors"
 	"slices"
 	"testing"
-
-	"github.com/blsmth/agentctl/internal/harness"
 )
 
 func TestStart(t *testing.T) {
 	tests := []struct {
 		name     string
 		windowID string
-		harness  string
 		want     []string
 	}{
-		{name: "claude window", windowID: "@7", harness: harness.Claude, want: []string{"@7"}},
-		{name: "harness without a trust dialog", windowID: "@7", harness: harness.Pi},
-		{name: "no window (no tmux)", windowID: "", harness: harness.Claude},
+		// Every harness is watched: any agent program can fail to start.
+		{name: "window", windowID: "@7", want: []string{"@7"}},
+		{name: "no window (no tmux)", windowID: ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -27,7 +24,7 @@ func TestStart(t *testing.T) {
 				return nil
 			})
 			defer restore()
-			Start(tt.windowID, harness.For(tt.harness).Caps())
+			Start(tt.windowID)
 			if !slices.Equal(got, tt.want) {
 				t.Errorf("spawned %v, want %v", got, tt.want)
 			}
@@ -38,7 +35,7 @@ func TestStart(t *testing.T) {
 // A spawn failure is logged, never returned or fatal.
 func TestStartSpawnFailure(t *testing.T) {
 	defer SetSpawnForTest(func(string) error { return errors.New("boom") })()
-	Start("@7", harness.Caps{TrustDialog: true})
+	Start("@7")
 }
 
 // The default spawn refuses to fork inside a test binary, so a launch test

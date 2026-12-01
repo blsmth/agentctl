@@ -108,7 +108,7 @@ const orchDelegateSection = "### Delegate\n" +
 	"- Worktree, branch and PR finishing steps are automatic: do not describe git mechanics in the prompt. Each launch gets a worktree at `<repo>/.worktrees/agent-<agent>-<issue-N|adhoc-id>` on branch `agent/<agent>/<issue-N|adhoc-id>`, cut from the remote default branch (usually origin/main), so a dirty local checkout cannot leak in. SessionEnd reclaims it when it is empty or landed; otherwise use `agentctl cleanup`\n" +
 	"- An agent with `role: orchestrator` in its frontmatter never gets finishing steps. Dispatched from your session it runs autonomously; launched by a person (the phone, or a plain shell) it starts as an interactive session with the prompt as its first message\n" +
 	"- Prompts: single-quote them; newlines inside the quotes are preserved and render in the approval popup. For a literal apostrophe, close the quote, add an escaped quote and reopen (`'don'\\''t'`). Never `$(cat file)`\n" +
-	"- After a dispatch, check `agentctl status peek @N` about 10s later: a launch can die after the CLI prints Dispatched. An approval popup left unanswered denies after 9 minutes\n" +
+	"- A launch can die after the CLI prints Dispatched; no need to peek for it (see Wait). An approval popup left unanswered denies after 9 minutes\n" +
 	"- Output `Dispatched ... (window @N)` gives the window ID used by status/peek. The `dispatch-result: {json}` line after it carries `window`, `pane`, `handle`, `branch`, `worktree`, and for a PR review whether the PR author's window was found (`author_found`, `author_window`)"
 const orchDelegateMatchMessaging = "; its `session_name` is the name to give SendMessage and `notify_when_idle`, so do not call ListAgents or ToolSearch to find the worker\n"
 const orchDelegateMatchNoMessaging = "\n"
@@ -122,13 +122,13 @@ const orchWatchSection = "### Watch\n" +
 const orchWaitMessagingSection = "### Wait\n" +
 	"- Never `sleep` or loop-and-poll. Workers report with SendMessage; end your turn and let the reports arrive\n" +
 	"- Right after a dispatch, `SendMessage` the worker's session (`session_name` from the `dispatch-result:` line; no ListAgents lookup needed) with `notify_when_idle: true` and no message (a pure subscription) for a one-shot notice when it next goes idle or exits\n" +
-	"- A worker stuck on a permission prompt, or a launch that died, shows in `agentctl status list` and the hub, not as a message\n" +
+	"- When notify_when_idle fires or a worker is quiet, run `agentctl status list --json`: `launch` is `failed` for a launch that died (`launch_error` has its first error line), `trust-prompt` for one stuck on the folder-trust dialog, `pending` while it starts; `last_error` is the last API error (rate_limit, server_error, ...). A permission prompt shows as state `blocked`. None of these arrive as a message\n" +
 	"- CI or any single long command: run it as a background Bash command (`run_in_background`), e.g. `gh pr checks <N> --watch --interval 60`, and act on its exit notice; exit code 8 means checks are pending, not failed\n" +
 	"- A condition with output worth streaming: the Monitor tool (default deadline 5m, max 30m; re-arm if still needed)\n" +
 	"- Check back later or repeatedly: `CronCreate` (one-shot or recurring cron expression; `CronList`/`CronDelete`) or `/loop <interval> <prompt>`. Session-scoped: fires only between turns while this session lives, recurring jobs expire after 7 days, 1-minute minimum. Delete the job once the thing you waited for happens\n"
 
 const orchWaitNoMessagingSection = "### Wait\n" +
-	"- Do not poll in a loop. Check workers with `agentctl status list` / `agentctl status peek @N` when you come back to them; a finished, blocked or dead worker shows there\n" +
+	"- Do not poll in a loop. Check workers with `agentctl status list --json` when you come back to them; a finished, blocked or dead worker shows there: `launch` is `failed` for a launch that died (`launch_error` has its first error line), `last_error` is the last API error\n" +
 	"- CI: `gh pr checks <N> --watch --interval 60` as a single command that returns when checks finish; exit code 8 means checks are pending, not failed\n"
 
 // orchScheduleCore holds the agentctl cron bullets shared by both Schedule

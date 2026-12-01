@@ -157,7 +157,7 @@ func Restore(req RestoreRequest) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("dispatch.Restore: launching %s: %w", instanceName, err)
 	}
-	launchwatch.Start(wid, h.Caps())
+	launchwatch.Start(wid)
 
 	if wid != "" {
 		// winname, so a restored ✓ or ! is in the window name at once.

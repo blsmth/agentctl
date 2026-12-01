@@ -152,6 +152,11 @@ func SessionStart() {
 			}
 			ws.SessionID = input.SessionID
 			ws.LogPath = logPath
+			// The agent program is up: the launch did not fail, whatever a
+			// watcher read before.
+			if windowstate.MarkSessionStarted(ws) {
+				clearedAttention = true
+			}
 			ws.Harness = harness.Canonical(active.Name())
 			// A new session cannot still have the old one's subagents running.
 			ws.ClearSubagents()
@@ -160,7 +165,7 @@ func SessionStart() {
 			if input.Source == sessionSourceClear {
 				resetTitleOnClear(ws)
 				// The old work's needs-you state goes with it.
-				clearedAttention = ws.Attention != nil || ws.PendingVerdict != nil || ws.MissedApproval != nil || ws.TurnDone
+				clearedAttention = clearedAttention || ws.Attention != nil || ws.PendingVerdict != nil || ws.MissedApproval != nil || ws.TurnDone
 				windowstate.ClearAttention(ws)
 				ws.PendingVerdict = nil
 				ws.MissedApproval = nil
