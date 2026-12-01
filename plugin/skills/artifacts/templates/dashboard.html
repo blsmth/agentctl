@@ -142,7 +142,7 @@ li.risk.resolved .name{font-weight:500}
 li.risk .mitigation{margin-top:6px;font-size:.9rem}
 
 /* table */
-.table-wrap{overflow:auto;max-height:70vh;border:1px solid var(--line);border-radius:var(--r);background:var(--bg)}
+.table-wrap{position:relative;overflow:auto;max-height:70vh;border:1px solid var(--line);border-radius:var(--r);background:var(--bg)}
 table{border-collapse:separate;border-spacing:0;width:100%;min-width:480px;font-variant-numeric:tabular-nums}
 th,td{padding:8px 12px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
 tbody tr:last-child td{border-bottom:0}
@@ -152,13 +152,14 @@ thead th>span,thead th>button{white-space:nowrap;overflow-wrap:normal;word-break
 td{min-width:6rem;overflow-wrap:break-word}
 td.long{min-width:12rem}
 td .empty-cell{color:var(--muted)}
+td a.ext{overflow-wrap:break-word}
 td.stale{color:var(--warn);font-weight:600}
 th.num,td.num{text-align:right;white-space:nowrap;overflow-wrap:normal;min-width:0}
 td.nowrap{white-space:nowrap;overflow-wrap:normal;min-width:0}
 td.num,td.nowrap{width:1%}
 td.nowrap{font-size:.85rem;padding-left:6px;padding-right:6px}
 @media(max-width:699px){table{min-width:0}}
-@media(max-width:639px){td.long{min-width:11rem}}
+@media(max-width:639px){td.long{min-width:14rem}}
 /* a table that scrolls sideways fades out on the right while more columns wait there */
 .table-wrap.more{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent)}
 /* pinned first column: opaque in both palettes, with an edge so it reads as pinned */
@@ -372,7 +373,7 @@ main.dashboard{max-width:1160px;padding:12px}
 .dashboard .pair>.block{margin-bottom:0}
 .dashboard .kpis{gap:10px;grid-template-columns:repeat(auto-fit,minmax(165px,1fr))}
 .dashboard .kpi{padding:12px 14px}
-.dashboard .kpi .value{font-size:2.1rem;font-weight:700}
+.dashboard .kpi .value{font-size:1.9rem;font-weight:700}
 .dashboard .kpi .label{text-transform:uppercase;letter-spacing:.05em;font-size:.75rem}
 .dashboard .tablist{margin-bottom:12px}
 .dashboard .tabpanel>.block:last-child{margin-bottom:0}
@@ -382,7 +383,7 @@ main.dashboard{max-width:1160px;padding:12px}
 .dashboard td{min-width:5.5rem}
 .dashboard td.long{min-width:10rem}
 .dashboard td.num,.dashboard td.nowrap{min-width:0}
-@media(max-width:639px){.dashboard td.long{min-width:11rem}}
+@media(max-width:639px){.dashboard td.long{min-width:14rem}}
 .dashboard .table-wrap{border:0;border-radius:0;max-height:60vh}
 .dashboard .table-controls{margin-bottom:2px}
 .dashboard ul.items li{padding:5px 0 5px 10px}
