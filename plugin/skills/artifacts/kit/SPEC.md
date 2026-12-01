@@ -132,19 +132,29 @@ Own scroll container, sticky header, client-side sort (tap a header), numeric co
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| `columns` | array of `{key, label, type?, currency?}` | yes | `key` unique; `type` is `text` (default) \| `number` \| `percent` \| `currency` \| `duration` \| `date` \| `datetime` \| `status` \| `link` |
-| `rows` | array of objects | yes | keys must be column keys; values string, number, boolean or `null` (unknown); a `link` column takes `{"text": "...", "url": "..."}` or `null` |
+| `columns` | array of `{key, label, type?, currency?, hidden?}` | yes | `key` unique; `type` is `text` (default) \| `number` \| `percent` \| `currency` \| `duration` \| `date` \| `datetime` \| `status` \| `boolean` \| `badges` \| `tags` \| `link`; `hidden: true` keeps the column out of the table but usable by `filters`, `toggles`, `row_tone` and `sort_by`. At least one column must be visible |
+| `rows` | array of objects | yes | keys must be column keys; values string, number, boolean or `null` (unknown); a `badges` or `tags` cell is an array of strings (or `null`), a `boolean` cell is `true`, `false` or `null`; a `link` cell is `{"text": "...", "url": "..."}` or `null` |
 | `sortable` | boolean | no | default `true` |
 | `totals` | array of string | no | column keys to sum in a footer row. Only `number`, `currency` and `duration` columns; at least one column must stay untotalled to carry the label |
 | `totals_label` | string | no | label for the footer row, shown in the first untotalled column; default "Total". Needs `totals` |
 | `sort_by` | string | no | initial sort, a column key |
 | `sort_dir` | `asc` \| `desc` | no | default `asc` |
 | `note` | string | no | caption |
+| `filters` | array of string | no | column keys; each gets a select above the table listing that column's distinct values (sorted, plus "All") |
+| `search` | boolean | no | a text box that keeps rows containing the text, case-insensitive, in any `text`, `status`, `badges` or `tags` cell |
+| `toggles` | array of `{label, column, default?, exclude?}` | no | a checkbox over a `boolean` column (usually hidden). Checked: only rows whose cell is `true` show. With `exclude: true` it is the other way round: unchecked hides the rows whose cell is `true` ("include drafts"). `default` is the initial checked state (default `false`) |
+| `row_tone` | string | no | a column key whose cells are `good` \| `warn` \| `bad` \| `info` \| `null`; the row gets a tinted background and a 3px bar on its first cell |
+
+Interactive tables: filters, search and toggles combine with AND, and sorting applies to the rows that remain. A "Showing N of M" note sits under the table whenever any control exists, and "No rows match the current filters." replaces the body when nothing matches. For a filter on a `badges` or `tags` column a row matches when any element equals the choice. A `link` cell filters, searches and sorts by its `text`. The totals row sums the visible rows only, so it follows the filters. Print and PDF hide the controls and show every row. `badges` renders each string as a `status`-coloured pill, several to a cell, and sorts by the first element; `tags` renders neutral chips and sorts by the joined text; `boolean` shows Yes / No. A hidden column cannot be totalled.
 
 Column types: `link` cells are `null` (empty) or `{"text", "url"}`: `text` is a required non-empty string and `url` must start with lowercase `http://` or `https://` (the same rule as inline `[label](url)` links). A string in a `link` column, or an object in any other column, is a validation error at the cell's path (`rows[3].pr`, with `.text` / `.url` for a bad part). It renders as an anchor (new tab, `rel="noopener noreferrer"`, url printed after the label in print), sorts by `text` and cannot be totalled. `percent` values are already percent (`34.5` shows `34.5%`); `duration` values are seconds; `date` values are ISO dates (`YYYY-MM-DD`, or an RFC 3339 datetime); `datetime` values are RFC 3339 datetimes with an offset (`2026-11-24T09:30:00Z`), sort by instant and show in the viewer's local time as `YYYY-MM-DD HH:MM`; text columns have a minimum width and wrap at word boundaries, so a long text column scrolls the table sideways on a phone instead of breaking words. When a table scrolls sideways the first column stays pinned (a one-column table pins nothing); number, percent, currency, duration, date and datetime columns size to their content and never wrap. KPI breakdown labels wrap only at word boundaries; a label with a word over 16 characters is truncated with an ellipsis (the full label is in its `title`). In print the pin is dropped and tables print at full width. `status` shows a pill coloured by meaning: good (`ok pass passed passing healthy good done success succeeded green up`), warn (`warn warning degraded pending slow partial yellow running`), bad (`fail failed failing error down blocked bad red critical`), anything else neutral. Unknown cells sort last. The totals row (a `<tfoot>`, bold and ruled off) sums each listed column, formatted with that column's type and currency, skipping `null` and non-numeric cells, so a total over a column with unknowns is a sum of the known values only: it is shown with a "+" (title "excludes N unknown values") and a "Totals exclude unknown values" note prints under the table (a column with nothing to sum shows `unknown`). It stays at the bottom when the table is sorted and prints once, after the last row.
 
 ```json
 {"type": "table", "columns": [{"key": "svc", "label": "Service"}, {"key": "p95", "label": "p95", "type": "duration"}], "rows": [{"svc": "api", "p95": 0.21}, {"svc": "web", "p95": null}], "totals": ["p95"], "totals_label": "Sum"}
+```
+
+```json
+{"type": "table", "title": "Merge requests", "columns": [{"key": "title", "label": "Title"}, {"key": "labels", "label": "Labels", "type": "tags"}, {"key": "draft", "label": "Draft", "type": "boolean", "hidden": true}, {"key": "tone", "label": "Tone", "hidden": true}], "rows": [{"title": "Add cache", "labels": ["perf"], "draft": false, "tone": null}, {"title": "Fix login", "labels": ["auth"], "draft": true, "tone": "warn"}], "filters": ["labels"], "search": true, "toggles": [{"label": "Include drafts", "column": "draft", "exclude": true}], "row_tone": "tone"}
 ```
 
 ### `text`
