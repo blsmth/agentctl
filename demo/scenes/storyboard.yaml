@@ -42,7 +42,7 @@ workers:
       - tool: Read
         input: {file_path: internal/api/orders.go}
         result: Read 212 lines
-        delay: 2500ms
+        delay: 6s
       - tool: Edit
         input: {file_path: internal/api/ratelimit.go}
         diff: |2
@@ -50,18 +50,18 @@ workers:
           -	r.Post("/v1/orders", h.createOrder)
           +	r.With(h.limiter.PerKey(20, 40)).Post("/v1/orders", h.createOrder)
            }
-        delay: 1800ms
+        delay: 3s
       - tool: Bash
         input: {command: go test ./internal/api/...}
         result: "--- FAIL: TestCreateOrderRateLimited (0.01s)\n    ratelimit_test.go:41: Retry-After = \"\", want \"1\""
         error: true
-        delay: 1500ms
+        delay: 2s
       - tool: Edit
         input: {file_path: internal/api/ratelimit.go}
         diff: |2
            w.WriteHeader(http.StatusTooManyRequests)
           +w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
-        delay: 2500ms
+        delay: 4s
       - tool: Bash
         input: {command: go test ./internal/api/...}
         result: "ok  \tgithub.com/acme/acme-api/internal/api\t0.318s"
@@ -260,9 +260,10 @@ steps:
   - sleep: 500ms
   - screenshot: approval-popup
   - wait: pick it up when they report back
-  - wait: Brewed for
-  - sleep: 1500ms
+  - sleep: 300ms
   - screenshot: dispatched
+  # Straight to the limiter: it was approved first and is already running
+  # (its delays are long enough that the viewer catches the failing test).
   - view: limiter
   - wait: Read 212 lines
   - wait: FAIL. TestCreateOrderRateLimited

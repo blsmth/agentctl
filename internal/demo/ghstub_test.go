@@ -65,6 +65,7 @@ func TestGhStub(t *testing.T) {
 		{"repo view jq", []string{"repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"}, 0, "acme/acme-api\n", ""},
 		{"api user", []string{"api", "user", "--jq", ".login"}, 0, "dana-demo\n", ""},
 		{"api write refused", []string{"api", "-X", "POST", "repos/acme/acme-api/pulls"}, 1, "", "not faked"},
+		{"api fields refused", []string{"api", "repos/acme/acme-api/pulls/64/reviews", "-f", "event=APPROVE"}, 1, "", "with fields (a write)"},
 		{"issue not faked", []string{"issue", "view", "3"}, 1, "", "not faked in the agentctl demo"},
 		{"no args", nil, 1, "", "no command"},
 	}

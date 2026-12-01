@@ -133,14 +133,21 @@ func Up(l Layout, s *Scene, opts UpOptions) (*Manifest, error) {
 			return nil, err
 		}
 		if err := WriteLivePhone(l, LivePhone{URL: m.PhoneURL}); err != nil {
+			stopLiveServe(l)
 			return nil, err
 		}
 	}
 	data, err := json.MarshalIndent(m, "", "  ")
-	if err != nil {
-		return nil, fmt.Errorf("encoding manifest: %w", err)
+	if err == nil {
+		err = writeFile(l.Manifest(), data, 0o600)
 	}
-	return m, writeFile(l.Manifest(), data, 0o600)
+	if err != nil {
+		if live {
+			stopLiveServe(l)
+		}
+		return nil, fmt.Errorf("writing manifest: %w", err)
+	}
+	return m, nil
 }
 
 // startSession runs bare `agentctl` in the project checkout, exactly as a
@@ -211,6 +218,10 @@ func Reset(l Layout, t Tmux) error {
 	}
 	return nil
 }
+
+// StopLiveServe stops the demo's agentctl serve (a live phone's), if one
+// runs; for callers whose setup failed after Up started it.
+func StopLiveServe(l Layout) { stopLiveServe(l) }
 
 // Down kills the demo server and removes the whole root.
 func Down(l Layout) error {

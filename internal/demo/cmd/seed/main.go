@@ -134,7 +134,9 @@ func up(c *common) (demo.Layout, *demo.Scene, *demo.Manifest, error) {
 	}
 	m, err := demo.Up(l, s, demo.UpOptions{ScenePath: path, Fixtures: c.fixtures, Self: self})
 	if err == nil && s.Phone != nil && s.Phone.Live {
-		_, err = pairLivePhone(l)
+		if _, err = pairLivePhone(l); err != nil {
+			demo.StopLiveServe(l)
+		}
 	}
 	return l, s, m, err
 }

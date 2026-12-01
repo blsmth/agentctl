@@ -83,6 +83,7 @@ var (
 	subAliases = map[string]map[string]string{
 		"merge":  {"-s": "--squash", "-m": "--merge", "-r": "--rebase", "-d": "--delete-branch"},
 		"review": {"-a": "--approve", "-c": "--comment", "-r": "--request-changes"},
+		"api":    {"-f": "--raw-field", "-F": "--field"},
 	}
 )
 
@@ -156,7 +157,7 @@ func runGh(env ghEnv, args []string, stdout, stderr io.Writer) int {
 			return ghRepoView(env, parseGhArgs(args[2:], ""), o)
 		}
 	case "api":
-		return ghAPI(env, parseGhArgs(args[1:], ""), o)
+		return ghAPI(env, parseGhArgs(args[1:], "api"), o)
 	}
 	return o.fail(1, "gh %s: not faked in the agentctl demo", strings.Join(args, " "))
 }
@@ -687,6 +688,10 @@ func ghRepoView(env ghEnv, a ghArgs, o ghOut) int {
 func ghAPI(env ghEnv, a ghArgs, o ghOut) int {
 	if m := strings.ToUpper(a.flags["--method"]); m != "" && m != "GET" {
 		return o.fail(1, "gh api -X %s: not faked in the agentctl demo", m)
+	}
+	// Fields make gh send a POST unless -X says otherwise.
+	if a.has("--raw-field") || a.has("--field") || a.has("--input") {
+		return o.fail(1, "gh api with fields (a write): not faked in the agentctl demo")
 	}
 	if len(a.pos) == 0 {
 		return o.fail(1, "gh api: an endpoint is required")
