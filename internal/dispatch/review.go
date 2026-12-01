@@ -164,6 +164,7 @@ func ciState(rollup []json.RawMessage) string {
 // verdictFixedLines are the lines that follow the verdict line. The ledger
 // (internal/verdicts.ParseDetails) reads Head and Follow-ups.
 const verdictFixedLines = "Head: <full head sha reviewed>\n" +
+	"Rounds: <k>\n" +
 	"CI: green | red (<failing check names>) | none\n" +
 	"Mergeable: yes | no (conflict) | unknown\n" +
 	"Follow-ups: <semicolon-separated list, or none>"
@@ -202,7 +203,7 @@ func reviewPRInstructions(req Request) string {
 	b.WriteString("REVIEW PR #N — VERDICT: MERGE | MERGE-WITH-FOLLOWUPS | BLOCKED | NEEDS-BRENDAN\n")
 	b.WriteString(verdictFixedLines + "\n\n")
 	b.WriteString("- Before you send the verdict, wait for CI on the PR's current head to finish: `gh pr checks <N> --watch --interval 60` as a background Bash command (`run_in_background`), never a sleep loop. If CI is red, the verdict cannot be MERGE or MERGE-WITH-FOLLOWUPS. If the author pushes after that, re-check the new head before sending.\n")
-	b.WriteString("- The fixed lines let your orchestrator merge without re-running `gh pr checks`: Head is the full 40-character sha you reviewed and CI ran on; CI is `green`, `red (<failing check names>)` or `none`; Mergeable is `yes`, `no (conflict)` or `unknown` (from `gh pr view <N> --json mergeable`); Follow-ups is a semicolon-separated list or `none`. Free text follows.\n")
+	b.WriteString("- The fixed lines let your orchestrator merge without re-running `gh pr checks`: Head is the full 40-character sha you reviewed and CI ran on; CI is `green`, `red (<failing check names>)` or `none`; Rounds is the number of fix rounds with the author (0 if none); Mergeable is `yes`, `no (conflict)` or `unknown` (from `gh pr view <N> --json mergeable`); Follow-ups is a semicolon-separated list or `none`. Free text follows.\n")
 	b.WriteString("- Do not commit, push, open a PR, or write to GitHub (no reviews, comments or approvals).\n")
 	b.WriteString("- Work fixes out with the author (see your first message) for at most 3 rounds, then send the verdict.\n")
 	if !req.noMessaging {

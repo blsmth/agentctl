@@ -121,7 +121,7 @@ func TestReviewPRInstructions(t *testing.T) {
 				"Head branch: agent/go-engineer/issue-9", "Head sha: abc123def", "- a.go\n- b/b.go", "Adds widgets.",
 				"REVIEW PR #42 — VERDICT: MERGE | MERGE-WITH-FOLLOWUPS | BLOCKED | NEEDS-BRENDAN",
 				"Do not commit, push, open a PR, or write to GitHub", "at most 3 rounds",
-				"Head: <full head sha reviewed>", "CI: green | red (<failing check names>) | none",
+				"Head: <full head sha reviewed>", "Rounds: <k>", "CI: green | red (<failing check names>) | none",
 				"Mergeable: yes | no (conflict) | unknown", "Follow-ups: <semicolon-separated list, or none>",
 				"gh pr checks <N> --watch", "the verdict cannot be MERGE",
 			}
