@@ -1830,6 +1830,7 @@ func (m *FleetModel) syncSelectionFromCursor() {
 		m.selClosed = l.closed.Key()
 	case fleetLineClosedMore:
 		m.selSession, m.selWindowID, m.selIsHeader = "", "", false
+		m.selClosed = closedMoreKey(l)
 	case fleetLineSchedule, fleetLineSchedHead, fleetLineArtifact:
 		m.selSession, m.selWindowID, m.selIsHeader = "", "", false
 		m.selSchedule = schedLineKey(l)
@@ -1907,7 +1908,7 @@ func (m *FleetModel) resolveSelection() {
 
 	if m.selClosed != "" {
 		for i, l := range m.lines {
-			if l.kind == fleetLineClosed && l.closed.Key() == m.selClosed {
+			if (l.kind == fleetLineClosed || l.kind == fleetLineClosedMore) && closedLineKey(l) == m.selClosed {
 				m.splitPane.SetCursor(i)
 				m.syncSelectionFromCursor()
 				m.ensureCursorVisible()
@@ -2218,7 +2219,7 @@ func (m *FleetModel) rebuildLines() {
 		onSched := tabbed && tab.tab == tabKindSched && !searching
 		onArts := tabbed && tab.tab == tabKindArtifacts && !searching
 		onClosed := tabbed && tab.tab == tabKindClosed
-		showJobs := tabbed && (tab.tab == tabKindSched || (searching && tab.jobs > 0))
+		showJobs := tabbed && !onClosed && (tab.tab == tabKindSched || (searching && tab.jobs > 0))
 		rows, context := all, map[string]bool(nil)
 		if !folded && !onSched && !onArts && !onClosed {
 			src := all
@@ -3024,15 +3025,15 @@ type fleetHeaderSpans struct {
 // tabs.
 const fleetTabGap = 3
 
-// renderGroupTabs renders "Sessions · Schedules M · Artifacts N · Closed K" (the tabs
-// the group offers) in at most room columns starting at column start,
-// cutting from the right, and reports the columns of each label indexed by
-// fleetTab (zero when absent or cut off entirely).
+// renderGroupTabs renders the tabs the group offers in at most room columns
+// starting at column start, and reports the columns of each label indexed by
+// fleetTab (zero when not drawn in full). It fits by a ladder, never by an
+// ellipsis inside a label: all labels with their counts ("Sessions · Schedules
+// 2 · Artifacts 2 · Closed 11"), all labels with the count on the active tab
+// only, the active label with its count and a dim "+N" for the others
+// ("Closed 11 +3"), the active label alone, nothing.
 func renderGroupTabs(t fleetGroupTab, hover fleetHoverRegion, start, room int) (string, [4][2]int) {
 	var spans [4][2]int
-	if room < 4 {
-		return "", spans
-	}
 	style := func(active bool, hovered bool) lipgloss.Style {
 		st := fleetCountStyle
 		if active {
@@ -3043,44 +3044,64 @@ func renderGroupTabs(t fleetGroupTab, hover fleetHoverRegion, start, room int) (
 		}
 		return st
 	}
+	hovers := [4]fleetHoverRegion{fleetHoverTabSessions, fleetHoverTabSched, fleetHoverTabArts, fleetHoverTabClosed}
+	names := [4]string{"Sessions", "Schedules", "Artifacts", "Closed"}
+	counts := [4]int{0, t.jobs, t.arts, t.closed}
+	label := func(k fleetTab, count bool) string {
+		if count && counts[k] > 0 {
+			return fmt.Sprintf("%s %d", names[k], counts[k])
+		}
+		return names[k]
+	}
 	type piece struct {
 		text string
 		st   lipgloss.Style
 		tab  fleetTab
 		sep  bool
 	}
-	pieces := []piece{{text: "Sessions", st: style(t.tab == tabKindSessions, hover == fleetHoverTabSessions), tab: tabKindSessions}}
-	if t.jobs > 0 {
-		pieces = append(pieces,
-			piece{text: " · ", st: fleetDimStyle, sep: true},
-			piece{text: fmt.Sprintf("Schedules %d", t.jobs), st: style(t.tab == tabKindSched, hover == fleetHoverTabSched), tab: tabKindSched})
+	tabs := t.tabs()
+	labelPiece := func(k fleetTab, count bool) piece {
+		return piece{text: label(k, count), st: style(t.tab == k, hover == hovers[k]), tab: k}
 	}
-	if t.arts > 0 {
-		pieces = append(pieces,
-			piece{text: " · ", st: fleetDimStyle, sep: true},
-			piece{text: fmt.Sprintf("Artifacts %d", t.arts), st: style(t.tab == tabKindArtifacts, hover == fleetHoverTabArts), tab: tabKindArtifacts})
-	}
-	if t.closed > 0 {
-		pieces = append(pieces,
-			piece{text: " · ", st: fleetDimStyle, sep: true},
-			piece{text: fmt.Sprintf("Closed %d", t.closed), st: style(t.tab == tabKindClosed, hover == fleetHoverTabClosed), tab: tabKindClosed})
-	}
-	var out strings.Builder
-	col := start
-	for _, p := range pieces {
-		left := start + room - col
-		if left <= 0 {
-			break
+	all := func(countAll bool) []piece {
+		var ps []piece
+		for i, k := range tabs {
+			if i > 0 {
+				ps = append(ps, piece{text: " · ", st: fleetDimStyle, sep: true})
+			}
+			ps = append(ps, labelPiece(k, countAll || k == t.tab))
 		}
-		text := truncateToWidth(p.text, left)
-		w := lipgloss.Width(text)
-		out.WriteString(p.st.Render(text))
-		if !p.sep && w > 0 {
-			spans[p.tab] = [2]int{col, col + w}
-		}
-		col += w
+		return ps
 	}
-	return out.String(), spans
+	rungs := [][]piece{all(true), all(false)}
+	if others := len(tabs) - 1; others > 0 {
+		rungs = append(rungs, []piece{labelPiece(t.tab, true), {text: fmt.Sprintf(" +%d", others), st: fleetDimStyle, sep: true}})
+	}
+	rungs = append(rungs, []piece{labelPiece(t.tab, false)})
+	width := func(ps []piece) int {
+		w := 0
+		for _, p := range ps {
+			w += lipgloss.Width(p.text)
+		}
+		return w
+	}
+	for _, ps := range rungs {
+		if width(ps) > room {
+			continue
+		}
+		var out strings.Builder
+		col := start
+		for _, p := range ps {
+			out.WriteString(p.st.Render(p.text))
+			w := lipgloss.Width(p.text)
+			if !p.sep {
+				spans[p.tab] = [2]int{col, col + w}
+			}
+			col += w
+		}
+		return out.String(), spans
+	}
+	return "", spans
 }
 
 // fleetSweepSep is the blank columns between the sweep button and "+ new".
@@ -3231,6 +3252,7 @@ func (m FleetModel) groupHeaderLayout(g fleet.Group, selected bool, hover fleetH
 		spans.sweep = [2]int{end - lipgloss.Width(sweep), end}
 	}
 	leftW := limit - lipgloss.Width(right) - 1
+	tabEnd := leftW // where the tab strip must stop
 	if showCounts {
 		slotW := 2 + m.countDigits()
 		start := limit - lipgloss.Width(right)
@@ -3244,6 +3266,14 @@ func (m FleetModel) groupHeaderLayout(g fleet.Group, selected bool, hover fleetH
 				spans.counts[i] = [2]int{x, x + slotW}
 			}
 			slot++
+		}
+		// The blank slots left of the first drawn count are free: the tabs
+		// may run up to two columns before it.
+		for _, sp := range spans.counts {
+			if sp[1] > 0 {
+				tabEnd = max(tabEnd, sp[0]-2)
+				break
+			}
 		}
 	}
 
@@ -3265,7 +3295,7 @@ func (m FleetModel) groupHeaderLayout(g fleet.Group, selected bool, hover fleetH
 	if t, ok := m.groupTab(g); ok && lipgloss.Width(name) == lipgloss.Width(g.Project) {
 		// Tabs take what the project name leaves, so they truncate first.
 		start := lipgloss.Width(line) + fleetTabGap
-		if text, ts := renderGroupTabs(t, hover, start, leftW-start); text != "" {
+		if text, ts := renderGroupTabs(t, hover, start, tabEnd-start); text != "" {
 			line += strings.Repeat(" ", fleetTabGap) + text
 			spans.tabSessions, spans.tabSched, spans.tabArts, spans.tabClosed = ts[tabKindSessions], ts[tabKindSched], ts[tabKindArtifacts], ts[tabKindClosed]
 		}

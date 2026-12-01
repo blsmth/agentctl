@@ -129,6 +129,18 @@ func (m *FleetModel) placeClosed(keys map[int]string) map[int][]closedlog.Record
 	return out
 }
 
+// closedMoreKey is the selection key of a Closed tab's "show more" line,
+// distinct from any record key.
+func closedMoreKey(l fleetLine) string { return "\x00more:" + l.schedBlock }
+
+// closedLineKey is the selection key of a closed row or "show more" line.
+func closedLineKey(l fleetLine) string {
+	if l.kind == fleetLineClosedMore {
+		return closedMoreKey(l)
+	}
+	return l.closed.Key()
+}
+
 // closedLimitOf is how many closed rows the project's tab lists.
 func (m FleetModel) closedLimitOf(key string) int {
 	return max(m.closedLimits[key], fleetClosedPage)
@@ -244,7 +256,11 @@ func (m *FleetModel) selectedClosedMore() bool {
 
 // renderClosedMore renders the "show more" line.
 func renderClosedMore(l fleetLine, selected bool, cw int) string {
-	return fleetFitLine("  "+fleetDimStyle.Render("↳ "+l.label+" · "+fleetClosedMoreKey), selected, cw)
+	cursor := "  "
+	if selected {
+		cursor = cursorActiveStyle.Render("▸") + " "
+	}
+	return fleetFitLine(fleetProjectBar(l.group.Project)+cursor+fleetDimStyle.Render("↳ "+l.label+" · "+fleetClosedMoreKey), selected, cw)
 }
 
 // closedPRLabel is "#123" for a PR URL ending in its number, else "PR".
@@ -325,7 +341,7 @@ func renderClosedRow(l fleetLine, selected bool, cw int) string {
 		room -= l.prW + 1
 	}
 	title := truncateToWidth(r.Title(), max(room, 0))
-	body := prefix + title
+	body := prefix + fleetRecapIdleStyle.Render(title)
 	gap := inner - lipgloss.Width(body) - lipgloss.Width(tail)
 	if gap < 1 {
 		return fleetFitLine(body, selected, cw)

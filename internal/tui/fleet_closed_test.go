@@ -17,6 +17,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/blsmth/agentctl/internal/closedlog"
+	"github.com/blsmth/agentctl/internal/cron"
+	"github.com/blsmth/agentctl/internal/cronedit"
 	"github.com/blsmth/agentctl/internal/fleet"
 )
 
@@ -821,20 +823,174 @@ func TestClosedSelectionPublishedForStatusPane(t *testing.T) {
 	}
 	now := time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
 	got := ansi.Strip(hubClosedLine(sel.Closed, 80, now))
-	for _, s := range []string{"closed 2h ago", "go-engineer", "⏎ resume"} {
-		if !strings.Contains(got, s) {
-			t.Errorf("status line %q lacks %q", got, s)
-		}
-	}
-	if !strings.HasPrefix(strings.TrimSpace(got), "Fix login · go-engineer · closed 2h ago") || strings.Contains(got, "p1") {
+	if !strings.HasPrefix(strings.TrimSpace(got), "○ CLOSED  2h  Fix login  go-engineer") || strings.Contains(got, "p1") || strings.Contains(got, "resume") {
 		t.Errorf("status line = %q", got)
 	}
-	if out := renderHubStatus(sel, false, 80, 1, now); !strings.Contains(ansi.Strip(out), "closed 2h ago") {
+	if out := renderHubStatus(sel, false, 80, 1, now); !strings.Contains(ansi.Strip(out), "CLOSED  2h") {
 		t.Errorf("status pane = %q", ansi.Strip(out))
 	}
 	// Off a closed row nothing closed is published.
 	closedSelectHeader(t, &m, "s1")
 	if m.hubSelection().Closed != nil {
 		t.Error("closed selection published for a header")
+	}
+}
+
+func TestGroupTabsLadder(t *testing.T) {
+	InitStyles()
+	tab := fleetGroupTab{key: "k", sessions: 4, jobs: 2, arts: 2, closed: 11, tab: tabKindClosed}
+	for _, tt := range []struct {
+		room int
+		want string
+	}{
+		{60, "Sessions · Schedules 2 · Artifacts 2 · Closed 11"},
+		{lipgloss.Width("Sessions · Schedules 2 · Artifacts 2 · Closed 11") - 1, "Sessions · Schedules · Artifacts · Closed 11"},
+		{43, "Closed 11 +3"},
+		{11, "Closed"},
+		{5, ""},
+	} {
+		text, spans := renderGroupTabs(tab, fleetHoverNone, 10, tt.room)
+		got := ansi.Strip(text)
+		if got != tt.want {
+			t.Errorf("room %d: %q, want %q", tt.room, got, tt.want)
+		}
+		if lipgloss.Width(got) > tt.room {
+			t.Errorf("room %d: %q overflows", tt.room, got)
+		}
+		if strings.Contains(got, "…") {
+			t.Errorf("room %d: ellipsis in %q", tt.room, got)
+		}
+		// Click spans cover only labels drawn in full, at their columns.
+		for k, sp := range spans {
+			if sp[1] == 0 {
+				continue
+			}
+			if lab := string([]rune(got)[sp[0]-10 : sp[1]-10]); !strings.HasPrefix(lab, []string{"Sessions", "Schedules", "Artifacts", "Closed"}[k]) {
+				t.Errorf("room %d: span of tab %d covers %q", tt.room, k, lab)
+			}
+		}
+		if tt.room <= 43 && tt.room >= 6 && (spans[tabKindClosed][1] == 0 || spans[tabKindSessions][1] != 0) {
+			t.Errorf("room %d: spans = %v", tt.room, spans)
+		}
+	}
+	tab.tab = tabKindSessions
+	if text, _ := renderGroupTabs(tab, fleetHoverNone, 0, 20); ansi.Strip(text) != "Sessions +3" {
+		t.Errorf("sessions active: %q", ansi.Strip(text))
+	}
+}
+
+func TestClosedTabVisibleAtNarrowWidths(t *testing.T) {
+	_, m, _, _ := closedSetup(t)
+	m = openClosedTab(t, m, "s1")
+	for _, w := range []int{56, 44} {
+		m.termWidth = w + 40
+		m.liveLeft = w
+		for _, sel := range []bool{false, true} {
+			if sel {
+				closedSelectHeader(t, &m, "s1")
+			}
+			var head string
+			for i, l := range m.lines {
+				if l.kind == fleetLineHeader && l.group.Session == "s1" {
+					head = ansi.Strip(m.renderLine(i, w))
+				}
+			}
+			if !strings.Contains(head, "Closed") {
+				t.Errorf("width %d (selected %v): active tab missing: %q", w, sel, head)
+			}
+		}
+	}
+}
+
+func TestClosedMoreLineHoldsCursor(t *testing.T) {
+	p1, p2 := closedDirs(t)
+	f := newClosedFixture(t, manyClosed(15, p1))
+	m := openClosedTab(t, loadClosed(t, closedModel(t, p1, p2)), "s1")
+	more := func(m FleetModel) bool { return m.selectedClosedMore() }
+	// j from the last closed row lands on the more line, and k comes back.
+	selectClosed(t, &m, "@109")
+	m, _ = pressHub(m, "j")
+	if !more(m) {
+		t.Fatalf("j from the tenth row: cursor on %v", m.lines[m.splitPane.Cursor()].kind)
+	}
+	m, _ = pressHub(m, "j")
+	if l := m.lines[m.splitPane.Cursor()]; l.kind != fleetLineHeader || l.group.Session != "s2" {
+		t.Fatalf("j from the more line: %v", l.kind)
+	}
+	m, _ = pressHub(m, "k")
+	if !more(m) {
+		t.Fatal("k from the next header did not land on the more line")
+	}
+	m, _ = pressHub(m, "k")
+	if r := m.selectedClosed(); r == nil || r.WindowID != "@109" {
+		t.Fatalf("k from the more line: %+v", r)
+	}
+	m, _ = pressHub(m, "j")
+	// Relayouts: an identical read, then a changed one, and a reload.
+	m = loadClosed(t, m)
+	if !more(m) {
+		t.Error("cursor left the more line on an identical read")
+	}
+	f.recs = append(slices.Clone(f.recs), closedlog.Record{ClosedAt: time.Date(2026, 11, 20, 11, 0, 0, 0, time.UTC), WindowID: "@300", ProjectDir: p1, SessionID: "u300"})
+	m = loadClosed(t, m)
+	if !more(m) {
+		t.Error("cursor left the more line on a changed read")
+	}
+	next, _ := m.Update(fleetLoadedMsg{groups: m.groups})
+	if m = next.(FleetModel); !more(m) {
+		t.Error("cursor left the more line on a reload")
+	}
+	if got := ansi.Strip(m.renderLine(m.splitPane.Cursor(), 60)); !strings.HasPrefix(got, "▎") || !strings.Contains(got, "show") {
+		t.Errorf("more line = %q (no stripe)", got)
+	}
+}
+
+func TestClosedTabSearchIgnoresMatchingSchedule(t *testing.T) {
+	p1, p2 := closedDirs(t)
+	recs := []closedlog.Record{
+		{ClosedAt: time.Date(2026, 11, 20, 10, 0, 0, 0, time.UTC), WindowID: "@1", ProjectDir: p1, ShortTitle: "Review Orders", SessionID: "a"},
+		{ClosedAt: time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC), WindowID: "@2", ProjectDir: p1, ShortTitle: "Review Auth", SessionID: "b"},
+		{ClosedAt: time.Date(2026, 11, 20, 8, 0, 0, 0, time.UTC), WindowID: "@3", ProjectDir: p1, ShortTitle: "Other", SessionID: "c"},
+	}
+	newClosedFixture(t, recs)
+	m := loadClosed(t, closedModel(t, p1, p2))
+	m.sched.loaded = true
+	m.sched.ov = cronedit.Overview{SchedulerInstalled: true, Enabled: true, Jobs: []cronedit.Status{
+		{Name: "review-babysit", Enabled: true, Job: cron.Job{Name: "review-babysit", Dir: p1, Schedule: "0 * * * *"}},
+	}}
+	m.rebuildLines()
+	m = openClosedTab(t, m, "s1")
+	m = searchFor(t, m, "review")
+	var closed, jobs int
+	for _, l := range m.lines {
+		switch l.kind {
+		case fleetLineClosed:
+			closed++
+		case fleetLineSchedule:
+			jobs++
+		}
+	}
+	if closed != 2 || jobs != 0 {
+		t.Errorf("closed rows = %d, jobs = %d; want 2 and 0 (%v)", closed, jobs, closedKeys(m))
+	}
+	if n := m.searchMatchCount(); n != 2 {
+		t.Errorf("match count = %d, want 2", n)
+	}
+}
+
+func TestClosedStatusLineShape(t *testing.T) {
+	now := time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
+	c := &hubClosed{At: now.Add(-14 * time.Minute), Done: true, Agent: "go-engineer", Title: "Webhook Retry Backoff"}
+	if got := ansi.Strip(hubClosedLine(c, 80, now)); strings.TrimRight(got, " ") != " ✓ CLOSED 14m  Webhook Retry Backoff  go-engineer" {
+		t.Errorf("line = %q", got)
+	}
+	c2 := &hubClosed{At: now.Add(-2 * time.Hour), Agent: "code-reviewer", Title: "Review Orders Pagination And Cursor Stability Under Load"}
+	if got := ansi.Strip(hubClosedLine(c2, 70, now)); !strings.HasPrefix(got, " ○ CLOSED  2h  Review") || !strings.HasSuffix(strings.TrimRight(got, " "), "code-reviewer") || strings.Contains(got, "resume") {
+		t.Errorf("line = %q", got)
+	}
+	// Narrow: the agent goes once the title would drop under 12 columns; the badge stays.
+	got := ansi.Strip(hubClosedLine(c2, 36, now))
+	if strings.Contains(got, "code-reviewer") || !strings.HasPrefix(got, " ○ CLOSED  2h") || lipgloss.Width(got) > 36 {
+		t.Errorf("narrow line = %q", got)
 	}
 }

@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"math"
 	"strconv"
 	"strings"
@@ -596,23 +597,32 @@ func hubStatusGlyphStyle(glyph string) lipgloss.Style {
 	return hubStatusDim
 }
 
-// hubClosedLine is the status pane's line for a selected closed row
-// ("<title> · <agent> · closed 12m ago", resume hint at the right).
+// hubClosedLine is the status pane's line for a selected closed row, shaped
+// like the live line (state badge, title, extra): "✓ CLOSED 14m  <title>
+// <agent>". The badge is dim and never truncates; the title is cut first (to
+// at least 12 columns), then the agent is dropped.
 func hubClosedLine(c *hubClosed, w int, now time.Time) string {
-	hint := "⏎ resume"
-	var parts []string
-	for _, p := range []string{c.Title, c.Agent} {
-		if p != "" {
-			parts = append(parts, p)
+	glyph := "○"
+	if c.Done {
+		glyph = "✓"
+	}
+	badge := fmt.Sprintf(" %s CLOSED %3s", glyph, closedAge(now, c.At))
+	room := w - lipgloss.Width(badge) - 2
+	if room < 1 {
+		return hubStatusDim.Render(truncateToWidth(badge, w))
+	}
+	title := c.Title
+	agent := ""
+	if c.Agent != "" {
+		agent = "  " + c.Agent
+	}
+	if lipgloss.Width(title)+lipgloss.Width(agent) > room {
+		if t := room - lipgloss.Width(agent); t >= 12 {
+			title = truncateToWidth(title, t)
+		} else {
+			agent = ""
+			title = truncateToWidth(title, room)
 		}
 	}
-	parts = append(parts, "closed "+closedAgeWords(now, c.At))
-	left := " " + strings.Join(parts, " · ")
-	room := w - 1 - lipgloss.Width(hint) - 2
-	if room < 12 {
-		return hubStatusDim.Render(truncateToWidth(left, w-1))
-	}
-	left = truncateToWidth(left, room)
-	gap := w - 1 - lipgloss.Width(left) - lipgloss.Width(hint)
-	return hubStatusDim.Render(left + strings.Repeat(" ", max(gap, 1)) + hint)
+	return hubStatusDim.Render(badge) + "  " + title + hubStatusDim.Render(agent)
 }

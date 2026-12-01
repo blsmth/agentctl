@@ -45,6 +45,7 @@ type HubSelection struct {
 // hubClosed is the closed row the status pane describes.
 type hubClosed struct {
 	At    time.Time `json:"at,omitempty"`
+	Done  bool      `json:"done,omitempty"`
 	Agent string    `json:"agent,omitempty"`
 	Title string    `json:"title,omitempty"`
 }
@@ -298,7 +299,7 @@ func writeFileAtomic(path string, data []byte) error {
 func (m FleetModel) hubSelection() HubSelection {
 	if idx := m.splitPane.Cursor(); idx >= 0 && idx < len(m.lines) && m.lines[idx].kind == fleetLineClosed {
 		r := m.lines[idx].closed
-		return HubSelection{Closed: &hubClosed{At: r.ClosedAt, Agent: r.Agent, Title: r.Title()}}
+		return HubSelection{Closed: &hubClosed{At: r.ClosedAt, Done: r.Done, Agent: r.Agent, Title: r.Title()}}
 	}
 	if m.selIsHeader || m.selSession == "" || m.selWindowID == "" {
 		return HubSelection{}
