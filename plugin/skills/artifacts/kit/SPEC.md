@@ -137,6 +137,46 @@ A screenshot, GIF or diagram. Give exactly one of `src` (one image; `alt` requir
 {"type": "image", "title": "Hub", "src": "demo/out/hub.png", "alt": "The agent hub with three sessions", "caption": "After the change", "width": "wide"}
 ```
 
+### `code`
+
+A code or log listing in the kit's `pre` styling. No syntax highlighting and no CDN. `code` (required string, escaped like all text), `language` (optional string, shown as a small label), `caption` (optional), `line_numbers` (optional boolean; numbers count the listing's own lines, not the source file's, so leave it off for diffs). When `language` is `diff`, lines starting with `+` are coloured with the good token and lines starting with `-` with the bad token (the `+++ ` / `--- ` file headers are left plain); the `+`/`-` characters stay, so it reads in greyscale. In print long lines wrap instead of being clipped, and a block that fits a page is not split.
+
+```json
+{"type": "code", "language": "go", "line_numbers": true, "caption": "The cache key", "code": "func key(r, s string) string {\n\treturn r + s\n}"}
+```
+
+### `steps`
+
+A numbered procedure or runbook. `items` (required, non-empty) of `{title, text?, code?, language?}`: `title` required, `text` a paragraph, `code` a code block under the step, `language` its label (`diff` colours +/- lines like a `code` block). The numbers are CSS counters, so they survive page breaks in print; a step is not split across pages.
+
+```json
+{"type": "steps", "title": "Deploy", "items": [{"title": "Build", "text": "Run the build.", "code": "make build"}, {"title": "Ship"}]}
+```
+
+### `checklist`
+
+Action items or next steps. `items` (required, non-empty) of `{text, status?, owner?, due?}`. `status` is `done` \| `todo` (default) \| `blocked` \| `skipped`; each shows a glyph (✓ ○ ✕ –) coloured by meaning, and every status except `todo` also prints its word, so it reads in a greyscale print. `owner` is a string; `due` an ISO date (`YYYY-MM-DD` or an RFC 3339 datetime), shown like other dates.
+
+```json
+{"type": "checklist", "items": [{"text": "Rotate keys", "status": "done", "owner": "sam", "due": "2026-12-01"}, {"text": "Write the postmortem"}]}
+```
+
+### `facts`
+
+A label/value list for environment details, config or contacts. `items` (required, non-empty) of `{label, value}`: `label` required string, `value` string \| number \| `null` (`null` renders "unknown", like `kpis`); a number is shown exactly as written (no thousands separators, so ports and years stay `8443` and `2026`). Two columns wide, one column at 600px and narrower.
+
+```json
+{"type": "facts", "title": "Environment", "items": [{"label": "Region", "value": "eu-west-1"}, {"label": "Replicas", "value": 3}, {"label": "On call", "value": null}]}
+```
+
+### `quote`
+
+A client quote or an excerpt from a log or email. `text` (required; line breaks are kept), `attribution` (optional).
+
+```json
+{"type": "quote", "text": "It was down for an hour.", "attribution": "Ops lead, 2026-11-24"}
+```
+
 ### `html`
 
 Escape hatch, discouraged: use it only when no other block fits, and say so in your report. `html` (required): raw HTML inserted as-is, styled by the kit's classes and tokens. No scripts, no inline colours.

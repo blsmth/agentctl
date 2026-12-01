@@ -34,6 +34,7 @@ var (
 	tones       = []string{"info", "good", "warn", "bad"}
 	colTypes    = []string{"number", "percent", "currency", "duration", "date", "datetime", "text", "status"}
 	imageWidths = []string{"full", "wide", "narrow"}
+	checkStates = []string{"done", "todo", "blocked", "skipped"}
 	kinds       = []string{"report", "dashboard", "comparison", "diagram"}
 )
 
@@ -50,7 +51,7 @@ var topSchema = []field{
 }
 
 // blockOrder is the closed set of block types, in SPEC.md order.
-var blockOrder = []string{"summary", "kpis", "chart", "table", "text", "mermaid", "comparison", "timeline", "image", "html", "sources"}
+var blockOrder = []string{"summary", "kpis", "chart", "table", "text", "mermaid", "comparison", "timeline", "image", "code", "steps", "checklist", "facts", "quote", "html", "sources"}
 
 var blockSchemas = map[string][]field{
 	"summary": {
@@ -118,7 +119,29 @@ var blockSchemas = map[string][]field{
 		{name: "caption", t: tStr},
 		{name: "width", t: tEnum, enum: imageWidths},
 	},
-	"html": {{name: "title", t: tStr}, {name: "html", t: tStr, req: true}},
+	"code": {
+		{name: "title", t: tStr},
+		{name: "code", t: tStr, req: true}, {name: "language", t: tStr}, {name: "caption", t: tStr},
+		{name: "line_numbers", t: tBool},
+	},
+	"steps": {
+		{name: "title", t: tStr},
+		{name: "items", t: tArr, req: true, of: []field{
+			{name: "title", t: tStr, req: true}, {name: "text", t: tStr}, {name: "code", t: tStr}, {name: "language", t: tStr}}},
+	},
+	"checklist": {
+		{name: "title", t: tStr},
+		{name: "items", t: tArr, req: true, of: []field{
+			{name: "text", t: tStr, req: true}, {name: "status", t: tEnum, enum: checkStates},
+			{name: "owner", t: tStr}, {name: "due", t: tISODate}}},
+	},
+	"facts": {
+		{name: "title", t: tStr},
+		{name: "items", t: tArr, req: true, of: []field{
+			{name: "label", t: tStr, req: true}, {name: "value", t: tStrNum, req: true, nul: true}}},
+	},
+	"quote": {{name: "title", t: tStr}, {name: "text", t: tStr, req: true}, {name: "attribution", t: tStr}},
+	"html":  {{name: "title", t: tStr}, {name: "html", t: tStr, req: true}},
 	"sources": {
 		{name: "title", t: tStr},
 		{name: "items", t: tArr, req: true, of: []field{
