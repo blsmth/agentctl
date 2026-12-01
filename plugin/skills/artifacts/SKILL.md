@@ -33,7 +33,7 @@ Use `--kind` only to override the extension.
 **report, dashboard, comparison, diagram: write a spec, never HTML.**
 
 1. Copy `${CLAUDE_PLUGIN_ROOT}/skills/artifacts/kit/examples/<kind>.json` to `/tmp/<slug>/spec.json` and edit it. Block reference: `${CLAUDE_PLUGIN_ROOT}/skills/artifacts/kit/SPEC.md`.
-2. `agentctl artifact render /tmp/<slug>/spec.json` validates it, builds the page and publishes it. Every error names its JSON path (`blocks[3].series[0].values`); fix them and rerun, nothing is published until the spec is valid. It takes `--title`, `--description`, `--pin`, `--no-notify`, `--json`, and `--out page.html` to only write the file.
+2. `agentctl artifact render /tmp/<slug>/spec.json` validates it, builds the page and publishes it. Every error names its JSON path (`blocks[3].series[0].values`); fix them and rerun, nothing is published until the spec is valid. It takes `--title`, `--description`, `--pin`, `--no-notify`, `--json`, and `--out page.html` to only write the file. For a recurring page (a daily status), use `--key <key>` instead of tracking an id: the first run publishes, every later run with the same key adds a revision and prints its URL (`--pin`, `--no-notify` and `--description` only apply on the first run; `--note` labels a revision).
 3. Send the human the direct link (and the one-line conclusion). Keep the id. Treat the link like a password: do not post it anywhere public (issues, PRs, commits). If serve is not running it says so; the URL is still valid once it starts.
 4. To change it, edit the spec and run `agentctl artifact render spec.json --update <id> --note "what changed"`. Never publish a second artifact for the same thing.
 

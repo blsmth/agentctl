@@ -84,5 +84,11 @@
   "risks-missing-impact": {"path": "blocks[0].items[0].impact"},
   "risks-empty": {"path": "blocks[0].items"},
   "stacked-area-null": {"path": "blocks[0].series[0].values[1]"},
-  "risks-unknown-field": {"path": "blocks[0].items[0].severity"}
+  "risks-unknown-field": {"path": "blocks[0].items[0].severity"},
+  "link-cell-bad-scheme": {"path": "blocks[0].rows[0].l.url"},
+  "link-cell-javascript": {"path": "blocks[0].rows[0].l.url"},
+  "link-cell-missing-text": {"path": "blocks[0].rows[0].l.text"},
+  "link-cell-missing-url": {"path": "blocks[0].rows[0].l.url"},
+  "link-cell-string-in-link-column": {"path": "blocks[0].rows[0].l"},
+  "link-cell-object-in-text-column": {"path": "blocks[0].rows[0].n"}
 }

@@ -47,10 +47,19 @@ func inlineLinks(line string) []string {
 func inlineProblem(s string) string {
 	for _, line := range strings.Split(s, "\n") {
 		for _, u := range inlineLinks(line) {
-			if !urlRE.MatchString(u) {
-				return "link " + quote(u) + " must be an http(s) URL"
+			if msg := linkURLProblem(u); msg != "" {
+				return msg
 			}
 		}
+	}
+	return ""
+}
+
+// linkURLProblem returns why u is not an acceptable link target, or "". It is
+// the one check behind inline [label](url) links and link table cells.
+func linkURLProblem(u string) string {
+	if !urlRE.MatchString(u) {
+		return "link " + quote(u) + " must be an http(s) URL"
 	}
 	return ""
 }

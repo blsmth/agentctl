@@ -340,11 +340,36 @@ func checkRows(val any, path string, errs *Errors) {
 			continue
 		}
 		for _, k := range sortedKeys(row) {
-			switch row[k].(type) {
+			p := idx(path, j) + "." + k
+			switch c := row[k].(type) {
 			case nil, string, float64, bool:
+			case map[string]any:
+				checkLinkCell(c, p, errs)
 			default:
-				*errs = append(*errs, Error{idx(path, j) + "." + k, "expected a string, number, boolean or null"})
+				*errs = append(*errs, Error{p, "expected a string, number, boolean, null or a {text, url} link"})
 			}
+		}
+	}
+}
+
+// checkLinkCell checks the shape of a {text, url} table cell. Whether the
+// column is a link column is postTable's concern.
+func checkLinkCell(c map[string]any, path string, errs *Errors) {
+	for _, k := range sortedKeys(c) {
+		if k != "text" && k != "url" {
+			*errs = append(*errs, Error{join(path, k), "unknown field (a link cell has only text and url)"})
+		}
+	}
+	if t, ok := c["text"].(string); !ok || strings.TrimSpace(t) == "" {
+		*errs = append(*errs, Error{join(path, "text"), "required non-empty string"})
+	}
+	u, ok := c["url"].(string)
+	switch {
+	case !ok:
+		*errs = append(*errs, Error{join(path, "url"), "required http(s) URL"})
+	default:
+		if msg := linkURLProblem(u); msg != "" {
+			*errs = append(*errs, Error{join(path, "url"), msg})
 		}
 	}
 }
@@ -495,7 +520,12 @@ func postTable(b map[string]any, errs *Errors) {
 				continue
 			}
 			s, isStr := row[k].(string)
+			_, isObj := row[k].(map[string]any)
 			switch {
+			case typ == "link" && row[k] != nil && !isObj:
+				*errs = append(*errs, Error{p, "a link column needs {\"text\": ..., \"url\": ...} or null"})
+			case typ != "link" && isObj:
+				*errs = append(*errs, Error{p, "a {text, url} cell needs a column of type link"})
 			case row[k] == nil || (typ != "date" && typ != "datetime"):
 			case typ == "date" && !(isStr && (isDateOnly(s) || isDateTime(s))):
 				*errs = append(*errs, Error{p, "expected an ISO date YYYY-MM-DD or an RFC 3339 datetime"})

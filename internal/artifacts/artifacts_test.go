@@ -618,3 +618,105 @@ func TestLegacyIDStillReadable(t *testing.T) {
 	}
 	_ = c.Close()
 }
+
+func putOpts(t *testing.T, content string) (AddOptions, UpdateOptions) {
+	t.Helper()
+	src := Source{Path: write(t, filepath.Join(t.TempDir(), "p.html"), content)}
+	return AddOptions{Source: src, Title: "T", Kind: KindHTML, Pin: true}, UpdateOptions{Source: src, Note: "n"}
+}
+
+func TestPutByKey(t *testing.T) {
+	s := newStore(t)
+	add, upd := putOpts(t, "<title>One</title>")
+	m1, created, err := s.PutByKey("dash", add, upd)
+	if err != nil || !created || m1.Key != "dash" || len(m1.Revs) != 1 || !m1.Pinned {
+		t.Fatalf("create: %+v created=%v err=%v", m1, created, err)
+	}
+	add, upd = putOpts(t, "<title>Two</title>")
+	add.Pin = false
+	m2, created, err := s.PutByKey("dash", add, upd)
+	if err != nil || created || m2.ID != m1.ID || len(m2.Revs) != 2 || !m2.Pinned || m2.Revs[1].Note != "n" {
+		t.Fatalf("revise: %+v created=%v err=%v", m2, created, err)
+	}
+	// another key is another artifact
+	if m3, created, err := s.PutByKey("other", add, upd); err != nil || !created || m3.ID == m1.ID {
+		t.Fatalf("other key: %+v created=%v err=%v", m3, created, err)
+	}
+}
+
+func TestPutByKeyDeletedIsRecreated(t *testing.T) {
+	s := newStore(t)
+	add, upd := putOpts(t, "<p>x</p>")
+	m1, _, err := s.PutByKey("dash", add, upd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Remove(m1.ID); err != nil {
+		t.Fatal(err)
+	}
+	m2, created, err := s.PutByKey("dash", add, upd)
+	if err != nil || !created || m2.ID == m1.ID || len(m2.Revs) != 1 {
+		t.Fatalf("recreate: %+v created=%v err=%v", m2, created, err)
+	}
+}
+
+func TestPutByKeyNonHTMLKindFails(t *testing.T) {
+	s := newStore(t)
+	md := write(t, filepath.Join(t.TempDir(), "r.md"), "# Notes\n")
+	m, err := s.Add(AddOptions{Source: Source{Path: md}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// stamp the key on a markdown artifact, as an older or hand-edited store could
+	root, _ := s.root(false)
+	m.Key = "dash"
+	if err := writeMeta(filepath.Join(root, m.ID), m); err != nil {
+		t.Fatal(err)
+	}
+	add, upd := putOpts(t, "<p>x</p>")
+	if _, _, err := s.PutByKey("dash", add, upd); err == nil || !strings.Contains(err.Error(), "markdown") {
+		t.Errorf("err = %v, want a kind error", err)
+	}
+}
+
+func TestPutByKeyRejectsBadKeys(t *testing.T) {
+	s := newStore(t)
+	add, upd := putOpts(t, "<p>x</p>")
+	for _, k := range []string{"", "Upper", "-lead", ".lead", "has space", "a/b", strings.Repeat("a", 65)} {
+		if _, _, err := s.PutByKey(k, add, upd); err == nil {
+			t.Errorf("key %q accepted", k)
+		}
+	}
+	for _, k := range []string{"a", "wodwo-status", "x.y_z-1", strings.Repeat("a", 64)} {
+		if !ValidKey(k) {
+			t.Errorf("key %q rejected", k)
+		}
+	}
+}
+
+func TestPutByKeyConcurrent(t *testing.T) {
+	s := newStore(t)
+	const n = 8
+	var wg sync.WaitGroup
+	errs := make(chan error, n)
+	for i := 0; i < n; i++ {
+		add, upd := putOpts(t, fmt.Sprintf("<p>%d</p>", i))
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, _, err := s.PutByKey("dash", add, upd)
+			errs <- err
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	list, err := s.List(Filter{})
+	if err != nil || len(list) != 1 || len(list[0].Revs) != n {
+		t.Fatalf("list = %d artifacts (err %v), want 1 with %d revisions: %+v", len(list), err, n, list)
+	}
+}

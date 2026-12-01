@@ -4,8 +4,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // AddOptions are the inputs of Add.
@@ -17,6 +19,8 @@ type AddOptions struct {
 	// NoNotify asks serve not to push a notification for this artifact.
 	NoNotify bool
 	Origin   Origin
+	// Key is a stable machine-wide handle (see ValidKey); only PutByKey uses it.
+	Key string
 }
 
 // UpdateOptions are the inputs of Update. The kind and entry are re-inferred
@@ -42,6 +46,12 @@ func (s *Store) Add(o AddOptions) (Meta, error) {
 		return Meta{}, err
 	}
 	defer unlock()
+	return addLocked(root, st, o, s.now())
+}
+
+// addLocked stores a staged revision as a new artifact. The caller holds the
+// store lock and owns st.dir cleanup.
+func addLocked(root string, st *staged, o AddOptions, now time.Time) (Meta, error) {
 	if err := checkCapacity(root, st.size, 0); err != nil {
 		return Meta{}, err
 	}
@@ -53,13 +63,12 @@ func (s *Store) Add(o AddOptions) (Meta, error) {
 		}
 		id = NewID()
 	}
-	now := s.now()
 	title := strings.TrimSpace(o.Title)
 	if title == "" {
 		title = st.title
 	}
 	m := Meta{
-		ID: id, Slug: slugify(title), Title: title, Description: o.Description,
+		ID: id, Key: o.Key, Slug: slugify(title), Title: title, Description: o.Description,
 		Kind: st.kind, Entry: st.entry, Created: now, Updated: now,
 		Revs:   []Revision{{N: 1, Created: now, Size: st.size}},
 		Pinned: o.Pin, NoNotify: o.NoNotify,
@@ -110,6 +119,13 @@ func (s *Store) Update(id string, o UpdateOptions) (Meta, error) {
 	if err != nil {
 		return Meta{}, err
 	}
+	return updateLocked(root, m, st, o, s.now())
+}
+
+// updateLocked stores a staged revision on m. The caller holds the store lock
+// and owns st.dir cleanup.
+func updateLocked(root string, m Meta, st *staged, o UpdateOptions, now time.Time) (Meta, error) {
+	id := m.ID
 	if err := checkCapacity(root, st.size, droppedBytes(m.Revs)); err != nil {
 		return Meta{}, err
 	}
@@ -119,7 +135,6 @@ func (s *Store) Update(id string, o UpdateOptions) (Meta, error) {
 	if orphan := maxRevDir(adir); orphan >= n { // a crash left a rev dir behind
 		n = orphan + 1
 	}
-	now := s.now()
 	if err := os.MkdirAll(filepath.Join(adir, "rev"), 0o700); err != nil {
 		return Meta{}, err
 	}
@@ -141,6 +156,55 @@ func (s *Store) Update(id string, o UpdateOptions) (Meta, error) {
 	dropUnreferenced(adir, m)
 	touchChanged(root)
 	return m, nil
+}
+
+// keyRE is the shape of an artifact key: a lowercase slug, 1-64 characters.
+var keyRE = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
+
+// ValidKey reports whether key is an acceptable artifact key.
+func ValidKey(key string) bool { return keyRE.MatchString(key) }
+
+// PutByKey publishes under a stable key: the first call creates the artifact
+// from add (honouring its Pin, NoNotify and Description), every later call
+// adds a revision from upd to the artifact that carries the key and ignores
+// those creation-only fields. Keys are unique in the whole store. The lookup
+// and the write happen under one lock, so concurrent calls with one key make
+// one artifact with several revisions. created reports which path ran.
+func (s *Store) PutByKey(key string, add AddOptions, upd UpdateOptions) (m Meta, created bool, err error) {
+	if !ValidKey(key) {
+		return Meta{}, false, fmt.Errorf("invalid key %q: use 1-64 characters of a-z, 0-9, '.', '_' or '-', starting with a letter or digit", key)
+	}
+	root, err := s.root(true)
+	if err != nil {
+		return Meta{}, false, err
+	}
+	st, err := stage(root, add.Source, add.Kind, add.Entry, "")
+	if err != nil {
+		return Meta{}, false, err
+	}
+	defer func() { _ = os.RemoveAll(st.dir) }()
+	unlock, err := s.lock(root)
+	if err != nil {
+		return Meta{}, false, err
+	}
+	defer unlock()
+	all, err := listAll(root)
+	if err != nil {
+		return Meta{}, false, err
+	}
+	for _, cur := range all {
+		if cur.Key != key {
+			continue
+		}
+		if cur.Kind != st.kind {
+			return Meta{}, false, fmt.Errorf("artifact %s (key %q) is a %s artifact; this publishes %s", cur.ID, key, cur.Kind, st.kind)
+		}
+		m, err := updateLocked(root, cur, st, upd, s.now())
+		return m, false, err
+	}
+	add.Key = key
+	m, err = addLocked(root, st, add, s.now())
+	return m, err == nil, err
 }
 
 // droppedBytes is the content size of the revisions an update drops: adding
