@@ -3,6 +3,7 @@ package demo
 import (
 	"encoding/json"
 	"fmt"
+	"time"
 )
 
 // PhonePlan is what the Playwright driver (internal/serve/e2e/shot.mjs)
@@ -12,6 +13,43 @@ type PhonePlan struct {
 	Viewport Viewport        `json:"viewport"`
 	Theme    string          `json:"theme"`
 	Steps    []PhonePlanStep `json:"steps"`
+
+	// Live is set for a live phone (see Phone.Live): the driver talks to
+	// the real agentctl serve with the demo device's cookie, looks windows
+	// up in Windows instead of the dev server's /__scene, and waits up to
+	// WaitMS for each wait step.
+	Live    bool                  `json:"live,omitempty"`
+	Cookie  *PlanCookie           `json:"cookie,omitempty"`
+	Windows map[string]PlanWindow `json:"windows,omitempty"`
+	WaitMS  int                   `json:"wait_ms,omitempty"`
+}
+
+// PlanCookie is the device cookie a live phone sends.
+type PlanCookie struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
+}
+
+// PlanWindow is where a scene window is, for open: window:/terminal:.
+type PlanWindow struct {
+	Session  string `json:"session"`
+	WindowID string `json:"window_id"`
+}
+
+// liveWait is how long a live phone waits for an element: the story may
+// take a while to raise the approval it waits for.
+const liveWait = 90 * time.Second
+
+// LivePlan turns a plan into a live one against the demo world: the device
+// cookie and the manifest's windows.
+func (p *PhonePlan) LivePlan(cookieName, token string, m *Manifest) {
+	p.Live = true
+	p.Cookie = &PlanCookie{Name: cookieName, Value: token}
+	p.Windows = map[string]PlanWindow{}
+	for k, w := range m.Windows {
+		p.Windows[k] = PlanWindow{Session: w.Session, WindowID: w.ID}
+	}
+	p.WaitMS = int(liveWait.Milliseconds())
 }
 
 // PhonePlanStep is one step: kind is open, tap, wait or screenshot, arg its
