@@ -45,6 +45,12 @@ type Meta struct {
 	StateSince        time.Time
 	CostUSD           float64
 
+	// Account is the configured Claude account; ReviewPR and ReviewRepo name
+	// what a review-pr window reviews.
+	Account    string
+	ReviewPR   int
+	ReviewRepo string
+
 	// ScheduledBy is the `agentctl cron` job that launched the window and
 	// ScheduledAt when it fired; both empty for every other launch.
 	ScheduledBy string
@@ -122,7 +128,7 @@ func (m Meta) Detached() bool { return m.Dispatched() && m.SpawnedBy == "" }
 func LoadMeta(g Group) map[string]Meta {
 	out := make(map[string]Meta)
 	for id, ws := range windowstate.AllFrom(windowstate.WindowsDirFor(g.RuntimeDir)) {
-		out[id] = Meta{
+		m := Meta{
 			WindowID:         id,
 			Mode:             ws.Mode,
 			Backend:          ws.Backend,
@@ -151,6 +157,7 @@ func LoadMeta(g Group) map[string]Meta {
 			BlockedSince:      ws.BlockedSince,
 			StateSince:        ws.StateSince,
 			CostUSD:           ws.CostUSD,
+			Account:           ws.Account,
 			ScheduledBy:       ws.ScheduledBy,
 			ScheduledAt:       ws.ScheduledAt,
 			Launch:            ws.Launch,
@@ -158,6 +165,10 @@ func LoadMeta(g Group) map[string]Meta {
 			LaunchLog:         ws.LaunchLog,
 			APIError:          ws.Error,
 		}
+		if ws.Review != nil {
+			m.ReviewPR, m.ReviewRepo = ws.Review.PR, ws.Review.Repo
+		}
+		out[id] = m
 	}
 	return out
 }

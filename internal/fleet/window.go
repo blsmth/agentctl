@@ -1,6 +1,8 @@
 package fleet
 
 import (
+	"regexp"
+	"strings"
 	"time"
 
 	"github.com/blsmth/agentctl/internal/windowstate"
@@ -92,6 +94,17 @@ type Window struct {
 	// until the window has a session ID.
 	Handle string `json:"handle,omitempty"`
 
+	// Account is the configured Claude account; SessionID the window's agent
+	// session (set by `status --json` only, not ToWindow); ParentSession the dispatcher's session (set only with Parent,
+	// which it vouches for). ReviewPR is the PR a review-pr window reviews.
+	Account       string `json:"account,omitempty"`
+	SessionID     string `json:"session_id,omitempty"`
+	ParentSession string `json:"parent_session,omitempty"`
+	ReviewPR      int    `json:"review_pr,omitempty"`
+	// Verdict is the latest review verdict for the window's review PR, or for
+	// its own PR (workers). Set by `status --json`, which reads the ledger.
+	Verdict string `json:"verdict,omitempty"`
+
 	// Launch is how far the agent program got: "pending" (no session yet),
 	// "started", "trust-prompt" (stopped on the folder-trust dialog) or
 	// "failed" (it exited before its session started); omitted when
@@ -104,6 +117,25 @@ type Window struct {
 	// ("rate_limit", "server_error", "billing_error", ...; Claude Code's
 	// StopFailure); omitted when none since launch.
 	LastError string `json:"last_error,omitempty"`
+}
+
+var prURLRepoRe = regexp.MustCompile(`^https?://[^/]+/([^/]+/[^/]+)/pull/\d+`)
+
+// PRURLRepo is "owner/repo" from a PR URL, or "".
+func PRURLRepo(u string) string {
+	if m := prURLRepoRe.FindStringSubmatch(strings.TrimSpace(u)); m != nil {
+		return m[1]
+	}
+	return ""
+}
+
+// VerdictTarget is the PR and repo whose review verdict describes the window:
+// the reviewed PR for a review window, else the window's own PR.
+func (w Window) VerdictTarget(m Meta) (pr int, repo string) {
+	if m.ReviewPR > 0 {
+		return m.ReviewPR, m.ReviewRepo
+	}
+	return w.PRNumber, PRURLRepo(w.PRURL)
 }
 
 // ToWindow converts a row and its windowstate metadata to a Window.
@@ -132,11 +164,16 @@ func ToWindow(r Row, m Meta) Window {
 		TurnDone:     r.TurnDone,
 		Label:        RowDisplayName(r),
 		Harness:      r.Harness,
+		Account:      m.Account,
+		ReviewPR:     m.ReviewPR,
 		Launch:       m.LaunchState(),
 		LastError:    m.APIError,
 	}
 	if w.Launch == windowstate.LaunchFailed {
 		w.LaunchError, w.LaunchLog = m.LaunchError, m.LaunchLog
+	}
+	if m.ParentTrusted() {
+		w.ParentSession = m.SpawnedBySession
 	}
 	if NeedsAttention(r.AgentState) {
 		w.Attention, w.AttentionDetail = r.Attention.Reason, r.Attention.Detail
