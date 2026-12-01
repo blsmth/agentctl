@@ -410,6 +410,8 @@ type fleetLine struct {
 	closed closedlog.Record
 	// closedIdx is the row's position in the Closed view (0 = newest).
 	closedIdx int
+	// projW and prW are the Closed view's project and PR column widths.
+	projW, prW int
 	// sched is the job of a fleetLineSchedule row; schedNew marks the
 	// "+ new schedule" line and schedWarn a warning label.
 	sched     cronedit.Status
@@ -655,8 +657,11 @@ type FleetModel struct {
 	closed       []closedlog.Record
 	closedLoaded bool
 	closedLimit  int
-	activeSel    *activeSelection
-	closedCache  *closedlog.Cache
+	// titleViewAlone and titleNoBadge are transient flags set on a local copy
+	// while laying out a narrow Closed view title (see closedTitle).
+	titleViewAlone, titleNoBadge bool
+	activeSel                    *activeSelection
+	closedCache                  *closedlog.Cache
 	// artifacts is the per-window artifact count behind the ◆N chip
 	// (fleet_artifacts.go), refreshed on the poll tick when the store
 	// directory's mtime (artifactsStamp) changes.
@@ -2460,6 +2465,13 @@ type fleetTitleLayout struct {
 	counts [fleetStateCount][2]int
 }
 
+// titleCandidate is one way to lay out the filter tag and the right-hand
+// state counts of the title row.
+type titleCandidate struct {
+	tag, right string
+	spans      [fleetStateCount][2]int
+}
+
 // fleetStateCount is the number of row states the counts show.
 const fleetStateCount = 5
 
@@ -2546,6 +2558,9 @@ func (m FleetModel) titleLayout(cw int) fleetTitleLayout {
 		if lv, lvl := m.titleLeft(tags[0], true, open, open, true); lipgloss.Width(lv) <= cw-fleetSidebarRightGutter {
 			left, l = lv, lvl
 		}
+		if m.showClosed {
+			left, l = m.closedBareLeft(tags[0], cw)
+		}
 		return fit(l, left, "", [fleetStateCount][2]int{})
 	}
 	if !m.loaded || m.loadErr != nil {
@@ -2581,14 +2596,16 @@ func (m FleetModel) titleLayout(cw int) fleetTitleLayout {
 	total := working + blocked + attention + done + idle
 	suffix := fleetDimStyle.Render(fmt.Sprintf(" · %d agent%s, %d session%s", total, plural(total), len(m.groups), plural(len(m.groups))))
 
-	type candidate struct {
-		tag, right string
-		spans      [fleetStateCount][2]int
-	}
-	candidates := []candidate{{tags[0], counts + suffix, countSpans}, {tags[0], counts, countSpans}}
+	candidates := []titleCandidate{{tags[0], counts + suffix, countSpans}, {tags[0], counts, countSpans}}
 	if m.filter != fleetFilterAll || search != "" {
 		tight, tightSpans := build(" ")
-		candidates = append(candidates, candidate{tags[0], tight, tightSpans}, candidate{tags[1], tight, tightSpans})
+		candidates = append(candidates, titleCandidate{tags[0], tight, tightSpans}, titleCandidate{tags[1], tight, tightSpans})
+	}
+	if m.showClosed {
+		if l, ok := m.closedTitle(cw, candidates, fit); ok {
+			return l
+		}
+		return bare()
 	}
 	// The [activity] button outranks the counts' suffix but not the counts:
 	// without room for both, the button is dropped (v still toggles the
@@ -2619,6 +2636,44 @@ func (m FleetModel) titleLayout(cw int) fleetTitleLayout {
 	return bare()
 }
 
+// closedBareLeft is the Closed view's title without counts: the selector is
+// mandatory, as the pair when it fits, else the Closed label alone.
+func (m FleetModel) closedBareLeft(tag string, cw int) (string, fleetTitleLayout) {
+	left, l := m.titleLeft(tag, false, false, false, true)
+	if lipgloss.Width(left) > cw-fleetSidebarRightGutter {
+		m.titleViewAlone = true
+		left, l = m.titleLeft(tag, false, false, false, true)
+	}
+	return left, l
+}
+
+// closedTitle lays out the Closed view's title row, where the view selector
+// is mandatory and "sort:" and "+ open" do not apply. What gives way, in
+// order: the agent/session totals, [activity], the phone badge; then the
+// pair shrinks to the underlined Closed label. The state counts stay.
+func (m FleetModel) closedTitle(cw int, cands []titleCandidate, fit func(fleetTitleLayout, string, string, [fleetStateCount][2]int) fleetTitleLayout) (fleetTitleLayout, bool) {
+	type state struct {
+		cand          int
+		button, badge bool
+	}
+	states := []state{{0, true, true}, {1, true, true}, {1, false, true}, {1, false, false}}
+	for i := 2; i < len(cands); i++ {
+		states = append(states, state{i, false, false})
+	}
+	for _, alone := range []bool{false, true} {
+		for _, st := range states {
+			mm := m
+			mm.titleViewAlone, mm.titleNoBadge = alone, !st.badge
+			c := cands[st.cand]
+			left, l := mm.titleLeft(c.tag, st.button, false, false, true)
+			if lipgloss.Width(c.right) <= cw-fleetSidebarRightGutter-lipgloss.Width(left)-1 {
+				return fit(l, left, c.right, c.spans), true
+			}
+		}
+	}
+	return fleetTitleLayout{}, false
+}
+
 // titleLeft builds the title row's left part: the title, the filter tag
 // (when tag is not empty), the serve indicator with its columns, the
 // [activity] button with its columns (when button is set), and the sort tag
@@ -2629,7 +2684,12 @@ func (m FleetModel) titleLeft(tag string, button, sortTag, open, view bool) (str
 	if tag != "" {
 		left += fleetCountStyle.Render(" · " + tag)
 	}
-	if view {
+	if view && m.titleViewAlone {
+		left += fleetServeGap
+		start := lipgloss.Width(left)
+		left += fleetTitleStyle.Underline(true).Render(fleetViewClosed)
+		l.views[1] = [2]int{start, lipgloss.Width(left)}
+	} else if view {
 		left += fleetServeGap
 		on, off := fleetTitleStyle.Underline(true), fleetDimStyle
 		a, c := off, on
@@ -2644,7 +2704,7 @@ func (m FleetModel) titleLeft(tag string, button, sortTag, open, view bool) (str
 		left += c.Render(fleetViewClosed)
 		l.views[1] = [2]int{start, lipgloss.Width(left)}
 	}
-	if badge := m.serveBadge(); badge != "" {
+	if badge := m.serveBadge(); badge != "" && !m.titleNoBadge {
 		left += fleetServeGap
 		start := lipgloss.Width(left)
 		left += badge
@@ -2876,7 +2936,7 @@ func (m FleetModel) renderLine(i int, cw int) string {
 	case fleetLineClosedLabel:
 		return renderClosedLabel(l, cw)
 	case fleetLineClosed:
-		return renderClosedRow(l.closed, selected, cw)
+		return renderClosedRow(l, selected, cw)
 	case fleetLineClosedMore:
 		return renderClosedMore(l, selected, cw)
 	case fleetLineSchedLabel:

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -35,9 +36,6 @@ const fleetClosedWindow = 30 * 24 * time.Hour
 // fleetClosedPage is how many closed rows the view shows, and how many each
 // "show more" adds.
 const fleetClosedPage = 10
-
-// fleetClosedGlyph marks a closed row.
-const fleetClosedGlyph = "✗"
 
 // The title row's view selector: "Active | Closed".
 const (
@@ -130,7 +128,7 @@ func (m *FleetModel) setClosedView(closed bool) tea.Cmd {
 	}
 	m.searchReset()
 	m.relayout()
-	return tea.Batch(m.saveViewCmd(), m.closedLoadCmd(), m.maybeShowCmd())
+	return tea.Batch(m.closedLoadCmd(), m.maybeShowCmd())
 }
 
 // closedMore is fleetClosedMoreKey (or ⏎ / a click on the "show more" line):
@@ -184,15 +182,16 @@ func (m FleetModel) closedViewLines() []fleetLine {
 		if m.searching() {
 			return nil // rebuildLines adds the "no matches" line
 		}
-		return []fleetLine{{kind: fleetLineClosedLabel, label: "no closed sessions"}}
+		return []fleetLine{{kind: fleetLineClosedLabel, label: "no sessions closed in the last 30 days"}}
 	}
 	n := min(len(recs), max(m.closedLimit, fleetClosedPage))
 	lines := make([]fleetLine, 0, n+1)
+	projW, prW := closedColumns(recs[:n])
 	for i, r := range recs[:n] {
-		lines = append(lines, fleetLine{kind: fleetLineClosed, closed: r, closedIdx: i})
+		lines = append(lines, fleetLine{kind: fleetLineClosed, closed: r, closedIdx: i, projW: projW, prW: prW})
 	}
 	if n < len(recs) {
-		lines = append(lines, fleetLine{kind: fleetLineClosedMore, label: fmt.Sprintf("show %d more", min(fleetClosedPage, len(recs)-n))})
+		lines = append(lines, fleetLine{kind: fleetLineClosedMore, label: fmt.Sprintf("show %d more (%d left)", min(fleetClosedPage, len(recs)-n), len(recs)-n)})
 	}
 	return lines
 }
@@ -245,7 +244,7 @@ func renderClosedLabel(l fleetLine, cw int) string {
 
 // renderClosedMore renders the "show more" line.
 func renderClosedMore(l fleetLine, selected bool, cw int) string {
-	return fleetFitLine("  "+fleetDimStyle.Render("↳ "+l.label+" ⏎"), selected, cw)
+	return fleetFitLine("  "+fleetDimStyle.Render("↳ "+l.label+" · "+fleetClosedMoreKey), selected, cw)
 }
 
 // closedPRLabel is "#123" for a PR URL ending in its number, else "PR".
@@ -261,36 +260,93 @@ func closedPRLabel(url string) string {
 	return "PR"
 }
 
-// renderClosedRow renders a closed row: dimmed glyph, title, the project
-// (dim), the PR, and "closed 2h ago" right-aligned.
-func renderClosedRow(r closedlog.Record, selected bool, cw int) string {
+// closedAge is the row's 3-column age: "now", "4m", "11h", "2d".
+func closedAge(now, at time.Time) string {
+	d := now.Sub(at)
+	switch {
+	case d < time.Minute:
+		return "now"
+	case d < time.Hour:
+		return strconv.Itoa(int(d/time.Minute)) + "m"
+	case d < 24*time.Hour:
+		return strconv.Itoa(int(d/time.Hour)) + "h"
+	}
+	return strconv.Itoa(int(d/(24*time.Hour))) + "d"
+}
+
+// closedAgeWords is closedAge as a phrase: "just now", "12m ago".
+func closedAgeWords(now, at time.Time) string {
+	if a := closedAge(now, at); a != "now" {
+		return a + " ago"
+	}
+	return "just now"
+}
+
+// closedGlyph is a dim ✓ for a finished session, ○ for any other.
+func closedGlyph(r closedlog.Record) string {
+	if r.Done {
+		return "✓"
+	}
+	return "○"
+}
+
+// Closed row columns.
+const (
+	fleetClosedAgeW      = 3
+	fleetClosedProjectW  = 12
+	fleetClosedTitleMin  = 24 // the project column goes first when the title would get less
+	fleetClosedTitleLeft = 12 // then the PR column
+)
+
+// closedColumns are the widths of a Closed view's project and PR columns,
+// from the rows shown (so every row lines up).
+func closedColumns(recs []closedlog.Record) (projW, prW int) {
+	for _, r := range recs {
+		projW = max(projW, lipgloss.Width(r.Project()))
+		prW = max(prW, lipgloss.Width(closedPRLabel(r.PRURL)))
+	}
+	return min(projW, fleetClosedProjectW), prW
+}
+
+// renderClosedRow renders a closed row: dim state glyph, title, a dim project
+// column, a right-aligned PR column and a right-aligned 3-column age. The
+// project column goes first on narrow panes, then the PR; never the age.
+func renderClosedRow(l fleetLine, selected bool, cw int) string {
+	r := l.closed
 	cursor := "  "
 	if selected {
 		cursor = cursorActiveStyle.Render("▸") + " "
 	}
-	prefix := fleetProjectBar(r.Project()) + cursor + fleetDimStyle.Render(fleetClosedGlyph+" ")
-	right := "closed " + closedlog.Ago(fleetNow(), r.ClosedAt)
-	if pr := closedPRLabel(r.PRURL); pr != "" {
-		right = pr + "  " + right
-	}
+	prefix := fleetProjectBar(r.Project()) + cursor + fleetDimStyle.Render(closedGlyph(r)+" ")
+	age := fmt.Sprintf("%*s", fleetClosedAgeW, closedAge(fleetNow(), r.ClosedAt))
 	inner := cw - fleetSidebarRightGutter
-	avail := inner - lipgloss.Width(prefix) - lipgloss.Width(right) - 2
-	project := r.Project()
-	if pw := min(lipgloss.Width(project), 16); avail-pw-2 >= 8 {
-		project = "  " + truncateToWidth(project, pw)
-	} else {
-		project = ""
+	room := inner - lipgloss.Width(prefix) - fleetClosedAgeW - 1
+	projW, prW := l.projW, l.prW
+	pr := func() string { return fmt.Sprintf("%*s", prW, closedPRLabel(r.PRURL)) }
+	tail := age
+	if prW > 0 && room-prW-1 >= fleetClosedTitleLeft {
+		tail = pr() + " " + age
+		room -= prW + 1
 	}
-	title := ""
-	if room := avail - lipgloss.Width(project); room > 0 {
-		title = truncateToWidth(r.Title(), room)
+	proj := ""
+	if projW > 0 && room-projW-2 >= fleetClosedTitleMin {
+		p := truncateToWidth(r.Project(), projW)
+		proj = "  " + p + strings.Repeat(" ", projW-lipgloss.Width(p))
+		room -= projW + 2
 	}
-	body := prefix + title + fleetDimStyle.Render(project)
-	gap := inner - lipgloss.Width(body) - lipgloss.Width(right)
+	title := truncateToWidth(r.Title(), max(room, 0))
+	body := prefix + title
+	gap := inner - lipgloss.Width(body) - lipgloss.Width(proj) - lipgloss.Width(tail)
 	if gap < 1 {
 		return fleetFitLine(body, selected, cw)
 	}
-	return fleetFitLine(body+strings.Repeat(" ", gap)+fleetDimStyle.Render(right), selected, cw)
+	// The project column sits right after the longest title room, so rows
+	// line up: pad the title to the room first.
+	pad := max(room-lipgloss.Width(title), 0)
+	if proj == "" {
+		return fleetFitLine(body+strings.Repeat(" ", gap)+fleetDimStyle.Render(tail), selected, cw)
+	}
+	return fleetFitLine(body+strings.Repeat(" ", pad)+fleetDimStyle.Render(proj)+strings.Repeat(" ", gap-pad)+fleetDimStyle.Render(tail), selected, cw)
 }
 
 // closedMenuItems is the row menu for a closed row.
@@ -331,4 +387,18 @@ func (m *FleetModel) resumeClosed(r closedlog.Record) tea.Cmd {
 // project, like the new-session helper.
 func runHubResumeHelper(r closedlog.Record, env []string) (string, error) {
 	return runAgentctlHelper(r.ProjectDir, env, closedlog.ResumeArgs(r)...)
+}
+
+// closedHints are the footer's hints in the Closed view.
+func (m FleetModel) closedHints() []fleetHint {
+	end := []fleetHint{{fleetClosedKey, "active"}, {"?", "more"}}
+	r := m.selectedClosed()
+	if r == nil {
+		return end
+	}
+	hints := []fleetHint{{"⏎", "resume"}}
+	if r.PRURL != "" {
+		hints = append(hints, fleetHint{"p", "PR"})
+	}
+	return append(append(hints, fleetHint{fleetSearchKey, "search"}), end...)
 }

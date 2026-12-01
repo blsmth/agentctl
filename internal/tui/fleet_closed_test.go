@@ -3,13 +3,14 @@ package tui
 import (
 	"encoding/json"
 	"fmt"
-	"slices"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -160,7 +161,16 @@ func TestClosedViewReplacesActiveList(t *testing.T) {
 	}
 	out := ansi.Strip(m.renderList())
 	t.Logf("closed view:\n%s", out)
-	for _, s := range []string{fleetClosedGlyph + " Fix login", "p1", "#1", "closed 2h ago"} {
+	m.liveLeft = 0
+	for _, w := range []int{90, 56, 44} {
+		m.termWidth = w
+		t.Logf("width %d:\n%s", w, ansi.Strip(m.renderList()))
+	}
+	m.liveLeft, m.termWidth = 0, 80
+	if strings.Contains(out, "closed 2h ago") || strings.Contains(out, "✗") {
+		t.Errorf("constant words or glyph still drawn:\n%s", out)
+	}
+	for _, s := range []string{"○ Fix login", "p1", "#1", "2h"} {
 		if !strings.Contains(out, s) {
 			t.Errorf("list missing %q:\n%s", s, out)
 		}
@@ -174,9 +184,6 @@ func TestClosedViewReplacesActiveList(t *testing.T) {
 				t.Errorf("width %d: line %d is %d wide", w, i, got)
 			}
 		}
-	}
-	if s := m.viewState(); !s.Closed {
-		t.Error("view state does not record the view")
 	}
 
 	// Back to Active: the live list returns and the cached records go.
@@ -196,10 +203,10 @@ func TestClosedViewReplacesActiveList(t *testing.T) {
 func TestClosedViewEmptyLedger(t *testing.T) {
 	newClosedFixture(t, nil)
 	m := toggleClosedOn(t, closedModel(t))
-	if got := strings.Join(closedKeys(m), " "); got != "L:no closed sessions" {
+	if got := strings.Join(closedKeys(m), " "); got != "L:no sessions closed in the last 30 days" {
 		t.Errorf("lines = %q", got)
 	}
-	if !strings.Contains(ansi.Strip(m.renderList()), "no closed sessions") {
+	if !strings.Contains(ansi.Strip(m.renderList()), "no sessions closed in the last 30 days") {
 		t.Error("empty view not labelled")
 	}
 	m.moveCursor(1) // nothing selectable: must not panic or wander
@@ -212,7 +219,7 @@ func TestClosedViewLimitAndShowMore(t *testing.T) {
 	newClosedFixture(t, manyClosed(25))
 	m := toggleClosedOn(t, closedModel(t))
 	keys := closedKeys(m)
-	if len(keys) != 11 || keys[0] != "C:@100" || keys[9] != "C:@109" || keys[10] != "MORE:show 10 more" {
+	if len(keys) != 11 || keys[0] != "C:@100" || keys[9] != "C:@109" || keys[10] != "MORE:show 10 more (15 left)" {
 		t.Fatalf("first page = %v", keys)
 	}
 	if !strings.Contains(ansi.Strip(m.renderList()), "show 10 more") {
@@ -222,7 +229,7 @@ func TestClosedViewLimitAndShowMore(t *testing.T) {
 		n, _ := m.Update(tea.KeyPressMsg{Code: 'm', Text: "m"})
 		got := n.(FleetModel)
 		keys := closedKeys(got)
-		if len(keys) != 21 || keys[20] != "MORE:show 5 more" {
+		if len(keys) != 21 || keys[20] != "MORE:show 5 more (5 left)" {
 			t.Fatalf("after m = %v", keys)
 		}
 		if r := got.selectedClosed(); r == nil || r.WindowID != "@110" {
@@ -339,7 +346,7 @@ func TestClosedViewFooterHints(t *testing.T) {
 	for _, h := range m.footerHints() {
 		keys = append(keys, h.key)
 	}
-	if got := strings.Join(keys, " "); got != "⏎ p m C ?" {
+	if got := strings.Join(keys, " "); got != "⏎ p / C ?" {
 		t.Errorf("hints = %q", got)
 	}
 }
@@ -459,27 +466,31 @@ func TestClosedRowMenuResumes(t *testing.T) {
 	}
 }
 
-func TestClosedViewPersistence(t *testing.T) {
-	for _, shown := range []bool{false, true} {
-		m := newFleetModel()
-		m.showClosed = shown
-		data, err := json.Marshal(m.viewState())
-		if err != nil {
-			t.Fatal(err)
-		}
-		s, ok := parseHubView(data)
-		if !ok {
-			t.Fatalf("parse %s", data)
-		}
-		var back FleetModel
-		back.applyViewState(s)
-		if back.showClosed != shown {
-			t.Errorf("round trip of closed=%v gave %v (%s)", shown, back.showClosed, data)
-		}
+func TestClosedViewNotPersisted(t *testing.T) {
+	newClosedFixture(t, closedRecs(t))
+	m := toggleClosedOn(t, closedModel(t))
+	data, err := json.Marshal(m.viewState())
+	if err != nil {
+		t.Fatal(err)
 	}
-	// An old file's closed:true opens the Closed view; a missing key is Active.
-	if s, ok := parseHubView([]byte(`{"closed":true,"focus":true}`)); !ok || !s.Closed {
+	if strings.Contains(string(data), "closed") {
+		t.Errorf("Closed view written to the state file: %s", data)
+	}
+	s, ok := parseHubView(data)
+	if !ok {
+		t.Fatalf("parse %s", data)
+	}
+	var back FleetModel
+	back.applyViewState(s)
+	if back.showClosed {
+		t.Error("the hub reopened in the Closed view")
+	}
+	// An old file's closed:true still loads and is ignored.
+	var old FleetModel
+	if s, ok := parseHubView([]byte(`{"closed":true,"focus":true}`)); !ok || !s.Focus {
 		t.Errorf("old closed:true file = %+v ok=%v", s, ok)
+	} else if old.applyViewState(s); old.showClosed {
+		t.Error("old closed:true opened the Closed view")
 	}
 	if s, ok := parseHubView([]byte(`{"focus":true}`)); !ok || s.Closed {
 		t.Errorf("file without closed = %+v ok=%v", s, ok)
@@ -494,5 +505,94 @@ func TestClosedViewPersistence(t *testing.T) {
 		if !found {
 			t.Errorf("? reference lacks %q", key)
 		}
+	}
+}
+
+func TestClosedAge(t *testing.T) {
+	now := time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
+	for _, tt := range []struct {
+		ago  time.Duration
+		want string
+	}{{10 * time.Second, "now"}, {4 * time.Minute, "4m"}, {11 * time.Hour, "11h"}, {24 * time.Hour, "1d"}, {47 * time.Hour, "1d"}, {22 * 24 * time.Hour, "22d"}} {
+		if got := closedAge(now, now.Add(-tt.ago)); got != tt.want {
+			t.Errorf("age %v = %q, want %q", tt.ago, got, tt.want)
+		}
+	}
+}
+
+func TestClosedRowColumns(t *testing.T) {
+	newClosedFixture(t, closedRecs(t))
+	m := toggleClosedOn(t, closedModel(t))
+	// Done glyph, and columns that line up across rows.
+	m.lines[0].closed.Done = true
+	wide := ansi.Strip(m.renderLine(0, 90))
+	if !strings.Contains(wide, "✓ Fix login") {
+		t.Errorf("done row lacks ✓: %q", wide)
+	}
+	col := func(w int, i int, sub string) int {
+		return utf8.RuneCountInString(ansi.Strip(m.renderLine(i, w))[:strings.Index(ansi.Strip(m.renderLine(i, w)), sub)])
+	}
+	if a, b := col(90, 0, "p1"), col(90, 2, "p1"); a < 0 || a != b {
+		t.Errorf("project column ragged: %d vs %d", a, b)
+	}
+	for i := range m.lines {
+		if got := ansi.Strip(m.renderLine(i, 90)); !strings.HasSuffix(strings.TrimRight(got, " "), "h") {
+			t.Errorf("row %d does not end in the age: %q", i, got)
+		}
+	}
+	// Narrow: project goes first, then the PR; the age stays.
+	narrow := ansi.Strip(m.renderLine(0, 40))
+	if strings.Contains(narrow, "p1") || !strings.Contains(narrow, "2h") {
+		t.Errorf("narrow row = %q", narrow)
+	}
+	tiny := ansi.Strip(m.renderLine(0, 22))
+	if strings.Contains(tiny, "#1") || !strings.Contains(tiny, "2h") {
+		t.Errorf("tiny row = %q", tiny)
+	}
+}
+
+func TestClosedTitleSelectorMandatory(t *testing.T) {
+	newClosedFixture(t, closedRecs(t))
+	m := toggleClosedOn(t, closedModel(t))
+	for w := 120; w >= 24; w -= 4 {
+		l := m.titleLayout(w)
+		if l.views[1][1] == 0 {
+			t.Errorf("width %d: no Closed label: %q", w, ansi.Strip(l.line))
+		}
+		if l.sort[1] != 0 || l.open[1] != 0 {
+			t.Errorf("width %d: sort or + open shown in the Closed view", w)
+		}
+		if w >= 56 && l.counts[2][1] == 0 && l.counts[3][1] == 0 {
+			t.Errorf("width %d: counts dropped: %q", w, ansi.Strip(l.line))
+		}
+	}
+	if l := m.titleLayout(60); !strings.Contains(ansi.Strip(l.line), "Active | Closed") {
+		t.Errorf("60: %q", ansi.Strip(l.line))
+	}
+	if l := m.titleLayout(30); l.views[0][1] != 0 || !strings.Contains(ansi.Strip(l.line), "Closed") {
+		t.Errorf("30 should show Closed alone: %q", ansi.Strip(l.line))
+	}
+}
+
+func TestClosedSelectionPublishedForStatusPane(t *testing.T) {
+	newClosedFixture(t, closedRecs(t))
+	m := toggleClosedOn(t, closedModel(t))
+	selectClosed(t, &m, "@5")
+	sel := m.hubSelection()
+	if sel.valid() || sel.Closed == nil || sel.Closed.Title != "Fix login" || sel.Closed.Project != "p1" {
+		t.Fatalf("selection = %+v", sel)
+	}
+	now := time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
+	got := ansi.Strip(hubClosedLine(sel.Closed, 80, now))
+	for _, s := range []string{"closed 2h ago", "go-engineer", "Fix login", "⏎ resume"} {
+		if !strings.Contains(got, s) {
+			t.Errorf("status line %q lacks %q", got, s)
+		}
+	}
+	if got := ansi.Strip(hubClosedLine(&hubClosed{}, 80, now)); !strings.Contains(got, "C back to active") {
+		t.Errorf("no-selection line = %q", got)
+	}
+	if out := renderHubStatus(sel, false, 80, 1, now); !strings.Contains(ansi.Strip(out), "closed 2h ago") {
+		t.Errorf("status pane = %q", ansi.Strip(out))
 	}
 }

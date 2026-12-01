@@ -75,15 +75,6 @@ var fleetNewHints = []fleetHint{
 	{"esc", "cancel"},
 }
 
-// fleetClosedHints are the footer's hints in the Closed view.
-var fleetClosedHints = []fleetHint{
-	{"⏎", "resume"},
-	{"p", "PR"},
-	{fleetClosedMoreKey, "more"},
-	{fleetClosedKey, "active"},
-	{"?", "more"},
-}
-
 const fleetHintSep = " · "
 
 func renderHint(h fleetHint) string {
@@ -190,7 +181,7 @@ func (m FleetModel) footerHints() []fleetHint {
 	case m.selectedArtLine() != nil:
 		hints = m.artifactHints(*m.selectedArtLine())
 	case m.showClosed:
-		hints = fleetClosedHints
+		hints = m.closedHints()
 	}
 	return hints
 }

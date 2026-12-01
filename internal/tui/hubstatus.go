@@ -145,7 +145,11 @@ func (m *HubStatusModel) poll() {
 	sel, err := m.read()
 	m.readErr = err != nil
 	if err != nil || !sel.valid() {
+		closed := sel.Closed
 		sel = HubSelection{}
+		if err == nil {
+			sel.Closed = closed
+		}
 	}
 	// Without a PR URL the repo is unknown, and a PR number alone could
 	// belong to another repo's review: show no verdict then.
@@ -188,6 +192,8 @@ func renderHubStatusLayout(sel HubSelection, readErr bool, w, h int, now time.Ti
 	var spans []hubLinkSpan
 	if st := sel.Status; st != nil && sel.valid() {
 		lines, spans = hubStatusLayout(st, w, h, now)
+	} else if c := sel.Closed; c != nil {
+		lines = []string{hubClosedLine(c, w, now)}
 	} else {
 		lines = []string{hubStatusDim.Render(" " + truncateToWidth(followPlaceholderText(readErr, false), w-1))}
 	}
@@ -588,4 +594,28 @@ func hubStatusGlyphStyle(glyph string) lipgloss.Style {
 		return fleetIdleStyle
 	}
 	return hubStatusDim
+}
+
+// hubClosedLine is the status pane's line for the hub's Closed view: the
+// selected closed row ("closed 12m ago · agent · project · title", resume hint
+// at the right), or a pointer back when no row is selected.
+func hubClosedLine(c *hubClosed, w int, now time.Time) string {
+	if c.At.IsZero() {
+		return hubStatusDim.Render(" " + truncateToWidth("Closed sessions · C back to active", w-1))
+	}
+	hint := "⏎ resume"
+	parts := []string{"closed " + closedAgeWords(now, c.At)}
+	for _, p := range []string{c.Agent, c.Project, c.Title} {
+		if p != "" {
+			parts = append(parts, p)
+		}
+	}
+	left := " " + strings.Join(parts, " · ")
+	room := w - 1 - lipgloss.Width(hint) - 2
+	if room < 12 {
+		return hubStatusDim.Render(truncateToWidth(left, w-1))
+	}
+	left = truncateToWidth(left, room)
+	gap := w - 1 - lipgloss.Width(left) - lipgloss.Width(hint)
+	return hubStatusDim.Render(left + strings.Repeat(" ", max(gap, 1)) + hint)
 }
