@@ -155,7 +155,7 @@ A numbered procedure or runbook. `items` (required, non-empty) of `{title, text?
 
 ### `checklist`
 
-Action items or next steps. `items` (required, non-empty) of `{text, status?, owner?, due?}`. `status` is `done` \| `todo` (default) \| `blocked` \| `skipped`; each shows a glyph (✓ ○ ✕ –) coloured by meaning and the status word, so it reads in a greyscale print. `owner` is a string; `due` an ISO date (`YYYY-MM-DD` or an RFC 3339 datetime), shown like other dates.
+Action items or next steps. `items` (required, non-empty) of `{text, status?, owner?, due?}`. `status` is `done` \| `todo` (default) \| `blocked` \| `skipped`; each shows a glyph (✓ ○ ✕ –) coloured by meaning, and every status except `todo` also prints its word, so it reads in a greyscale print. `owner` is a string; `due` an ISO date (`YYYY-MM-DD` or an RFC 3339 datetime), shown like other dates.
 
 ```json
 {"type": "checklist", "items": [{"text": "Rotate keys", "status": "done", "owner": "sam", "due": "2026-12-01"}, {"text": "Write the postmortem"}]}
@@ -163,7 +163,7 @@ Action items or next steps. `items` (required, non-empty) of `{text, status?, ow
 
 ### `facts`
 
-A label/value list for environment details, config or contacts. `items` (required, non-empty) of `{label, value}`: `label` required string, `value` string \| number \| `null` (`null` renders "unknown", like `kpis`). Two columns wide, one column at 600px and narrower.
+A label/value list for environment details, config or contacts. `items` (required, non-empty) of `{label, value}`: `label` required string, `value` string \| number \| `null` (`null` renders "unknown", like `kpis`); a number is shown exactly as written (no thousands separators, so ports and years stay `8443` and `2026`). Two columns wide, one column at 600px and narrower.
 
 ```json
 {"type": "facts", "title": "Environment", "items": [{"label": "Region", "value": "eu-west-1"}, {"label": "Replicas", "value": 3}, {"label": "On call", "value": null}]}

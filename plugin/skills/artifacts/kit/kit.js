@@ -656,7 +656,7 @@
     b.items.forEach(function (it) {
       var row = h("div", "fact");
       row.append(h("dt", "", it.label));
-      var dd = h("dd", isNil(it.value) ? "unknown" : "", fmt.number(it.value));
+      var dd = h("dd", isNil(it.value) ? "unknown" : "", isNil(it.value) ? UNKNOWN : String(it.value));
       row.append(dd);
       dl.append(row);
     });
