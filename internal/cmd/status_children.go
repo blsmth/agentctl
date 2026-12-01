@@ -1,0 +1,116 @@
+package cmd
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/blsmth/agentctl/internal/closedlog"
+	"github.com/blsmth/agentctl/internal/fleet"
+)
+
+// isChildOf reports whether a window with the given recorded dispatcher
+// belongs to parentWID. spawned_by alone is only trusted when
+// spawned_by_session is set (fleet.Meta.ParentTrusted); and when the parent's
+// own session is known the two must agree, so a recycled window ID or a
+// parent that has since started a new session does not adopt strangers.
+func isChildOf(spawnedBy, spawnedBySession, parentWID, parentSession string) bool {
+	if spawnedBy == "" || spawnedBy != parentWID || spawnedBySession == "" {
+		return false
+	}
+	return parentSession == "" || spawnedBySession == parentSession
+}
+
+// childRows keeps the rows dispatched by opts.ChildrenOf (the caller's own
+// window when empty), then appends the parent's closed children when
+// opts.IncludeClosed is set.
+func childRows(rows []statusRow, groups []fleet.Group, opts StatusOptions) ([]statusRow, error) {
+	ref := opts.ChildrenOf
+	if ref == "" {
+		if ref = resolveWhoami(whoamiSources()); ref == "" {
+			return nil, fmt.Errorf("--children: cannot tell which window this is; pass a window (e.g. @12)")
+		}
+	}
+	parentWID, parentSession, err := resolveParent(groups, ref)
+	if err != nil {
+		return nil, err
+	}
+
+	var out []statusRow
+	live := map[string]bool{}
+	for _, sr := range rows {
+		if isChildOf(sr.meta.SpawnedBy, sr.meta.SpawnedBySession, parentWID, parentSession) {
+			out = append(out, sr)
+			if sr.row.SessionID != "" {
+				live[sr.row.SessionID] = true
+			}
+		}
+	}
+	if opts.IncludeClosed {
+		out = append(out, closedChildRows(groups, parentWID, parentSession, live)...)
+	}
+	return out, nil
+}
+
+// resolveParent returns the window ID and current session ID of ref. An @N
+// that no live window has (the parent itself closed) still resolves, with an
+// unknown session.
+func resolveParent(groups []fleet.Group, ref string) (wid, session string, err error) {
+	all := statusRowsFromGroups(groups, StatusOptions{})
+	sr, ferr := findWindow(all, ref)
+	if ferr == nil {
+		return sr.row.WindowID, sr.row.SessionID, nil
+	}
+	if strings.HasPrefix(ref, "@") {
+		return ref, "", nil
+	}
+	return "", "", ferr
+}
+
+// closedChildRows builds rows for closed-ledger records dispatched by the
+// parent, skipping sessions already listed live.
+func closedChildRows(groups []fleet.Group, parentWID, parentSession string, live map[string]bool) []statusRow {
+	recs := allClosed()
+	ix := fleet.NewIndex(groups, recs)
+	var out []statusRow
+	for _, r := range recs {
+		if !isChildOf(r.SpawnedBy, r.SpawnedBySession, parentWID, parentSession) {
+			continue
+		}
+		if r.SessionID != "" && live[r.SessionID] {
+			continue
+		}
+		out = append(out, closedStatusRow(r, ix))
+	}
+	return out
+}
+
+// closedStatusRow adapts a closed record to a status row.
+func closedStatusRow(r closedlog.Record, ix *fleet.Index) statusRow {
+	row := fleet.RecordRow(r)
+	row.State = "closed"
+	row.Done = r.Done
+	row.WorktreePath = r.Worktree
+	row.Harness = r.Harness
+	row.Name = firstNonEmpty(r.Instance, r.Agent)
+	return statusRow{
+		row:    row,
+		group:  fleet.Group{Session: r.Session, Project: r.Project()},
+		closed: true,
+		handle: ix.HandleFor(r.SessionID),
+		label:  fleet.Label(row, fleet.Scope{}),
+		meta: fleet.Meta{
+			WindowID:         r.WindowID,
+			Mode:             r.Mode,
+			Backend:          r.Backend,
+			Account:          r.Account,
+			Ticket:           r.Ticket,
+			Branch:           r.Branch,
+			WorktreeDir:      r.Worktree,
+			SessionID:        r.SessionID,
+			SpawnedBy:        r.SpawnedBy,
+			SpawnedBySession: r.SpawnedBySession,
+			PRNumber:         r.PRNumber,
+			PRURL:            r.PRURL,
+		},
+	}
+}

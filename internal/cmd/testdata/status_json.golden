@@ -15,6 +15,7 @@
     "worktree_path": "/w/t",
     "parent": "@1",
     "activity": "Editing x.go",
+    "parent_session": "uuid",
     "pane_verdict": "busy"
   },
   {

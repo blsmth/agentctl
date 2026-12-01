@@ -25,6 +25,7 @@ import (
 	"github.com/blsmth/agentctl/internal/closedlog"
 	"github.com/blsmth/agentctl/internal/fleet"
 	"github.com/blsmth/agentctl/internal/tmux"
+	"github.com/blsmth/agentctl/internal/verdicts"
 	"github.com/blsmth/agentctl/internal/winlink"
 )
 
@@ -35,6 +36,12 @@ type StatusOptions struct {
 	State   string // filter to "blocked" | "working" | "attention" | "idle" | "done"
 	Blocked bool   // shorthand for State == "blocked"
 	Verify  bool   // capture each pane and flag disagreements with windowstate
+	// Children limits the listing to windows dispatched by ChildrenOf (a
+	// window reference; "" = the caller's own window). IncludeClosed adds
+	// the parent's closed children from the closed ledger.
+	Children      bool
+	ChildrenOf    string
+	IncludeClosed bool
 }
 
 // statusJSONRow is the machine-readable shape of one agent window: the shared
@@ -43,6 +50,8 @@ type statusJSONRow struct {
 	fleet.Window
 	PaneVerdict  string `json:"pane_verdict,omitempty"`
 	PaneDisagree bool   `json:"pane_disagrees,omitempty"`
+	// Closed marks a child merged in from the closed ledger (--include-closed).
+	Closed bool `json:"closed,omitempty"`
 }
 
 // jsonRow builds the JSON form of a status row.
@@ -51,6 +60,12 @@ func (sr statusRow) jsonRow() statusJSONRow {
 	// Machine surface: window_id stays the key; handle and label are additive.
 	j.Window.Label = sr.label
 	j.Window.Handle = sr.handle
+	j.Closed = sr.closed
+	if pr, repo := j.Window.VerdictTarget(sr.meta); pr > 0 {
+		if v, ok := verdicts.Latest(pr, repo); ok {
+			j.Window.Verdict = v.Verdict
+		}
+	}
 	if sr.checked {
 		j.PaneVerdict = sr.verdict.String()
 		j.PaneDisagree = !sr.verdict.AgreesWith(sr.row.State)
@@ -73,6 +88,8 @@ type statusRow struct {
 	// parent names the dispatcher: its handle, else its agent name while it
 	// has no session ID. "" for none or untrusted.
 	parent string
+	// closed marks a row built from a closed-ledger record.
+	closed bool
 }
 
 // collectStatusRows loads every live session, enriches each row with its
@@ -190,9 +207,14 @@ func verifyPane(session, windowID, harnessName string) (fleet.PaneVerdict, bool)
 
 // RunStatus prints the cross-session agent table (or JSON).
 func RunStatus(opts StatusOptions) error {
-	rows, _, err := collectStatusRows(opts)
+	rows, groups, err := collectStatusRows(opts)
 	if err != nil {
 		return err
+	}
+	if opts.Children {
+		if rows, err = childRows(rows, groups, opts); err != nil {
+			return err
+		}
 	}
 
 	if opts.JSON {
@@ -702,28 +724,7 @@ type whoamiSource struct {
 // (last-writer-wins, naming whichever window was created most recently).
 // Only TMUX_PANE is set by tmux itself for the calling pane.
 func RunWhoami(jsonOut bool) error {
-	var sources []whoamiSource
-
-	if pane := os.Getenv("TMUX_PANE"); pane != "" {
-		sources = append(sources, whoamiSource{
-			Name: "TMUX_PANE", Value: pane,
-			WindowID: tmux.WindowIDForPane(pane), Trusted: true,
-			Note: "set by tmux for this pane; authoritative when present",
-		})
-	}
-	if sid := os.Getenv("AGENTCTL_SESSION_ID"); sid != "" {
-		sources = append(sources, whoamiSource{
-			Name: "AGENTCTL_SESSION_ID", Value: sid,
-			WindowID: lookupWindowBySession(sid), Trusted: false,
-			Note: "inherited by forked/background sessions — may name the PARENT window",
-		})
-	}
-	if wid := os.Getenv("AGENTCTL_WINDOW_ID"); wid != "" {
-		sources = append(sources, whoamiSource{
-			Name: "AGENTCTL_WINDOW_ID", Value: wid, WindowID: wid, Trusted: false,
-			Note: "inherited, not set by tmux — may name another window",
-		})
-	}
+	sources := whoamiSources()
 
 	if jsonOut {
 		enc := json.NewEncoder(os.Stdout)
@@ -787,6 +788,33 @@ func RunWhoami(jsonOut bool) error {
 		fmt.Fprintln(os.Stderr, cliMuted().Render("    …and look for your own last message in the output."))
 	}
 	return nil
+}
+
+// whoamiSources gathers every source that can name the calling window.
+func whoamiSources() []whoamiSource {
+	var sources []whoamiSource
+
+	if pane := os.Getenv("TMUX_PANE"); pane != "" {
+		sources = append(sources, whoamiSource{
+			Name: "TMUX_PANE", Value: pane,
+			WindowID: tmux.WindowIDForPane(pane), Trusted: true,
+			Note: "set by tmux for this pane; authoritative when present",
+		})
+	}
+	if sid := os.Getenv("AGENTCTL_SESSION_ID"); sid != "" {
+		sources = append(sources, whoamiSource{
+			Name: "AGENTCTL_SESSION_ID", Value: sid,
+			WindowID: lookupWindowBySession(sid), Trusted: false,
+			Note: "inherited by forked/background sessions — may name the PARENT window",
+		})
+	}
+	if wid := os.Getenv("AGENTCTL_WINDOW_ID"); wid != "" {
+		sources = append(sources, whoamiSource{
+			Name: "AGENTCTL_WINDOW_ID", Value: wid, WindowID: wid, Trusted: false,
+			Note: "inherited, not set by tmux — may name another window",
+		})
+	}
+	return sources
 }
 
 // hasTrustedAnswer reports whether any source that resolved a window ID is one
