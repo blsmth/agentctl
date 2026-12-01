@@ -151,15 +151,15 @@ type WindowState struct {
 	// Launch is how far the agent program got (LaunchPending,
 	// LaunchStarted, LaunchTrustPrompt, LaunchFailed); empty on records from
 	// before it existed. LaunchError is the first error line of a failed
-	// launch. LaunchLog is the launch diagnostics log and LaunchLogOffset
-	// its size when this launch's header had been written, so this launch's
-	// output is everything after it (the log accumulates every launch of the
-	// window name). Written by tmux.LaunchAgent, the launch watcher and
-	// SessionStart.
-	Launch          string `json:"launch,omitempty"`
-	LaunchError     string `json:"launch_error,omitempty"`
-	LaunchLog       string `json:"launch_log,omitempty"`
-	LaunchLogOffset int64  `json:"launch_log_offset,omitempty"`
+	// launch. LaunchLog is the launch diagnostics log (shared by every
+	// launch of the window name, for humans); LaunchOutput is this launch's
+	// own output file (stderr and the exit-code line), which the launch
+	// watcher and `dispatch --wait` read. Written by tmux.LaunchAgent, the
+	// launch watcher and SessionStart.
+	Launch       string `json:"launch,omitempty"`
+	LaunchError  string `json:"launch_error,omitempty"`
+	LaunchLog    string `json:"launch_log,omitempty"`
+	LaunchOutput string `json:"launch_output,omitempty"`
 
 	// SpawnedBy and SpawnedBySession record the dispatcher's reply-to address:
 	// the tmux window ID and session UUID of the process that dispatched this

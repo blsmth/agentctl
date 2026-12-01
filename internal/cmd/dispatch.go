@@ -261,7 +261,7 @@ func launchFailure(ws windowstate.WindowState) (string, bool) {
 	if ws.Launch == windowstate.LaunchFailed {
 		return ws.LaunchError, true
 	}
-	if o, ok := launchwatch.ReadOutcome(ws.LaunchLog, ws.LaunchLogOffset); ok && o.Failed() {
+	if o, ok := launchwatch.ReadOutcome(ws.LaunchOutput); ok && o.Failed() {
 		return o.ErrorLine, true
 	}
 	return "", false

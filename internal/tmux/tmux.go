@@ -394,22 +394,37 @@ func buildLaunchScript(shellCmd, launchLog, scriptPath, unsetLine string) string
 # agentctl launch script (POSIX sh)
 AGENTCTL_LAUNCH_LOG=%s
 export AGENTCTL_LAUNCH_LOG
+agentctl_launch_out=%s
 
 exec 4>&1
 exit_code=$( { { (
 %s%s
-) 2>&1 1>&4 4>&- 3>&-; echo "$?" >&3; } | tee -a "$AGENTCTL_LAUNCH_LOG" >&2 3>&- 4>&-; } 3>&1 )
+) 2>&1 1>&4 4>&- 3>&-; echo "$?" >&3; } | tee -a "$AGENTCTL_LAUNCH_LOG" "$agentctl_launch_out" >&2 3>&- 4>&-; } 3>&1 )
 exec 4>&-
 
-echo "[$(date '+%%H:%%M:%%S')] Exit code: $exit_code" >> "$AGENTCTL_LAUNCH_LOG"
+agentctl_exit_line="[$(date '+%%H:%%M:%%S')] Exit code: $exit_code"
+echo "$agentctl_exit_line" >> "$AGENTCTL_LAUNCH_LOG"
+echo "$agentctl_exit_line" >> "$agentctl_launch_out"
 if [ "$exit_code" != 0 ]; then
     echo "[$(date '+%%H:%%M:%%S')] ERROR: Command failed with exit code $exit_code" >> "$AGENTCTL_LAUNCH_LOG"
     echo "Launch failed with exit code $exit_code. Check $AGENTCTL_LAUNCH_LOG for details."
     echo "Press Enter to close..."
     read -r _ || true
 fi
-rm -f %s
-`, shellquote.Quote(launchLog), unsetLine, shellCmd, shellquote.Quote(scriptPath))
+rm -f %s %s
+`, shellquote.Quote(launchLog), shellquote.Quote(launchOutPath(scriptPath)), unsetLine, shellCmd,
+		shellquote.Quote(launchOutPath(scriptPath)), shellquote.Quote(scriptPath))
+}
+
+// launchOutPath is the per-launch output file of the launch script at
+// scriptPath: the program's stderr and the script's exit-code line for this
+// launch only. Unlike the launch log, which every launch of a window name
+// appends to (two parallel dispatches of one agent can share a name), it
+// belongs to exactly one launch, so the launch watcher and
+// `dispatch --wait` read a launch's outcome from it. The script removes it
+// with itself when it ends.
+func launchOutPath(scriptPath string) string {
+	return strings.TrimSuffix(scriptPath, ".sh") + ".out"
 }
 
 // EnvUnset is the extraEnv key naming variables to remove from the launched
@@ -571,14 +586,25 @@ func writeLaunchScript(dir, shellCmd, launchLog, unsetEnv string) (string, strin
 		return "", "", fmt.Errorf("creating launch script: %w", err)
 	}
 	scriptPath := sf.Name()
+	// Create the per-launch output file now (0600, never through a planted
+	// file or symlink), before anything can read or append to it.
+	of, err := os.OpenFile(launchOutPath(scriptPath), os.O_CREATE|os.O_EXCL|os.O_WRONLY|syscall.O_NOFOLLOW, 0o600)
+	if err != nil {
+		sf.Close()
+		os.Remove(scriptPath)
+		return "", "", fmt.Errorf("creating launch output file: %w", err)
+	}
+	of.Close()
 	content := buildLaunchScript(shellCmd, launchLog, scriptPath, unsetLine)
 	if _, err := sf.WriteString(content); err != nil {
 		sf.Close()
 		os.Remove(scriptPath)
+		os.Remove(launchOutPath(scriptPath))
 		return "", "", fmt.Errorf("writing launch script: %w", err)
 	}
 	if err := sf.Close(); err != nil {
 		os.Remove(scriptPath)
+		os.Remove(launchOutPath(scriptPath))
 		return "", "", fmt.Errorf("closing launch script: %w", err)
 	}
 	return scriptPath, content, nil
@@ -655,12 +681,6 @@ func LaunchAgent(windowName string, workDir string, shellCmd string, logPath str
 	if err := writeLaunchLogHeader(launchLog, workDir, shellCmd); err != nil {
 		return "", fmt.Errorf("launch log %s: %w", launchLog, err)
 	}
-	// This launch's output starts where its header ends: the launch watcher
-	// and `dispatch --wait` read the exit-code line from there.
-	var launchLogOffset int64
-	if fi, err := os.Lstat(launchLog); err == nil {
-		launchLogOffset = fi.Size()
-	}
 
 	scriptPath, scriptContent, err := writeLaunchScript(scriptDir, shellCmd, launchLog, launchUnsetEnv(extraEnv))
 	if err != nil {
@@ -713,7 +733,7 @@ func LaunchAgent(windowName string, workDir string, shellCmd string, logPath str
 		windowstate.Revive(windowID)
 		windowstate.Update(windowID, func(ws *windowstate.WindowState) { //nolint:errcheck
 			applyLaunchBootstrap(ws, windowName, agentName, logPath, extraEnv)
-			ws.LaunchLog, ws.LaunchLogOffset = launchLog, launchLogOffset
+			ws.LaunchLog, ws.LaunchOutput = launchLog, launchOutPath(scriptPath)
 		})
 	}
 	done()
@@ -763,7 +783,7 @@ func applyLaunchBootstrap(ws *windowstate.WindowState, windowName, agentName, lo
 		ws.Launch = windowstate.LaunchPending
 	}
 	ws.LaunchError = ""
-	ws.LaunchLog, ws.LaunchLogOffset = "", 0
+	ws.LaunchLog, ws.LaunchOutput = "", ""
 	ws.Error = ""
 }
 

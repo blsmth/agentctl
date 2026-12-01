@@ -86,7 +86,7 @@ func TestApplyLaunchBootstrapLaunchState(t *testing.T) {
 		{
 			name: "recycled failed window",
 			ws: windowstate.WindowState{Launch: windowstate.LaunchFailed, LaunchError: "boom",
-				LaunchLog: "/old.log", LaunchLogOffset: 9, Error: "rate_limit"},
+				LaunchLog: "/old.log", LaunchOutput: "/old.out", Error: "rate_limit"},
 			want: windowstate.LaunchPending,
 		},
 		{
@@ -99,8 +99,8 @@ func TestApplyLaunchBootstrapLaunchState(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			ws := tt.ws
 			applyLaunchBootstrap(&ws, "w", "a", "", nil)
-			if ws.Launch != tt.want || ws.LaunchError != "" || ws.LaunchLog != "" || ws.LaunchLogOffset != 0 || ws.Error != "" {
-				t.Errorf("launch=%q error=%q log=%q offset=%d api=%q", ws.Launch, ws.LaunchError, ws.LaunchLog, ws.LaunchLogOffset, ws.Error)
+			if ws.Launch != tt.want || ws.LaunchError != "" || ws.LaunchLog != "" || ws.LaunchOutput != "" || ws.Error != "" {
+				t.Errorf("launch=%q error=%q log=%q out=%q api=%q", ws.Launch, ws.LaunchError, ws.LaunchLog, ws.LaunchOutput, ws.Error)
 			}
 		})
 	}

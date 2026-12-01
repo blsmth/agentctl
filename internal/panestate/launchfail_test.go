@@ -29,6 +29,23 @@ func TestLaunchFailed(t *testing.T) {
 		{name: "idle claude", text: "╭──╮\n│ > │\n╰──╯\n❯ \n"},
 		{name: "launch line without the prompt", text: "Launch failed with exit code 1. Check /l.log for details.\n❯ \n"},
 		{name: "prompt without the launch line", text: "something\nPress Enter to close...\n"},
+		{
+			name: "indented quote above the input box",
+			text: "⏺ The window showed:\n\n     Launch failed with exit code 1. Check /x/l.log for details.\n     Press Enter to close...\n\n  That means the agent name was wrong.\n\n╭──╮\n│ > │\n╰──╯\n",
+		},
+		{
+			name: "indented quote at the bottom",
+			text: "⏺ The window showed:\n     Launch failed with exit code 1. Check /x/l.log for details.\n     Press Enter to close...\n",
+		},
+		{
+			name: "screen followed by more output",
+			text: "Launch failed with exit code 1. Check /l.log for details.\nPress Enter to close...\n❯ \n",
+		},
+		{
+			name:     "trailing pane padding",
+			text:     "boom   \nLaunch failed with exit code 2. Check /l.log for details.   \nPress Enter to close...   \n   \n",
+			wantDead: true, wantCode: "2", wantLine: "boom",
+		},
 		{name: "quoted mid-line", text: "it said \"Launch failed with exit code 1. Check /l for details.\"\nPress Enter to close...\n"},
 	}
 	for _, tt := range tests {

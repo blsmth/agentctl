@@ -10,7 +10,7 @@ import (
 
 func TestLaunchFailure(t *testing.T) {
 	logWith := func(output string) string {
-		p := filepath.Join(t.TempDir(), "launch-x.log")
+		p := filepath.Join(t.TempDir(), "launch-x.out")
 		if err := os.WriteFile(p, []byte(output), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -31,16 +31,16 @@ func TestLaunchFailure(t *testing.T) {
 		},
 		{
 			name: "read from the log (no watcher)",
-			ws:   windowstate.WindowState{Launch: windowstate.LaunchPending, LaunchLog: failedLog},
+			ws:   windowstate.WindowState{Launch: windowstate.LaunchPending, LaunchOutput: failedLog},
 			want: true, wantLine: "Error: --agent 'x' not found",
 		},
 		{
 			name: "still running",
-			ws:   windowstate.WindowState{Launch: windowstate.LaunchPending, LaunchLog: logWith("starting\n")},
+			ws:   windowstate.WindowState{Launch: windowstate.LaunchPending, LaunchOutput: logWith("starting\n")},
 		},
 		{
 			name: "session started",
-			ws:   windowstate.WindowState{SessionID: "sid", Launch: windowstate.LaunchFailed, LaunchLog: failedLog},
+			ws:   windowstate.WindowState{SessionID: "sid", Launch: windowstate.LaunchFailed, LaunchOutput: failedLog},
 		},
 	}
 	for _, tt := range tests {

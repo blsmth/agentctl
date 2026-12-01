@@ -112,47 +112,89 @@ func TestBuildLaunchScriptRunsUnderSh(t *testing.T) {
 }
 
 // TestLaunchFailureMarkers runs the real launch script with an agent program
-// that fails at start: the launch watcher's two failure signals (the log's
-// exit-code line read from this launch's offset, and the failure screen the
-// script prints) must both read it, with the program's error line. A program
-// still running reads as no outcome.
+// that fails at start: the launch watcher's two failure signals (the
+// launch's own output file, and the failure screen the script prints) must
+// both read it, with the program's error line. A second launch sharing the
+// window name (two parallel dispatches of one agent) shares the launch log
+// but must never read the first one's failure, and the output file goes
+// away with the script.
 func TestLaunchFailureMarkers(t *testing.T) {
 	dir := t.TempDir()
-	launchLog := filepath.Join(dir, "launch-go-engineer.log")
-	// An earlier launch of the same window name left its own failure.
-	if err := os.WriteFile(launchLog, []byte("old: boom\n[09:00:00] Exit code: 2\n"), 0o600); err != nil {
+	launchLog := launchLogPath(dir, "go-engineer")
+	shellA := "echo \"Error: --agent 'go-engineer' not found\" >&2; exit 1"
+	if err := writeLaunchLogHeader(launchLog, dir, shellA); err != nil {
 		t.Fatal(err)
 	}
-	shellCmd := "echo \"Error: --agent 'go-engineer' not found\" >&2; exit 1"
-	if err := writeLaunchLogHeader(launchLog, dir, shellCmd); err != nil {
-		t.Fatal(err)
-	}
-	fi, err := os.Lstat(launchLog)
+	scriptA, _, err := writeLaunchScript(dir, shellA, launchLog, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	offset := fi.Size()
-	if _, ok := launchwatch.ReadOutcome(launchLog, offset); ok {
+	// B launches under the same name before A fails, and is still starting.
+	if err := writeLaunchLogHeader(launchLog, dir, "claude --agent go-engineer"); err != nil {
+		t.Fatal(err)
+	}
+	scriptB, _, err := writeLaunchScript(dir, "claude --agent go-engineer", launchLog, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	outA, outB := launchOutPath(scriptA), launchOutPath(scriptB)
+	if outA == outB {
+		t.Fatalf("launches share an output file %s", outA)
+	}
+	if _, ok := launchwatch.ReadOutcome(outA); ok {
 		t.Fatal("outcome before the program ran")
 	}
-	scriptPath, _, err := writeLaunchScript(dir, shellCmd, launchLog, "")
+
+	cmd := exec.Command("/bin/sh", scriptA)
+	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command("/bin/sh", scriptPath)
-	cmd.Stdin = strings.NewReader("\n")
-	screen, err := cmd.CombinedOutput()
+	stdout, err := cmd.StdoutPipe()
 	if err != nil {
-		t.Fatalf("script failed: %v\n%s", err, screen)
+		t.Fatal(err)
+	}
+	cmd.Stderr = cmd.Stdout
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	// Read the screen until the script blocks on "Press Enter to close...".
+	var screen strings.Builder
+	buf := make([]byte, 4096)
+	for !strings.Contains(screen.String(), "Press Enter to close...") {
+		n, rerr := stdout.Read(buf)
+		screen.Write(buf[:n])
+		if rerr != nil {
+			t.Fatalf("script output ended early: %v\n%s", rerr, screen.String())
+		}
 	}
 
-	o, ok := launchwatch.ReadOutcome(launchLog, offset)
+	o, ok := launchwatch.ReadOutcome(outA)
 	if !ok || !o.Failed() || o.ExitCode != "1" || o.ErrorLine != "Error: --agent 'go-engineer' not found" {
-		t.Errorf("log outcome = %+v ok=%v", o, ok)
+		t.Errorf("A outcome = %+v ok=%v", o, ok)
 	}
-	f, dead := panestate.LaunchFailed(string(screen))
+	if o, ok := launchwatch.ReadOutcome(outB); ok {
+		t.Errorf("B (still starting) read A's failure: %+v", o)
+	}
+	f, dead := panestate.LaunchFailed(screen.String())
 	if !dead || f.ExitCode != "1" || f.ErrorLine != "Error: --agent 'go-engineer' not found" {
-		t.Errorf("screen = %+v dead=%v\n%s", f, dead, screen)
+		t.Errorf("screen = %+v dead=%v\n%s", f, dead, screen.String())
+	}
+
+	if _, err := stdin.Write([]byte("\n")); err != nil {
+		t.Fatal(err)
+	}
+	_ = stdin.Close()
+	if err := cmd.Wait(); err != nil {
+		t.Fatalf("script failed: %v", err)
+	}
+	for _, p := range []string{scriptA, outA} {
+		if _, err := os.Lstat(p); !os.IsNotExist(err) {
+			t.Errorf("%s left behind (err = %v)", p, err)
+		}
+	}
+	if logData, _ := os.ReadFile(launchLog); !strings.Contains(string(logData), "Exit code: 1") {
+		t.Errorf("launch log lost the exit line:\n%s", logData)
 	}
 }
 

@@ -7,13 +7,9 @@ import (
 	"testing"
 )
 
-// launchHeader is what tmux.writeLaunchLogHeader writes before the script
-// runs.
-const launchHeader = "[10:00:00] Launch script starting\n[10:00:00] PWD: /w\n[10:00:00] Command: claude --agent x\n"
-
 func writeLog(t *testing.T, content string) string {
 	t.Helper()
-	p := filepath.Join(t.TempDir(), "launch-x.log")
+	p := filepath.Join(t.TempDir(), "launch-123.out")
 	if err := os.WriteFile(p, []byte(content), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -21,21 +17,19 @@ func writeLog(t *testing.T, content string) string {
 }
 
 func TestReadOutcome(t *testing.T) {
-	// An earlier launch of the same window name failed: it must not count.
-	earlier := launchHeader + "old failure\n[09:00:01] Exit code: 1\n"
 	tests := []struct {
 		name     string
-		after    string // this launch's part of the log
+		out      string // the launch's output file
 		wantOK   bool
 		wantCode string
 		wantLine string
 		failed   bool
 	}{
-		{name: "still running", after: "", wantOK: false},
-		{name: "running with stderr", after: "warning: something\n", wantOK: false},
+		{name: "still running", out: "", wantOK: false},
+		{name: "running with stderr", out: "warning: something\n", wantOK: false},
 		{
 			name:     "unknown agent",
-			after:    "Error: --agent 'go-engineer' not found\n[10:00:01] Exit code: 1\n[10:00:01] ERROR: Command failed with exit code 1\n",
+			out:      "Error: --agent 'go-engineer' not found\n[10:00:01] Exit code: 1\n",
 			wantOK:   true,
 			wantCode: "1",
 			wantLine: "Error: --agent 'go-engineer' not found",
@@ -43,7 +37,7 @@ func TestReadOutcome(t *testing.T) {
 		},
 		{
 			name:     "no stderr",
-			after:    "[10:00:01] Exit code: 127\n",
+			out:      "[10:00:01] Exit code: 127\n",
 			wantOK:   true,
 			wantCode: "127",
 			wantLine: "agent program exited with code 127",
@@ -51,24 +45,17 @@ func TestReadOutcome(t *testing.T) {
 		},
 		{
 			name:     "ansi and blank lines",
-			after:    "\n\x1b[31mfork failed: Device not configured\x1b[0m\n[10:00:01] Exit code: 1\n",
+			out:      "\n\x1b[31mfork failed: Device not configured\x1b[0m\n[10:00:01] Exit code: 1\n",
 			wantOK:   true,
 			wantCode: "1",
 			wantLine: "fork failed: Device not configured",
 			failed:   true,
 		},
-		{name: "clean exit", after: "[10:00:01] Exit code: 0\n", wantOK: true, wantCode: "0", wantLine: "agent program exited with code 0"},
-		{
-			name:   "next launch header ends this launch",
-			after:  launchHeader + "other\n[10:05:01] Exit code: 1\n",
-			wantOK: false,
-		},
+		{name: "clean exit", out: "[10:00:01] Exit code: 0\n", wantOK: true, wantCode: "0", wantLine: "agent program exited with code 0"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			p := writeLog(t, earlier+launchHeader+tt.after)
-			offset := int64(len(earlier + launchHeader))
-			o, ok := ReadOutcome(p, offset)
+			o, ok := ReadOutcome(writeLog(t, tt.out))
 			if ok != tt.wantOK {
 				t.Fatalf("ok = %v, want %v (%+v)", ok, tt.wantOK, o)
 			}
@@ -83,20 +70,20 @@ func TestReadOutcome(t *testing.T) {
 }
 
 func TestReadOutcomeUnreadable(t *testing.T) {
-	if _, ok := ReadOutcome("", 0); ok {
+	if _, ok := ReadOutcome(""); ok {
 		t.Error("empty path read as an outcome")
 	}
-	if _, ok := ReadOutcome(filepath.Join(t.TempDir(), "missing.log"), 0); ok {
+	if _, ok := ReadOutcome(filepath.Join(t.TempDir(), "missing.out")); ok {
 		t.Error("missing log read as an outcome")
 	}
 	// A symlink planted at the log path is not followed.
 	dir := t.TempDir()
 	target := writeLog(t, "boom\n[10:00:01] Exit code: 1\n")
-	link := filepath.Join(dir, "launch-x.log")
+	link := filepath.Join(dir, "launch-x.out")
 	if err := os.Symlink(target, link); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := ReadOutcome(link, 0); ok {
+	if _, ok := ReadOutcome(link); ok {
 		t.Error("followed a symlinked log")
 	}
 }

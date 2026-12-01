@@ -315,22 +315,28 @@ func TestTrustFolderFallsBackToWindowDir(t *testing.T) {
 // lwFailScreen is the launch script's failure screen.
 const lwFailScreen = "Error: --agent 'go-engineer' not found\nLaunch failed with exit code 1. Check /x/launch-go-engineer.log for details.\nPress Enter to close...\n"
 
-// seedLaunchLog gives the window's record a launch log holding this
-// launch's output (after a header at the recorded offset).
+// seedLaunchLog gives the window's record a launch log and this launch's
+// own output file holding output. The shared log also holds a parallel
+// launch's failure (same window name), which must never count.
 func seedLaunchLog(t *testing.T, windowID, output string) string {
 	t.Helper()
-	header := "[10:00:00] Launch script starting\n[10:00:00] PWD: /w\n[10:00:00] Command: claude\n"
-	p := filepath.Join(t.TempDir(), "launch-typescript-engineer.log")
-	if err := os.WriteFile(p, []byte(header+output), 0o600); err != nil {
+	dir := t.TempDir()
+	logPath := filepath.Join(dir, "launch-typescript-engineer.log")
+	other := "[10:00:00] Launch script starting\nError: someone else's problem\n[10:00:01] Exit code: 1\n"
+	if err := os.WriteFile(logPath, []byte(other+output), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	outPath := filepath.Join(dir, "launch-123.out")
+	if err := os.WriteFile(outPath, []byte(output), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := windowstate.Update(windowID, func(ws *windowstate.WindowState) {
 		ws.Launch = windowstate.LaunchPending
-		ws.LaunchLog, ws.LaunchLogOffset = p, int64(len(header))
+		ws.LaunchLog, ws.LaunchOutput = logPath, outPath
 	}); err != nil {
 		t.Fatal(err)
 	}
-	return p
+	return logPath
 }
 
 func TestLaunchWatchReportsFailedLaunch(t *testing.T) {
@@ -341,7 +347,7 @@ func TestLaunchWatchReportsFailedLaunch(t *testing.T) {
 		wantLine string
 	}{
 		{
-			name:     "exit-code line in the launch log",
+			name:     "exit-code line in the launch output",
 			log:      "Error: --agent 'go-engineer' not found\n[10:00:01] Exit code: 1\n",
 			pane:     "",
 			wantLine: "Error: --agent 'go-engineer' not found",

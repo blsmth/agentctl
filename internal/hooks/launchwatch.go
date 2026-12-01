@@ -74,7 +74,7 @@ func LaunchWatch(windowID string) {
 			if ws.SessionID != "" || ws.PendingTool == windowstate.PendingTrust || ws.Launch == windowstate.LaunchFailed {
 				return
 			}
-			if o, ok := launchwatch.ReadOutcome(ws.LaunchLog, ws.LaunchLogOffset); ok && o.Failed() {
+			if o, ok := launchwatch.ReadOutcome(ws.LaunchOutput); ok && o.Failed() {
 				reportLaunchFailure(windowID, pane, o.ErrorLine, o.ExitCode)
 				return
 			}
