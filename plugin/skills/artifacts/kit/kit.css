@@ -403,10 +403,10 @@ main.dashboard{max-width:1160px;padding:12px}
   table{min-width:0;width:100%;table-layout:auto}
   thead{display:table-header-group}
   tfoot{display:table-row-group}
-  thead th{position:static;padding:4px 6px}
-  th,td{padding:4px 6px;font-size:.8rem}
-  .dashboard th,.dashboard td{padding:4px 6px;font-size:.8rem}
-  .dashboard thead th{padding:4px 6px}
+  thead th{position:static;padding:4px 4px}
+  th,td{padding:4px 4px;font-size:.75rem}
+  .dashboard th,.dashboard td{padding:4px 4px;font-size:.75rem}
+  .dashboard thead th{padding:4px 4px}
   .dashboard td,.dashboard td.long{min-width:0}
   td.long{min-width:0}
   th.pin,td.pin,thead th.pin{position:static;box-shadow:none}
@@ -420,13 +420,17 @@ main.dashboard{max-width:1160px;padding:12px}
   /* Chrome paints a <button> in a repeated header row empty: show its text directly */
   thead th>button{display:contents;font-weight:650}
   thead th>span{display:inline;padding:0;min-height:0}
+  thead th>span,thead th>button{white-space:normal}
+  td .badge,td .chip{font-size:.68rem;padding-left:4px;padding-right:4px}
+  td .badges,td .tags{gap:3px}
   tr,.table-wrap tr{break-inside:avoid}
   td{min-width:0;overflow-wrap:break-word;word-break:normal;hyphens:manual}
-  th{overflow-wrap:normal;word-break:normal;white-space:nowrap}
+  th,thead th{overflow-wrap:normal;word-break:normal;white-space:normal}
   .table-wrap.more{-webkit-mask-image:none;mask-image:none}
   /* links in a table cell print their text only: the url would bloat a narrow column */
   td a.ext::after{content:none}
   td a.ext{overflow-wrap:normal}
+  th button.sort::after{content:none}
   pre{overflow:visible;white-space:pre-wrap;overflow-wrap:anywhere}
   /* a code block taller than a page may split; its lines wrap and are never clipped */
   pre.code{break-inside:auto}
