@@ -20,7 +20,9 @@ const LaunchFileMaxAge = 7 * 24 * time.Hour
 // launchPrunePatterns are the files LaunchAgent and dispatch write into the
 // launch dir that nothing deletes: system-prompt files (<mode>-sys-*.txt,
 // dispatch.writeTempPrompt) and launch scripts (launch-*.sh). Anything else
-// there (launch logs, harness files such as pi's bridge extension) is left alone.
+// there (launch logs, harness files such as pi's bridge extension) is left
+// alone, except launch output files whose script is gone
+// (pruneOrphanLaunchOutputs).
 var launchPrunePatterns = []string{"*-sys-*.txt", "launch-*.sh"}
 
 // PruneLaunchDir deletes regular files in dir matching launchPrunePatterns
@@ -49,7 +51,7 @@ func PruneLaunchDir(dir string, now time.Time, maxAge time.Duration, processArgs
 		old = append(old, filepath.Join(dir, e.Name()))
 	}
 	if len(old) == 0 {
-		return 0, nil
+		return pruneOrphanLaunchOutputs(dir, entries), nil
 	}
 	args := ""
 	if processArgs != nil {
@@ -67,7 +69,32 @@ func PruneLaunchDir(dir string, now time.Time, maxAge time.Duration, processArgs
 			removed++
 		}
 	}
-	return removed, nil
+	return removed + pruneOrphanLaunchOutputs(dir, entries), nil
+}
+
+// pruneOrphanLaunchOutputs removes per-launch output files (launch-*.out,
+// tmux.launchOutPath) whose launch script is gone: the script removes both
+// when it ends, so an orphan is one whose window was killed mid-script, or
+// whose script was just pruned above. It never goes by the .out's own
+// mtime, which stays old for a long-running healthy session. writeLaunchScript
+// creates the .sh before the .out, so a launch being set up is never an
+// orphan. It returns how many it removed.
+func pruneOrphanLaunchOutputs(dir string, entries []os.DirEntry) int {
+	removed := 0
+	for _, e := range entries {
+		name := e.Name()
+		if !e.Type().IsRegular() || !strings.HasPrefix(name, "launch-") || !strings.HasSuffix(name, ".out") {
+			continue
+		}
+		script := filepath.Join(dir, strings.TrimSuffix(name, ".out")+".sh")
+		if _, err := os.Lstat(script); !errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err := os.Remove(filepath.Join(dir, name)); err == nil {
+			removed++
+		}
+	}
+	return removed
 }
 
 func matchesLaunchPrune(name string) bool {
