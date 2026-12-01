@@ -127,7 +127,7 @@ var blockSchemas = map[string][]field{
 	"steps": {
 		{name: "title", t: tStr},
 		{name: "items", t: tArr, req: true, of: []field{
-			{name: "title", t: tStr, req: true}, {name: "text", t: tStr}, {name: "code", t: tStr}}},
+			{name: "title", t: tStr, req: true}, {name: "text", t: tStr}, {name: "code", t: tStr}, {name: "language", t: tStr}}},
 	},
 	"checklist": {
 		{name: "title", t: tStr},

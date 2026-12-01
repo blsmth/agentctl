@@ -130,10 +130,12 @@ pre{font-family:var(--mono);font-size:.85rem;margin:0;padding:12px 14px;overflow
 .codefig .lang{position:absolute;top:6px;right:10px;z-index:1;font-size:.7rem;line-height:1;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);pointer-events:none}
 .codefig:has(.lang) pre{padding-top:22px}
 pre.code code{font-size:inherit}
+pre.code code{display:block;width:max-content;min-width:100%}
+pre.code .ln{display:block;min-height:1lh}
 pre.code .ln.add{color:var(--good);background:color-mix(in srgb,var(--good) 12%,transparent)}
 pre.code .ln.del{color:var(--bad);background:color-mix(in srgb,var(--bad) 12%,transparent)}
 pre.code.numbered{counter-reset:ln}
-pre.code.numbered .ln::before{counter-increment:ln;content:counter(ln);display:inline-block;min-width:2.5em;margin-right:1em;text-align:right;color:var(--muted);user-select:none}
+pre.code.numbered .ln::before{counter-increment:ln;content:counter(ln);display:inline-block;min-width:var(--lnw,2ch);margin-right:1.5ch;text-align:right;color:var(--muted);user-select:none}
 
 /* steps: a numbered procedure; the numbers are CSS counters, so they survive page breaks */
 ol.steps{list-style:none;margin:0;padding:0;counter-reset:step}
@@ -154,17 +156,23 @@ ul.checklist .body{min-width:0}
 ul.checklist .meta{color:var(--muted);font-size:.8rem}
 ul.checklist li.st-done .text{color:var(--muted)}
 ul.checklist li.st-skipped .text{color:var(--muted);text-decoration:line-through}
-ul.checklist li.st-blocked .meta{color:var(--bad);font-weight:600}
+ul.checklist li.st-blocked .st{color:var(--bad);font-weight:600}
 
 /* facts: label/value pairs, two columns wide, one on a phone */
 dl.facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 24px;margin:0}
 dl.facts .fact{padding:6px 0;border-bottom:1px solid var(--line);min-width:0}
+dl.facts .fact:last-child,dl.facts .fact:nth-last-child(2):nth-child(odd){border-bottom:0}
 dl.facts dt{color:var(--muted);font-size:.8rem}
 dl.facts dd{margin:0;font-variant-numeric:tabular-nums}
-@media(max-width:600px){dl.facts{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){
+  dl.facts{grid-template-columns:minmax(0,1fr)}
+  dl.facts .fact{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:0 16px}
+  dl.facts .fact:nth-last-child(2):nth-child(odd){border-bottom:1px solid var(--line)}
+  dl.facts dd{text-align:right;margin-left:auto;overflow-wrap:anywhere}
+}
 
 /* quote */
-blockquote.quote{margin:0;padding:10px 16px;border-left:4px solid var(--accent);background:var(--card);border-radius:0 var(--r) var(--r) 0}
+blockquote.quote{margin:0;padding:2px 0 2px 16px;border-left:3px solid var(--muted);background:none;border-radius:0}
 blockquote.quote p{margin:0;font-size:1.05rem;white-space:pre-line}
 blockquote.quote footer{margin-top:.5em;color:var(--muted);font-size:.875rem}
 
@@ -263,6 +271,8 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
   /* a code block taller than a page may split; its lines wrap and are never clipped */
   pre.code{break-inside:auto}
   pre.code .ln{break-inside:avoid}
+  pre.code code{width:auto}
+  .codefig + .chart-note{break-before:avoid}
   .diagram{overflow:visible}
   .diagram svg,.chart-box canvas{max-width:100%}
   a{color:inherit}
@@ -513,7 +523,7 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
     },
     steps: {
       title: S({ t: "str" }),
-      items: S({ t: "arr", req: 1, of: { title: { t: "str", req: 1 }, text: { t: "str" }, code: { t: "str" } } })
+      items: S({ t: "arr", req: 1, of: { title: { t: "str", req: 1 }, text: { t: "str" }, code: { t: "str" }, language: { t: "str" } } })
     },
     checklist: {
       title: S({ t: "str" }),
@@ -923,8 +933,10 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
       }
       var row = h("span", cls, line);
       row.append(doc.createTextNode(i < lines.length - 1 ? "\n" : ""));
+      
       code.append(row);
     });
+    if (opts.lineNumbers) pre.style.setProperty("--lnw", String(lines.length).length + "ch");
     pre.append(code);
     return pre;
   }
@@ -944,7 +956,7 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
       var li = h("li");
       li.append(h("b", "", it.title));
       if (it.text) li.append(h("p", "", it.text));
-      if (it.code) li.append(codePre(it.code, {}));
+      if (it.code) li.append(codePre(it.code, { language: it.language }));
       ol.append(li);
     });
     s.append(ol);
@@ -963,8 +975,12 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
       var body = h("div", "body");
       body.append(h("span", "text", it.text));
       if (st === "todo") body.append(h("span", "sr", " (to do)"));
-      var meta = [it.owner ? "Owner: " + it.owner : "", it.due ? "Due " + fmt.date(it.due) : "", st === "todo" ? "" : st].filter(Boolean).join(" · ");
-      if (meta) body.append(h("div", "meta", meta));
+      var meta = h("div", "meta"), parts = [];
+      if (st !== "todo") { var stw = h("span", "st", st.charAt(0).toUpperCase() + st.slice(1)); parts.push(stw); }
+      if (it.owner) parts.push(doc.createTextNode(it.owner));
+      if (it.due) parts.push(doc.createTextNode("due " + fmt.date(it.due)));
+      parts.forEach(function (x, j) { if (j) meta.append(doc.createTextNode(" · ")); meta.append(x); });
+      if (parts.length) body.append(meta);
       li.append(g, body);
       ul.append(li);
     });

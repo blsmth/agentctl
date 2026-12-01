@@ -192,7 +192,7 @@
     },
     steps: {
       title: S({ t: "str" }),
-      items: S({ t: "arr", req: 1, of: { title: { t: "str", req: 1 }, text: { t: "str" }, code: { t: "str" } } })
+      items: S({ t: "arr", req: 1, of: { title: { t: "str", req: 1 }, text: { t: "str" }, code: { t: "str" }, language: { t: "str" } } })
     },
     checklist: {
       title: S({ t: "str" }),
@@ -602,8 +602,10 @@
       }
       var row = h("span", cls, line);
       row.append(doc.createTextNode(i < lines.length - 1 ? "\n" : ""));
+      
       code.append(row);
     });
+    if (opts.lineNumbers) pre.style.setProperty("--lnw", String(lines.length).length + "ch");
     pre.append(code);
     return pre;
   }
@@ -623,7 +625,7 @@
       var li = h("li");
       li.append(h("b", "", it.title));
       if (it.text) li.append(h("p", "", it.text));
-      if (it.code) li.append(codePre(it.code, {}));
+      if (it.code) li.append(codePre(it.code, { language: it.language }));
       ol.append(li);
     });
     s.append(ol);
@@ -642,8 +644,12 @@
       var body = h("div", "body");
       body.append(h("span", "text", it.text));
       if (st === "todo") body.append(h("span", "sr", " (to do)"));
-      var meta = [it.owner ? "Owner: " + it.owner : "", it.due ? "Due " + fmt.date(it.due) : "", st === "todo" ? "" : st].filter(Boolean).join(" · ");
-      if (meta) body.append(h("div", "meta", meta));
+      var meta = h("div", "meta"), parts = [];
+      if (st !== "todo") { var stw = h("span", "st", st.charAt(0).toUpperCase() + st.slice(1)); parts.push(stw); }
+      if (it.owner) parts.push(doc.createTextNode(it.owner));
+      if (it.due) parts.push(doc.createTextNode("due " + fmt.date(it.due)));
+      parts.forEach(function (x, j) { if (j) meta.append(doc.createTextNode(" · ")); meta.append(x); });
+      if (parts.length) body.append(meta);
       li.append(g, body);
       ul.append(li);
     });

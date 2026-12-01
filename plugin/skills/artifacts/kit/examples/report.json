@@ -36,7 +36,7 @@
     ], "sort_by": "p95", "sort_dir": "desc", "note": "Unknown means the metric was not collected."},
     {"type": "steps", "title": "Roll out the cache", "items": [
       {"title": "Enable the cache in staging", "text": "Set the TTL to 5 minutes.", "code": "kubectl set env deploy/checkout TAX_CACHE_TTL=300"},
-      {"title": "Compare p95 against the SLO", "code": "- p95: 480 ms\n+ p95: 330 ms", "text": "Run the load test again and read the diff."},
+      {"title": "Compare p95 against the SLO", "language": "diff", "code": "- p95: 480 ms\n+ p95: 330 ms", "text": "Run the load test again and read the diff."},
       {"title": "Roll out to production"}
     ]},
     {"type": "code", "title": "Cache key", "language": "go", "line_numbers": true, "caption": "Keyed by region so tax rates never cross borders.",

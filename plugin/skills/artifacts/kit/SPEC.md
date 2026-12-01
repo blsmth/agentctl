@@ -139,15 +139,15 @@ A screenshot, GIF or diagram. Give exactly one of `src` (one image; `alt` requir
 
 ### `code`
 
-A code or log listing in the kit's `pre` styling. No syntax highlighting and no CDN. `code` (required string, escaped like all text), `language` (optional string, shown as a small label), `caption` (optional), `line_numbers` (optional boolean, numbers each line). When `language` is `diff`, lines starting with `+` are coloured with the good token and lines starting with `-` with the bad token (the `+++ ` / `--- ` file headers are left plain); the `+`/`-` characters stay, so it reads in greyscale. In print long lines wrap instead of being clipped, and a block that fits a page is not split.
+A code or log listing in the kit's `pre` styling. No syntax highlighting and no CDN. `code` (required string, escaped like all text), `language` (optional string, shown as a small label), `caption` (optional), `line_numbers` (optional boolean; numbers count the listing's own lines, not the source file's, so leave it off for diffs). When `language` is `diff`, lines starting with `+` are coloured with the good token and lines starting with `-` with the bad token (the `+++ ` / `--- ` file headers are left plain); the `+`/`-` characters stay, so it reads in greyscale. In print long lines wrap instead of being clipped, and a block that fits a page is not split.
 
 ```json
-{"type": "code", "language": "diff", "line_numbers": true, "caption": "The fix", "code": "- ttl: 0\n+ ttl: 300"}
+{"type": "code", "language": "go", "line_numbers": true, "caption": "The cache key", "code": "func key(r, s string) string {\n\treturn r + s\n}"}
 ```
 
 ### `steps`
 
-A numbered procedure or runbook. `items` (required, non-empty) of `{title, text?, code?}`: `title` required, `text` a paragraph, `code` a code block under the step. The numbers are CSS counters, so they survive page breaks in print; a step is not split across pages.
+A numbered procedure or runbook. `items` (required, non-empty) of `{title, text?, code?, language?}`: `title` required, `text` a paragraph, `code` a code block under the step, `language` its label (`diff` colours +/- lines like a `code` block). The numbers are CSS counters, so they survive page breaks in print; a step is not split across pages.
 
 ```json
 {"type": "steps", "title": "Deploy", "items": [{"title": "Build", "text": "Run the build.", "code": "make build"}, {"title": "Ship"}]}
