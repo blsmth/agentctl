@@ -3267,14 +3267,18 @@ func (m FleetModel) groupHeaderLayout(g fleet.Group, selected bool, hover fleetH
 			}
 			slot++
 		}
-		// The blank slots left of the first drawn count are free: the tabs
-		// may run up to two columns before it.
-		for _, sp := range spans.counts {
-			if sp[1] > 0 {
-				tabEnd = max(tabEnd, sp[0]-2)
-				break
-			}
+	}
+	// The blank slots left of the first drawn piece (a count, the sweep
+	// button or "+ new") are free: the tabs may run up to two columns before
+	// it. Everything on the right is always drawn in full.
+	first := -1
+	for _, sp := range append(spans.counts[:], spans.sweep, spans.add) {
+		if sp[1] > 0 && (first < 0 || sp[0] < first) {
+			first = sp[0]
 		}
+	}
+	if first >= 0 {
+		tabEnd = max(tabEnd, first-2)
 	}
 
 	projStyle := fleetProjectChipStyle(g.Project, chipPad > 0)
@@ -3309,6 +3313,10 @@ func (m FleetModel) groupHeaderLayout(g fleet.Group, selected bool, hover fleetH
 		// Too narrow for any name: keep the right side intact.
 		line = truncateToWidth(line, max(leftW, 0))
 		span[1] = min(span[1], max(leftW, 0))
+	}
+	if over := lipgloss.Width(line) + 1 - (limit - lipgloss.Width(right)); over > 0 {
+		// The tabs run into the right side's blank count slots: trim them.
+		right = ansi.TruncateLeft(right, over, "")
 	}
 	gap := max(limit-lipgloss.Width(right)-lipgloss.Width(line), 1)
 	return fleetFitLine(line+strings.Repeat(" ", gap)+right, selected, cw), spans

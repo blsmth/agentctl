@@ -387,7 +387,7 @@ func runHubResumeHelper(r closedlog.Record, env []string) (string, error) {
 func (m FleetModel) closedHints() []fleetHint {
 	end := []fleetHint{{fleetClosedKey, "sessions"}, {"?", "more"}}
 	if m.selectedClosedMore() {
-		return append([]fleetHint{{"⏎", "more"}, {fleetSearchKey, "search"}}, end...)
+		return append([]fleetHint{{"⏎", "show more"}, {fleetSearchKey, "search"}}, end...)
 	}
 	r := m.selectedClosed()
 	if r == nil {

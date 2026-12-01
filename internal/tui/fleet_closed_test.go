@@ -16,6 +16,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/blsmth/agentctl/internal/artifacts"
 	"github.com/blsmth/agentctl/internal/closedlog"
 	"github.com/blsmth/agentctl/internal/cron"
 	"github.com/blsmth/agentctl/internal/cronedit"
@@ -992,5 +993,72 @@ func TestClosedStatusLineShape(t *testing.T) {
 	got := ansi.Strip(hubClosedLine(c2, 36, now))
 	if strings.Contains(got, "code-reviewer") || !strings.HasPrefix(got, " ○ CLOSED  2h") || lipgloss.Width(got) > 36 {
 		t.Errorf("narrow line = %q", got)
+	}
+}
+
+func TestGroupHeaderNeverOverflowsOrClipsRightSide(t *testing.T) {
+	p1, p2 := closedDirs(t)
+	newClosedFixture(t, closedRecs(t, p1, p2))
+	m := closedModel(t, p1, p2)
+	m.groups[0].RuntimeDir = filepath.Join(p1, ".agentctl")
+	w1 := testRow("w", "s1", "working", "")
+	w1.WindowID = "@3"
+	m.groups[0].Rows = append(m.groups[0].Rows, w1)
+	m.groups[1].RuntimeDir = filepath.Join(p2, ".agentctl")
+	m = loadClosed(t, m)
+	m.sched.loaded = true
+	m.sched.ov = cronedit.Overview{SchedulerInstalled: true, Enabled: true, Jobs: []cronedit.Status{
+		{Name: "nightly", Enabled: true, Job: cron.Job{Name: "nightly", Dir: p1, Schedule: "0 * * * *"}},
+		{Name: "weekly", Enabled: true, Job: cron.Job{Name: "weekly", Dir: p1, Schedule: "0 9 * * 1"}},
+	}}
+	m.applyArtifacts(fleetArtifactsMsg{stamp: time.Now(), list: []artifacts.Meta{{ID: "a1", Title: "Report", ProjectDir: p1}}})
+	m.rebuildLines()
+	for _, w := range []int{80, 56, 44} {
+		for _, sel := range []bool{false, true} {
+			for _, tab := range []fleetTab{tabKindSessions, tabKindSched, tabKindArtifacts, tabKindClosed} {
+				for gi, g := range m.groups {
+					key := m.schedGroupKeys()[gi]
+					if gi == 1 && tab != tabKindClosed && tab != tabKindSessions {
+						continue // p2 has only Sessions and Closed
+					}
+					m.setTab(key, tab)
+					m.rebuildLines()
+					idx := -1
+					for i, l := range m.lines {
+						if l.kind == fleetLineHeader && l.group.Session == g.Session {
+							idx = i
+						}
+					}
+					if sel {
+						m.selectLine(idx)
+					} else {
+						closedSelectHeader(t, &m, "s2")
+						if gi == 1 {
+							closedSelectHeader(t, &m, "s1")
+						}
+					}
+					head := ansi.Strip(m.renderLine(idx, w))
+					name := fmt.Sprintf("w=%d sel=%v tab=%d %s: %q", w, sel, tab, g.Session, head)
+					if got := lipgloss.Width(head); got > w {
+						t.Errorf("%s: %d wide", name, got)
+					}
+					want := map[string]int{"○ 1": 1}
+					if gi == 0 {
+						want["● 1"] = 1
+					}
+					for c := range want {
+						if !strings.Contains(head, c) {
+							t.Errorf("%s: lost count %q", name, c)
+						}
+					}
+					if strings.Contains(head, "+") && !strings.Contains(head, "+ new") && !strings.Contains(head, "+1") && !strings.Contains(head, "+2") && !strings.Contains(head, "+3") {
+						t.Errorf("%s: clipped + new", name)
+					}
+					if strings.Contains(head, "…") && strings.Contains(head, "Sessi…") {
+						t.Errorf("%s: clipped label", name)
+					}
+				}
+			}
+		}
 	}
 }
