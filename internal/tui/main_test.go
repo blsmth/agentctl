@@ -50,6 +50,15 @@ func TestMain(m *testing.M) {
 	fleetHubOrigin = func() (string, bool) { return "", false }
 	// No real timers: tests send the dropdown's slide ticks themselves.
 	nsDropTick = func(int) tea.Cmd { return nil }
+	ppDropTick = func(int) tea.Cmd { return nil }
+	// Never kill, detach, reap or stop a monitor for real; project panel
+	// tests install recording stubs.
+	projectServerPID = func(string) int { return 0 }
+	projectStopMonitor = func(string) {}
+	projectSaveRestore = func(string, string) int { return 0 }
+	projectKillSession = func(string) error { return errors.New("kill disabled in tests") }
+	projectReap = func(int, string) int { return 0 }
+	projectDetach = func(string) (int, error) { return 0, errors.New("detach disabled in tests") }
 	// Never spawn `agentctl sweep`; sweep tests install their own stub.
 	fleetSweep = func(context.Context, sweeprun.Target, bool) (sweeprun.Report, error) {
 		return sweeprun.Report{}, errors.New("sweep disabled in tests")

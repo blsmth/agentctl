@@ -122,12 +122,57 @@ func FilterClaudeProcesses(procs []ProcessInfo, settingsDir string) []ProcessInf
 		if !containsClaude(cmd) {
 			continue
 		}
-		if settingsDir != "" && !strings.Contains(cmd, settingsDir) {
+		if settingsDir != "" && !referencesPath(cmd, settingsDir) {
 			continue
 		}
 		out = append(out, p)
 	}
 	return out
+}
+
+// referencesPath reports whether cmd names dir as a whole path: an occurrence
+// that starts a token (or follows '=' or a quote) and ends the token or
+// continues with '/'. A plain substring test would let /proj/.agentctl/settings
+// match /work/proj/.agentctl/settings or /proj/.agentctl/settings-old, i.e.
+// another project's processes when one project is killed from the hub.
+func referencesPath(cmd, dir string) bool {
+	dir = strings.TrimRight(dir, "/")
+	if dir == "" {
+		return false
+	}
+	for i := 0; ; {
+		j := strings.Index(cmd[i:], dir)
+		if j < 0 {
+			return false
+		}
+		start, end := i+j, i+j+len(dir)
+		if pathBoundaryBefore(cmd, start) && pathBoundaryAfter(cmd, end) {
+			return true
+		}
+		i = start + 1
+	}
+}
+
+func pathBoundaryBefore(s string, i int) bool {
+	if i == 0 {
+		return true
+	}
+	switch s[i-1] {
+	case ' ', '\t', '=', '"', '\'', ':':
+		return true
+	}
+	return false
+}
+
+func pathBoundaryAfter(s string, i int) bool {
+	if i == len(s) {
+		return true
+	}
+	switch s[i] {
+	case '/', ' ', '\t', '"', '\'', ':', ',':
+		return true
+	}
+	return false
 }
 
 // containsClaude returns true when cmd looks like a Claude Code process.
@@ -385,7 +430,7 @@ func FilterAgentProcesses(procs []ProcessInfo, settingsDir string) []ProcessInfo
 	}
 	marker := filepath.Join(filepath.Dir(settingsDir), "launch", harness.PiExtensionFile)
 	for _, p := range procs {
-		if p.PID == os.Getpid() || !containsPi(p.Cmd) || !strings.Contains(p.Cmd, marker) {
+		if p.PID == os.Getpid() || !containsPi(p.Cmd) || !referencesPath(p.Cmd, marker) {
 			continue
 		}
 		out = append(out, p)

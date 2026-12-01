@@ -723,6 +723,12 @@ type FleetModel struct {
 	// nsAnimGen guards its slide-in ticks against an earlier open.
 	nsAnimGen int
 
+	// projPanel is the open project panel (right click on a project header,
+	// see fleet_projpanel.go); nil when closed. ppAnimGen guards its
+	// slide-in ticks.
+	projPanel *fleetProjPanel
+	ppAnimGen int
+
 	// rename is the open title editor (see fleet_rename.go); nil when closed.
 	// titleHolds are just-saved titles shown until a load reflects them, by
 	// "session|windowID".
@@ -1054,6 +1060,15 @@ func (m FleetModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case nsDropTickMsg:
 		return m, m.applyNewSessionTick(msg)
 
+	case ppDropTickMsg:
+		return m, m.applyProjPanelTick(msg)
+
+	case fleetProjDetachedMsg:
+		return m, m.applyProjDetached(msg)
+
+	case fleetProjKilledMsg:
+		return m, m.applyProjKilled(msg)
+
 	case fleetActivityOpenedMsg:
 		return m, m.applyActivityOpened(msg)
 
@@ -1205,6 +1220,7 @@ func (m FleetModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.applyTitleHolds()
 			m.rebuildLines()
 			m.validateNew()
+			m.validateProjPanel()
 			m.validateRename()
 			m.validateSweep()
 			m.refreshHover()
@@ -1233,6 +1249,11 @@ func (m FleetModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case tea.MouseClickMsg:
 		m.hideCard()
+		if m.projPanelOpen() {
+			// The panel owns the pointer: an item click runs it, any click
+			// outside closes it and is swallowed (no drag, no selection).
+			return m, m.clickProjPanel(msg.X, msg.Y, msg.Button == tea.MouseLeft)
+		}
 		if m.schedFormOpen() {
 			// The form owns input until it closes: a click acts only on the
 			// form's own controls and the footer hints.
@@ -1248,6 +1269,10 @@ func (m FleetModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case tea.MouseWheelMsg:
 		m.hideCard()
+		if m.projPanelOpen() {
+			m.closeProjPanel() // the panel is anchored to the screen; scrolling closes it
+			return m, nil
+		}
 		if m.schedFormOpen() {
 			if cmd, ok := m.handleSchedFormWheel(msg); ok {
 				return m, cmd
@@ -1320,6 +1345,9 @@ func (m *FleetModel) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	if m.newSessionOpen() {
 		return *m, m.handleNewSessionKey(msg)
+	}
+	if m.projPanelOpen() {
+		return *m, m.handleProjPanelKey(key)
 	}
 	if m.renameOpen() {
 		return *m, m.handleRenameKey(msg)
@@ -2376,7 +2404,7 @@ func (m FleetModel) render() string {
 	if m.card != nil {
 		out = m.withCard(out)
 	}
-	return m.withNewSessionDropdown(m.withSchedPane(out))
+	return m.withProjPanel(m.withNewSessionDropdown(m.withSchedPane(out)))
 }
 
 // renderHeader renders the title line and the row below it, which is blank
@@ -2981,12 +3009,6 @@ func (m FleetModel) headerNameSpan(g fleet.Group, cw int) [2]int {
 	return m.pointerHeaderSpans(g, cw).name
 }
 
-// headerSweepSpan is the [start, end) columns of group g's sweep button, or
-// the zero span when the header does not show one.
-func (m FleetModel) headerSweepSpan(g fleet.Group, cw int) [2]int {
-	return m.pointerHeaderSpans(g, cw).sweep
-}
-
 // headerNewSpan is the [start, end) columns of group g's "+ new" button (or
 // the armed shell | cron | agent selector), or the zero span when it is not shown.
 func (m FleetModel) headerNewSpan(g fleet.Group, cw int) [2]int {
@@ -3008,10 +3030,9 @@ func (m FleetModel) pointerHeaderSpans(g fleet.Group, cw int) fleetHeaderSpans {
 
 // fleetHeaderSpans are the clickable column ranges of a group header.
 type fleetHeaderSpans struct {
-	name  [2]int // fold marker and project name
-	sweep [2]int // sweep button; zero when not shown
-	add   [2]int // "+ new" button or armed selector; zero when not shown
-	cron  bool   // the armed selector shows its "cron" choice
+	name [2]int // fold marker and project name
+	add  [2]int // "+ new" button or armed selector; zero when not shown
+	cron bool   // the armed selector shows its "cron" choice
 	// counts are the per-state count slots, indexed like fleetStateFilters
 	// (blocked, working, attention, done, idle); blank slots, the attention
 	// slot when no row needs attention, and a hidden counts block are zero.
@@ -3104,17 +3125,14 @@ func renderGroupTabs(t fleetGroupTab, hover fleetHoverRegion, start, room int) (
 	return "", spans
 }
 
-// fleetSweepSep is the blank columns between the sweep button and "+ new".
-const fleetSweepSep = 2
-
-// fleetMinSweepName is the project-name width the sweep button never takes
-// below: on a narrower header the button is dropped instead.
-const fleetMinSweepName = 4
+// fleetMinHeaderName is the project-name width the armed selector never
+// squeezes the header below: the counts give way first.
+const fleetMinHeaderName = 4
 
 // groupSweepable is how many of g's rows a sweep would close, as far as the
 // rows say: done agent rows. Sweep's own classification (cleanup.
 // ClassifyWindow) also checks worktrees and open PRs, which is too costly
-// for every frame, so this is the upper bound the header advertises.
+// for every frame, so this is the upper bound the project panel advertises.
 func groupSweepable(g fleet.Group) int {
 	n := 0
 	for _, r := range g.Rows {
@@ -3125,26 +3143,12 @@ func groupSweepable(g fleet.Group) int {
 	return n
 }
 
-// sweepLabel is g's sweep button text: "sweep N", or plain "sweep" while a
-// sweep of a group with nothing advertised runs or is armed.
-func sweepLabel(n int) string {
-	if n > 0 {
-		return fmt.Sprintf("%s %d", fleetSweepLabel, n)
-	}
-	return fleetSweepLabel
-}
-
 // groupHeaderLayout renders a group header (see renderGroupHeaderHover) and
 // reports the columns of its fold toggle and buttons.
 //
-// The per-state counts sit flush right; buttons, when shown, follow them:
-// "sweep N" only when the group has N > 0 sweepable rows (or its sweep is
-// running or armed), and "+ new" only on the selected or hovered header (or
-// as the armed shell | cron | agent selector). The sweep button is left out while
-// the selector is armed or when it would squeeze the project name below
-// fleetMinSweepName columns; when sweep fits alone but not beside "+ new",
-// the hovered or selected header drops "+ new" instead, so hovering never
-// hides a button that was showing.
+// The per-state counts sit flush right; "+ new" follows them, only on the
+// selected or hovered header (or as the armed shell | cron | agent
+// selector). Sweep, close and kill live in the project panel (right click).
 func (m FleetModel) groupHeaderLayout(g fleet.Group, selected bool, hover fleetHoverRegion, cw int) (string, fleetHeaderSpans) {
 	// The project bar runs through the header so it never breaks; the
 	// selection marker takes the slot after it, as on rows.
@@ -3188,68 +3192,40 @@ func (m FleetModel) groupHeaderLayout(g fleet.Group, selected bool, hover fleetH
 			add = style.Render(fleetNewLabel)
 		}
 	}
-	var sweep string
-	if n := groupSweepable(g); groupCanSweep(g) && !armed && (n > 0 || m.sweepBusy == g.Session || m.sweepArmedFor(g)) {
-		sweep = m.sweepButtonStyle(g, hover).Render(sweepLabel(n))
-	}
 
 	var spans fleetHeaderSpans
 	showCounts := true
 	headW := fleetHeaderNameCol + 2 + 2*chipPad // marker, flag, fold marker and its space, chip padding
-	build := func(sweep, add string) string {
+	build := func(add string) string {
 		right := counts.text
 		if !showCounts {
 			right = ""
 		}
-		btns := sweep
-		if add != "" {
-			if btns != "" {
-				btns += strings.Repeat(" ", fleetSweepSep)
-			}
-			btns += add
-		}
-		if btns != "" && right != "" {
+		if add != "" && right != "" {
 			right += strings.Repeat(" ", fleetNewGap)
 		}
-		return right + btns
+		return right + add
 	}
-	fits := func(right string) bool { return limit-lipgloss.Width(right)-1 >= headW+fleetMinSweepName }
-	if sweep != "" && !fits(build(sweep, add)) {
-		// Too narrow for both: a hover or selection never takes away a
-		// sweep button that was showing without it, so "+ new" gives way
-		// (n still launches). Sweep goes only when it never fit.
-		if add != "" && !armed && fits(build(sweep, "")) {
-			add = ""
-		} else {
-			sweep = ""
-		}
-	}
+	fits := func(right string) bool { return limit-lipgloss.Width(right)-1 >= headW+fleetMinHeaderName }
 	if armed && add != "" {
 		// Three choices when they fit beside the counts and a minimal name;
 		// failing that the counts give way to the selector while it is
 		// armed; failing that cron does (its key still works).
 		switch {
-		case fits(build("", addCron)):
+		case fits(build(addCron)):
 			add, spans.cron = addCron, true
 		default:
 			showCounts = false
-			if fits(build("", addCron)) {
+			if fits(build(addCron)) {
 				add, spans.cron = addCron, true
 			} else {
 				showCounts = true
 			}
 		}
 	}
-	right := build(sweep, add)
+	right := build(add)
 	if add != "" {
 		spans.add = [2]int{limit - lipgloss.Width(add), limit}
-	}
-	if sweep != "" {
-		end := limit
-		if add != "" {
-			end = spans.add[0] - fleetSweepSep
-		}
-		spans.sweep = [2]int{end - lipgloss.Width(sweep), end}
 	}
 	leftW := limit - lipgloss.Width(right) - 1
 	tabEnd := leftW // where the tab strip must stop
@@ -3268,11 +3244,11 @@ func (m FleetModel) groupHeaderLayout(g fleet.Group, selected bool, hover fleetH
 			slot++
 		}
 	}
-	// The blank slots left of the first drawn piece (a count, the sweep
-	// button or "+ new") are free: the tabs may run up to two columns before
-	// it. Everything on the right is always drawn in full.
+	// The blank slots left of the first drawn piece (a count or "+ new")
+	// are free: the tabs may run up to two columns before it. Everything on
+	// the right is always drawn in full.
 	first := -1
-	for _, sp := range append(spans.counts[:], spans.sweep, spans.add) {
+	for _, sp := range append(spans.counts[:], spans.add) {
 		if sp[1] > 0 && (first < 0 || sp[0] < first) {
 			first = sp[0]
 		}

@@ -1,14 +1,9 @@
 package tui
 
 import (
-	"math"
-	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
-
-	"github.com/blsmth/agentctl/internal/theme"
 )
 
 // The new-session dropdown: a panel drawn over the list directly below the
@@ -51,8 +46,7 @@ var nsDropTick = func(gen int) tea.Cmd {
 // startNewSessionSlide begins the slide-in of the just-opened dropdown.
 func (m *FleetModel) startNewSessionSlide() tea.Cmd {
 	m.nsAnimGen++
-	s := m.dirPrompt
-	s.animOn, s.animP, s.animStart = true, 0, fleetNow()
+	m.dirPrompt.startSlide()
 	return nsDropTick(m.nsAnimGen)
 }
 
@@ -60,16 +54,9 @@ func (m *FleetModel) startNewSessionSlide() tea.Cmd {
 // frame, or stops ticking once settled. Stale ticks are ignored.
 func (m *FleetModel) applyNewSessionTick(msg nsDropTickMsg) tea.Cmd {
 	s := m.dirPrompt
-	if s == nil || msg.gen != m.nsAnimGen || !s.animOn {
+	if s == nil || msg.gen != m.nsAnimGen || !s.advanceSlide() {
 		return nil
 	}
-	t := float64(fleetNow().Sub(s.animStart)) / float64(fleetNsSlideDur)
-	if t >= 1 {
-		s.animOn, s.animP = false, 1
-		return nil
-	}
-	t = math.Max(t, 0)
-	s.animP = 1 - math.Pow(1-t, 3)
 	return nsDropTick(msg.gen)
 }
 
@@ -90,10 +77,7 @@ func fleetNewSessionInputWidth(cw int) int {
 
 // nsPanelWidth is the panel's width on a cw-wide content area.
 func nsPanelWidth(cw int) int {
-	if cw < fleetNsNarrow {
-		return cw
-	}
-	return min(fleetNsPanelW, cw)
+	return fleetPanelWidth(cw, fleetNsPanelW)
 }
 
 // nsPanelX is the panel's left column: under the "+ open" button when it
@@ -125,21 +109,13 @@ func (m FleetModel) nsPanelLines() []string {
 	for i, r := range rows {
 		rows[i] = padToWidth(r, iw)
 	}
-	box := lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).
-		BorderForeground(lipgloss.Color(theme.Current().Accent)).
-		Padding(0, 1).
-		Render(strings.Join(rows, "\n"))
-	return strings.Split(box, "\n")
+	return fleetPanelBox(rows)
 }
 
 // nsVisibleRows is how many of the panel's rows are showing: all once
 // settled, a share of them while sliding, never more than the list area.
 func (m FleetModel) nsVisibleRows(full int) int {
-	h := full
-	if s := m.dirPrompt; s.animOn {
-		h = int(math.Round(float64(full) * s.animP))
-	}
+	h := m.dirPrompt.slideRows(full)
 	room := m.fleetListTop() + m.fleetListRows() - fleetNsPanelTop
 	return max(min(h, room), 0)
 }
@@ -150,13 +126,8 @@ func (m FleetModel) withNewSessionDropdown(list string) string {
 		return list
 	}
 	lines := m.nsPanelLines()
-	h := m.nsVisibleRows(len(lines))
-	if h <= 0 {
-		return list
-	}
-	cw := m.contentWidth()
-	total := len(strings.Split(list, "\n"))
-	return compositeOverlayAt(list, strings.Join(lines[:h], "\n"), m.nsPanelX(), fleetNsPanelTop, cw, total)
+	r := fleetPanelRect{x: m.nsPanelX(), y: fleetNsPanelTop, w: nsPanelWidth(m.contentWidth()), h: m.nsVisibleRows(len(lines))}
+	return m.withPanel(list, lines, r)
 }
 
 // nsPanelRect is the dropdown's visible screen rectangle.

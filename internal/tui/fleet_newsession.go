@@ -7,7 +7,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
@@ -172,11 +171,8 @@ type fleetNewSessionState struct {
 	// err is the invalid-directory message shown under the input.
 	err string
 
-	// Slide-in (fleet_newsession_dropdown.go): while animOn the panel is
-	// animP (0..1) of its full height.
-	animOn    bool
-	animP     float64
-	animStart time.Time
+	// Slide-in (fleet_panel.go).
+	fleetPanelAnim
 }
 
 // openNewSession opens the dropdown, prefilled with the default dir. Every
@@ -189,6 +185,7 @@ func (m *FleetModel) openNewSession() tea.Cmd {
 	m.cancelNew()
 	m.cancelRename()
 	m.closeMenu()
+	m.closeProjPanel()
 	m.jumpErr = ""
 	base := fleetDefaultDir()
 	ti := textinput.New()

@@ -444,9 +444,6 @@ func (m *FleetModel) fleetMenuItems(idx int) []fleetMenuItem {
 	if g != nil && groupCanLaunch(*g) {
 		items = append(items, fleetMenuItem{"new", "n"}, fleetMenuItem{"new cron", fleetCronKey})
 	}
-	if g != nil && m.lines[idx].kind == fleetLineHeader && groupCanSweep(*g) {
-		items = append(items, fleetMenuItem{"sweep", fleetSweepKey})
-	}
 	return items
 }
 
@@ -477,6 +474,7 @@ func (m FleetModel) footerMessageY() int {
 // openMenu opens the context menu for line idx (selecting it first).
 func (m *FleetModel) openMenu(idx int) {
 	m.menuHelp = false
+	m.closeProjPanel()
 	m.cancelRename()
 	m.cancelClose()
 	m.cancelNew()
@@ -517,8 +515,6 @@ func (m *FleetModel) runMenuKey(key string) tea.Cmd {
 		return m.cronForGroup(m.groupOfLine(line))
 	case fleetRenameKey:
 		return m.openRename(line)
-	case fleetSweepKey:
-		return m.startSweep(line)
 	case "p":
 		return m.openSelectedPR()
 	case fleetArtifactKey:

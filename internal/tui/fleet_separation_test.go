@@ -4,7 +4,6 @@ import (
 	"strings"
 	"testing"
 
-	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/blsmth/agentctl/internal/fleet"
@@ -73,22 +72,3 @@ func TestGroupTabsLabels(t *testing.T) {
 	}
 }
 
-func TestSweepButtonBrightensAtFive(t *testing.T) {
-	InitStyles()
-	mk := func(n int) fleet.Group {
-		g := fleet.Group{Session: "s"}
-		for i := 0; i < n; i++ {
-			r := testRow("a", "s", "idle", "")
-			r.Done = true
-			g.Rows = append(g.Rows, r)
-		}
-		return g
-	}
-	m := newFleetModel()
-	if got := m.sweepButtonStyle(mk(4), fleetHoverNone).GetForeground(); got == lipgloss.Color(theme.Current().Text) {
-		t.Error("4 sweepable should stay dim")
-	}
-	if got := m.sweepButtonStyle(mk(5), fleetHoverNone).GetForeground(); got != lipgloss.Color(theme.Current().Text) {
-		t.Errorf("5 sweepable foreground = %v, want Text", got)
-	}
-}

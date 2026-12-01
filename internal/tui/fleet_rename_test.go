@@ -201,7 +201,7 @@ func TestRightClickNeverRenames(t *testing.T) {
 		{"title end", sp[1] - 1, f.yOf(a), tea.MouseRight, fleetClickMenu},
 		{"agent name", 5, f.yOf(a), tea.MouseRight, fleetClickMenu},
 		{"after title", sp[1] + 1, f.yOf(a), tea.MouseRight, fleetClickMenu},
-		{"header", 5, f.yOf(0), tea.MouseRight, fleetClickMenu},
+		{"header", 5, f.yOf(0), tea.MouseRight, fleetClickProjPanel},
 		{"shell row", sp[0], f.yOf(sh), tea.MouseRight, fleetClickMenu},
 		{"left click on title selects", sp[0], f.yOf(a), tea.MouseLeft, fleetClickSelect},
 	}

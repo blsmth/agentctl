@@ -180,6 +180,8 @@ func (m FleetModel) footerHints() []fleetHint {
 		hints = fleetSearchHints
 	case m.newSessionOpen():
 		hints = m.newSessionHints()
+	case m.projPanelOpen():
+		hints = m.projPanelHints()
 	case m.renameOpen():
 		hints = fleetRenameHints
 	case m.newArmed():
@@ -304,6 +306,7 @@ func fleetHelpLayout(items []fleetHelpItem, cw int) (lines []string, spans []fle
 // openHelp opens the "?" key reference in the footer.
 func (m *FleetModel) openHelp() {
 	m.cancelNewSession()
+	m.closeProjPanel()
 	m.cancelRename()
 	m.cancelClose()
 	m.cancelNew()
