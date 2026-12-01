@@ -11,9 +11,10 @@
 //	agentctl-demo down  --root R
 //	agentctl-demo pane-check --target T
 //
-// "project", "pane" and "claude-stub" are internal: up runs one project
-// seeder per project, every fake window runs a pane, and the demo's `claude`
-// shim runs claude-stub.
+// "project", "pane", "claude-stub", "gh-stub", "serve-stub" and "view" are
+// internal: up runs one project seeder per project, every fake window runs
+// a pane, the demo's `claude` and `gh` shims run claude-stub and gh-stub,
+// and a scene's view: step runs view.
 package main
 
 import (
@@ -57,6 +58,10 @@ func main() {
 		err = demo.RunClaudeStub(args, "agentctl")
 	case "serve-stub":
 		err = runServeStub(args)
+	case "view":
+		err = runView(args)
+	case "gh-stub":
+		os.Exit(demo.RunGhStub(args, os.Stdout, os.Stderr))
 	default:
 		usage()
 	}
@@ -128,6 +133,9 @@ func up(c *common) (demo.Layout, *demo.Scene, *demo.Manifest, error) {
 		return l, nil, nil, err
 	}
 	m, err := demo.Up(l, s, demo.UpOptions{ScenePath: path, Fixtures: c.fixtures, Self: self})
+	if err == nil && s.Phone != nil && s.Phone.Live {
+		_, err = pairLivePhone(l)
+	}
 	return l, s, m, err
 }
 
@@ -145,6 +153,9 @@ func runUp(args []string) error {
 	first := s.Projects[0].Name
 	fmt.Printf("demo scene %q is up under %s\n\n%s\n", s.Name, l.Root, m.Summary())
 	fmt.Printf("attach:  %s\nstop:    just demo-stop\n", l.AttachCommand(m.Sessions[first]))
+	if m.PhoneURL != "" {
+		fmt.Printf("phone:   %s (the demo's agentctl serve, loopback only)\n", m.PhoneURL)
+	}
 	return nil
 }
 
@@ -263,13 +274,30 @@ func runShot(args []string) error {
 	if err != nil {
 		return err
 	}
+	var phone *exec.Cmd
+	var phoneOuts []string
+	if s.Phone != nil && s.Phone.Live {
+		// The phone plays alongside the terminal; its waits pace it.
+		if phone, phoneOuts, err = startLivePhone(l, s, m, base); err != nil {
+			return err
+		}
+	}
 	cmd := exec.Command(bin, tapePath)
 	cmd.Env = vhsEnv()
 	cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
-	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("vhs %s: %w", tapePath, err)
+	vhsErr := cmd.Run()
+	if phone != nil {
+		if vhsErr != nil {
+			_ = phone.Process.Kill()
+		}
+		if err := phone.Wait(); err != nil && vhsErr == nil {
+			return fmt.Errorf("driving the live phone: %w", err)
+		}
 	}
-	for _, p := range append(outs.Shots, outs.GIF) {
+	if vhsErr != nil {
+		return fmt.Errorf("vhs %s: %w", tapePath, vhsErr)
+	}
+	for _, p := range append(append(outs.Shots, phoneOuts...), outs.GIF) {
 		if p != "" {
 			fmt.Println(p)
 		}
@@ -380,4 +408,29 @@ func runServeStub(args []string) error {
 		return err
 	}
 	return demo.RunServeStub(*dir)
+}
+
+// runView is a scene's view: step, run by the tape from tmux's command
+// prompt: it points the hub's live viewer at a window.
+func runView(args []string) error {
+	fs := flag.NewFlagSet("view", flag.ExitOnError)
+	root := fs.String("root", demo.DefaultRoot(), "demo temp root")
+	label := fs.String("label", "", "tmux socket label (from the manifest)")
+	key := fs.String("key", "", "scene window key or worker script key")
+	if err := parse(fs, args); err != nil {
+		return err
+	}
+	l, err := demo.NewLayout(*root)
+	if err != nil {
+		return err
+	}
+	l = l.WithLabel(*label)
+	sock, err := demo.Tmux{Layout: l}.SocketEnv()
+	if err != nil {
+		return err
+	}
+	if err := l.Isolate(sock); err != nil {
+		return err
+	}
+	return demo.RunView(l, *key)
 }

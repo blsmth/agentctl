@@ -4,13 +4,17 @@
 # script (read, edit, a failing then passing `go test`), opens a PR and ends
 # done. When both have ended the orchestrator's second turn starts on its
 # own, with the workers' reports drawn as incoming messages, and dispatches a
-# code-reviewer; when the review ends, a third turn merges. Every dispatch
-# really runs; the workers are the demo's fake claude playing the scripts
-# under `workers:`. See "Storyboards" in demo/scenes/README.md.
+# code-reviewer (`--review-pr 64`); when the review ends, a third turn
+# merges. Every dispatch and gh call really runs: the workers are the demo's
+# fake claude playing the scripts under `workers:`, and gh is the demo's
+# fake, answering from `prs:`. A live phone approves the two worker
+# dispatches while the terminal shows the popup, and `view:` follows the
+# limiter worker through a failing then passing test. Needs the Playwright
+# install (see "Live phone"). See "Storyboards" in demo/scenes/README.md.
 description: An orchestrator runs two workers across projects, gets a review and merges
 output: gif
 config:
-  dispatch_approval: "off"
+  dispatch_approval: non-review       # the two worker dispatches pop up; the review is exempt
   new_window_position: right
 terminal:
   cols: 190
@@ -38,7 +42,7 @@ workers:
       - tool: Read
         input: {file_path: internal/api/orders.go}
         result: Read 212 lines
-        delay: 900ms
+        delay: 2500ms
       - tool: Edit
         input: {file_path: internal/api/ratelimit.go}
         diff: |2
@@ -46,24 +50,27 @@ workers:
           -	r.Post("/v1/orders", h.createOrder)
           +	r.With(h.limiter.PerKey(20, 40)).Post("/v1/orders", h.createOrder)
            }
-        delay: 1200ms
+        delay: 1800ms
       - tool: Bash
         input: {command: go test ./internal/api/...}
         result: "--- FAIL: TestCreateOrderRateLimited (0.01s)\n    ratelimit_test.go:41: Retry-After = \"\", want \"1\""
         error: true
-        delay: 900ms
+        delay: 1500ms
       - tool: Edit
         input: {file_path: internal/api/ratelimit.go}
         diff: |2
            w.WriteHeader(http.StatusTooManyRequests)
           +w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
-        delay: 1000ms
+        delay: 2500ms
       - tool: Bash
         input: {command: go test ./internal/api/...}
         result: "ok  \tgithub.com/acme/acme-api/internal/api\t0.318s"
-        delay: 800ms
+        delay: 1200ms
+      - tool: Bash
+        input: {command: gh pr create --fill}
+        delay: 1500ms
       - say: Opened PR 64, a token-bucket limiter on POST orders (20 req/s, burst 40) returning 429 with Retry-After.
-        delay: 700ms
+        delay: 1000ms
 
   - key: billing
     agent: go-engineer
@@ -100,27 +107,48 @@ workers:
         input: {command: go test ./internal/invoices/...}
         result: "ok  \tgithub.com/acme/billing-svc/internal/invoices\t0.207s"
         delay: 800ms
+      - tool: Bash
+        input: {command: gh pr create --fill}
+        delay: 600ms
       - say: Opened PR 31. Replayed invoice requests with the same Idempotency-Key now return the first invoice.
         delay: 700ms
 
   - key: review
     agent: code-reviewer
-    prompt_contains: PR 64
     title: Review Rate Limiter PR
     kind: review
     entries:
       - tool: Bash
-        input: {command: gh pr diff 64}
-        result: "internal/api/ratelimit.go | 58 ++++++\ninternal/api/ratelimit_test.go | 71 ++++++"
+        input: {command: gh pr checks 64}
         delay: 900ms
+      - tool: Bash
+        input: {command: gh pr diff 64 --name-only}
+        delay: 600ms
       - tool: Read
         input: {file_path: internal/api/ratelimit.go}
         result: Read 58 lines
         delay: 600ms
       - say: Buckets are per API key, the burst matches the spec and Retry-After rounds up. Tests cover the 429 path.
         delay: 1200ms
+      - tool: Bash
+        input: {command: gh pr review 64 --approve}
+        delay: 600ms
       - say: "Verdict: approve. PR 64 is ready to merge."
         delay: 800ms
+
+prs:
+  - number: 64
+    project: acme-api
+    title: Add orders rate limiter
+    files: [internal/api/ratelimit.go, internal/api/ratelimit_test.go, internal/api/orders.go]
+    additions: 131
+    deletions: 2
+  - number: 31
+    project: billing-svc
+    title: Honour Idempotency-Key on invoice creation
+    files: [internal/invoices/create.go, internal/invoices/store.go]
+    additions: 48
+    deletions: 3
 
 windows:
   - key: orch
@@ -152,8 +180,8 @@ windows:
             delay: 1200ms
           - tool: Bash
             input:
-              command: agentctl dispatch --agent code-reviewer --prompt "Review PR 64 (orders rate limiter) for per-key buckets, burst size and Retry-After"
-              description: Dispatch the review
+              command: agentctl dispatch --review-pr 64 --prompt "Check the per-key buckets, burst size and Retry-After"
+              description: Review the limiter PR
             delay: 600ms
       - trigger: {after: review}
         entries:
@@ -161,11 +189,9 @@ windows:
             delay: 1000ms
           - tool: Bash
             input: {command: gh pr merge 64 --squash, description: Merge the limiter}
-            result: "✓ Squashed and merged pull request acme/acme-api#64 (Add orders rate limiter)"
             delay: 700ms
           - tool: Bash
             input: {command: gh pr merge 31 --squash --repo acme/billing-svc, description: Merge the idempotency fix}
-            result: "✓ Squashed and merged pull request acme/billing-svc#31 (Honour Idempotency-Key)"
             delay: 500ms
           - say: Both changes are merged. Rate limiting is live on POST orders and invoice creation is idempotent.
             delay: 700ms
@@ -198,6 +224,27 @@ windows:
     since: 18m
     select: true
 
+# The phone plays alongside the terminal against the demo's own agentctl
+# serve: it approves both worker dispatches while the terminal shows the
+# approval popup, then follows the fleet.
+phone:
+  live: true
+  steps:
+    - open: approvals
+    - wait: css:button.btn.primary
+    - sleep: 1500ms
+    - screenshot: approval
+    - tap: css:button.btn.primary
+    - sleep: 2s
+    - wait: css:button.btn.primary
+    - sleep: 1s
+    - tap: css:button.btn.primary
+    - sleep: 1s
+    - open: fleet
+    - wait: Review Rate Limiter PR
+    - sleep: 1s
+    - screenshot: fleet
+
 steps:
   - attach: orch
   - prefix: g
@@ -209,13 +256,22 @@ steps:
     speed: 30ms
   - sleep: 300ms
   - key: Enter
+  - wait: wants to dispatch go-engineer to billing-svc
+  - sleep: 500ms
+  - screenshot: approval-popup
   - wait: pick it up when they report back
   - wait: Brewed for
   - sleep: 1500ms
   - screenshot: dispatched
-  - wait: Orders Rate Limiter
-  - sleep: 3s
-  - screenshot: working
+  - view: limiter
+  - wait: Read 212 lines
+  - wait: FAIL. TestCreateOrderRateLimited
+  - sleep: 800ms
+  - screenshot: worker-fail
+  - wait: Opened PR 64
+  - sleep: 1500ms
+  - screenshot: worker-pass
+  - view: orch
   - wait: Review Rate Limiter PR
   - sleep: 1500ms
   - screenshot: review

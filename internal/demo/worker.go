@@ -54,6 +54,11 @@ func (p *pane) playWorker(s WorkerScript, prompt string) {
 // and the window's PR fields, which is what agentctl reads from a real
 // session.
 func (p *pane) openPR(n int) {
+	if p.spec.Storyboard != "" {
+		// gh sees the PR from now on (unless the script's own `gh pr
+		// create` already opened it).
+		_ = openPRRecord(p.spec.Storyboard, p.spec.Project, n, gitBranch(p.spec.WorkDir), p.spec.Window.Title)
+	}
 	if p.appendLog != nil && p.spec.LogPath != "" && len(p.spec.SessionID) >= 8 {
 		if data, err := (&Transcript{PR: n}).JSONL(p.logMeta(0)); err == nil {
 			p.appendLog(p.spec.LogPath, data)

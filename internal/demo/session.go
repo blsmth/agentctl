@@ -26,6 +26,13 @@ type Manifest struct {
 	Sessions map[string]string      `json:"sessions"` // project -> tmux session
 	Windows  map[string]WindowPlace `json:"windows"`  // window key -> place
 	Selected map[string]string      `json:"selected"` // project -> selected window key
+	// Root and Seeder are the demo root and the seeder binary, for the
+	// tape's view: steps (which run `<seeder> view`).
+	Root   string `json:"root,omitempty"`
+	Seeder string `json:"seeder,omitempty"`
+	// PhoneURL is the live phone's app URL (the demo's real agentctl
+	// serve), when the scene has a live phone.
+	PhoneURL string `json:"phone_url,omitempty"`
 }
 
 // label is the socket label the demo ran on (the default for old manifests).
@@ -91,12 +98,14 @@ func Up(l Layout, s *Scene, opts UpOptions) (*Manifest, error) {
 	if err != nil {
 		return nil, err
 	}
-	if s.Config.Serve {
+	live := s.Phone != nil && s.Phone.Live
+	if s.Config.Serve && !live {
 		if err := startServeStub(l, opts.Self); err != nil {
 			return nil, err
 		}
 	}
-	m := &Manifest{Label: l.Label(), Scene: opts.ScenePath, Sessions: map[string]string{}, Windows: map[string]WindowPlace{}, Selected: map[string]string{}}
+	m := &Manifest{Label: l.Label(), Scene: opts.ScenePath, Sessions: map[string]string{}, Windows: map[string]WindowPlace{},
+		Selected: map[string]string{}, Root: l.Root, Seeder: opts.Self}
 	for _, p := range s.Projects {
 		name, err := startSession(l, t, sock, p.Name)
 		if err != nil {
@@ -119,6 +128,14 @@ func Up(l Layout, s *Scene, opts UpOptions) (*Manifest, error) {
 		}
 	}
 	_, _ = t.Run("kill-session", "-t", tmux.ExactSession(bootSession))
+	if live {
+		if m.PhoneURL, err = startLiveServe(l, sock); err != nil {
+			return nil, err
+		}
+		if err := WriteLivePhone(l, LivePhone{URL: m.PhoneURL}); err != nil {
+			return nil, err
+		}
+	}
 	data, err := json.MarshalIndent(m, "", "  ")
 	if err != nil {
 		return nil, fmt.Errorf("encoding manifest: %w", err)
@@ -171,6 +188,7 @@ func Reset(l Layout, t Tmux) error {
 	if err := t.CheckOwner(); err != nil {
 		return err
 	}
+	stopLiveServe(l)
 	if t.Running() {
 		if _, err := t.Run("kill-server"); err != nil {
 			return fmt.Errorf("stopping demo server: %w", err)
@@ -200,6 +218,7 @@ func Down(l Layout) error {
 	if err := t.CheckOwner(); err != nil {
 		return err
 	}
+	stopLiveServe(l)
 	if t.Running() {
 		if _, err := t.Run("kill-server"); err != nil {
 			return fmt.Errorf("stopping demo server: %w", err)

@@ -22,7 +22,7 @@ terminal:                             # all optional
 config:                               # optional; network, notifications, monitor, titles and metrics are always off
   theme: catppuccin-mocha             # agentctl theme (see `agentctl` theme picker); default: agentctl's default
   dispatch_approval: all              # all (default) | non-review | off
-  serve: true                         # fake a running `agentctl serve` so the hub shows "📱 on" (a stub on a socket in the demo's state dir); default false
+  serve: true                         # fake a running `agentctl serve` so the hub shows "📱 on" (a stub on a socket in the demo's state dir); default false. A live phone (see Phone) runs the real one instead
   statusline_format: rich             # rich | complementary | full | mobile | minimal; default: agentctl's default
   default_agent: go-engineer          # default_agent: what a hub launch (`n` then `a`) uses; a fake ~/.claude/agents/<agent>.md is written for it. Launched windows run a live fake `claude` (start screen, idle row) that never reaches the network; see hub-launch.yaml
   new_window_position: right          # left (agentctl's default) | right; see hub-orchestrate.yaml
@@ -116,6 +116,22 @@ workers:                              # optional: scripts dispatched workers pla
         result: ok
       - say: Opened PR 64.            # the last say is the report the orchestrator receives
 
+prs:                                  # optional: pull requests the demo's fake gh answers for (see Pull requests)
+  - number: 64                        # required
+    project: acme-api                 # required; the repo is acme/<project>
+    title: Add orders rate limiter
+    body: Free text                   # gh pr view
+    branch: agent/x/y                 # head branch; default: the branch it is opened from
+    author: dana-demo                 # GitHub login (default dana-demo)
+    state: open                       # open (default) | merged | closed
+    checks: pass                      # pass (default) | fail | pending | none
+    mergeable: yes                    # yes (default) | no (conflict) | unknown
+    files: [internal/api/ratelimit.go]
+    additions: 131
+    deletions: 2
+    diff: |                           # gh pr diff; default: a header per file
+      ...
+
 steps:                                # one action per step
   - attach: orch                      # attach the vhs client to a window (later attaches switch-client)
   - prefix: g                         # tmux prefix (C-b) then this key
@@ -128,6 +144,7 @@ steps:                                # one action per step
   - wait: agentctl hub                # regexp the screen must match (20s timeout), no slashes
   - screenshot                        # writes <out>.png; later ones <out>-2.png ...
   - screenshot: popup                 # writes <out>-popup.png
+  - view: limiter                     # point the hub's live viewer at a window: a window key or a worker script key (see Storyboards)
   - hide                              # stop recording (gif)
   - show
 ```
@@ -136,13 +153,13 @@ steps:                                # one action per step
 
 A window with `reply:` behaves like an idle Claude Code session waiting for a prompt. Keys sent to its pane echo into the `❯` input box (Backspace deletes, arrows are ignored); Enter submits: the prompt moves into the transcript as a `❯` line and the reply plays. Each entry appears after its `delay` (defaults: 1.5s before the first, 1s before a say, 0.8s before a tool), under a `✻ Thinking… (Ns · esc to interrupt)` spinner that counts up; the turn ends with `✻ Brewed for Ns`. A list of entries is one turn; for more, see Storyboards.
 
-The pane fires the real hooks the way Claude Code does, so the window's row changes live: `hook-user-prompt` on Enter (working), `hook-pre-tool` and, for Bash, `hook-validate-bash` before each tool, `hook-post-tool` (or `hook-post-tool-failure`) after it, and `hook-check-done` at the end (idle, fired while the spinner is still up, then the footer). Each finished entry is appended to the window's JSONL transcript, so the hub's recap and HUD follow the turn. A Bash entry whose command is `agentctl dispatch ...` really runs, from the window's checkout with the demo PATH, once hook-validate-bash allows it: the real dispatch opens a real worker window (the fake `claude`, which shows the prompt and plays the matching worker script, or stays working under a short title cut from the prompt when none matches) with `spawned_by` set, and the call's result line is the command's `Dispatched ...` line. A deny shows `Denied: <reason>` and nothing runs. Every other tool only shows its `result`. Agents named by `--agent`/`-a` in those commands get agent files. Use `--prompt` dispatches: `gh` is stubbed, so `--issue` and `--review-pr` fail. With `dispatch_approval` at its default (`all`) the dispatch waits for the approval popup; set `off` to skip it.
+The pane fires the real hooks the way Claude Code does, so the window's row changes live: `hook-user-prompt` on Enter (working), `hook-pre-tool` and, for Bash, `hook-validate-bash` before each tool, `hook-post-tool` (or `hook-post-tool-failure`) after it, and `hook-check-done` at the end (idle, fired while the spinner is still up, then the footer). Each finished entry is appended to the window's JSONL transcript, so the hub's recap and HUD follow the turn. A Bash entry whose command is `agentctl dispatch ...` really runs, from the window's checkout with the demo PATH, once hook-validate-bash allows it: the real dispatch opens a real worker window (the fake `claude`, which shows the prompt and plays the matching worker script, or stays working under a short title cut from the prompt when none matches) with `spawned_by` set, and the call's result line is the command's `Dispatched ...` line. A deny shows `Denied: <reason>` and nothing runs. A Bash entry whose command starts with `gh` really runs too, against the demo's fake gh (see Pull requests); its result is the command's output unless the entry sets `result`. Every other tool only shows its `result`. Agents named by `--agent`/`-a` in those commands get agent files. Use `--prompt` or `--review-pr` dispatches: the fake gh has no issues, so `--issue` fails. With `dispatch_approval` at the demo's default (`all`) every dispatch, reviews included, waits for the approval popup (`non-review` exempts `--review-pr` reviews by code-reviewer, agentctl's own default); set `off` to skip it, or answer it from a live phone (see Phone).
 
 Reach the pane through the hub's live viewer: open the hub (`prefix: g`), and `key: Enter` on the selected row focuses the viewer, so typed keys go to the agent. Set `new_window_position: right` in such a scene: with the default (`left`) every dispatched window is inserted before the others, and tmux re-syncs the viewer's grouped session by window index, so the viewer (and the hub selection) jumps to another window.
 
 ## Storyboards
 
-A storyboard is a scene that plays a whole multi-agent story with no tokens and no network: an orchestrator dispatches workers, the workers do their work and finish, the orchestrator reacts, and so on. `storyboard.yaml` is the stock one (render it with `just demo-shot storyboard`).
+A storyboard is a scene that plays a whole multi-agent story with no tokens and no network: an orchestrator dispatches workers, the workers do their work and finish, the orchestrator reacts, and so on. `storyboard.yaml` is the stock one (render it with `just demo-shot storyboard`): a live phone approves the two worker dispatches while the terminal shows the popup, `view:` follows the limiter worker through a failing then passing test, the workers open their PRs with `gh pr create`, the orchestrator dispatches `--review-pr 64`, and it merges both PRs with `gh pr merge`.
 
 **Worker scripts.** Each dispatch in a reply really runs and starts the demo's fake `claude` with the dispatch's `--agent`, prompt and working directory. It plays the first `workers:` script whose `agent` matches, and whose `prompt_contains` (any case) and `project` match when set; the project is the `~/code/<project>` the worker's directory (its worktree) is in. The script plays like a reply turn with the real hooks (UserPromptSubmit, PreToolUse, hook-validate-bash, PostToolUse), so the worker's row goes working, then the window gets `title`/`kind` as its short title (titles are off in the demo, so write it the way the title pipeline would), and the turn is appended to the session's JSONL transcript, which the recap, HUD and cost read. At the end the window gets `pr` (its PR link) and the script ends in `end`: `done` fires Stop, which marks a dispatched window done (✓); `idle` fires Stop and then clears done; `blocked` draws `permission` as Claude Code's dialog and fires PreToolUse and the `permission_prompt` Notification, which marks the row blocked. A dispatch no script matches spins working, as in `hub-orchestrate`. Agents named by worker scripts get agent files.
 
@@ -150,7 +167,15 @@ A storyboard is a scene that plays a whole multi-agent story with no tokens and 
 
 **Cross-project dispatch.** `agentctl dispatch --dir ~/code/<other-project> ...` in a reply works as for real: the worktree is cut in the other project, and the window opens in the dispatching window's tmux session (real agentctl creates a dispatched window in the session it was dispatched from, whatever `--dir` says) with `spawned_by` the orchestrator, so the hub shows it under the orchestrator. Set `project:` on its worker script to tell it apart from a same-agent worker in the orchestrator's project.
 
+**Following a worker.** A `view: <key>` step points the hub's live viewer at a window, so the recording can watch a worker read, edit and run its tests, then `view:` back to the orchestrator. The key is a scene window's or a worker script's (a window key wins); for a worker it waits up to 15s for the window its dispatch opened (the fake claude records it under `<root>/storyboard/started/`). The tape runs `agentctl-demo view` from tmux's command prompt while recording is hidden, so the gif cuts straight to the new window; it switches the viewer the way a click on a chrome-bar tab does, and the hub list follows within a second. It needs the hub open with a row shown live, and the target in the viewed project's tmux session (where dispatched workers open, `--dir` ones included); otherwise it shows a tmux message and the viewer stays put.
+
 **Timing.** Every pause is scripted (`delay`), so a storyboard plays the same way each run; the only variable is how long a real dispatch takes to open its window, which `wait:` steps absorb. Wait on text that appears once the moment you want has happened (a hub row title, a turn's say, `Brewed for`) and add a short `sleep:` before a screenshot: the hub polls window state once a second.
+
+## Pull requests
+
+`gh` on the demo PATH is a fake that never reaches the network: it answers from the scene's PRs (`prs:`, plus one per window and worker script `pr:` not listed there, titled after the window or script), kept in `<root>/storyboard/prs.json`. Repositories are `acme/<project>`; with no `--repo`, the project and branch are the working directory's. It answers `gh pr view` (by number, URL or branch, the current branch by default; `--json` with the fields agentctl reads and `--jq .field` paths), `pr checks` (`build`, `lint` and `test`, from `checks`, with gh's exit codes), `pr diff [--name-only]`, `pr list [--state] [--head] [--json]`, `pr create` (opens the PR a worker script declares, else the lowest-numbered unopened one in the project, else the next number from 101; the head is the current branch), `pr merge` (refused when `mergeable: no` or checks fail or are pending; marks the PR merged), `pr review --approve|--request-changes|--comment`, `pr comment`, `pr close`, `pr ready`, `repo view` and `auth status`, and the REST reads behind the hub's CI chip (`gh api repos/acme/<p>/pulls/<n>`, `.../commits/<sha>/check-runs` and `/status`, `user`). Anything else, issues and API writes included, fails with "not faked in the agentctl demo".
+
+A PR a worker script declares (`pr:` on the script) stays invisible to gh until the worker opens it: with its own `gh pr create` entry, or when its script ends. So `agentctl dispatch --review-pr 64` works once the worker has opened PR 64: agentctl fetches it, finds the worker's window by the PR's head branch, and the review dispatches like a real one.
 
 ## Phone
 
@@ -160,16 +185,24 @@ An optional `phone:` block drives the phone web app over the same fleet. `just d
 phone:
   viewport: {width: 393, height: 852, dpr: 3}   # default iPhone 15; width 200-1200, height 300-2400, dpr 1-4
   theme: light                                   # light (default) | dark
+  live: false                                    # true: play alongside the terminal against the real serve (see Live phone)
   steps:                                         # at least one, and at least one screenshot
-    - open: fleet                                # fleet | window:<key> | terminal:<key> | approval:<key>
+    - open: fleet                                # fleet | schedules | approvals | window:<key> | terminal:<key> | approval:<key>
+    - sleep: 1500ms                              # up to 1m
     - tap: Approve                               # visible text, or css:<selector>
     - wait: Do you want to proceed?              # visible text, or css:<selector> (10s)
     - screenshot                                 # or screenshot: <suffix>
 ```
 
+`sleep: 1500ms` pauses (up to 1m). `open: approvals` shows the pending approvals list.
+
 `approval:<key>` needs a window with `approval:` set; only those windows have a remote approval open, and the phone shows them blocked with the pane drawn as it is while agentctl's hook holds the command (no Claude dialog yet). A plain `blocked` window shows Claude Code's permission dialog and has no remote approval. A window's pane text is drawn by the same renderer as the terminal demo (`internal/demo/pane.go`, from its transcript), so `just demo-pane-check` covers both. `terminal:<key>` opens the live terminal route, which the dev server cannot serve (no tmux), so it shows the app's unavailable state.
 
 Mapped to the phone: `agent`, `mode` (dispatched shows as `dispatch`), `state` (done is idle plus done, or the unseen turn-done mark for a bare window), `title` and `kind` (review-pr defaults to `review`), `ticket`/`ticket_title`, `task`/`review_pr`, `pr`, `branch` (not bare), `spawned_by` (the parent/child tree), `model`, `cost_usd`, `ctx_pct`, `since`, `last_tool` (else the transcript's last tool, then its last text), `pending_tool`/`pending_detail`/`permission` (the pane dialog), `approval` (the remote approval and its pane), and from the transcript the recap (away summary, else ticket or task, else title), the prompt and the pane.
+
+### Live phone
+
+With `live: true` the phone steps play during `just demo-shot`, at the same time as the terminal steps, against the real app on the demo world, so a phone step can answer the approval popup the terminal shows mid-story (`storyboard.yaml` does this). `up` starts the real `agentctl serve` from the demo's agentctl, against the demo's own state dir, listening on `127.0.0.1` only (a free port) with `allow_cidrs: [127.0.0.1/32]`, write endpoints on and keep-awake off; it is stopped with the demo (`just demo-stop`, or the next `up`). The seeder pairs one device straight into serve's device store, and the Playwright driver sends its cookie (accepting the demo CA's certificate). The hooks open remote approvals on that serve as they would on a laptop, so an `open: approvals`, `wait: css:button.btn.primary`, `tap: css:button.btn.primary` sequence approves the dispatch the terminal is waiting on, and the popup closes. A live phone waits up to 90s per wait or tap (the story paces it). `approval:<key>` is dev-server only (an approval's ID is not known ahead). `just demo-phone-shot` refuses a live scene. It needs the Playwright install (`just demo-phone-shot hub` once, or `npm ci` in `internal/serve/e2e`); its screenshots are named as above and listed with the terminal's.
 
 No phone equivalent: `schedules` and `scheduled_by` (the phone's `open: schedules` shows the dev server's own demo jobs), `seen`, `turns`, `instance` (rows show the agent), `worktree`/`dirty`, `spinner` (drawn in the pane only), `select`, `projects[].commits/dirty/branch`, `config.*`, `terminal.*`, the per-project `shell` window (the phone fleet has no shell rows) and the pane statusline (it needs the real `agentctl statusline` process).
 
