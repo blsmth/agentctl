@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import {
   SWIPE_REVEAL, canSwipeClose, swipeAxis, swipeCommit, swipeOffset,
   ansiColor, approvalBannerText, approvalConfirm, approvalNeedsConfirm, approvalHash, approvalsForWindow, approvalSummary, buildApprovalRequest,
-  approvalProject, approvalRows, approvalRowText, promptFold, PROMPT_FOLD_LINES, UNPARSED_DISPATCH_WARNING,
+  approvalProject, approvalPromptLabel, approvalRows, approvalRowText, promptFold, PROMPT_FOLD_LINES, UNPARSED_DISPATCH_WARNING,
   DISPATCH_UPLOAD_PATH, buildDispatchRequest, buildShellRequest, canShell, templateFill, templateLabel, templatesPath, choiceLabel, confirmLines, dispatchHash, formatCountdown, launchOptionsPath, modelPicker, normalizePane,
   parseAnsi, parseRoute, removeApproval, resolvedText, secondsLeft, splitPane, upsertApproval, withReceived,
   handleHash, handleApiPath, handleOutcome, windowWho,
@@ -274,6 +274,25 @@ assert.deepEqual(promptFold("x".repeat(PROMPT_FOLD_LINES * 80 + 1)), { lines: 1,
 const unknownDir = { ...apd, details: { ...details, project: "", dir: "", asking_project: "", other_project: false, dir_source: "command changes dir first" } };
 assert.deepEqual(approvalRows(unknownDir)[0], { label: "Project", value: "unknown", detail: "", flag: "command changes dir first" });
 assert.equal(approvalSummary(unknownDir), "orch wants to dispatch general-purpose");
+// An issue dispatch: the issue row (title, labels, closed flag), the spec
+// row, and a prompt label that says what the prompt holds.
+const issueInfo = { title: "Show the issue", state: "OPEN", labels: ["go", "ux"], spec_key: "ticket-427-spec", spec_bytes: 3277, prompt_lines: 84 };
+const api = { ...apd, issue: 427, details: { ...details, mode: "issue #427", issue_info: issueInfo } };
+assert.deepEqual(approvalRows(api).slice(0, 2), [
+  { label: "Issue", value: "#427 Show the issue", detail: "go, ux", flag: "" },
+  { label: "Spec", value: "ticket-427-spec", detail: "3.2 KB injected", flag: "" },
+]);
+assert.equal(approvalPromptLabel(api), "Prompt (issue + spec)");
+const closedIssue = { ...api, details: { ...api.details, issue_info: { title: "Old", state: "CLOSED", truncated: true } } };
+assert.deepEqual(approvalRows(closedIssue)[0], { label: "Issue", value: "#427 Old", detail: "", flag: "closed" });
+assert.equal(approvalPromptLabel(closedIssue), "Prompt (issue, shown truncated)");
+const noIssue = { ...api, details: { ...api.details, issue_info: { unavailable: "timed out after 3s" } } };
+assert.deepEqual(approvalRows(noIssue)[0], { label: "Issue", value: "#427", detail: "details unavailable: timed out after 3s", flag: "" });
+assert.equal(approvalPromptLabel({ ...noIssue, details: { ...noIssue.details, issue_info: { unavailable: "x", spec_key: "ticket-427-spec" } } }), "Prompt (spec only)");
+assert.ok(approvalConfirm(api, "allow").lines[0].includes("issue: #427 Show the issue (go, ux)"));
+assert.equal(approvalPromptLabel(apd), "Prompt");
+assert.equal(approvalPromptLabel({ kind: "cron" }), "Job");
+assert.equal(approvalPromptLabel({ kind: "template" }), "Template");
 console.log("ok: approval helpers");
 
 // Resolved approval text.

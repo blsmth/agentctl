@@ -189,6 +189,7 @@ type ApprovalSpec struct {
 	Session     string `json:"session"`
 	WindowID    string `json:"window_id"`
 	TargetAgent string `json:"target_agent"`
+	Issue       int    `json:"issue"`
 	Prompt      string `json:"prompt"`
 	Command     string `json:"command"`
 	// Details is a dispatch's where/how block.
@@ -209,7 +210,7 @@ func (h *Harness) OpenApproval(spec ApprovalSpec) (string, error) {
 	req := remoteapproval.Request{
 		Op: remoteapproval.OpRequest, ID: id, Kind: spec.Kind, AskingAgent: spec.AskingAgent,
 		Session: spec.Session, WindowID: spec.WindowID, TargetAgent: spec.TargetAgent,
-		Prompt: spec.Prompt, Command: spec.Command, Details: spec.Details, Deadline: time.Now().Add(10 * time.Minute),
+		Issue: spec.Issue, Prompt: spec.Prompt, Command: spec.Command, Details: spec.Details, Deadline: time.Now().Add(10 * time.Minute),
 	}
 	if err := req.Validate(); err != nil {
 		return "", err

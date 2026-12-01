@@ -39,6 +39,7 @@ func WriteWorld(l Layout, s *Scene, fixtures string, now time.Time, self string)
 	steps := []func() error{
 		func() error { return writeHome(l) },
 		func() error { return writeStubs(l, self) },
+		func() error { return writeIssueStub(l, s.Issues) },
 		func() error { return writeConfig(l, s) },
 		func() error { return writeAgents(l, s) },
 		func() error { return writeFile(l.TmuxConf(), []byte(tmuxConf), 0o600) },
@@ -122,6 +123,44 @@ func writeStubs(l Layout, self string) error {
 		}
 	}
 	return nil
+}
+
+// writeIssueStub replaces the failing gh stub with one that answers `gh
+// issue view N ...` from the scene's issues; anything else still fails. No
+// issues: the failing stub stays.
+func writeIssueStub(l Layout, issues []Issue) error {
+	if len(issues) == 0 {
+		return nil
+	}
+	dir := filepath.Join(l.Root, "gh-issues")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	for _, is := range issues {
+		labels := make([]map[string]string, 0, len(is.Labels))
+		for _, n := range is.Labels {
+			labels = append(labels, map[string]string{"name": n})
+		}
+		state := is.State
+		if state == "" {
+			state = "OPEN"
+		}
+		b, err := json.Marshal(map[string]any{"title": is.Title, "body": is.Body, "state": state, "labels": labels})
+		if err != nil {
+			return err
+		}
+		if err := writeFile(filepath.Join(dir, fmt.Sprintf("%d.json", is.Number)), b, 0o600); err != nil {
+			return err
+		}
+	}
+	script := fmt.Sprintf(`#!/bin/sh
+if [ "$1" = issue ] && [ "$2" = view ] && [ -f '%[1]s'/"$3".json ]; then
+  exec cat '%[1]s'/"$3".json
+fi
+echo 'gh: disabled in the agentctl demo' >&2
+exit 1
+`, dir)
+	return writeFile(filepath.Join(l.Bin(), "gh"), []byte(script), 0o755)
 }
 
 // demoConfig is the global config: everything that could reach the network,

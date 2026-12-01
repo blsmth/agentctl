@@ -513,6 +513,33 @@ test("a dispatch approval shows where and how the agent runs, and folds a long p
   expect(actions[0]).toMatchObject({ kind: "approval", id, decision: "allow" });
 });
 
+test("an issue dispatch shows the issue and the prompt the worker gets, as text", async ({ page, control }) => {
+  const title = 'Show the issue <img src=x onerror="document.body.dataset.pwned=1">';
+  const prompt = `## Issue #427: ${title}\n\nBody <b>not bold</b>\n\n## Shared Context\n\n## Context: ticket-427-spec\n\nSpec text.`;
+  const id = await control.openApproval({
+    kind: "dispatch", session: SHOP, window_id: "@14", asking_agent: "brandon", target_agent: "go-engineer", issue: 427, prompt,
+    command: "agentctl dispatch --issue 427 --agent go-engineer",
+    details: {
+      project: "agentctl", dir: "~/code/agentctl", agent: "go-engineer", model: "sonnet", mode: "issue #427", worktree: "worktree", permission_mode: "auto",
+      issue_info: { title, state: "CLOSED", labels: ["go", "ux"], spec_key: "ticket-427-spec", spec_bytes: 3277, prompt_lines: 9 },
+    },
+  });
+  await page.goto(`/#/approvals/${id}`);
+  const card = page.locator("section.approval");
+  const issue = card.locator('.approval-row[data-row="issue"]');
+  await expect(issue.locator(".approval-value")).toHaveText(`#427 ${title}`);
+  await expect(issue.locator(".approval-flag")).toHaveText("closed");
+  await expect(issue.locator(".approval-detail")).toHaveText("go, ux");
+  await expect(card.locator('.approval-row[data-row="spec"]')).toContainText("ticket-427-spec");
+  await expect(card.locator('.approval-row[data-row="spec"]')).toContainText("3.2 KB injected");
+  await expect(card.getByText("Prompt (issue + spec)")).toBeVisible();
+  await expect(card.locator("pre.approval-text").first()).toHaveText(prompt);
+  await expect(card.locator("pre.approval-text").last()).toHaveText("agentctl dispatch --issue 427 --agent go-engineer");
+  await expect(card.locator("img")).toHaveCount(0);
+  expect(await page.evaluate(() => document.body.dataset.pwned)).toBeUndefined();
+  if (process.env.ISSUE_SHOT) await card.screenshot({ path: process.env.ISSUE_SHOT });
+});
+
 test("an unparsed dispatch shows a warning and the raw command, never made-up fields", async ({ page, control }) => {
   const command = [
     "cd internal/hooks && python3 - <<'EOF'",

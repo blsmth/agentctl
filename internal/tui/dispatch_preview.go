@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
@@ -12,6 +11,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/blsmth/agentctl/internal/highlight"
+	"github.com/blsmth/agentctl/internal/issueprompt"
 	"github.com/blsmth/agentctl/internal/remoteapproval"
 	"github.com/blsmth/agentctl/internal/textutil"
 	"github.com/blsmth/agentctl/internal/theme"
@@ -412,6 +412,13 @@ func NewDispatchPreview(agentName, targetAgent string, issue int, prompt, prompt
 		}
 	}
 
+	// An issue dispatch's prompt is GitHub text: clean it again here, as
+	// defense in depth against terminal escapes from an older or odd hook.
+	issuePrompt := issue > 0 && o.details.Issue != nil && prompt != ""
+	if issuePrompt {
+		prompt = issueprompt.Clean(prompt, true)
+	}
+
 	// The collapsible section shows the prompt if available, or the command.
 	rawContent := prompt
 	if rawContent == "" {
@@ -439,6 +446,12 @@ func NewDispatchPreview(agentName, targetAgent string, issue int, prompt, prompt
 		} else {
 			renderedContent = h
 		}
+	}
+
+	// The raw view of an issue prompt leads with the command, so the
+	// command stays one keypress away.
+	if issuePrompt {
+		rawContent = "$ " + command + "\n\n" + prompt
 	}
 
 	// Calculate viewport height from the RENDERED content — glamour/highlight
@@ -744,8 +757,93 @@ func (m DispatchPreviewModel) toggleText() string {
 		toggleLabel = "View template"
 	}
 	lineCount := strings.Count(m.rawContent, "\n") + 1
-	return dpToggleStyle.Render(toggleIcon+" "+toggleLabel) + " " +
-		dpDimStyle.Render(fmt.Sprintf("(%d lines)", lineCount))
+	head := dpToggleStyle.Render(toggleIcon + " " + toggleLabel)
+	info := m.issueInfo()
+	if info == nil || m.prompt == "" {
+		return head + " " + dpDimStyle.Render(fmt.Sprintf("(%d lines)", lineCount))
+	}
+	return head + " " + m.issueToggleSuffix(info, lipgloss.Width(head)+1)
+}
+
+// issueToggleSuffix is the toggle line's suffix for an issue prompt: what
+// the prompt holds and its length, then the injected spec and a truncation
+// note while they fit on the line (used cells are taken already).
+func (m DispatchPreviewModel) issueToggleSuffix(info *remoteapproval.IssueInfo, used int) string {
+	what := "issue"
+	switch {
+	case info.Unavailable != "" && info.SpecKey != "":
+		what = "spec only"
+	case info.SpecKey != "":
+		what = "issue + spec"
+	}
+	lines := info.PromptLines
+	if lines == 0 {
+		lines = strings.Count(m.prompt, "\n") + 1
+	}
+	segs := []dpSeg{{fmt.Sprintf("(%s, %d lines)", what, lines), dpDimStyle}}
+	if info.SpecKey != "" {
+		segs = append(segs, dpSeg{fmt.Sprintf("  spec: %s (%s)", info.SpecKey, issueprompt.FormatSize(info.SpecBytes)), dpSkyStyle})
+	}
+	if info.Truncated {
+		segs = append(segs, dpSeg{"  shown truncated", dpWarnStyle})
+	}
+	var b strings.Builder
+	left := m.effectiveContentWidth() - used
+	for i, sg := range segs {
+		w := lipgloss.Width(sg.text)
+		if w > left {
+			if i == 0 {
+				b.WriteString(sg.style.Render(textutil.Truncate(sg.text, max(left, 1), "…")))
+			}
+			break
+		}
+		b.WriteString(sg.style.Render(sg.text))
+		left -= w
+	}
+	return b.String()
+}
+
+// issueInfo is the fetched issue of an issue dispatch, or nil.
+func (m DispatchPreviewModel) issueInfo() *remoteapproval.IssueInfo {
+	if m.isBash() || m.isCron() || m.isTemplate() || m.isUnparsed() || m.issue <= 0 {
+		return nil
+	}
+	return m.details.Issue
+}
+
+// issueRow renders the Issue row on one line: "#N title", then "closed"
+// when it is, then the labels, cut from the end to fit. A closed issue's
+// title is dimmed. Without details the number alone is shown, as before.
+func (m DispatchPreviewModel) issueRow() string {
+	num := fmt.Sprintf("#%d", m.issue)
+	info := m.issueInfo()
+	avail := m.effectiveContentWidth() - dpLabelWidth
+	if info == nil {
+		return dpSkyStyle.Render(textutil.Truncate(num, avail, "…"))
+	}
+	segs := []dpSeg{{num, dpSkyStyle}}
+	if info.Unavailable != "" {
+		segs = append(segs, dpSeg{" (issue details unavailable: " + issueprompt.Clean(info.Unavailable, false) + ")", dpDimStyle})
+		return fitSegs(segs, avail)
+	}
+	titleStyle := dpBodyStyle
+	if info.Closed() {
+		titleStyle = dpDimStyle
+	}
+	if t := issueprompt.Clean(info.Title, false); t != "" {
+		segs = append(segs, dpSeg{" " + t, titleStyle})
+	}
+	if info.Closed() {
+		segs = append(segs, dpSeg{" · closed", dpWarnStyle})
+	}
+	if len(info.Labels) > 0 {
+		labels := make([]string, len(info.Labels))
+		for i, l := range info.Labels {
+			labels[i] = issueprompt.Clean(l, false)
+		}
+		segs = append(segs, dpSeg{" · " + strings.Join(labels, ", "), dpDimStyle})
+	}
+	return fitSegs(segs, avail)
 }
 
 // clickArmed reports whether the arming delay since opening has elapsed.
@@ -863,7 +961,7 @@ func (m DispatchPreviewModel) metadataLines() []string {
 	case m.reviewPR > 0:
 		lines = append(lines, dpLabelStyle.Render("Review PR")+dpSkyStyle.Render(m.rowSummary()))
 	case m.issue > 0:
-		lines = append(lines, dpLabelStyle.Render("Issue")+dpSkyStyle.Render(m.rowSummary()))
+		lines = append(lines, dpLabelStyle.Render("Issue")+m.issueRow())
 	case m.template.Name != "":
 		lines = append(lines, dpLabelStyle.Render("Template")+dpSkyStyle.Render(m.template.Name))
 	case m.promptKey != "":
@@ -991,9 +1089,10 @@ func fitSegs(segs []dpSeg, width int) string {
 		if left <= 0 {
 			break
 		}
-		t := textutil.Truncate(s.text, left, "…")
+		// Cell widths, not runes: an emoji or CJK title takes two cells.
+		t := ansi.Truncate(s.text, left, "…")
 		b.WriteString(s.style.Render(t))
-		left -= utf8.RuneCountInString(t)
+		left -= ansi.StringWidth(t)
 	}
 	return b.String()
 }

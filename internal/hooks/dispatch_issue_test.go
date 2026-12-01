@@ -1,0 +1,349 @@
+package hooks
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"os/exec"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/blsmth/agentctl/internal/config"
+	ctxstore "github.com/blsmth/agentctl/internal/context"
+)
+
+// ghCall records one stubbed gh invocation.
+type ghCall struct {
+	dir  string
+	args []string
+}
+
+// stubGhIssue replaces ghIssueView with fn and records every call.
+func stubGhIssue(t *testing.T, fn func(ctx context.Context) ([]byte, error)) *[]ghCall {
+	t.Helper()
+	calls := new([]ghCall)
+	orig := ghIssueView
+	ghIssueView = func(ctx context.Context, dir string, args []string) ([]byte, error) {
+		*calls = append(*calls, ghCall{dir, args})
+		return fn(ctx)
+	}
+	t.Cleanup(func() { ghIssueView = orig })
+	return calls
+}
+
+// stubTicketSpec makes ticketSpec return e (ok when e.Key is set).
+func stubTicketSpec(t *testing.T, e ctxstore.Entry) {
+	t.Helper()
+	orig := ticketSpec
+	ticketSpec = func(n int) (ctxstore.Entry, bool, error) {
+		if e.Key == "" || e.Key != ctxstore.TicketSpecKey(n) {
+			return ctxstore.Entry{}, false, nil
+		}
+		return e, true, nil
+	}
+	t.Cleanup(func() { ticketSpec = orig })
+}
+
+func issueJSON(t *testing.T, title, body, state string, labels ...string) []byte {
+	t.Helper()
+	v := map[string]any{"title": title, "body": body, "state": state}
+	var ls []map[string]string
+	for _, l := range labels {
+		ls = append(ls, map[string]string{"name": l})
+	}
+	v["labels"] = ls
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// crossContextCfg is a config whose agent "x" has cross_context on or off
+// (every other agent gets the default, on).
+func crossContextCfg(on bool) *config.Config {
+	return &config.Config{Agents: map[string]config.AgentConfig{"x": {CrossContext: on}}}
+}
+
+func TestResolveIssuePreview_Success(t *testing.T) {
+	calls := stubGhIssue(t, func(context.Context) ([]byte, error) {
+		return issueJSON(t, "\x1b]0;pwned\x07Show the \x1b[31missue\x1b[0m", "Body line\x1b[2J\nsecond", "OPEN", "go", "\x1b[1mbug"), nil
+	})
+	stubTicketSpec(t, ctxstore.Entry{Key: "ticket-427-spec", Agent: "orch", Content: "Spec text."})
+
+	p := resolveIssuePreview(crossContextCfg(true), "agentctl dispatch --issue 427 --agent go-engineer", "/repo", 427, "go-engineer")
+	if p.Info.Unavailable != "" {
+		t.Fatalf("Unavailable = %q", p.Info.Unavailable)
+	}
+	if p.Info.Title != "Show the issue" || p.Info.State != "OPEN" || !slices.Equal(p.Info.Labels, []string{"go", "bug"}) {
+		t.Errorf("Info = %+v", p.Info)
+	}
+	if p.Info.SpecKey != "ticket-427-spec" || p.Info.SpecBytes != len("Spec text.") {
+		t.Errorf("spec = %q %d", p.Info.SpecKey, p.Info.SpecBytes)
+	}
+	want := "## Issue #427: Show the issue\n\nBody line\nsecond\n\n## Shared Context\n\n## Context: ticket-427-spec (from orch)\n\nSpec text."
+	if p.Prompt != want {
+		t.Errorf("Prompt =\n%q\nwant\n%q", p.Prompt, want)
+	}
+	if strings.ContainsAny(p.Prompt, "\x1b\x07") {
+		t.Errorf("control characters survived: %q", p.Prompt)
+	}
+	if p.Info.PromptLines != strings.Count(want, "\n")+1 || p.Info.Truncated {
+		t.Errorf("lines %d truncated %v", p.Info.PromptLines, p.Info.Truncated)
+	}
+	if len(*calls) != 1 {
+		t.Fatalf("gh calls = %d", len(*calls))
+	}
+	c := (*calls)[0]
+	if c.dir != "/repo" || !slices.Equal(c.args, []string{"issue", "view", "427", "--json", "title,body,state,labels"}) {
+		t.Errorf("gh call = %+v", c)
+	}
+}
+
+func TestResolveIssuePreview_Spec(t *testing.T) {
+	stubGhIssue(t, func(context.Context) ([]byte, error) { return issueJSON(t, "T", "B", "OPEN"), nil })
+	tests := []struct {
+		name     string
+		spec     ctxstore.Entry
+		cross    bool
+		wantSpec bool
+	}{
+		{"absent", ctxstore.Entry{}, true, false},
+		{"present", ctxstore.Entry{Key: "ticket-9-spec", Content: "S"}, true, true},
+		{"other issue's spec", ctxstore.Entry{Key: "ticket-10-spec", Content: "S"}, true, false},
+		{"cross_context off", ctxstore.Entry{Key: "ticket-9-spec", Content: "S"}, false, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			stubTicketSpec(t, tt.spec)
+			p := resolveIssuePreview(crossContextCfg(tt.cross), "agentctl dispatch --issue 9 -a x", "/r", 9, "x")
+			if got := p.Info.SpecKey != ""; got != tt.wantSpec {
+				t.Errorf("SpecKey = %q, want spec %v", p.Info.SpecKey, tt.wantSpec)
+			}
+			if got := strings.Contains(p.Prompt, "## Shared Context"); got != tt.wantSpec {
+				t.Errorf("prompt has spec = %v, want %v:\n%s", got, tt.wantSpec, p.Prompt)
+			}
+		})
+	}
+}
+
+func TestResolveIssuePreview_FailsSoft(t *testing.T) {
+	t.Run("gh error", func(t *testing.T) {
+		stubGhIssue(t, func(context.Context) ([]byte, error) {
+			return nil, &exec.ExitError{Stderr: []byte("GraphQL: Could not resolve to an issue\x1b[31m with the number of 427.\nmore")}
+		})
+		stubTicketSpec(t, ctxstore.Entry{})
+		p := resolveIssuePreview(crossContextCfg(true), "agentctl dispatch --issue 427", "/r", 427, "go-engineer")
+		if p.Info.Unavailable != "GraphQL: Could not resolve to an issue with the number of 427." {
+			t.Errorf("Unavailable = %q", p.Info.Unavailable)
+		}
+		if p.Prompt != "" || p.Info.Title != "" {
+			t.Errorf("prompt %q title %q, want none", p.Prompt, p.Info.Title)
+		}
+	})
+	t.Run("timeout", func(t *testing.T) {
+		orig := issueFetchTimeout
+		issueFetchTimeout = 20 * time.Millisecond
+		t.Cleanup(func() { issueFetchTimeout = orig })
+		stubGhIssue(t, func(ctx context.Context) ([]byte, error) {
+			<-ctx.Done()
+			return nil, ctx.Err()
+		})
+		stubTicketSpec(t, ctxstore.Entry{Key: "ticket-5-spec", Content: "still shown"})
+		start := time.Now()
+		p := resolveIssuePreview(crossContextCfg(true), "agentctl dispatch --issue 5", "/r", 5, "go-engineer")
+		if time.Since(start) > 2*time.Second {
+			t.Errorf("fetch not bounded: %s", time.Since(start))
+		}
+		if p.Info.Unavailable != "timed out after 20ms" {
+			t.Errorf("Unavailable = %q", p.Info.Unavailable)
+		}
+		// The spec is injected whether or not GitHub answered.
+		if !strings.Contains(p.Prompt, "still shown") || p.Info.SpecKey != "ticket-5-spec" {
+			t.Errorf("spec missing: %q", p.Prompt)
+		}
+	})
+	t.Run("bad json", func(t *testing.T) {
+		stubGhIssue(t, func(context.Context) ([]byte, error) { return []byte("nope"), nil })
+		stubTicketSpec(t, ctxstore.Entry{})
+		p := resolveIssuePreview(crossContextCfg(true), "agentctl dispatch --issue 5", "/r", 5, "")
+		if !strings.HasPrefix(p.Info.Unavailable, "parsing gh output") {
+			t.Errorf("Unavailable = %q", p.Info.Unavailable)
+		}
+	})
+}
+
+func TestResolveIssuePreview_Cap(t *testing.T) {
+	stubGhIssue(t, func(context.Context) ([]byte, error) {
+		return issueJSON(t, "Big", strings.Repeat("line of body text\n", 3000), "OPEN"), nil
+	})
+	stubTicketSpec(t, ctxstore.Entry{})
+	p := resolveIssuePreview(crossContextCfg(true), "agentctl dispatch --issue 1", "/r", 1, "x")
+	if !p.Info.Truncated || !strings.Contains(p.Prompt, "truncated:") {
+		t.Errorf("not truncated: %d bytes", len(p.Prompt))
+	}
+	if len(p.Prompt) > issuePromptMaxBytes+100 {
+		t.Errorf("prompt %d bytes, cap %d", len(p.Prompt), issuePromptMaxBytes)
+	}
+	if p.Info.PromptLines < 3000 {
+		t.Errorf("PromptLines = %d, want the uncapped count", p.Info.PromptLines)
+	}
+}
+
+func TestIssueRepoTarget(t *testing.T) {
+	home, _ := os.UserHomeDir()
+	tests := []struct {
+		name     string
+		command  string
+		wantRepo string
+		wantDir  string
+		wantErr  string
+	}{
+		{"cwd", "agentctl dispatch --issue 5", "", "/work", ""},
+		{"dir flag", "agentctl dispatch --issue 5 --dir /other/repo", "", "/other/repo", ""},
+		{"dir inline", "agentctl dispatch --issue 5 --dir=/other/repo", "", "/other/repo", ""},
+		{"relative dir", "agentctl dispatch --issue 5 --dir sub", "", "/work/sub", ""},
+		{"home dir", "agentctl dispatch --issue 5 --dir ~/code/x", "", home + "/code/x", ""},
+		{"repo flag wins", "agentctl dispatch --issue 5 --dir /x --repo acme/widgets", "acme/widgets", "", ""},
+		{"bad repo", "agentctl dispatch --issue 5 --repo 'a b'", "", "", "invalid --repo"},
+		{"cd first", "cd /tmp && agentctl dispatch --issue 5", "", "", dirChangedFirst},
+		{"cd first with abs dir", "cd /tmp && agentctl dispatch --issue 5 --dir /abs", "", "/abs", ""},
+		{"expanding dir", `agentctl dispatch --issue 5 --dir "$HOME/x"`, "", "", "not a literal"},
+		{"prompt mentioning --dir", `agentctl dispatch --issue 5 --agent a --repo acme/w`, "acme/w", "", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			repo, dir, err := issueRepoTarget(tt.command, "/work")
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("err = %v, want %q", err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if repo != tt.wantRepo || dir != tt.wantDir {
+				t.Errorf("got (%q, %q), want (%q, %q)", repo, dir, tt.wantRepo, tt.wantDir)
+			}
+		})
+	}
+}
+
+// TestResolveIssuePreview_DirRepo pins that the fetch runs against --dir's
+// repo (or --repo), not the hook's cwd.
+func TestResolveIssuePreview_DirRepo(t *testing.T) {
+	calls := stubGhIssue(t, func(context.Context) ([]byte, error) { return issueJSON(t, "T", "B", "OPEN"), nil })
+	stubTicketSpec(t, ctxstore.Entry{})
+	resolveIssuePreview(nil, "agentctl dispatch --issue 3 --dir /elsewhere", "/asking", 3, "a")
+	resolveIssuePreview(nil, "agentctl dispatch --issue 3 --repo acme/w", "/asking", 3, "a")
+	if len(*calls) != 2 {
+		t.Fatalf("calls = %d", len(*calls))
+	}
+	if (*calls)[0].dir != "/elsewhere" || slices.Contains((*calls)[0].args, "--repo") {
+		t.Errorf("--dir call = %+v", (*calls)[0])
+	}
+	if (*calls)[1].dir != "" || !slices.Contains((*calls)[1].args, "acme/w") {
+		t.Errorf("--repo call = %+v", (*calls)[1])
+	}
+}
+
+// readPopupArgs reads the args file the gate wrote for the popup.
+func readPopupArgs(t *testing.T, path string) DispatchPreviewArgs {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var args DispatchPreviewArgs
+	if err := json.Unmarshal(data, &args); err != nil {
+		t.Fatal(err)
+	}
+	return args
+}
+
+func TestDispatchPreviewGate_IssuePreview(t *testing.T) {
+	t.Setenv("TMUX", "/tmp/fake-tmux-socket")
+	t.Setenv("AGENTCTL_SESSION_ID", "sess-issue-preview")
+	command := "agentctl dispatch --issue 427 --agent go-engineer"
+	removeDispatchLockForTest(t, command)
+	stubGhIssue(t, func(context.Context) ([]byte, error) {
+		return issueJSON(t, "Show the issue", "Do the thing.", "OPEN", "go"), nil
+	})
+	stubTicketSpec(t, ctxstore.Entry{})
+
+	var args DispatchPreviewArgs
+	withFakeDispatchPopupRunner(t, func(_, _ int, argsFile string) error {
+		args = readPopupArgs(t, argsFile)
+		return nil
+	})
+	approved, decided, deny := dispatchPreviewGate("orch", command, t.TempDir())
+	if !approved || !decided || deny != "" {
+		t.Fatalf("got (%v, %v, %q)", approved, decided, deny)
+	}
+	if args.Details.Issue == nil || args.Details.Issue.Title != "Show the issue" {
+		t.Fatalf("Details.Issue = %+v", args.Details.Issue)
+	}
+	if !strings.HasPrefix(args.Prompt, "## Issue #427: Show the issue\n\nDo the thing.") {
+		t.Errorf("Prompt = %q", args.Prompt)
+	}
+	if args.Command != command {
+		t.Errorf("Command = %q", args.Command)
+	}
+}
+
+// TestDispatchPreviewGate_IssueFetchFailureStillAsks pins that a failed
+// fetch neither denies nor approves: the popup opens and its verdict wins.
+func TestDispatchPreviewGate_IssueFetchFailureStillAsks(t *testing.T) {
+	for _, verdict := range []string{"allow", "deny"} {
+		t.Run(verdict, func(t *testing.T) {
+			t.Setenv("TMUX", "/tmp/fake-tmux-socket")
+			t.Setenv("AGENTCTL_SESSION_ID", "sess-issue-fail-"+verdict)
+			command := "agentctl dispatch --issue 428 --agent go-engineer"
+			removeDispatchLockForTest(t, command)
+			stubGhIssue(t, func(context.Context) ([]byte, error) { return nil, errors.New("offline") })
+			stubTicketSpec(t, ctxstore.Entry{})
+
+			var args DispatchPreviewArgs
+			called := withFakeDispatchPopupRunner(t, func(_, _ int, argsFile string) error {
+				args = readPopupArgs(t, argsFile)
+				if verdict == "deny" {
+					return exitError1(t)
+				}
+				return nil
+			})
+			approved, decided, deny := dispatchPreviewGate("orch", command, t.TempDir())
+			if !*called || !decided || deny != "" {
+				t.Fatalf("called %v decided %v deny %q", *called, decided, deny)
+			}
+			if approved != (verdict == "allow") {
+				t.Errorf("approved = %v for %s", approved, verdict)
+			}
+			if args.Details.Issue == nil || args.Details.Issue.Unavailable != "offline" {
+				t.Errorf("Details.Issue = %+v", args.Details.Issue)
+			}
+		})
+	}
+}
+
+// TestDispatchPreviewGate_NoIssueNoFetch pins that only --issue dispatches
+// reach GitHub.
+func TestDispatchPreviewGate_NoIssueNoFetch(t *testing.T) {
+	t.Setenv("TMUX", "/tmp/fake-tmux-socket")
+	t.Setenv("AGENTCTL_SESSION_ID", "sess-issue-none")
+	command := "agentctl dispatch --prompt hello --agent go-engineer"
+	removeDispatchLockForTest(t, command)
+	calls := stubGhIssue(t, func(context.Context) ([]byte, error) { return nil, errors.New("unused") })
+	var args DispatchPreviewArgs
+	withFakeDispatchPopupRunner(t, func(_, _ int, argsFile string) error {
+		args = readPopupArgs(t, argsFile)
+		return nil
+	})
+	dispatchPreviewGate("orch", command, t.TempDir())
+	if len(*calls) != 0 || args.Details.Issue != nil || args.Prompt != "hello" {
+		t.Errorf("calls %d issue %+v prompt %q", len(*calls), args.Details.Issue, args.Prompt)
+	}
+}

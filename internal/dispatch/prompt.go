@@ -7,6 +7,7 @@ import (
 	"time"
 
 	ctxstore "github.com/blsmth/agentctl/internal/context"
+	"github.com/blsmth/agentctl/internal/issueprompt"
 	"github.com/blsmth/agentctl/internal/logging"
 	"github.com/blsmth/agentctl/internal/tui"
 	"github.com/blsmth/agentctl/internal/worktree"
@@ -291,18 +292,15 @@ func isTicketSpec(key string, ticket int) bool {
 
 // contextSection renders the ticket spec under "## Shared Context".
 func contextSection(req Request, entries []ctxstore.Entry) string {
-	formatted := make([]string, 0, len(entries))
 	totalBytes := 0
 	for _, e := range entries {
-		f := ctxstore.Format(e)
-		formatted = append(formatted, f)
-		totalBytes += len(f)
+		totalBytes += len(ctxstore.Format(e))
 	}
 	// Byte count, not just entry count, is the point: a count alone cannot
 	// reveal a 276KB payload -- that's exactly how the unscoped-broadcast
 	// bug went unnoticed for months.
 	logging.Log("dispatch: injected ticket spec (%d bytes) for %s", totalBytes, req.AgentName)
-	return "## Shared Context\n\n" + strings.Join(formatted, "\n\n---\n\n")
+	return issueprompt.SpecSection(entries)
 }
 
 // taskBlock is the first message's task: the issue (with its ticket spec),
@@ -311,7 +309,7 @@ func contextSection(req Request, entries []ctxstore.Entry) string {
 func taskBlock(req Request, spec modeSpec, specs []ctxstore.Entry) string {
 	var parts []string
 	if spec.IncludeTicketBody && req.Ticket > 0 {
-		parts = append(parts, fmt.Sprintf("## Issue #%d: %s\n\n%s", req.Ticket, req.TicketTitle, req.TicketBody))
+		parts = append(parts, issueprompt.Section(req.Ticket, req.TicketTitle, req.TicketBody))
 	}
 	if len(specs) > 0 {
 		parts = append(parts, contextSection(req, specs))

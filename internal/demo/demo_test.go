@@ -572,3 +572,36 @@ func TestPaneMarkersOfFakePane(t *testing.T) {
 		t.Errorf("MarkerDiff = %v, %v", onlyReal, onlyFake)
 	}
 }
+
+// TestWriteIssueStub pins the gh stub: `gh issue view N` answers a scene
+// issue, anything else (another issue, another command) still fails.
+func TestWriteIssueStub(t *testing.T) {
+	l, err := NewLayout(filepath.Join(t.TempDir(), "agentctl-demo"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(l.Bin(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	issues := []Issue{{Number: 427, Title: "Show the issue", Body: "Body.", Labels: []string{"go"}}}
+	if err := writeIssueStub(l, issues); err != nil {
+		t.Fatal(err)
+	}
+	gh := filepath.Join(l.Bin(), "gh")
+	out, err := exec.Command(gh, "issue", "view", "427", "--json", "title,body,state,labels").Output()
+	if err != nil {
+		t.Fatalf("issue view: %v", err)
+	}
+	var got map[string]any
+	if err := json.Unmarshal(out, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got["title"] != "Show the issue" || got["state"] != "OPEN" {
+		t.Errorf("issue = %s", out)
+	}
+	for _, args := range [][]string{{"issue", "view", "1"}, {"repo", "view"}} {
+		if err := exec.Command(gh, args...).Run(); err == nil {
+			t.Errorf("gh %v succeeded, want the disabled stub", args)
+		}
+	}
+}

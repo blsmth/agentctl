@@ -1947,6 +1947,15 @@ export function approvalRows(a) {
     add("Agent", d.agent);
     return rows;
   }
+  // The issue a `dispatch --issue N` works on (details.issue_info): its
+  // title, labels and a flag when it is closed, or why it could not be read.
+  const iss = d.issue_info;
+  if (iss) {
+    const num = a.issue ? `#${a.issue}` : "issue";
+    if (iss.unavailable) add("Issue", num, `details unavailable: ${iss.unavailable}`);
+    else add("Issue", iss.title ? `${num} ${iss.title}` : num, (iss.labels || []).join(", "), String(iss.state || "").toLowerCase() === "closed" ? "closed" : "");
+    if (iss.spec_key) add("Spec", iss.spec_key, `${formatBytes(iss.spec_bytes || 0)} injected`);
+  }
   if (d.project) add("Project", d.project, d.dir, d.other_project ? `not ${d.asking_project || "the asking project"}` : "");
   // A cwd the command changes before dispatching: the project is not known.
   else if (d.dir_source) add("Project", "unknown", "", d.dir_source);
@@ -1964,6 +1973,20 @@ export function approvalRows(a) {
 export function approvalRowText(r) {
   const extra = [r.detail, r.flag ? `⚠ ${r.flag}` : ""].filter(Boolean).join(" · ");
   return `${r.label.toLowerCase()}: ${r.value}${extra ? ` (${extra})` : ""}`;
+}
+
+/**
+ * approvalPromptLabel labels an approval's prompt block. An issue dispatch's
+ * prompt is the issue and its ticket spec as the worker gets them, so the
+ * label says so, and says when the text shown was cut.
+ */
+export function approvalPromptLabel(a) {
+  if (a.kind === "cron") return "Job";
+  if (a.kind === "template") return "Template";
+  const iss = a.kind === "dispatch" ? a.details?.issue_info : null;
+  if (!iss) return "Prompt";
+  const what = iss.unavailable && iss.spec_key ? "spec only" : iss.spec_key ? "issue + spec" : "issue";
+  return `Prompt (${what}${iss.truncated ? ", shown truncated" : ""})`;
 }
 
 /** PROMPT_FOLD_LINES is how many lines a long prompt shows before "Show all". */
