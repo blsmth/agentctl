@@ -425,7 +425,8 @@ type hubViewState struct {
 	Sort string `json:"sort,omitempty"`
 	// Shells shows the plain shell rows (hidden by default).
 	Shells bool `json:"shells,omitempty"`
-	// Closed shows the Closed section (hidden by default).
+	// Closed is the Closed view instead of the Active one (the default). Old
+	// files recorded the appended Closed section under the same key.
 	Closed bool `json:"closed,omitempty"`
 	// SchedTabs is the projects (resolved project dirs) whose group shows
 	// its Schedules tab; any other group shows Sessions. SchedOtherOpen
@@ -526,8 +527,9 @@ func (m *FleetModel) applyViewState(s hubViewState) {
 	m.sortRecent = s.Sort == sortRecentKey
 	m.showShells = s.Shells
 	m.showClosed = s.Closed
+	m.closedLimit = fleetClosedPage
 	if !m.showClosed {
-		m.closed = nil
+		m.closed, m.closedLoaded, m.activeSel = nil, false, nil
 	}
 	m.schedTabs = nil
 	for _, key := range s.SchedTabs {

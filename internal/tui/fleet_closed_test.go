@@ -2,6 +2,8 @@ package tui
 
 import (
 	"encoding/json"
+	"fmt"
+	"slices"
 	"os"
 	"path/filepath"
 	"strings"
@@ -88,15 +90,17 @@ func closedModel(t *testing.T) FleetModel {
 	return m
 }
 
-// closedKeys is lineKeys plus the Closed section's lines.
+// closedKeys is lineKeys plus the Closed view's lines.
 func closedKeys(m FleetModel) []string {
 	var out []string
 	for _, l := range m.lines {
 		switch l.kind {
 		case fleetLineClosedLabel:
-			out = append(out, "CL:"+l.group.Project)
+			out = append(out, "L:"+l.label)
 		case fleetLineClosed:
 			out = append(out, "C:"+l.closed.WindowID)
+		case fleetLineClosedMore:
+			out = append(out, "MORE:"+l.label)
 		case fleetLineHeader:
 			out = append(out, "H:"+l.group.Session)
 		case fleetLineRow:
@@ -113,24 +117,41 @@ func toggleClosedOn(t *testing.T, m FleetModel) FleetModel {
 	next, _ := m.Update(tea.KeyPressMsg{Code: 'C', Text: fleetClosedKey})
 	m = next.(FleetModel)
 	if !m.showClosed {
-		t.Fatal("toggle did not show the Closed section")
+		t.Fatal("C did not switch to the Closed view")
 	}
+	return loadClosed(t, m)
+}
+
+// loadClosed runs the ledger read the Closed view schedules.
+func loadClosed(t *testing.T, m FleetModel) FleetModel {
+	t.Helper()
 	cmd := m.closedLoadCmd()
 	if cmd == nil {
-		t.Fatal("no ledger read while shown")
+		t.Fatal("no ledger read in the Closed view")
 	}
-	next, _ = m.Update(cmd())
+	next, _ := m.Update(cmd())
 	return next.(FleetModel)
 }
 
-func TestClosedToggleRendersSection(t *testing.T) {
+// manyClosed is n records, record 0 the newest, in a scrambled ledger order.
+func manyClosed(n int) []closedlog.Record {
+	now := time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
+	recs := make([]closedlog.Record, n)
+	for i := range recs {
+		recs[i] = closedlog.Record{ClosedAt: now.Add(-time.Duration(i+1) * time.Minute), WindowID: fmt.Sprintf("@%d", 100+i), Session: "agentctl-p1", ProjectDir: "/x/p1", Instance: fmt.Sprintf("agent-%d", i), SessionID: fmt.Sprintf("u%d", i)}
+	}
+	slices.Reverse(recs)
+	return recs
+}
+
+func TestClosedViewReplacesActiveList(t *testing.T) {
 	f := newClosedFixture(t, closedRecs(t))
 	m := closedModel(t)
 	if m.closedLoadCmd() != nil {
-		t.Fatal("ledger read while the section is hidden")
+		t.Fatal("ledger read in the Active view")
 	}
 	m = toggleClosedOn(t, m)
-	want := "H:s1 R:a - CL: CL:p1 C:@5 C:@7 CL:p2 C:@6"
+	want := "C:@5 C:@6 C:@7"
 	if got := strings.Join(closedKeys(m), " "); got != want {
 		t.Errorf("lines = %q, want %q", got, want)
 	}
@@ -138,45 +159,188 @@ func TestClosedToggleRendersSection(t *testing.T) {
 		t.Errorf("loads = %d", f.loads)
 	}
 	out := ansi.Strip(m.renderList())
-	for _, s := range []string{"Closed (3)", fleetClosedGlyph + " go-engineer-2", "Fix log", "closed 2h ago"} {
+	t.Logf("closed view:\n%s", out)
+	for _, s := range []string{fleetClosedGlyph + " Fix login", "p1", "#1", "closed 2h ago"} {
 		if !strings.Contains(out, s) {
 			t.Errorf("list missing %q:\n%s", s, out)
 		}
 	}
-	for i := range m.lines {
-		if w := lipgloss.Width(m.renderLine(i, 80)); w > 80 {
-			t.Errorf("line %d is %d wide", i, w)
+	if strings.Contains(out, "Closed (") || strings.Contains(out, "s1") {
+		t.Errorf("old section or live rows still drawn:\n%s", out)
+	}
+	for _, w := range []int{80, 40, 24} {
+		for i := range m.lines {
+			if got := lipgloss.Width(m.renderLine(i, w)); got > w {
+				t.Errorf("width %d: line %d is %d wide", w, i, got)
+			}
 		}
 	}
 	if s := m.viewState(); !s.Closed {
-		t.Error("view state does not record the toggle")
+		t.Error("view state does not record the view")
 	}
 
-	// Off again: the section and the cached records go.
+	// Back to Active: the live list returns and the cached records go.
 	next, _ := m.Update(tea.KeyPressMsg{Code: 'C', Text: fleetClosedKey})
 	m = next.(FleetModel)
 	if got := strings.Join(closedKeys(m), " "); got != "H:s1 R:a" {
-		t.Errorf("lines after hiding = %q", got)
+		t.Errorf("lines after switching back = %q", got)
 	}
 	if m.closedLoadCmd() != nil {
-		t.Error("ledger read after hiding")
+		t.Error("ledger read in the Active view")
+	}
+	if s := m.viewState(); s.Closed {
+		t.Error("view state still Closed")
 	}
 }
 
-func TestClosedSectionEmptyLedger(t *testing.T) {
+func TestClosedViewEmptyLedger(t *testing.T) {
 	newClosedFixture(t, nil)
 	m := toggleClosedOn(t, closedModel(t))
-	if got := strings.Join(closedKeys(m), " "); got != "H:s1 R:a - CL:" {
+	if got := strings.Join(closedKeys(m), " "); got != "L:no closed sessions" {
 		t.Errorf("lines = %q", got)
 	}
-	if !strings.Contains(ansi.Strip(m.renderList()), "none in the last 7 days") {
-		t.Error("empty section not labelled")
+	if !strings.Contains(ansi.Strip(m.renderList()), "no closed sessions") {
+		t.Error("empty view not labelled")
 	}
-	// The trailing label is never a cursor stop.
-	m.moveCursor(1)
-	m.moveCursor(1)
-	if l := m.lines[m.splitPane.Cursor()]; !l.selectable() {
-		t.Errorf("cursor rests on a %v line", l.kind)
+	m.moveCursor(1) // nothing selectable: must not panic or wander
+	if m.selectedClosed() != nil {
+		t.Error("a closed row is selected")
+	}
+}
+
+func TestClosedViewLimitAndShowMore(t *testing.T) {
+	newClosedFixture(t, manyClosed(25))
+	m := toggleClosedOn(t, closedModel(t))
+	keys := closedKeys(m)
+	if len(keys) != 11 || keys[0] != "C:@100" || keys[9] != "C:@109" || keys[10] != "MORE:show 10 more" {
+		t.Fatalf("first page = %v", keys)
+	}
+	if !strings.Contains(ansi.Strip(m.renderList()), "show 10 more") {
+		t.Error("show more line not drawn")
+	}
+	t.Run("m key", func(t *testing.T) {
+		n, _ := m.Update(tea.KeyPressMsg{Code: 'm', Text: "m"})
+		got := n.(FleetModel)
+		keys := closedKeys(got)
+		if len(keys) != 21 || keys[20] != "MORE:show 5 more" {
+			t.Fatalf("after m = %v", keys)
+		}
+		if r := got.selectedClosed(); r == nil || r.WindowID != "@110" {
+			t.Errorf("cursor not on the first new row: %+v", r)
+		}
+		n, _ = got.Update(tea.KeyPressMsg{Code: 'm', Text: "m"})
+		keys = closedKeys(n.(FleetModel))
+		if len(keys) != 25 || strings.HasPrefix(keys[len(keys)-1], "MORE") {
+			t.Errorf("last page = %v (show more must hide when nothing is left)", keys)
+		}
+	})
+	t.Run("enter on the line", func(t *testing.T) {
+		m := m
+		m.selectLine(10)
+		n, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+		if got := len(closedKeys(n.(FleetModel))); got != 21 {
+			t.Errorf("lines after enter = %d", got)
+		}
+	})
+	t.Run("click", func(t *testing.T) {
+		y := m.fleetListTop() + 10
+		n := clickAt(t, m, 4, y)
+		if got := len(closedKeys(n)); got != 21 {
+			t.Errorf("lines after click = %d", got)
+		}
+	})
+	t.Run("exactly one page hides it", func(t *testing.T) {
+		newClosedFixture(t, manyClosed(10))
+		m := toggleClosedOn(t, closedModel(t))
+		if keys := closedKeys(m); len(keys) != 10 {
+			t.Errorf("lines = %v", keys)
+		}
+	})
+}
+
+func TestClosedViewSelectorKeyAndClick(t *testing.T) {
+	newClosedFixture(t, closedRecs(t))
+	m := closedModel(t)
+	m.termWidth = 120
+	m.liveLeft = 0 // the whole 120 columns: room for anything
+	l := m.titleLayout(m.contentWidth())
+	if l.views[0][1] == 0 || l.views[1][1] == 0 {
+		t.Fatalf("selector missing at width 120: %+v (%q)", l.views, ansi.Strip(l.line))
+	}
+	if got := ansi.Strip(l.line); !strings.Contains(got, "Active | Closed") {
+		t.Errorf("title = %q", got)
+	}
+	// Click Closed, then Active.
+	m = clickAt(t, m, l.views[1][0], 0)
+	if !m.showClosed {
+		t.Fatal("click on Closed did not switch")
+	}
+	m = loadClosed(t, m)
+	if got := strings.Join(closedKeys(m), " "); got != "C:@5 C:@6 C:@7" {
+		t.Errorf("lines = %q", got)
+	}
+	l = m.titleLayout(m.contentWidth())
+	m = clickAt(t, m, l.views[0][0], 0)
+	if m.showClosed || strings.Join(closedKeys(m), " ") != "H:s1 R:a" {
+		t.Errorf("click on Active: closed=%v lines=%v", m.showClosed, closedKeys(m))
+	}
+	// Narrow panes drop the selector; C still works.
+	for _, w := range []int{40, 24} {
+		if l := m.titleLayout(w); l.views != [2][2]int{} {
+			t.Errorf("width %d keeps the selector: %+v", w, l.views)
+		}
+	}
+}
+
+func TestClosedViewRestoresActiveSelection(t *testing.T) {
+	newClosedFixture(t, closedRecs(t))
+	m := closedModel(t)
+	b := testRow("b", "s1", "idle", "")
+	b.WindowID = "@2"
+	m.groups[0].Rows = append(m.groups[0].Rows, b)
+	m.rebuildLines()
+	for i, l := range m.lines {
+		if l.kind == fleetLineRow && l.row.Name == "b" {
+			m.selectLine(i)
+		}
+	}
+	if m.selWindowID != "@2" {
+		t.Fatalf("setup: selected %q", m.selWindowID)
+	}
+	m = toggleClosedOn(t, m)
+	selectClosed(t, &m, "@6")
+	next, _ := m.Update(tea.KeyPressMsg{Code: 'C', Text: fleetClosedKey})
+	m = next.(FleetModel)
+	if r := m.selectedRow(); r == nil || r.WindowID != "@2" {
+		t.Errorf("selection after switching back = %+v", r)
+	}
+}
+
+func TestClosedViewSearch(t *testing.T) {
+	newClosedFixture(t, closedRecs(t))
+	m := toggleClosedOn(t, closedModel(t))
+	m = searchFor(t, m, "reviewer")
+	if got := strings.Join(closedKeys(m), " "); got != "C:@6" {
+		t.Errorf("filtered = %q", got)
+	}
+	m, _ = pressCode(m, tea.KeyEscape)
+	m = searchFor(t, m, "zzzz-nothing")
+	for _, l := range m.lines {
+		if l.kind == fleetLineClosed {
+			t.Errorf("row %s survived a non-matching search", l.closed.WindowID)
+		}
+	}
+}
+
+func TestClosedViewFooterHints(t *testing.T) {
+	newClosedFixture(t, closedRecs(t))
+	m := toggleClosedOn(t, closedModel(t))
+	var keys []string
+	for _, h := range m.footerHints() {
+		keys = append(keys, h.key)
+	}
+	if got := strings.Join(keys, " "); got != "⏎ p m C ?" {
+		t.Errorf("hints = %q", got)
 	}
 }
 
@@ -295,7 +459,7 @@ func TestClosedRowMenuResumes(t *testing.T) {
 	}
 }
 
-func TestClosedViewStateAndHelp(t *testing.T) {
+func TestClosedViewPersistence(t *testing.T) {
 	for _, shown := range []bool{false, true} {
 		m := newFleetModel()
 		m.showClosed = shown
@@ -313,13 +477,22 @@ func TestClosedViewStateAndHelp(t *testing.T) {
 			t.Errorf("round trip of closed=%v gave %v (%s)", shown, back.showClosed, data)
 		}
 	}
-	found := false
-	for _, it := range fleetHelpItems() {
-		if it.keys == fleetClosedKey && it.action == fleetClosedKey {
-			found = true
-		}
+	// An old file's closed:true opens the Closed view; a missing key is Active.
+	if s, ok := parseHubView([]byte(`{"closed":true,"focus":true}`)); !ok || !s.Closed {
+		t.Errorf("old closed:true file = %+v ok=%v", s, ok)
 	}
-	if !found {
-		t.Errorf("? reference lacks %q", fleetClosedKey)
+	if s, ok := parseHubView([]byte(`{"focus":true}`)); !ok || s.Closed {
+		t.Errorf("file without closed = %+v ok=%v", s, ok)
+	}
+	for _, key := range []string{fleetClosedKey, fleetClosedMoreKey} {
+		found := false
+		for _, it := range fleetHelpItems() {
+			if it.keys == key && it.action == key {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("? reference lacks %q", key)
+		}
 	}
 }

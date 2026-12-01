@@ -75,6 +75,15 @@ var fleetNewHints = []fleetHint{
 	{"esc", "cancel"},
 }
 
+// fleetClosedHints are the footer's hints in the Closed view.
+var fleetClosedHints = []fleetHint{
+	{"⏎", "resume"},
+	{"p", "PR"},
+	{fleetClosedMoreKey, "more"},
+	{fleetClosedKey, "active"},
+	{"?", "more"},
+}
+
 const fleetHintSep = " · "
 
 func renderHint(h fleetHint) string {
@@ -180,6 +189,8 @@ func (m FleetModel) footerHints() []fleetHint {
 		hints = m.schedHints()
 	case m.selectedArtLine() != nil:
 		hints = m.artifactHints(*m.selectedArtLine())
+	case m.showClosed:
+		hints = fleetClosedHints
 	}
 	return hints
 }
@@ -230,7 +241,8 @@ func fleetHelpItems() []fleetHelpItem {
 		{fleetSearchKey, "search (⏎ keep, esc clear)", fleetSearchKey},
 		{fleetArtifactKey, "open newest ◆ artifact", fleetArtifactKey},
 		{fleetShellsKey, "shells", fleetShellsKey},
-		{fleetClosedKey, "closed agents", fleetClosedKey},
+		{fleetClosedKey, "Active / Closed view", fleetClosedKey},
+		{fleetClosedMoreKey, "Closed view: show 10 more", fleetClosedMoreKey},
 		{fleetSchedulesKey, "Sessions / Schedules / Artifacts tab (project)", fleetSchedulesKey},
 		{"⏎/p/x", "artifact row: open in browser / pin / delete", ""},
 		{"e/space/g/d/x", "schedule row: edit/pause/run/dup/delete", ""},
