@@ -125,6 +125,49 @@ thead th>span{font-weight:650;min-height:var(--tap)}
 code{font-family:var(--mono);font-size:.9em}
 pre{font-family:var(--mono);font-size:.85rem;margin:0;padding:12px 14px;overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:var(--r);overflow-wrap:normal;white-space:pre}
 
+/* code block: the pre styling above, plus a language label, optional line numbers and diff colours */
+.codefig{margin:0;position:relative}
+.codefig .lang{position:absolute;top:6px;right:10px;z-index:1;font-size:.7rem;line-height:1;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);pointer-events:none}
+.codefig:has(.lang) pre{padding-top:22px}
+pre.code code{font-size:inherit}
+pre.code .ln.add{color:var(--good);background:color-mix(in srgb,var(--good) 12%,transparent)}
+pre.code .ln.del{color:var(--bad);background:color-mix(in srgb,var(--bad) 12%,transparent)}
+pre.code.numbered{counter-reset:ln}
+pre.code.numbered .ln::before{counter-increment:ln;content:counter(ln);display:inline-block;min-width:2.5em;margin-right:1em;text-align:right;color:var(--muted);user-select:none}
+
+/* steps: a numbered procedure; the numbers are CSS counters, so they survive page breaks */
+ol.steps{list-style:none;margin:0;padding:0;counter-reset:step}
+ol.steps>li{counter-increment:step;position:relative;padding:0 0 16px 40px;min-width:0}
+ol.steps>li::before{content:counter(step);position:absolute;left:0;top:0;width:28px;height:28px;border-radius:50%;border:2px solid var(--accent);color:var(--accent);font-weight:650;font-size:.85rem;display:flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums}
+ol.steps>li>b{display:block}
+ol.steps>li>p{margin:.25em 0}
+ol.steps>li>pre{margin-top:8px}
+
+/* checklist: glyph + colour by meaning, plus the status word, so it reads in greyscale */
+ul.checklist{list-style:none;margin:0;padding:0}
+ul.checklist>li{display:flex;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}
+ul.checklist>li:last-child{border-bottom:0}
+ul.checklist .glyph{flex:none;width:1.4em;text-align:center;font-weight:700;color:var(--muted)}
+ul.checklist .glyph.good{color:var(--good)}
+ul.checklist .glyph.bad{color:var(--bad)}
+ul.checklist .body{min-width:0}
+ul.checklist .meta{color:var(--muted);font-size:.8rem}
+ul.checklist li.st-done .text{color:var(--muted)}
+ul.checklist li.st-skipped .text{color:var(--muted);text-decoration:line-through}
+ul.checklist li.st-blocked .meta{color:var(--bad);font-weight:600}
+
+/* facts: label/value pairs, two columns wide, one on a phone */
+dl.facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 24px;margin:0}
+dl.facts .fact{padding:6px 0;border-bottom:1px solid var(--line);min-width:0}
+dl.facts dt{color:var(--muted);font-size:.8rem}
+dl.facts dd{margin:0;font-variant-numeric:tabular-nums}
+@media(max-width:600px){dl.facts{grid-template-columns:minmax(0,1fr)}}
+
+/* quote */
+blockquote.quote{margin:0;padding:10px 16px;border-left:4px solid var(--accent);background:var(--card);border-radius:0 var(--r) var(--r) 0}
+blockquote.quote p{margin:0;font-size:1.05rem;white-space:pre-line}
+blockquote.quote footer{margin-top:.5em;color:var(--muted);font-size:.875rem}
+
 /* details / summary */
 details{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:0 14px}
 details>summary{min-height:var(--tap);display:flex;align-items:center;cursor:pointer;font-weight:600}
@@ -198,7 +241,7 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
   main{max-width:none;padding:0}
   h1,h2,h3{break-after:avoid}
   .block>h2{break-after:avoid}
-  .card,.kpi,.callout,.opt,.reco,.chart-box,.chart-note,.error-card,.diagram,.figure,.figure img,details,pre,.timeline li,.badge{break-inside:avoid}
+  .card,.kpi,.callout,.opt,.reco,.chart-box,.chart-note,.error-card,.diagram,.figure,.figure img,details,pre,.timeline li,.badge,ol.steps>li,ul.checklist>li,dl.facts .fact,blockquote.quote{break-inside:avoid}
   .block-chart .card{break-inside:avoid}
   .kpis{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
   .options{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
@@ -217,6 +260,9 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
   td{min-width:0;overflow-wrap:anywhere}
   th button.sort::after{content:none}
   pre{overflow:visible;white-space:pre-wrap;overflow-wrap:anywhere}
+  /* a code block taller than a page may split; its lines wrap and are never clipped */
+  pre.code{break-inside:auto}
+  pre.code .ln{break-inside:avoid}
   .diagram{overflow:visible}
   .diagram svg,.chart-box canvas{max-width:100%}
   a{color:inherit}
@@ -256,6 +302,7 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
   var TONES = ["info", "good", "warn", "bad"];
   var TYPES = ["number", "percent", "currency", "duration", "date", "datetime", "text", "status"];
   var UNKNOWN = "unknown";
+  var CHECK_STATUSES = ["done", "todo", "blocked", "skipped"];
 
   // ---- pinned CDN libraries (loaded only when a block needs them) ----
   var LIBS = {
@@ -435,6 +482,24 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
       images: S({ t: "arr", of: { src: { t: "imgsrc", req: 1 }, alt: { t: "str", req: 1 }, caption: { t: "str" } } }),
       caption: S({ t: "str" }), width: S({ t: "enum", v: ["full", "wide", "narrow"] })
     },
+    code: {
+      title: S({ t: "str" }),
+      code: S({ t: "str", req: 1 }), language: S({ t: "str" }), caption: S({ t: "str" }), line_numbers: S({ t: "bool" })
+    },
+    steps: {
+      title: S({ t: "str" }),
+      items: S({ t: "arr", req: 1, of: { title: { t: "str", req: 1 }, text: { t: "str" }, code: { t: "str" } } })
+    },
+    checklist: {
+      title: S({ t: "str" }),
+      items: S({ t: "arr", req: 1, of: {
+        text: { t: "str", req: 1 }, status: { t: "enum", v: CHECK_STATUSES }, owner: { t: "str" }, due: { t: "isodate" } } })
+    },
+    facts: {
+      title: S({ t: "str" }),
+      items: S({ t: "arr", req: 1, of: { label: { t: "str", req: 1 }, value: { t: "strnum", req: 1, nul: 1 } } })
+    },
+    quote: { title: S({ t: "str" }), text: S({ t: "str", req: 1 }), attribution: S({ t: "str" }) },
     html: { title: S({ t: "str" }), html: S({ t: "str", req: 1 }) },
     sources: {
       title: S({ t: "str" }),
@@ -818,6 +883,88 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
       }
     });
     s.append(box);
+    return s;
+  };
+
+  // a code block: a <pre> (the kit's pre styling) with optional language label, line numbers and diff colouring
+  function codePre(source, opts) {
+    var pre = h("pre", "code" + (opts.lineNumbers ? " numbered" : "")), code = h("code");
+    var lines = source.replace(/\n$/, "").split("\n");
+    lines.forEach(function (line, i) {
+      var cls = "ln";
+      if (opts.language === "diff") {
+        if (/^\+(?!\+\+ )/.test(line)) cls += " add";
+        else if (/^-(?!-- )/.test(line)) cls += " del";
+      }
+      var row = h("span", cls, line);
+      row.append(doc.createTextNode(i < lines.length - 1 ? "\n" : ""));
+      code.append(row);
+    });
+    pre.append(code);
+    return pre;
+  }
+
+  R.code = function (b) {
+    var s = section(b, "code"), fig = h("figure", "codefig");
+    if (b.language) fig.append(h("div", "lang", b.language));
+    fig.append(codePre(b.code, { language: b.language, lineNumbers: b.line_numbers }));
+    s.append(fig);
+    if (b.caption) s.append(h("p", "chart-note", b.caption));
+    return s;
+  };
+
+  R.steps = function (b) {
+    var s = section(b, "steps"), ol = h("ol", "steps");
+    b.items.forEach(function (it) {
+      var li = h("li");
+      li.append(h("b", "", it.title));
+      if (it.text) li.append(h("p", "", it.text));
+      if (it.code) li.append(codePre(it.code, {}));
+      ol.append(li);
+    });
+    s.append(ol);
+    return s;
+  };
+
+  var CHECK_GLYPHS = { done: "✓", todo: "○", blocked: "✕", skipped: "–" };
+  var CHECK_TONES = { done: "good", todo: "", blocked: "bad", skipped: "muted" };
+  R.checklist = function (b) {
+    var s = section(b, "checklist"), ul = h("ul", "checklist");
+    b.items.forEach(function (it) {
+      var st = it.status || "todo";
+      var li = h("li", "st-" + st);
+      var g = h("span", "glyph " + CHECK_TONES[st], CHECK_GLYPHS[st]);
+      g.setAttribute("aria-hidden", "true");
+      var body = h("div", "body");
+      body.append(h("span", "text", it.text));
+      if (st === "todo") body.append(h("span", "sr", " (to do)"));
+      var meta = [it.owner ? "Owner: " + it.owner : "", it.due ? "Due " + fmt.date(it.due) : "", st === "todo" ? "" : st].filter(Boolean).join(" · ");
+      if (meta) body.append(h("div", "meta", meta));
+      li.append(g, body);
+      ul.append(li);
+    });
+    s.append(ul);
+    return s;
+  };
+
+  R.facts = function (b) {
+    var s = section(b, "facts"), dl = h("dl", "facts");
+    b.items.forEach(function (it) {
+      var row = h("div", "fact");
+      row.append(h("dt", "", it.label));
+      var dd = h("dd", isNil(it.value) ? "unknown" : "", fmt.number(it.value));
+      row.append(dd);
+      dl.append(row);
+    });
+    s.append(dl);
+    return s;
+  };
+
+  R.quote = function (b) {
+    var s = section(b, "quote"), bq = h("blockquote", "quote");
+    bq.append(h("p", "", b.text));
+    if (b.attribution) bq.append(h("footer", "", "— " + b.attribution));
+    s.append(bq);
     return s;
   };
 

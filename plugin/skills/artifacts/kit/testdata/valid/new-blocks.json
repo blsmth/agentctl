@@ -1,0 +1,9 @@
+{"kind":"comparison","title":"Runbook","blocks":[
+{"type":"code","title":"Patch","code":"- old line\n+ new line\n context","language":"diff","caption":"The fix","line_numbers":true},
+{"type":"code","code":"echo \"<b>hi</b>\""},
+{"type":"steps","title":"Deploy","items":[{"title":"Build","text":"Run the build.","code":"make build"},{"title":"Ship"}]},
+{"type":"checklist","title":"Next","items":[{"text":"Rotate keys","status":"done","owner":"sam","due":"2026-12-01"},{"text":"Write postmortem"},{"text":"Fix CI","status":"blocked","due":"2026-12-05T09:00:00Z"},{"text":"Old idea","status":"skipped"},{"text":"Ping","status":"todo"}]},
+{"type":"facts","title":"Environment","items":[{"label":"Region","value":"eu-west-1"},{"label":"Replicas","value":3},{"label":"Owner","value":null}]},
+{"type":"quote","title":"Client","text":"It was down for an hour.","attribution":"Ops lead, 2026-11-24"},
+{"type":"quote","text":"Bare quote."}
+]}

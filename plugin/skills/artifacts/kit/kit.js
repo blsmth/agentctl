@@ -6,6 +6,7 @@
   var TONES = ["info", "good", "warn", "bad"];
   var TYPES = ["number", "percent", "currency", "duration", "date", "datetime", "text", "status"];
   var UNKNOWN = "unknown";
+  var CHECK_STATUSES = ["done", "todo", "blocked", "skipped"];
 
   // ---- pinned CDN libraries (loaded only when a block needs them) ----
   var LIBS = {
@@ -185,6 +186,24 @@
       images: S({ t: "arr", of: { src: { t: "imgsrc", req: 1 }, alt: { t: "str", req: 1 }, caption: { t: "str" } } }),
       caption: S({ t: "str" }), width: S({ t: "enum", v: ["full", "wide", "narrow"] })
     },
+    code: {
+      title: S({ t: "str" }),
+      code: S({ t: "str", req: 1 }), language: S({ t: "str" }), caption: S({ t: "str" }), line_numbers: S({ t: "bool" })
+    },
+    steps: {
+      title: S({ t: "str" }),
+      items: S({ t: "arr", req: 1, of: { title: { t: "str", req: 1 }, text: { t: "str" }, code: { t: "str" } } })
+    },
+    checklist: {
+      title: S({ t: "str" }),
+      items: S({ t: "arr", req: 1, of: {
+        text: { t: "str", req: 1 }, status: { t: "enum", v: CHECK_STATUSES }, owner: { t: "str" }, due: { t: "isodate" } } })
+    },
+    facts: {
+      title: S({ t: "str" }),
+      items: S({ t: "arr", req: 1, of: { label: { t: "str", req: 1 }, value: { t: "strnum", req: 1, nul: 1 } } })
+    },
+    quote: { title: S({ t: "str" }), text: S({ t: "str", req: 1 }), attribution: S({ t: "str" }) },
     html: { title: S({ t: "str" }), html: S({ t: "str", req: 1 }) },
     sources: {
       title: S({ t: "str" }),
@@ -568,6 +587,88 @@
       }
     });
     s.append(box);
+    return s;
+  };
+
+  // a code block: a <pre> (the kit's pre styling) with optional language label, line numbers and diff colouring
+  function codePre(source, opts) {
+    var pre = h("pre", "code" + (opts.lineNumbers ? " numbered" : "")), code = h("code");
+    var lines = source.replace(/\n$/, "").split("\n");
+    lines.forEach(function (line, i) {
+      var cls = "ln";
+      if (opts.language === "diff") {
+        if (/^\+(?!\+\+ )/.test(line)) cls += " add";
+        else if (/^-(?!-- )/.test(line)) cls += " del";
+      }
+      var row = h("span", cls, line);
+      row.append(doc.createTextNode(i < lines.length - 1 ? "\n" : ""));
+      code.append(row);
+    });
+    pre.append(code);
+    return pre;
+  }
+
+  R.code = function (b) {
+    var s = section(b, "code"), fig = h("figure", "codefig");
+    if (b.language) fig.append(h("div", "lang", b.language));
+    fig.append(codePre(b.code, { language: b.language, lineNumbers: b.line_numbers }));
+    s.append(fig);
+    if (b.caption) s.append(h("p", "chart-note", b.caption));
+    return s;
+  };
+
+  R.steps = function (b) {
+    var s = section(b, "steps"), ol = h("ol", "steps");
+    b.items.forEach(function (it) {
+      var li = h("li");
+      li.append(h("b", "", it.title));
+      if (it.text) li.append(h("p", "", it.text));
+      if (it.code) li.append(codePre(it.code, {}));
+      ol.append(li);
+    });
+    s.append(ol);
+    return s;
+  };
+
+  var CHECK_GLYPHS = { done: "✓", todo: "○", blocked: "✕", skipped: "–" };
+  var CHECK_TONES = { done: "good", todo: "", blocked: "bad", skipped: "muted" };
+  R.checklist = function (b) {
+    var s = section(b, "checklist"), ul = h("ul", "checklist");
+    b.items.forEach(function (it) {
+      var st = it.status || "todo";
+      var li = h("li", "st-" + st);
+      var g = h("span", "glyph " + CHECK_TONES[st], CHECK_GLYPHS[st]);
+      g.setAttribute("aria-hidden", "true");
+      var body = h("div", "body");
+      body.append(h("span", "text", it.text));
+      if (st === "todo") body.append(h("span", "sr", " (to do)"));
+      var meta = [it.owner ? "Owner: " + it.owner : "", it.due ? "Due " + fmt.date(it.due) : "", st === "todo" ? "" : st].filter(Boolean).join(" · ");
+      if (meta) body.append(h("div", "meta", meta));
+      li.append(g, body);
+      ul.append(li);
+    });
+    s.append(ul);
+    return s;
+  };
+
+  R.facts = function (b) {
+    var s = section(b, "facts"), dl = h("dl", "facts");
+    b.items.forEach(function (it) {
+      var row = h("div", "fact");
+      row.append(h("dt", "", it.label));
+      var dd = h("dd", isNil(it.value) ? "unknown" : "", fmt.number(it.value));
+      row.append(dd);
+      dl.append(row);
+    });
+    s.append(dl);
+    return s;
+  };
+
+  R.quote = function (b) {
+    var s = section(b, "quote"), bq = h("blockquote", "quote");
+    bq.append(h("p", "", b.text));
+    if (b.attribution) bq.append(h("footer", "", "— " + b.attribution));
+    s.append(bq);
     return s;
   };
 

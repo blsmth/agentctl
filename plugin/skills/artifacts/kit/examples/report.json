@@ -34,6 +34,23 @@
       {"endpoint": "POST /tax/quote", "status": "failed", "p95": 0.14, "share": 12.2, "cost": 1480, "seen": "2026-11-22"},
       {"endpoint": "GET /orders", "status": "ok", "p95": null, "share": 12.3, "cost": null, "seen": "2026-11-21"}
     ], "sort_by": "p95", "sort_dir": "desc", "note": "Unknown means the metric was not collected."},
+    {"type": "steps", "title": "Roll out the cache", "items": [
+      {"title": "Enable the cache in staging", "text": "Set the TTL to 5 minutes.", "code": "kubectl set env deploy/checkout TAX_CACHE_TTL=300"},
+      {"title": "Compare p95 against the SLO", "code": "- p95: 480 ms\n+ p95: 330 ms", "text": "Run the load test again and read the diff."},
+      {"title": "Roll out to production"}
+    ]},
+    {"type": "code", "title": "Cache key", "language": "go", "line_numbers": true, "caption": "Keyed by region so tax rates never cross borders.",
+     "code": "func key(region, sku string) string {\n\treturn region + \":\" + sku\n}"},
+    {"type": "facts", "title": "Environment", "items": [
+      {"label": "Cluster", "value": "prod-eu-1"}, {"label": "Replicas", "value": 6},
+      {"label": "Cache TTL", "value": "5 min"}, {"label": "On call", "value": null}
+    ]},
+    {"type": "checklist", "title": "Next steps", "items": [
+      {"text": "Ship the cache", "status": "done", "owner": "Sam", "due": "2026-11-26"},
+      {"text": "Confirm p95 on production traffic", "owner": "Priya", "due": "2026-11-30"},
+      {"text": "Raise the SLO review", "status": "blocked", "owner": "Alex"}
+    ]},
+    {"type": "quote", "text": "Checkout felt slow all week.", "attribution": "Support ticket, 2026-11-20"},
     {"type": "sources", "items": [
       {"label": "Grafana, checkout-api latency dashboard", "url": "https://grafana.example.com/d/checkout", "note": "p95, 1-23 Nov"},
       {"label": "Deploy log for 14 Nov", "note": "internal"},

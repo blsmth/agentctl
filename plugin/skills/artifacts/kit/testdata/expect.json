@@ -40,5 +40,16 @@
   "image-bad-scheme": {"path": "blocks[0].src"},
   "image-svg-data": {"path": "blocks[0].src"},
   "report-without-sources": {"path": "blocks", "go_only": true},
-  "dashboard-without-sources": {"path": "blocks", "go_only": true}
+  "dashboard-without-sources": {"path": "blocks", "go_only": true},
+  "code-missing-code": {"path": "blocks[0].code"},
+  "code-line-numbers-not-bool": {"path": "blocks[0].line_numbers"},
+  "steps-missing-title": {"path": "blocks[0].items[0].title"},
+  "steps-empty-items": {"path": "blocks[0].items"},
+  "checklist-bad-status": {"path": "blocks[3].items[1].status"},
+  "checklist-missing-text": {"path": "blocks[0].items[0].text"},
+  "checklist-bad-due": {"path": "blocks[0].items[0].due"},
+  "facts-missing-value": {"path": "blocks[0].items[0].value"},
+  "facts-bad-value": {"path": "blocks[0].items[0].value"},
+  "quote-missing-text": {"path": "blocks[0].text"},
+  "quote-unknown-field": {"path": "blocks[0].source"}
 }
