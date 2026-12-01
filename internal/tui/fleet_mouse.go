@@ -36,6 +36,7 @@ const (
 	fleetClickOpenArt                             // an artifact row: open it in the browser
 	fleetClickCount                               // a header's count slot: toggle that state filter
 	fleetClickClosedMore                          // a Closed tab's "show more" line
+	fleetClickResume                              // a closed row's "⏎ resume" button
 )
 
 // fleetListTop returns the screen row where the list (or sidebar) begins: the
@@ -216,7 +217,12 @@ func (m FleetModel) buttonDecision(x, y int, button tea.MouseButton) (idx int, a
 			return idx, fleetClickNewSched
 		}
 		return idx, fleetClickSelect
-	case fleetLinePlaceholder, fleetLineClosed:
+	case fleetLineClosed:
+		if sub == 0 && m.onClosedButton(idx, x) {
+			return idx, fleetClickResume
+		}
+		return idx, fleetClickSelect
+	case fleetLinePlaceholder:
 		return idx, fleetClickSelect
 	case fleetLineClosedMore:
 		return idx, fleetClickClosedMore
@@ -381,6 +387,10 @@ func (m FleetModel) handleClickBody(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 		m.selectLine(idx)
 		m.closedMore()
 		return m, nil
+	case fleetClickResume:
+		m.closeMenu()
+		m.selectLine(idx)
+		return m, m.resumeClosed(m.lines[idx].closed)
 	case fleetClickOpenArt:
 		m.closeMenu()
 		m.selectLine(idx)
@@ -482,6 +492,8 @@ const (
 	fleetHoverTabArts                      // a group header's Artifacts tab
 	fleetHoverTabClosed                    // a group header's Closed tab
 	fleetHoverArt                          // an artifact row
+	fleetHoverClosed                       // a closed row outside its resume button
+	fleetHoverClosedBtn                    // a closed row's resume button
 )
 
 // fleetHover is the hover target: a line index plus the region on it. The zero
@@ -543,6 +555,11 @@ func (m FleetModel) hoverAt(x, y int) fleetHover {
 		return fleetHover{line: idx, reg: fleetHoverBody}
 	case fleetLineArtifact:
 		return fleetHover{line: idx, reg: fleetHoverArt}
+	case fleetLineClosed:
+		if sub == 0 && m.closedButtonAt(idx, x) {
+			return fleetHover{line: idx, reg: fleetHoverClosedBtn}
+		}
+		return fleetHover{line: idx, reg: fleetHoverClosed}
 	}
 	return fleetHover{}
 }

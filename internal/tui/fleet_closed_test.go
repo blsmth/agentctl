@@ -804,11 +804,11 @@ func TestClosedRowNarrowDropsPR(t *testing.T) {
 	m = openClosedTab(t, m, "s1")
 	selectClosed(t, &m, "@5")
 	idx := m.splitPane.Cursor()
-	narrow := ansi.Strip(m.renderLine(idx, 40))
+	narrow := ansi.Strip(renderClosedRow(m.lines[idx], true, 40, closedBtnState{}))
 	if !strings.Contains(narrow, "#1") || !strings.Contains(narrow, "2h") {
 		t.Errorf("narrow row = %q", narrow)
 	}
-	tiny := ansi.Strip(m.renderLine(idx, 22))
+	tiny := ansi.Strip(renderClosedRow(m.lines[idx], true, 22, closedBtnState{}))
 	if strings.Contains(tiny, "#1") || !strings.Contains(tiny, "2h") {
 		t.Errorf("tiny row = %q", tiny)
 	}
@@ -1060,5 +1060,175 @@ func TestGroupHeaderNeverOverflowsOrClipsRightSide(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// closedBtnLine is the screen row of the closed line with windowID, and the
+// rendered row.
+func closedBtnLine(t *testing.T, m FleetModel, windowID string) (y, idx int) {
+	t.Helper()
+	for i, l := range m.lines {
+		if l.kind == fleetLineClosed && l.closed.WindowID == windowID {
+			row := 0
+			for j := m.scrollOffset; j < i; j++ {
+				row += m.lineHeight(j, m.listColWidth())
+			}
+			return m.fleetListTop() + row, i
+		}
+	}
+	t.Fatalf("no closed line %s", windowID)
+	return 0, 0
+}
+
+func closedBtnX(t *testing.T, m FleetModel, idx int) int {
+	t.Helper()
+	l := m.lines[idx]
+	sp := closedButtonSpan(l, m.resuming[l.closed.Key()], m.listColWidth())
+	if sp[1] == 0 {
+		t.Fatal("no button span")
+	}
+	return sp[0]
+}
+
+func TestClosedResumeButtonDrawnOnSelectedOrHovered(t *testing.T) {
+	_, m, _, _ := closedSetup(t)
+	m = openClosedTab(t, m, "s1")
+	selectClosed(t, &m, "@5")
+	_, sel := closedBtnLine(t, m, "@5")
+	_, other := closedBtnLine(t, m, "@7")
+	if got := ansi.Strip(m.renderLine(sel, 95)); !strings.Contains(got, closedBtnResume) || strings.Contains(got, "#1") {
+		t.Errorf("selected row = %q", got)
+	}
+	if got := ansi.Strip(m.renderLine(other, 95)); strings.Contains(got, "⏎") {
+		t.Errorf("unselected row = %q", got)
+	}
+	m.hover = fleetHover{line: other, reg: fleetHoverClosed}
+	if got := ansi.Strip(m.renderLine(other, 95)); !strings.Contains(got, closedBtnResume) {
+		t.Errorf("hovered row = %q", got)
+	}
+}
+
+func TestClosedResumeButtonClick(t *testing.T) {
+	f, m, p1, _ := closedSetup(t)
+	m = openClosedTab(t, m, "s1")
+	selectClosed(t, &m, "@5")
+	// A click elsewhere on the row only selects.
+	oy, oidx := closedBtnLine(t, m, "@7")
+	next, cmd := m.Update(tea.MouseClickMsg{X: 8, Y: oy, Button: tea.MouseLeft})
+	m = next.(FleetModel)
+	if cmd != nil && len(f.calls) != 0 {
+		t.Fatalf("elsewhere click resumed: %+v", f.calls)
+	}
+	if m.splitPane.Cursor() != oidx {
+		t.Errorf("cursor = %d, want %d", m.splitPane.Cursor(), oidx)
+	}
+	selectClosed(t, &m, "@5")
+	y, idx := closedBtnLine(t, m, "@5")
+	x := closedBtnX(t, m, idx)
+
+	next, cmd = m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
+	m = next.(FleetModel)
+	if cmd == nil {
+		t.Fatalf("no resume command (err %q)", m.jumpErr)
+	}
+	if !strings.Contains(ansi.Strip(m.renderLine(idx, 95)), closedBtnResuming) {
+		t.Errorf("button not resuming: %q", ansi.Strip(m.renderLine(idx, 95)))
+	}
+	// In flight: another click and ⏎ launch nothing.
+	if _, c2 := m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft}); c2 != nil {
+		t.Error("second click launched again")
+	}
+	if _, c2 := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter}); c2 != nil {
+		t.Error("enter launched again")
+	}
+	msg, ok := cmd().(fleetLaunchedMsg)
+	if !ok || msg.err != nil || msg.resumeKey != m.lines[idx].closed.Key() {
+		t.Fatalf("msg = %+v", msg)
+	}
+	if len(f.calls) != 1 || f.calls[0].SessionID != "u1" || f.calls[0].ProjectDir != p1 {
+		t.Errorf("resume calls = %+v", f.calls)
+	}
+	next, _ = m.Update(msg)
+	m = next.(FleetModel)
+	if m.resuming[msg.resumeKey] {
+		t.Error("in-flight mark not cleared")
+	}
+}
+
+func TestClosedResumeFailureClearsInFlight(t *testing.T) {
+	f, m, _, _ := closedSetup(t)
+	_ = f
+	fleetResumeRun = func(closedlog.Record, []string) (string, error) { return "", errors.New("boom") }
+	m = openClosedTab(t, m, "s1")
+	selectClosed(t, &m, "@5")
+	next, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	m = next.(FleetModel)
+	msg := cmd().(fleetLaunchedMsg)
+	next, _ = m.Update(msg)
+	m = next.(FleetModel)
+	if len(m.resuming) != 0 || !strings.Contains(m.jumpErr, "boom") {
+		t.Errorf("resuming %v, err %q", m.resuming, m.jumpErr)
+	}
+	if _, c := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter}); c == nil {
+		t.Error("retry after failure ignored")
+	}
+}
+
+func TestClosedResumeButtonUnresumable(t *testing.T) {
+	f, m, _, _ := closedSetup(t)
+	m = openClosedTab(t, m, "s1")
+	selectClosed(t, &m, "@7") // no session ID
+	y, idx := closedBtnLine(t, m, "@7")
+	x := closedBtnX(t, m, idx)
+	if got := ansi.Strip(m.renderLine(idx, 95)); !strings.Contains(got, closedBtnResume) {
+		t.Errorf("row = %q", got)
+	}
+	if st := m.closedButtonState(idx, true); st.ok {
+		t.Error("button state ok for unresumable record")
+	}
+	next, cmd := m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
+	m = next.(FleetModel)
+	if cmd != nil || len(f.calls) != 0 || !strings.HasPrefix(m.jumpErr, "cannot resume: ") {
+		t.Errorf("cmd %v calls %v err %q", cmd, f.calls, m.jumpErr)
+	}
+}
+
+func TestClosedResumeButtonRightClickStillMenu(t *testing.T) {
+	_, m, _, _ := closedSetup(t)
+	m = openClosedTab(t, m, "s1")
+	selectClosed(t, &m, "@5")
+	y, idx := closedBtnLine(t, m, "@5")
+	x := closedBtnX(t, m, idx)
+	if i, a := m.buttonDecision(x, y, tea.MouseRight); i != idx || a != fleetClickMenu {
+		t.Errorf("right click = %d %v", i, a)
+	}
+}
+
+func TestClosedResumeButtonWidths(t *testing.T) {
+	_, m, _, _ := closedSetup(t)
+	m = openClosedTab(t, m, "s1")
+	selectClosed(t, &m, "@5")
+	_, idx := closedBtnLine(t, m, "@5")
+	for _, w := range []int{95, 56, 44, 30, 20} {
+		for _, resuming := range []bool{false, true} {
+			l := m.lines[idx]
+			st := closedBtnState{show: true, ok: true, resuming: resuming}
+			got := renderClosedRow(l, true, w, st)
+			if lw := lipgloss.Width(got); lw > w {
+				t.Errorf("width %d resuming %v: row is %d wide", w, resuming, lw)
+			}
+			sp := closedButtonSpan(l, resuming, w)
+			if sp[1] > w-fleetSidebarRightGutter {
+				t.Errorf("width %d: span %v overflows", w, sp)
+			}
+		}
+	}
+	// 95 shows the full label, 44 the compact one.
+	l := m.lines[idx]
+	if got := ansi.Strip(renderClosedRow(l, true, 95, closedBtnState{show: true, ok: true})); !strings.Contains(got, closedBtnResume) {
+		t.Errorf("95: %q", got)
+	}
+	if got := ansi.Strip(renderClosedRow(l, true, 24, closedBtnState{show: true, ok: true})); strings.Contains(got, "resume") || !strings.Contains(got, "⏎") {
+		t.Errorf("24: %q", got)
 	}
 }

@@ -85,6 +85,9 @@ type fleetLaunchedMsg struct {
 	session  string
 	windowID string // "" when the launch did not report a usable window ID
 	err      error
+	// resumeKey is the closed record a resume launched (empty for any other
+	// launch); its in-flight mark clears when the message arrives.
+	resumeKey string
 }
 
 // fleetFocusRetryMsg re-triggers a load while a launched window has not yet

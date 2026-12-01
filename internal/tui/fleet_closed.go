@@ -13,6 +13,7 @@ import (
 
 	"github.com/blsmth/agentctl/internal/closedlog"
 	"github.com/blsmth/agentctl/internal/fleet"
+	"github.com/blsmth/agentctl/internal/theme"
 	"github.com/blsmth/agentctl/internal/tmux"
 )
 
@@ -24,7 +25,7 @@ import (
 // on a file change, never on the render path. A record belongs to a group the
 // way a job does: its ProjectDir (else WorkDir) is the group's project dir or
 // below it, longest match first; records of a project with no group are not
-// listed. Closed rows never drive the live viewer; Enter (or the row menu's
+// listed. Closed rows never drive the live viewer; Enter, a click on its "⏎ resume" button (or the row menu's
 // resume) relaunches the agent resuming its recorded session through the
 // hidden `agentctl hub-resume` helper, run like hub-new-session. The tab is
 // never persisted.
@@ -314,18 +315,106 @@ func closedPRWidth(recs []closedlog.Record) int {
 	return w
 }
 
-// renderClosedRow renders a closed row: dim state glyph, title, a
-// right-aligned PR column and a right-aligned 3-column age. The PR column goes
-// first on narrow panes, never the age.
-func renderClosedRow(l fleetLine, selected bool, cw int) string {
-	r := l.closed
+// Resume button labels, widest first.
+const (
+	closedBtnResume    = "⏎ resume"
+	closedBtnResuming  = "resuming…"
+	closedBtnCompact   = "⏎"
+	closedBtnCompactIn = "…"
+)
+
+// closedBtnState is what a closed row's resume button needs to draw: show is
+// whether the row is selected or hovered, hover whether the pointer is on the
+// button itself.
+type closedBtnState struct {
+	show, hover, resuming, ok bool
+}
+
+// closedButtonState is the button state of line i.
+func (m FleetModel) closedButtonState(i int, selected bool) closedBtnState {
+	r := m.lines[i].closed
+	reg := m.hover.region(i)
+	st := closedBtnState{
+		show:     selected || reg == fleetHoverClosed || reg == fleetHoverClosedBtn,
+		hover:    reg == fleetHoverClosedBtn,
+		resuming: m.resuming[r.Key()],
+	}
+	if st.show {
+		st.ok = resumeCheck(r) == nil
+	}
+	return st
+}
+
+// closedRowPrefix is a closed row's left part: bars, cursor and state glyph.
+func closedRowPrefix(l fleetLine, selected bool) string {
 	cursor := "  "
 	if selected {
 		cursor = cursorActiveStyle.Render("▸") + " "
 	}
-	prefix := fleetProjectBar(l.group.Project) + cursor + fleetDimStyle.Render(closedGlyph(r)+" ")
-	age := fmt.Sprintf("%*s", fleetClosedAgeW, closedAge(fleetNow(), r.ClosedAt))
+	return fleetProjectBar(l.group.Project) + cursor + fleetDimStyle.Render(closedGlyph(l.closed)+" ")
+}
+
+// closedButtonLabel picks the button's label for a row of width cw: the full
+// label when the title keeps fleetClosedTitleLeft columns, else the compact
+// one; never wider than the room the prefix leaves.
+func closedButtonLabel(prefixW, cw int, resuming bool) string {
+	full, compact := closedBtnResume, closedBtnCompact
+	if resuming {
+		full, compact = closedBtnResuming, closedBtnCompactIn
+	}
 	inner := cw - fleetSidebarRightGutter
+	if inner-prefixW-lipgloss.Width(full)-1 >= fleetClosedTitleLeft {
+		return full
+	}
+	if inner-prefixW-lipgloss.Width(compact) >= 0 {
+		return compact
+	}
+	return ""
+}
+
+// closedButtonSpan is the [start,end) columns of line l's resume button at
+// list width cw ({0,0} when it does not fit).
+func closedButtonSpan(l fleetLine, resuming bool, cw int) [2]int {
+	label := closedButtonLabel(lipgloss.Width(closedRowPrefix(l, false)), cw, resuming)
+	if label == "" {
+		return [2]int{}
+	}
+	end := cw - fleetSidebarRightGutter
+	return [2]int{end - lipgloss.Width(label), end}
+}
+
+// closedButtonStyle styles the resume button: dim when the record cannot be
+// resumed, highlighted while it resumes, accented under the pointer.
+func closedButtonStyle(st closedBtnState) lipgloss.Style {
+	switch {
+	case st.resuming:
+		return fleetBlockedStyle
+	case !st.ok:
+		return fleetDimStyle
+	case st.hover:
+		return fleetNewHoverStyle
+	}
+	return lipgloss.NewStyle().Foreground(lipgloss.Color(theme.Current().Text))
+}
+
+// renderClosedRow renders a closed row: dim state glyph, title, a
+// right-aligned PR column and a right-aligned 3-column age. The PR column goes
+// first on narrow panes, never the age. While the row is selected or hovered
+// a "⏎ resume" button takes the place of both columns (the title gives way
+// first, down to fleetClosedTitleLeft, then the button shrinks to "⏎").
+func renderClosedRow(l fleetLine, selected bool, cw int, btn closedBtnState) string {
+	r := l.closed
+	prefix := closedRowPrefix(l, selected)
+	inner := cw - fleetSidebarRightGutter
+	if btn.show {
+		if label := closedButtonLabel(lipgloss.Width(prefix), cw, btn.resuming); label != "" {
+			room := inner - lipgloss.Width(prefix) - lipgloss.Width(label) - 1
+			body := prefix + fleetRecapIdleStyle.Render(truncateToWidth(r.Title(), max(room, 0)))
+			gap := inner - lipgloss.Width(body) - lipgloss.Width(label)
+			return fleetFitLine(body+strings.Repeat(" ", max(gap, 0))+closedButtonStyle(btn).Render(label), selected, cw)
+		}
+	}
+	age := fmt.Sprintf("%*s", fleetClosedAgeW, closedAge(fleetNow(), r.ClosedAt))
 	room := inner - lipgloss.Width(prefix) - fleetClosedAgeW - 1
 	tail := age
 	if l.prW > 0 && room-l.prW-1 >= fleetClosedTitleLeft {
@@ -339,6 +428,24 @@ func renderClosedRow(l fleetLine, selected bool, cw int) string {
 		return fleetFitLine(body, selected, cw)
 	}
 	return fleetFitLine(body+strings.Repeat(" ", gap)+fleetDimStyle.Render(tail), selected, cw)
+}
+
+// onClosedButton reports whether column x hits closed line idx's resume
+// button as drawn (one column of slack on the left). The button is only a
+// target while the row is selected or hovered, i.e. while it is drawn.
+func (m FleetModel) onClosedButton(idx, x int) bool {
+	if idx != m.splitPane.Cursor() && m.hover.region(idx) == fleetHoverNone {
+		return false
+	}
+	return m.closedButtonAt(idx, x)
+}
+
+// closedButtonAt is onClosedButton's geometry alone: the pointer being on a
+// row is what makes its button visible, so hover uses this directly.
+func (m FleetModel) closedButtonAt(idx, x int) bool {
+	l := m.lines[idx]
+	span := closedButtonSpan(l, m.resuming[l.closed.Key()], m.listColWidth())
+	return span[1] > 0 && x >= span[0]-1 && x < m.listColWidth()
 }
 
 // closedMenuItems is the row menu for a closed row.
@@ -356,12 +463,20 @@ func resumeCheck(r closedlog.Record) error { return r.ResumeCheck(fleetStat) }
 // resumeClosed is Enter on a closed row: relaunch its agent resuming the
 // recorded session in the project's tmux session, or say why it cannot.
 func (m *FleetModel) resumeClosed(r closedlog.Record) tea.Cmd {
+	key := r.Key()
+	if m.resuming[key] {
+		return nil // already on its way: a second click or ⏎ never launches twice
+	}
 	if err := resumeCheck(r); err != nil {
 		m.jumpErr = "cannot resume: " + err.Error()
 		return nil
 	}
 	m.jumpErr = ""
 	m.setProgress("resuming " + r.Title() + " in " + r.Project() + "…")
+	if m.resuming == nil {
+		m.resuming = make(map[string]bool)
+	}
+	m.resuming[key] = true
 	session := r.Session
 	if session == "" {
 		session = tmux.SessionNameForProjectRoot(r.ProjectDir)
@@ -369,9 +484,9 @@ func (m *FleetModel) resumeClosed(r closedlog.Record) tea.Cmd {
 	return func() tea.Msg {
 		out, err := fleetResumeRun(r, closedlog.ResumeEnv(r.ProjectDir, os.Environ()))
 		if err != nil {
-			return fleetLaunchedMsg{session: session, err: fmt.Errorf("resume %s: %w", r.Title(), err)}
+			return fleetLaunchedMsg{session: session, resumeKey: key, err: fmt.Errorf("resume %s: %w", r.Title(), err)}
 		}
-		return fleetLaunchedMsg{session: session, windowID: parseLaunchWindowID(out)}
+		return fleetLaunchedMsg{session: session, resumeKey: key, windowID: parseLaunchWindowID(out)}
 	}
 }
 
