@@ -103,6 +103,11 @@ func validateBlock(b any, path string, errs *Errors) {
 	for _, f := range schema {
 		checkField(m[f.name], has(m, f.name), f, f.name, &local)
 	}
+	if m["collapsed"] == true {
+		if title, _ := m["title"].(string); strings.TrimSpace(title) == "" {
+			local = append(local, Error{"collapsed", "needs a title: the title is the line left showing when the block is closed"})
+		}
+	}
 	if len(local) == 0 {
 		postBlock(typ, m, &local)
 	}
@@ -208,12 +213,20 @@ func checkField(val any, present bool, f field, path string, errs *Errors) {
 			add("expected a string")
 		case f.req && strings.TrimSpace(s) == "":
 			add("must not be empty")
+		case f.inline:
+			if msg := inlineProblem(s); msg != "" {
+				add(msg)
+			}
 		}
 	case tStrNum:
 		if _, isS := val.(string); !isS {
 			if _, isN := val.(float64); !isN {
 				add("expected a string or number")
 			}
+		}
+	case tNum:
+		if _, ok := val.(float64); !ok {
+			add("expected a number")
 		}
 	case tBool:
 		if _, ok := val.(bool); !ok {
@@ -346,6 +359,8 @@ func postBlock(typ string, b map[string]any, errs *Errors) {
 		postTable(b, errs)
 	case "image":
 		postImage(b, errs)
+	case "progress":
+		postProgress(b, errs)
 	case "comparison":
 		opts, _ := b["options"].([]any)
 		if len(opts) < 2 {
@@ -364,19 +379,56 @@ func postBlock(typ string, b map[string]any, errs *Errors) {
 }
 
 func postChart(b map[string]any, errs *Errors) {
-	labels, _ := b["labels"].([]any)
+	add := func(path, msg string) { *errs = append(*errs, Error{path, msg}) }
+	typ, _ := b["chart"].(string)
+	labels, hasLabels := b["labels"].([]any)
 	series, _ := b["series"].([]any)
+	scatter := typ == "scatter"
+	switch {
+	case scatter && hasLabels:
+		add("labels", "a scatter chart does not use labels; give each series an x array")
+	case !scatter && !hasLabels:
+		add("labels", "required")
+	}
 	for i, s := range series {
-		vals, _ := s.(map[string]any)["values"].([]any)
-		if len(vals) != len(labels) {
-			*errs = append(*errs, Error{fmt.Sprintf("series[%d].values", i), fmt.Sprintf("has %d values but labels has %d", len(vals), len(labels))})
+		sm, _ := s.(map[string]any)
+		vals, _ := sm["values"].([]any)
+		xs, hasX := sm["x"].([]any)
+		switch {
+		case scatter:
+			if !hasX {
+				add(fmt.Sprintf("series[%d].x", i), "required for a scatter chart")
+				continue
+			}
+			if len(xs) != len(vals) {
+				add(fmt.Sprintf("series[%d].x", i), fmt.Sprintf("has %d values but values has %d", len(xs), len(vals)))
+			}
+			for j, x := range xs {
+				if x == nil {
+					add(idx(fmt.Sprintf("series[%d].x", i), j), "expected a number, not null")
+				}
+			}
+		case hasX:
+			add(fmt.Sprintf("series[%d].x", i), "only a scatter chart takes x")
+		case len(vals) != len(labels):
+			add(fmt.Sprintf("series[%d].values", i), fmt.Sprintf("has %d values but labels has %d", len(vals), len(labels)))
 		}
 	}
-	if b["chart"] != "doughnut" {
+	if typ == "area" && len(series) > 1 {
+		for i, s := range series {
+			vals, _ := s.(map[string]any)["values"].([]any)
+			for j, v := range vals {
+				if v == nil {
+					add(idx(fmt.Sprintf("series[%d].values", i), j), "a stacked area cannot contain null (unknown values would misstate the stack)")
+				}
+			}
+		}
+	}
+	if typ != "doughnut" && typ != "scatter" {
 		if b["x_axis"] == "date" {
 			for i, l := range labels {
 				if s, _ := l.(string); !isDateOnly(s) {
-					*errs = append(*errs, Error{fmt.Sprintf("labels[%d]", i), "x_axis \"date\" needs ISO dates YYYY-MM-DD (got " + quote(l) + ")"})
+					add(fmt.Sprintf("labels[%d]", i), "x_axis \"date\" needs ISO dates YYYY-MM-DD (got "+quote(l)+")")
 				}
 			}
 		}
@@ -384,16 +436,40 @@ func postChart(b map[string]any, errs *Errors) {
 	}
 	for _, k := range []string{"horizontal", "x_axis"} {
 		if _, ok := b[k]; ok {
-			*errs = append(*errs, Error{k, "a doughnut does not support this field"})
+			add(k, "a "+typ+" chart does not support this field")
 		}
 	}
+	if typ == "scatter" {
+		return
+	}
 	if len(series) != 1 {
-		*errs = append(*errs, Error{"series", "a doughnut needs exactly one series"})
+		add("series", "a doughnut needs exactly one series")
 		return
 	}
 	vals, _ := series[0].(map[string]any)["values"].([]any)
 	if slices.Contains(vals, nil) {
-		*errs = append(*errs, Error{"series[0].values", "a doughnut cannot contain null"})
+		add("series[0].values", "a doughnut cannot contain null")
+	}
+}
+
+// totalTypes are the column types a totals row can sum.
+var totalTypes = []string{"number", "currency", "duration"}
+
+func postProgress(b map[string]any, errs *Errors) {
+	items, _ := b["items"].([]any)
+	for i, it := range items {
+		m, _ := it.(map[string]any)
+		p := fmt.Sprintf("items[%d].", i)
+		if mx, ok := m["max"].(float64); ok && mx <= 0 {
+			*errs = append(*errs, Error{p + "max", "must be greater than 0"})
+		}
+		if _, ok := m["max"]; !ok {
+			for _, k := range []string{"format", "currency"} {
+				if _, has := m[k]; has {
+					*errs = append(*errs, Error{p + k, "needs max: without it value is a percent"})
+				}
+			}
+		}
 	}
 }
 
@@ -428,11 +504,41 @@ func postTable(b map[string]any, errs *Errors) {
 			}
 		}
 	}
+	totals, _ := b["totals"].([]any)
+	for i, t := range totals {
+		key, _ := t.(string)
+		typ, ok := types[key]
+		switch {
+		case !ok:
+			*errs = append(*errs, Error{fmt.Sprintf("totals[%d]", i), "no column with this key"})
+		case !slices.Contains(totalTypes, typ):
+			*errs = append(*errs, Error{fmt.Sprintf("totals[%d]", i), "only number, currency and duration columns can be totalled (column " + quote(key) + " is " + typeName(typ) + ")"})
+		}
+	}
+	if _, ok := b["totals_label"]; ok && len(totals) == 0 {
+		*errs = append(*errs, Error{"totals_label", "needs totals"})
+	}
+	untotalled := false
+	for k := range types {
+		if !slices.Contains(totals, any(k)) {
+			untotalled = true
+		}
+	}
+	if len(totals) > 0 && !untotalled {
+		*errs = append(*errs, Error{"totals", "leave at least one column untotalled to carry the label"})
+	}
 	if sb, ok := b["sort_by"].(string); ok {
 		if _, found := types[sb]; !found {
 			*errs = append(*errs, Error{"sort_by", "no column with this key"})
 		}
 	}
+}
+
+func typeName(t string) string {
+	if t == "" {
+		return "text"
+	}
+	return t
 }
 
 func postImage(b map[string]any, errs *Errors) {

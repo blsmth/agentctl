@@ -1,0 +1,1 @@
+{"kind":"comparison","title":"T","blocks":[{"type":"table","columns":[{"key":"a","label":"A","type":"number"},{"key":"b","label":"B","type":"number"}],"rows":[{"a":1,"b":2}],"totals":["a","b"]}]}
