@@ -23,6 +23,7 @@ import (
 	"fmt"
 	"net"
 	"regexp"
+	"strings"
 	"sync"
 	"time"
 
@@ -140,7 +141,36 @@ type Details struct {
 	// other field is empty and the phone and popup show only a warning and
 	// the raw command.
 	Unparsed bool `json:"unparsed"`
+	// Issue is the GitHub issue of a `dispatch --issue N`, fetched for the
+	// approval; nil for every other dispatch and for older hooks.
+	Issue *IssueInfo `json:"issue_info"`
 }
+
+// IssueInfo is what the approval shows of the issue a `dispatch --issue N`
+// works on. Every string is cleaned of terminal control sequences by the
+// hook; the phone escapes it as text.
+type IssueInfo struct {
+	// Title, State ("OPEN", "CLOSED") and Labels come from GitHub; empty
+	// when Unavailable is set.
+	Title  string   `json:"title"`
+	State  string   `json:"state"`
+	Labels []string `json:"labels"`
+	// Unavailable is the short reason the issue could not be fetched
+	// (timeout, gh error, offline); the approval still asks.
+	Unavailable string `json:"unavailable"`
+	// SpecKey and SpecBytes name the ticket-<N>-spec context entry the
+	// launch injects (first 8KB), and its injected size; "" when none.
+	SpecKey   string `json:"spec_key"`
+	SpecBytes int    `json:"spec_bytes"`
+	// PromptLines is the line count of the composed prompt (issue and
+	// spec) before it was capped for display; Truncated is set when the
+	// prompt shown was cut.
+	PromptLines int  `json:"prompt_lines"`
+	Truncated   bool `json:"truncated"`
+}
+
+// Closed reports whether the issue is closed.
+func (i *IssueInfo) Closed() bool { return i != nil && strings.EqualFold(i.State, "closed") }
 
 // Cancel withdraws a remote approval (the laptop answered, or the hook gave
 // up). Closing the connection has the same effect.

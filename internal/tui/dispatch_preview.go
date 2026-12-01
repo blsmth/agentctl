@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
@@ -12,6 +11,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/blsmth/agentctl/internal/highlight"
+	"github.com/blsmth/agentctl/internal/issueprompt"
 	"github.com/blsmth/agentctl/internal/remoteapproval"
 	"github.com/blsmth/agentctl/internal/textutil"
 	"github.com/blsmth/agentctl/internal/theme"
@@ -412,6 +412,13 @@ func NewDispatchPreview(agentName, targetAgent string, issue int, prompt, prompt
 		}
 	}
 
+	// An issue dispatch's prompt is GitHub text: clean it again here, as
+	// defense in depth against terminal escapes from an older or odd hook.
+	issuePrompt := issue > 0 && o.details.Issue != nil && prompt != ""
+	if issuePrompt {
+		prompt = issueprompt.Clean(prompt, true)
+	}
+
 	// The collapsible section shows the prompt if available, or the command.
 	rawContent := prompt
 	if rawContent == "" {
@@ -439,6 +446,12 @@ func NewDispatchPreview(agentName, targetAgent string, issue int, prompt, prompt
 		} else {
 			renderedContent = h
 		}
+	}
+
+	// The raw view of an issue prompt leads with the command, so the
+	// command stays one keypress away.
+	if issuePrompt {
+		rawContent = "$ " + command + "\n\n" + prompt
 	}
 
 	// Calculate viewport height from the RENDERED content — glamour/highlight
@@ -728,24 +741,151 @@ func (m DispatchPreviewModel) preToggle() string {
 	return b.String()
 }
 
+// toggleLabel is what the toggle line opens ("View prompt", "View
+// command", ...). An issue dispatch with no prompt (the fetch failed and
+// there is no spec) shows the bare command, so it says so.
+func (m DispatchPreviewModel) toggleLabel() string {
+	switch {
+	case m.isBash(), m.isUnparsed():
+		return "View command"
+	case m.isCron():
+		return "View job"
+	case m.isTemplate():
+		return "View template"
+	case m.issueInfo() != nil && m.prompt == "":
+		return "View command"
+	}
+	return "View prompt"
+}
+
+// toggleHint is the hint bar's label for v: "toggle" plus what the toggle
+// line opens.
+func (m DispatchPreviewModel) toggleHint() string {
+	return "toggle " + strings.ToLower(strings.TrimPrefix(m.toggleLabel(), "View "))
+}
+
 // toggleText renders the toggle line, with a dim line-count suffix.
 func (m DispatchPreviewModel) toggleText() string {
 	toggleIcon := "▶"
 	if m.expanded {
 		toggleIcon = "▼"
 	}
-	toggleLabel := "View prompt"
-	switch {
-	case m.isBash(), m.isUnparsed():
-		toggleLabel = "View command"
-	case m.isCron():
-		toggleLabel = "View job"
-	case m.isTemplate():
-		toggleLabel = "View template"
+	head := dpToggleStyle.Render(toggleIcon + " " + m.toggleLabel())
+	info := m.issueInfo()
+	if info != nil && m.prompt == "" {
+		return head
 	}
-	lineCount := strings.Count(m.rawContent, "\n") + 1
-	return dpToggleStyle.Render(toggleIcon+" "+toggleLabel) + " " +
-		dpDimStyle.Render(fmt.Sprintf("(%d lines)", lineCount))
+	if info == nil {
+		lineCount := strings.Count(m.rawContent, "\n") + 1
+		return head + " " + dpDimStyle.Render(fmt.Sprintf("(%d lines)", lineCount))
+	}
+	return head + " " + m.issueToggleSuffix(info, lipgloss.Width(head)+1)
+}
+
+// issueToggleSuffix is the toggle line's suffix for an issue prompt: what
+// the prompt holds, naming the spec once, and its length, then a
+// truncation note. Narrower forms are tried in turn so the line never
+// wraps; the truncation note outlasts the spec key (used cells are taken
+// already).
+func (m DispatchPreviewModel) issueToggleSuffix(info *remoteapproval.IssueInfo, used int) string {
+	lines := info.PromptLines
+	if lines == 0 {
+		lines = strings.Count(m.prompt, "\n") + 1
+	}
+	what, short := "issue", "issue"
+	switch {
+	case info.Unavailable != "" && info.SpecKey != "":
+		what = fmt.Sprintf("spec only: %s %s", info.SpecKey, issueprompt.FormatSize(info.SpecBytes))
+		short = "spec only"
+	case info.SpecKey != "":
+		what = fmt.Sprintf("issue + %s %s", info.SpecKey, issueprompt.FormatSize(info.SpecBytes))
+		short = "issue + spec"
+	}
+	trunc := ""
+	if info.Truncated {
+		trunc = "  shown truncated"
+	}
+	left := m.effectiveContentWidth() - used
+	for _, c := range []struct{ desc, note string }{
+		{what, trunc}, {short, trunc}, {short, ""},
+	} {
+		text := fmt.Sprintf("(%s, %d lines)", c.desc, lines)
+		if lipgloss.Width(text)+lipgloss.Width(c.note) <= left {
+			out := dpDimStyle.Render(text)
+			if c.note != "" {
+				out += dpWarnStyle.Render(c.note)
+			}
+			return out
+		}
+	}
+	return dpDimStyle.Render(textutil.Truncate(fmt.Sprintf("(%s, %d lines)", short, lines), max(left, 1), "…"))
+}
+
+// issueInfo is the fetched issue of an issue dispatch, or nil.
+func (m DispatchPreviewModel) issueInfo() *remoteapproval.IssueInfo {
+	if m.isBash() || m.isCron() || m.isTemplate() || m.isUnparsed() || m.issue <= 0 {
+		return nil
+	}
+	return m.details.Issue
+}
+
+// issueRow renders the Issue row on one line: "#N", "closed" when it is
+// (ahead of the title, so a long title never cuts it), the title, then as
+// many whole labels as fit and "+N" for the rest. A failed fetch reads
+// "#N details unavailable: <reason>". Without details the number alone is
+// shown, as before.
+func (m DispatchPreviewModel) issueRow() string {
+	num := fmt.Sprintf("#%d", m.issue)
+	info := m.issueInfo()
+	avail := m.effectiveContentWidth() - dpLabelWidth
+	if info == nil {
+		return dpSkyStyle.Render(textutil.Truncate(num, avail, "…"))
+	}
+	segs := []dpSeg{{num, dpSkyStyle}}
+	if info.Unavailable != "" {
+		segs = append(segs, dpSeg{" details unavailable", dpWarnStyle},
+			dpSeg{": " + issueprompt.Clean(info.Unavailable, false), dpDimStyle})
+		return fitSegs(segs, avail)
+	}
+	if info.Closed() {
+		segs = append(segs, dpSeg{" closed", dpWarnStyle})
+	}
+	sep := " "
+	if info.Closed() {
+		sep = " · "
+	}
+	if t := issueprompt.Clean(info.Title, false); t != "" {
+		segs = append(segs, dpSeg{sep + t, dpBodyStyle})
+	}
+	used := 0
+	for _, sg := range segs {
+		used += ansi.StringWidth(sg.text)
+	}
+	if l := fitLabels(info.Labels, avail-used-3); l != "" {
+		segs = append(segs, dpSeg{" · " + l, dpDimStyle})
+	}
+	return fitSegs(segs, avail)
+}
+
+// fitLabels joins as many whole labels as fit in width cells, followed by
+// "+N" for the ones left out; "" when not even "+N" fits.
+func fitLabels(labels []string, width int) string {
+	clean := make([]string, 0, len(labels))
+	for _, l := range labels {
+		if c := issueprompt.Clean(l, false); c != "" {
+			clean = append(clean, c)
+		}
+	}
+	for n := len(clean); n >= 0; n-- {
+		text := strings.Join(clean[:n], ", ")
+		if rest := len(clean) - n; rest > 0 {
+			text = strings.TrimSpace(fmt.Sprintf("%s +%d", text, rest))
+		}
+		if text != "" && ansi.StringWidth(text) <= width {
+			return text
+		}
+	}
+	return ""
 }
 
 // clickArmed reports whether the arming delay since opening has elapsed.
@@ -863,7 +1003,7 @@ func (m DispatchPreviewModel) metadataLines() []string {
 	case m.reviewPR > 0:
 		lines = append(lines, dpLabelStyle.Render("Review PR")+dpSkyStyle.Render(m.rowSummary()))
 	case m.issue > 0:
-		lines = append(lines, dpLabelStyle.Render("Issue")+dpSkyStyle.Render(m.rowSummary()))
+		lines = append(lines, dpLabelStyle.Render("Issue")+m.issueRow())
 	case m.template.Name != "":
 		lines = append(lines, dpLabelStyle.Render("Template")+dpSkyStyle.Render(m.template.Name))
 	case m.promptKey != "":
@@ -991,9 +1131,10 @@ func fitSegs(segs []dpSeg, width int) string {
 		if left <= 0 {
 			break
 		}
-		t := textutil.Truncate(s.text, left, "…")
+		// Cell widths, not runes: an emoji or CJK title takes two cells.
+		t := ansi.Truncate(s.text, left, "…")
 		b.WriteString(s.style.Render(t))
-		left -= utf8.RuneCountInString(t)
+		left -= ansi.StringWidth(t)
 	}
 	return b.String()
 }
@@ -1047,7 +1188,7 @@ func (m DispatchPreviewModel) hintSegments() []dpHintSeg {
 	segs := []dpHintSeg{
 		seg(dpKeyAllowStyle, "y", "allow", dpTargetAllow),
 		seg(dpKeyDenyStyle, "n", "deny", dpTargetDeny),
-		seg(menuHintKeyStyle, "v", "toggle prompt", dpTargetToggle),
+		seg(menuHintKeyStyle, "v", m.toggleHint(), dpTargetToggle),
 	}
 	if m.expanded {
 		segs = append(segs, seg(menuHintKeyStyle, "↕", "scroll", dpTargetNone))

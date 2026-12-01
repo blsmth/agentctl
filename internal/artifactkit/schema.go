@@ -35,6 +35,9 @@ type field struct {
 	emptyOK bool
 	// inline marks a string that supports **bold**, `code` and [label](url).
 	inline bool
+	// reqWith names the sibling that makes this field required (checked in
+	// postBlock, not by checkField); the reference shows it.
+	reqWith string
 }
 
 var (
@@ -146,7 +149,7 @@ var blockSchemas = map[string][]field{
 	},
 	"image": {
 		{name: "title", t: tStr},
-		{name: "src", t: tImgSrc}, {name: "alt", t: tStr},
+		{name: "src", t: tImgSrc}, {name: "alt", t: tStr, reqWith: "src"},
 		{name: "images", t: tArr, of: []field{
 			{name: "src", t: tImgSrc, req: true}, {name: "alt", t: tStr, req: true}, {name: "caption", t: tStr}}},
 		{name: "caption", t: tStr},

@@ -9,6 +9,7 @@ import {
   approvalNeedsConfirm,
   approvalApiPath,
   approvalHash,
+  approvalPromptLabel,
   approvalRows,
   approvalSummary,
   buildApprovalRequest,
@@ -65,6 +66,7 @@ function detailRows(a) {
           {},
           h("span", { class: "approval-value" }, r.value),
           r.flag ? h("span", { class: "approval-flag" }, r.flag) : null,
+          r.text ? h("span", { class: "approval-value approval-title" }, r.text) : null,
           r.detail ? h("span", { class: "approval-detail" }, r.detail) : null,
         ),
       ),
@@ -120,7 +122,7 @@ export function approvalCard(ctx, a, countdowns, { compact = false } = {}) {
     facts.push(h("div", {}, h("span", { class: "meta" }, "scheduled agent "), a.target_agent || "(unknown)"));
   }
   const body = [];
-  if (a.prompt) body.push(...textBlock(`${a.id}:prompt`, a.kind === "cron" ? "Job" : a.kind === "template" ? "Template" : "Prompt", a.prompt));
+  if (a.prompt) body.push(...textBlock(`${a.id}:prompt`, approvalPromptLabel(a), a.prompt));
   body.push(...textBlock(`${a.id}:command`, "Command", a.command));
 
   const canWrite = ctx.hasFeature("write");

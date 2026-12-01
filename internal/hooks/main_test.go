@@ -1,11 +1,13 @@
 package hooks
 
 import (
+	"context"
 	"errors"
 	"os"
 	"testing"
 	"time"
 
+	ctxstore "github.com/blsmth/agentctl/internal/context"
 	"github.com/blsmth/agentctl/internal/fleet"
 	"github.com/blsmth/agentctl/internal/notify"
 	"github.com/blsmth/agentctl/internal/remoteapproval"
@@ -47,6 +49,12 @@ func TestMain(m *testing.M) {
 	openRemote = func(remoteapproval.Request) (*remoteapproval.Approval, error) {
 		return nil, remoteapproval.ErrNotRunning
 	}
+	// Nor reach GitHub or the developer's context store from the
+	// dispatch approval's issue preview.
+	ghIssueView = func(context.Context, string, []string) ([]byte, error) {
+		return nil, errors.New("gh disabled in tests")
+	}
+	ticketSpec = func(int) (ctxstore.Entry, bool, error) { return ctxstore.Entry{}, false, nil }
 	code := m.Run()
 	cleanup()
 	os.Exit(code)

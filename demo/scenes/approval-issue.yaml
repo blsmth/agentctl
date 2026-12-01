@@ -1,0 +1,60 @@
+# The dispatch approval popup for an issue dispatch: the Issue row shows the
+# issue's title and labels, and the prompt section shows what the worker is
+# sent for its task (the issue, plus its ticket spec when one is stored).
+# The demo's gh stub answers `gh issue view 142` from the issues below.
+description: Dispatch approval popup for an issue
+terminal:
+  cols: 150
+  rows: 44
+config:
+  dispatch_approval: all
+projects:
+  - name: acme-api
+    commits: [Initial commit, Add orders endpoint]
+issues:
+  - number: 142
+    title: Add token-bucket rate limiter to POST /v1/orders
+    labels: [go, backend]
+    body: |
+      POST /v1/orders has no rate limit, so one client can starve the rest.
+
+      ## Wanted
+
+      - Token bucket per API key: 20 requests burst, 5/s refill
+      - 429 with a `Retry-After` header when the bucket is empty
+      - Limits configurable in `config/limits.yaml`
+
+      ## Tests
+
+      - Burst of 25: first 20 pass, the rest get 429
+      - Refill after one second lets 5 more through
+windows:
+  - key: orch
+    project: acme-api
+    agent: orchestrator
+    state: working
+    title: Rate limiter rollout
+    transcript: orchestrator
+    cost_usd: 4.12
+    ctx_pct: 38
+    turns: 6
+    since: 2m
+    approval: agentctl dispatch --issue 142 --agent go-engineer
+  # A go-engineer window, so the agent exists in the demo world.
+  - key: docs
+    project: acme-api
+    agent: go-engineer
+    mode: dispatched
+    state: idle
+    ticket: 139
+    ticket_title: Document the orders API pagination
+    title: Orders API docs
+    spawned_by: orch
+    since: 9m
+steps:
+  - attach: orch
+  - key: Enter
+  - wait: Dispatch
+  - sleep: 1500ms
+  - screenshot
+  - key: Escape

@@ -1584,7 +1584,7 @@
       // a lone block titled like its tab: the tab says it, so the h2 goes and its "(N)" moves onto the tab button
       // (the table keeps updating the moved span); print still shows the .tab-label heading
       var only = mine.length === 1 ? mine[0] : null, head = only && only.el.children ? only.el.children[0] : null;
-      if (head && only.title.trim() !== "" && only.title.trim().toLowerCase() === label.trim().toLowerCase() && head.className === "") {
+      if (head && only.title.trim() !== "" && only.title.trim().toLowerCase() === label.trim().toLowerCase() && head.className === "" && String(head.tagName || head.tag).toLowerCase() === "h2") {
         for (var c = 0; c < head.children.length; c++) {
           if (head.children[c].className === "count") { t.append(doc.createTextNode(" "), head.children[c]); break; }
         }

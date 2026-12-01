@@ -513,6 +513,52 @@ test("a dispatch approval shows where and how the agent runs, and folds a long p
   expect(actions[0]).toMatchObject({ kind: "approval", id, decision: "allow" });
 });
 
+test("an issue dispatch shows the issue and the prompt the worker gets, as text", async ({ page, control }) => {
+  const title = 'Show the issue <img src=x onerror="document.body.dataset.pwned=1">';
+  const prompt = `## Issue #427: ${title}\n\nBody <b>not bold</b>\n\n## Shared Context\n\n## Context: ticket-427-spec\n\nSpec text.`;
+  const id = await control.openApproval({
+    kind: "dispatch", session: SHOP, window_id: "@14", asking_agent: "brandon", target_agent: "go-engineer", issue: 427, prompt,
+    command: "agentctl dispatch --issue 427 --agent go-engineer",
+    details: {
+      project: "agentctl", dir: "~/code/agentctl", agent: "go-engineer", model: "sonnet", mode: "issue #427", worktree: "worktree", permission_mode: "auto",
+      issue_info: { title, state: "CLOSED", labels: ["go", "ux"], spec_key: "ticket-427-spec", spec_bytes: 3277, prompt_lines: 9 },
+    },
+  });
+  await page.goto(`/#/approvals/${id}`);
+  const card = page.locator("section.approval");
+  const issue = card.locator('.approval-row[data-row="issue"]');
+  await expect(issue.locator(".approval-value").first()).toHaveText("#427");
+  await expect(issue.locator(".approval-title")).toHaveText(title);
+  await expect(issue.locator(".approval-flag")).toHaveText("closed");
+  await expect(issue.locator(".approval-detail")).toHaveText("go, ux");
+  // The closed pill sits right after the number, ahead of the title.
+  const [pillBox, titleBox] = [await issue.locator(".approval-flag").boundingBox(), await issue.locator(".approval-title").boundingBox()];
+  expect(pillBox!.y).toBeLessThan(titleBox!.y);
+  await expect(card.locator('.approval-row[data-row="mode"]')).toHaveCount(0);
+  await expect(card.locator('.approval-row[data-row="runs"]')).toHaveText(/worktree · auto permissions/);
+  await expect(card.locator('.approval-row[data-row="spec"]')).toContainText("ticket-427-spec");
+  await expect(card.locator('.approval-row[data-row="spec"]')).toContainText("3.2 KB injected");
+  await expect(card.locator(".meta", { hasText: /^Prompt$/ })).toBeVisible();
+  await expect(card.locator("pre.approval-text").first()).toHaveText(prompt);
+  await expect(card.locator("pre.approval-text").last()).toHaveText("agentctl dispatch --issue 427 --agent go-engineer");
+  await expect(card.locator("img")).toHaveCount(0);
+  expect(await page.evaluate(() => document.body.dataset.pwned)).toBeUndefined();
+  if (process.env.ISSUE_SHOT) await card.screenshot({ path: process.env.ISSUE_SHOT });
+});
+
+test("an issue that could not be fetched is flagged on the card", async ({ page, control }) => {
+  const id = await control.openApproval({
+    kind: "dispatch", session: SHOP, window_id: "@14", asking_agent: "brandon", target_agent: "go-engineer", issue: 999,
+    command: "agentctl dispatch --issue 999 --agent go-engineer",
+    details: { agent: "go-engineer", mode: "issue #999", worktree: "worktree", issue_info: { unavailable: "timed out after 3s" } },
+  });
+  await page.goto(`/#/approvals/${id}`);
+  const issue = page.locator('section.approval .approval-row[data-row="issue"]');
+  await expect(issue.locator(".approval-flag")).toHaveText("details unavailable");
+  await expect(issue.locator(".approval-detail")).toHaveText("timed out after 3s");
+  if (process.env.ISSUE_FAIL_SHOT) await page.locator("section.approval").screenshot({ path: process.env.ISSUE_FAIL_SHOT });
+});
+
 test("an unparsed dispatch shows a warning and the raw command, never made-up fields", async ({ page, control }) => {
   const command = [
     "cd internal/hooks && python3 - <<'EOF'",

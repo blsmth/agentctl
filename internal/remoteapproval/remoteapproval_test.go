@@ -76,6 +76,8 @@ func TestPayloadHashCoversEveryDetailsField(t *testing.T) {
 				v.SetString("x")
 			case reflect.Bool:
 				v.SetBool(true)
+			case reflect.Pointer:
+				v.Set(reflect.New(v.Type().Elem()))
 			default:
 				t.Fatalf("Details.%s: unhandled kind %s; extend this test", f.Name, v.Kind())
 			}
@@ -446,5 +448,41 @@ func TestPeerPIDRealSocket(t *testing.T) {
 	pid, ok := PeerPID(c)
 	if !ok || pid != os.Getpid() {
 		t.Fatalf("PeerPID = %d, %v; want %d", pid, ok, os.Getpid())
+	}
+}
+
+// Every IssueInfo field is shown by the phone too, so it must change the
+// hash.
+func TestPayloadHashCoversEveryIssueInfoField(t *testing.T) {
+	base := testRequest(t)
+	base.Details.Issue = &IssueInfo{}
+	h := PayloadHash(base)
+	typ := reflect.TypeOf(IssueInfo{})
+	for i := 0; i < typ.NumField(); i++ {
+		f := typ.Field(i)
+		t.Run(f.Name, func(t *testing.T) {
+			r := base
+			info := IssueInfo{}
+			v := reflect.ValueOf(&info).Elem().Field(i)
+			switch v.Kind() {
+			case reflect.String:
+				v.SetString("x")
+			case reflect.Bool:
+				v.SetBool(true)
+			case reflect.Int:
+				v.SetInt(3)
+			case reflect.Slice:
+				v.Set(reflect.ValueOf([]string{"x"}))
+			default:
+				t.Fatalf("IssueInfo.%s: unhandled kind %s; extend this test", f.Name, v.Kind())
+			}
+			r.Details.Issue = &info
+			if PayloadHash(r) == h {
+				t.Errorf("IssueInfo.%s change did not change the hash", f.Name)
+			}
+			if strings.Contains(f.Tag.Get("json"), "omitempty") {
+				t.Errorf("IssueInfo.%s is omitempty; the canonical payload must not omit fields", f.Name)
+			}
+		})
 	}
 }

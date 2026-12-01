@@ -97,6 +97,14 @@ const byClass = (el, cls) => { const out = []; (function walk(e) { e.children.fo
 }
 
 {
+  // a broken block titled like its tab keeps its error heading
+  const { main, Kit } = setup({ kind: "comparison", title: "T", blocks: [{ type: "table", title: "MRs", tab: "MRs", columns: [] }, { type: "text", tab: "B", text: "x" }] }, { on: false });
+  Kit.render();
+  const card = byClass(main, "error-card")[0];
+  eq("error card keeps its heading in a same-titled tab", card && card.children[0].textContent.indexOf("Block 0") === 0, true);
+}
+
+{
   const swapped = Object.assign({}, example, { kind: "report" });
   const { main, Kit } = setup(swapped, { on: false });
   Kit.render();

@@ -32,7 +32,7 @@ Use `--kind` only to override the extension.
 
 **report, dashboard, comparison, diagram: write a spec, never HTML.**
 
-1. Copy `${CLAUDE_PLUGIN_ROOT}/skills/artifacts/kit/examples/<kind>.json` to `/tmp/<slug>/spec.json` and edit it. Block reference: `${CLAUDE_PLUGIN_ROOT}/skills/artifacts/kit/SPEC.md`.
+1. Write `/tmp/<slug>/spec.json` from the block reference below, or copy an example (`${CLAUDE_PLUGIN_ROOT}/skills/artifacts/kit/examples/<kind>.json`) and edit it. Read plugin files with the Read tool on the `${CLAUDE_PLUGIN_ROOT}/...` path, never with `cd`/`cat`/`head`/`grep` chains. `${CLAUDE_PLUGIN_ROOT}/skills/artifacts/kit/SPEC.md` is only for edge cases (formatting rules, per-block behavior); `agentctl artifact blocks <type>` lists one block's fields with types.
 2. `agentctl artifact render /tmp/<slug>/spec.json` validates it, builds the page and publishes it. Every error names its JSON path (`blocks[3].series[0].values`); fix them and rerun, nothing is published until the spec is valid. It takes `--title`, `--description`, `--pin`, `--no-notify`, `--json`, and `--out page.html` to only write the file. For a recurring page (a daily status), use `--key <key>` instead of tracking an id: the first run publishes, every later run with the same key adds a revision and prints its URL (`--pin`, `--no-notify` and `--description` only apply on the first run; `--note` labels a revision).
 3. Send the human the direct link (and the one-line conclusion). Keep the id. Treat the link like a password: do not post it anywhere public (issues, PRs, commits). If serve is not running it says so; the URL is still valid once it starts.
 4. To change it, edit the spec and run `agentctl artifact render spec.json --update <id> --note "what changed"`. Never publish a second artifact for the same thing.
@@ -48,6 +48,38 @@ Other commands: `artifact list`, `show <id>`, `url <id>`, `open <id>` (laptop br
 
 Limits: 25 MB and 500 files per revision, 20 revisions per artifact.
 
+## Block reference
+
+Generated from the schema (`agentctl artifact blocks` prints the same text); every block is `{"type": "<name>", ...fields}`.
+
+<!-- blocks:begin -->
+```text
+Spec = JSON object. Closed: unknown fields and block types are errors. `*` required, `a|b` enum, `[...]` array of objects, `T[]` array of T, `~` supports **bold** `code` [label](url).
+Types: str (default), num, bool, sn = str or number, cur = ISO code (USD), date = YYYY-MM-DD or RFC 3339 datetime, url = http(s), img = local path/https/data URI, nums = numbers or null, rows = objects of scalar cells keyed by column key. `?` after a type: null = unknown allowed.
+top: kind*:report|dashboard|comparison|diagram, title*, blocks*[], summary, date:date, author, scope, brand, client
+every block: type* (one of the names below), span:full|half, collapsed:bool, tab
+summary: items*[text*:~, tone:info|good|warn|bad, title], title, count:bool
+list: items*[text*:~, note:~, tone:info|good|warn|bad], title, empty, count:bool
+kpis: items*[label*, value*:sn?, format:number|percent|currency|duration|text, currency:cur, delta:sn, trend:good|bad|neutral, tone:info|good|warn|bad, note, spark:nums, breakdown[label*, value*:sn?]], title
+progress: items*[label*, value*:num, max:num, format:number|currency|duration, currency:cur, tone:info|good|warn|bad, note], title
+chart: chart*:line|area|bar|stacked_bar|doughnut|scatter, series*[name*, values*:nums, x:nums], title, labels:str[], unit, x_label, y_label, note, excluded:str[], horizontal:bool, x_axis:date
+table: columns*[key*, label*, type:number|percent|currency|duration|date|datetime|text|status|boolean|badges|tags|link, currency:cur, hidden:bool, relative:bool], rows*:rows, title, totals:str[], totals_label, sortable:bool, sort_by, sort_dir:asc|desc, note, filters:str[], search:bool, toggles[label*, column*, default:bool, mode:only|include], row_tone, count:bool
+text: text*:~, title
+mermaid: source*, title, caption
+comparison: options*[name*, description, pros:str[], cons:str[], effort, recommended:bool], title, recommendation:~
+timeline: items*[date*, title*, text:~, tone:info|good|warn|bad], title
+image: title, src:img, alt(req with src), images[src*:img, alt*, caption], caption, width:full|wide|narrow
+code: code*, title, language, caption, line_numbers:bool
+steps: items*[title*, text:~, code, language], title
+checklist: items*[text*:~, status:done|todo|blocked|skipped, owner, due:date], title, count:bool
+risks: items*[risk*, likelihood*:low|medium|high, impact*:low|medium|high, owner, mitigation, status], title
+facts: items*[label*, value*:sn?], title
+quote: text*, title, attribution
+html: html*, title
+sources: items*[label*, url:url, note], title
+```
+<!-- blocks:end -->
+
 ## Dashboards
 
 A dashboard is a spec with `"kind": "dashboard"` built from the same blocks as any report: `kpis` with `tone`, `table` (filters, search, toggles, badges, link and relative-date columns), `list` for "needs you" and "what changed", `count: true` for panel counts, and `tab` to put consecutive blocks under tabs. The kind only adds a denser card style; no block needs it. Start from `${CLAUDE_PLUGIN_ROOT}/skills/artifacts/kit/examples/dashboard.json` and have a script generate the spec from your data. Refresh it daily with `agentctl artifact render spec.json --key <key> --pin --no-notify` (first run publishes, later runs add a revision). "Changed since last snapshot" is computed by your producer script (compare today's data with the last snapshot it saved) and written into a `list` block; the kit does no revision diffing. Set the spec's top-level `date` so relative columns ("3 days") read the same in every revision.
@@ -59,10 +91,8 @@ A dashboard is a spec with `"kind": "dashboard"` built from the same blocks as a
 - Every number traces to a `sources` entry. Reports and dashboards need one; the page warns if it is missing.
 - Unknown values are `null` (shown as "unknown"), never 0 or a guess.
 - Raw numbers plus `unit`/`format`, so units and formatting stay consistent; the kit formats them.
-- Code, logs and diffs go in a `code` block (`language: "diff"` colours +/- lines); runbooks in `steps`, action items in `checklist`, environment/config details in `facts`, client quotes in `quote`. Never an `html` block for these.
-- Targets and rollouts go in `progress` bars, a risk register in `risks` (likelihood and impact are low/medium/high; severity is derived), a KPI trend in the tile's `spark` array, totals in a table's `totals`. Charts also come as `area` and `scatter` (each series gets an `x` array, no `labels`).
-- In `text`, summary/steps/checklist/timeline `text` and a comparison `recommendation` you can write `**bold**`, `` `code` `` and `[label](url)` (http(s) only), nothing else. Put long optional detail in a block with `collapsed: true` (needs a `title`), and put two small related blocks side by side with `span: "half"` on both.
-- Screenshots, GIFs and diagram images go in an `image` block (`src` is a local file, inlined by `render`; png/jpeg/gif/webp only), not a hand-written HTML page.
+- Code, logs and diffs go in `code` (`language: "diff"` colours +/- lines), runbooks in `steps`, action items in `checklist`, config details in `facts`, quotes in `quote`, targets in `progress`, a risk register in `risks`, a KPI trend in `spark`, totals in a table's `totals`, screenshots in `image` (local file, inlined by `render`). Never an `html` block for these.
+- Long optional detail goes in a block with `collapsed: true` (needs a `title`); two small related blocks sit side by side with `span: "half"` on both. Scatter/area charts give each series an `x` array and no `labels`.
 - No new CSS or `html` blocks unless the kit lacks what you need; if so, say so in your report so the kit can grow.
 
 ## Hard rules

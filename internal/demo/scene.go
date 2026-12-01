@@ -49,6 +49,10 @@ type Scene struct {
 	Steps []Step `yaml:"steps"`
 	// Phone, when set, drives the phone web app over the same fleet.
 	Phone *Phone `yaml:"phone"`
+	// Issues are the GitHub issues the demo's gh stub answers `gh issue
+	// view N` with (the dispatch approval's issue preview); every other gh
+	// call still fails.
+	Issues []Issue `yaml:"issues"`
 	// Output is "png" (default: one file per screenshot step) or "gif" (the
 	// whole visible tape is recorded; screenshot steps still write PNGs).
 	Output string `yaml:"output"`
@@ -792,4 +796,13 @@ func (s *Scene) Agents() []string {
 	}
 	slices.Sort(out)
 	return out
+}
+
+// Issue is a fake GitHub issue served by the demo's gh stub.
+type Issue struct {
+	Number int      `yaml:"number" json:"number"`
+	Title  string   `yaml:"title" json:"title"`
+	Body   string   `yaml:"body" json:"body"`
+	State  string   `yaml:"state" json:"state"` // OPEN (default) or CLOSED
+	Labels []string `yaml:"labels" json:"labels"`
 }
