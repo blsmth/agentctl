@@ -414,6 +414,16 @@ func postChart(b map[string]any, errs *Errors) {
 			add(fmt.Sprintf("series[%d].values", i), fmt.Sprintf("has %d values but labels has %d", len(vals), len(labels)))
 		}
 	}
+	if typ == "area" && len(series) > 1 {
+		for i, s := range series {
+			vals, _ := s.(map[string]any)["values"].([]any)
+			for j, v := range vals {
+				if v == nil {
+					add(idx(fmt.Sprintf("series[%d].values", i), j), "a stacked area cannot contain null (unknown values would misstate the stack)")
+				}
+			}
+		}
+	}
 	if typ != "doughnut" && typ != "scatter" {
 		if b["x_axis"] == "date" {
 			for i, l := range labels {

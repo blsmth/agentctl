@@ -69,4 +69,12 @@ const mixed = Kit.inlineTokens("a **b** c `d` e [f](https://g.com) **h");
 expect("mixed", JSON.stringify(mixed.map((t) => t.t)) === JSON.stringify(["text", "b", "text", "code", "text", "a", "text"]));
 expect("mixed tail is literal", mixed[mixed.length - 1].s === " **h");
 
+// markers never span a line break: render and validation scan the same lines
+{
+  const ml = (s) => { const r = node("div"); Kit.inline(r, s); return r.children.map((n) => n.tag + ":" + n.textContent).join("|"); };
+  expect("code does not span lines", !ml("`a\n`[x](javascript:1)`").split("|").some((p) => p.startsWith("code:") && p.includes("\n")));
+  expect("bold does not span lines", ml("**a\n**[x](https://ok.com)**") === "#text:**a|#text:\n|strong:[x](https://ok.com)|#text:**");
+  expect("newline kept between lines", ml("a\nb") === "#text:a|#text:\n|#text:b");
+}
+
 process.stdout.write(JSON.stringify(bad));

@@ -83,5 +83,6 @@
   "risks-bad-level": {"path": "blocks[0].items[0].likelihood"},
   "risks-missing-impact": {"path": "blocks[0].items[0].impact"},
   "risks-empty": {"path": "blocks[0].items"},
+  "stacked-area-null": {"path": "blocks[0].series[0].values[1]"},
   "risks-unknown-field": {"path": "blocks[0].items[0].severity"}
 }

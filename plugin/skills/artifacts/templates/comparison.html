@@ -382,6 +382,7 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
   var UNKNOWN = "unknown";
   var CHECK_STATUSES = ["done", "todo", "blocked", "skipped"];
   var CHARTS = ["line", "area", "bar", "stacked_bar", "doughnut", "scatter"];
+  var STACK_NULL = "a stacked area cannot contain null (unknown values would misstate the stack)";
   var LEVELS = ["low", "medium", "high"];
   var TOTAL_TYPES = ["number", "currency", "duration"];
 
@@ -755,6 +756,11 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
         else if (s.values.length !== labels.length)
           errs.push(["series[" + i + "].values", "has " + s.values.length + " values but labels has " + labels.length]);
       });
+      if (b.chart === "area" && b.series.length > 1) b.series.forEach(function (s, i) {
+        if (isObj(s) && Array.isArray(s.values)) s.values.forEach(function (v, j) {
+          if (v === null) errs.push(["series[" + i + "].values[" + j + "]", STACK_NULL]);
+        });
+      });
       if (b.chart !== "doughnut" && !scatter) {
         if (b.x_axis === "date") labels.forEach(function (l, i) {
           if (typeof l !== "string" || !isDateOnly(l)) errs.push(["labels[" + i + "]", "x_axis \"date\" needs ISO dates YYYY-MM-DD (got " + JSON.stringify(l) + ")"]);
@@ -889,16 +895,20 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
 
   // Builds the inline subset into parent with DOM nodes and textContent only, never innerHTML. A link target
   // that is not http(s) (validation already rejects it) is shown as plain text.
+  // Scanned one line at a time, like the validators: a marker never spans a line break.
   function inl(parent, text) {
-    inlineTokens(String(text)).forEach(function (t) {
-      if (t.t === "text") parent.append(doc.createTextNode(t.s));
-      else if (t.t === "b") parent.append(h("strong", "", t.s));
-      else if (t.t === "code") parent.append(h("code", "", t.s));
-      else if (isHttp(t.href)) {
-        var a = h("a", "ext", t.s);
-        a.href = t.href; a.target = "_blank"; a.rel = "noopener noreferrer";
-        parent.append(a);
-      } else parent.append(doc.createTextNode("[" + t.s + "](" + t.href + ")"));
+    String(text).split("\n").forEach(function (line, n) {
+      if (n) parent.append(doc.createTextNode("\n"));
+      inlineTokens(line).forEach(function (t) {
+        if (t.t === "text") parent.append(doc.createTextNode(t.s));
+        else if (t.t === "b") parent.append(h("strong", "", t.s));
+        else if (t.t === "code") parent.append(h("code", "", t.s));
+        else if (isHttp(t.href)) {
+          var a = h("a", "ext", t.s);
+          a.href = t.href; a.target = "_blank"; a.rel = "noopener noreferrer";
+          parent.append(a);
+        } else parent.append(doc.createTextNode("[" + t.s + "](" + t.href + ")"));
+      });
     });
     return parent;
   }
