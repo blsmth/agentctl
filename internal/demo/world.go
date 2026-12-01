@@ -42,6 +42,7 @@ func WriteWorld(l Layout, s *Scene, fixtures string, now time.Time, self string)
 		func() error { return writeConfig(l, s) },
 		func() error { return writeAgents(l, s) },
 		func() error { return writeFile(l.TmuxConf(), []byte(tmuxConf), 0o600) },
+		func() error { return writeWorkers(l.Storyboard(), s.Workers) },
 	}
 	for _, f := range steps {
 		if err := f(); err != nil {
@@ -111,7 +112,7 @@ func writeHome(l Layout) error {
 }
 
 func writeStubs(l Layout, self string) error {
-	if err := writeFile(filepath.Join(l.Bin(), "claude"), []byte(claudeShim(self)), 0o755); err != nil {
+	if err := writeFile(filepath.Join(l.Bin(), "claude"), []byte(claudeShim(self, l.Storyboard())), 0o755); err != nil {
 		return err
 	}
 	for _, name := range stubbed {
@@ -282,8 +283,9 @@ func writeWindowFiles(l Layout, s *Scene, w Window, fixtures string, now time.Ti
 	if err := writeFile(LogPath(l, w), data, 0o600); err != nil {
 		return err
 	}
-	spec := PaneSpec{Window: w, Transcript: *t, Agentctl: l.Agentctl(), WorkDir: WorkDir(l, w),
-		Branch: project, LogPath: LogPath(l, w), SessionID: WindowSessionID(w)}
+	spec := PaneSpec{Window: s.resolveAfter(w), Transcript: *t, Agentctl: l.Agentctl(), WorkDir: WorkDir(l, w),
+		Branch: project, LogPath: LogPath(l, w), SessionID: WindowSessionID(w),
+		Project: w.Project, Storyboard: l.Storyboard()}
 	enc, err := json.MarshalIndent(spec, "", "  ")
 	if err != nil {
 		return fmt.Errorf("encoding pane spec: %w", err)

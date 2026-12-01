@@ -20,6 +20,11 @@ type PaneSpec struct {
 	Branch     string     `json:"branch"`
 	LogPath    string     `json:"log_path"`
 	SessionID  string     `json:"session_id"`
+	// Project is the scene project the pane works in (PR link URLs).
+	Project string `json:"project"`
+	// Storyboard is the dir of the worker scripts and their ended records
+	// (see storyboard.go).
+	Storyboard string `json:"storyboard"`
 }
 
 // ReadPaneSpec loads a pane spec file.
@@ -82,6 +87,7 @@ type turnView struct {
 	Entries []Entry
 	Spinner string
 	Footer  string
+	Blocked bool // the turn stopped at the window's permission dialog
 }
 
 func renderView(spec PaneSpec, width int, v paneView) string {
@@ -95,7 +101,10 @@ func renderView(spec PaneSpec, width int, v paneView) string {
 	if t := v.Turn; t != nil {
 		entries = append(append([]Entry(nil), entries...), t.Entries...)
 		state, spin, footer = "idle", "", t.Footer
-		if t.Footer == "" {
+		switch {
+		case t.Blocked:
+			state = "blocked"
+		case t.Footer == "":
 			state, spin = "working", t.Spinner
 		}
 	}
@@ -349,6 +358,10 @@ func box(color string, width int, lines []string) []string {
 
 func renderEntry(e Entry, width int) []string {
 	switch {
+	case e.Notice != "":
+		// A message from another session, as one line.
+		text := ansi.Truncate("✉ "+e.Notice, width-4, "…")
+		return []string{cPerm + "  " + text + cReset}
 	case e.User != "":
 		var out []string
 		for i, l := range wrap(e.User, width-4) {

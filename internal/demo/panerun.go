@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"sync"
 	"syscall"
@@ -105,6 +106,7 @@ type pane struct {
 	partial []byte // an incomplete UTF-8 sequence
 	esc     int    // 1 after ESC, 2 inside a CSI/SS3 sequence
 	turn    *turnState
+	next    int // index of the reply turn that plays next
 
 	// Seams: terminal width, clock, pauses, how the turn goroutine starts,
 	// and the hooks and Bash tool.
@@ -113,6 +115,8 @@ type pane struct {
 	sleep func(time.Duration)
 	start func(func())
 	hooks turnHooks
+	// appendLog appends JSONL lines to the transcript; nil writes nothing.
+	appendLog func(path string, data []byte)
 }
 
 // newPane is a pane writing to stdout with the real clock and hooks.
@@ -120,9 +124,24 @@ func newPane(spec PaneSpec) *pane {
 	return &pane{
 		spec: spec, out: os.Stdout,
 		width: termWidth, now: time.Now, sleep: time.Sleep,
-		start: func(f func()) { go f() },
-		hooks: execHooks{agentctl: spec.Agentctl, dir: spec.WorkDir},
+		start:     func(f func()) { go f() },
+		hooks:     execHooks{agentctl: spec.Agentctl, dir: spec.WorkDir},
+		appendLog: appendFile,
 	}
+}
+
+// appendFile appends data to path, best effort: a failed write only leaves
+// the hub's recap behind the pane.
+func appendFile(path string, data []byte) {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return
+	}
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		return
+	}
+	_, _ = f.Write(data)
+	_ = f.Close()
 }
 
 func termWidth() int {
@@ -169,7 +188,7 @@ func RunPane(specPath string) error {
 				continue
 			}
 			switch {
-			case len(spec.Window.Reply) > 0:
+			case !spec.Window.Reply.IsZero():
 				p.key(k)
 			case (k == '\r' || k == '\n') && spec.Window.Approval != "":
 				p.startApproval()
@@ -226,7 +245,7 @@ func (p *pane) draw() {
 func (p *pane) viewLocked() paneView {
 	v := paneView{Status: p.status, Extra: p.extra, Input: string(p.input)}
 	if t := p.turn; t != nil {
-		tv := &turnView{Entries: append([]Entry(nil), t.entries...)}
+		tv := &turnView{Entries: append([]Entry(nil), t.entries...), Blocked: t.blocked}
 		if t.done {
 			tv.Footer = "Brewed for " + clockText(max(t.took, time.Second))
 		} else {

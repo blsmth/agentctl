@@ -105,6 +105,9 @@ func (l Layout) PaneDir() string    { return filepath.Join(l.Root, "panes") }
 func (l Layout) Manifest() string   { return filepath.Join(l.Root, "manifest.json") }
 func (l Layout) TmuxConf() string   { return filepath.Join(l.Root, "tmux.conf") }
 
+// Storyboard holds the worker scripts and the records of ended ones.
+func (l Layout) Storyboard() string { return filepath.Join(l.Root, "storyboard") }
+
 // Repo is a project's checkout, under HOME so paths render as ~/code/<name>.
 func (l Layout) Repo(project string) string { return filepath.Join(l.Home(), "code", project) }
 

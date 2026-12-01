@@ -79,6 +79,12 @@ windows:                              # in tmux order per project
         delay: 1500ms                 # pause before the entry, up to 10s
       - tool: Bash
         input: {command: 'agentctl dispatch --agent go-engineer --prompt "..."'}
+    # or several turns (see Storyboards):
+    # reply:
+    #   - trigger: prompt             # default; the first turn must be prompt
+    #     entries: [...]
+    #   - trigger: {after: [api, billing]}   # worker script keys or agents
+    #     entries: [...]
     scheduled_by: nightly-deps        # a schedule's name: the window was launched by that cron job (⏲ tag, the job's running window)
 
 schedules:                            # optional `agentctl cron` jobs for the hub's Schedules tabs (T)
@@ -92,6 +98,23 @@ schedules:                            # optional `agentctl cron` jobs for the hu
     timeout: 45m                      # optional Go duration
     runs:                             # runs.ndjson entries, oldest first
       - {ago: 4h, result: "failed:launch", note: "worktree exists"}   # fired | failed:<reason> | skipped:<kind> | timeout
+
+workers:                              # optional: scripts dispatched workers play (see Storyboards)
+  - key: api                          # default: the agent; trigger.after names it
+    agent: go-engineer                # required: the dispatch's --agent
+    prompt_contains: rate limiter     # optional substring of the dispatch prompt (any case)
+    project: acme-api                 # optional: the project the worker runs in (--dir)
+    title: Orders Rate Limiter        # short title the hub row shows
+    kind: build                       # short-title kind
+    pr: 64                            # PR link written when the script ends
+    end: done                         # done (default, ✓) | idle | blocked
+    permission: {command: psql -f m.sql}   # end blocked only (required): the dialog drawn
+    model: claude-opus-5-5            # default claude-opus-5-5
+    entries:                          # like a reply turn: say/tool with delays
+      - tool: Bash
+        input: {command: go test ./...}
+        result: ok
+      - say: Opened PR 64.            # the last say is the report the orchestrator receives
 
 steps:                                # one action per step
   - attach: orch                      # attach the vhs client to a window (later attaches switch-client)
@@ -111,11 +134,23 @@ steps:                                # one action per step
 
 ## Scripted turns
 
-A window with `reply:` behaves like an idle Claude Code session waiting for a prompt. Keys sent to its pane echo into the `❯` input box (Backspace deletes, arrows are ignored); Enter submits: the prompt moves into the transcript as a `❯` line and the reply plays. Each entry appears after its `delay` (defaults: 1.5s before the first, 1s before a say, 0.8s before a tool), under a `✻ Thinking… (Ns · esc to interrupt)` spinner that counts up; the turn ends with `✻ Brewed for Ns`. Only one turn plays.
+A window with `reply:` behaves like an idle Claude Code session waiting for a prompt. Keys sent to its pane echo into the `❯` input box (Backspace deletes, arrows are ignored); Enter submits: the prompt moves into the transcript as a `❯` line and the reply plays. Each entry appears after its `delay` (defaults: 1.5s before the first, 1s before a say, 0.8s before a tool), under a `✻ Thinking… (Ns · esc to interrupt)` spinner that counts up; the turn ends with `✻ Brewed for Ns`. A list of entries is one turn; for more, see Storyboards.
 
-The pane fires the real hooks the way Claude Code does, so the window's row changes live: `hook-user-prompt` on Enter (working), `hook-pre-tool` and, for Bash, `hook-validate-bash` before each tool, `hook-post-tool` (or `hook-post-tool-failure`) after it, and `hook-check-done` at the end (idle). A Bash entry whose command is `agentctl dispatch ...` really runs, from the window's checkout with the demo PATH, once hook-validate-bash allows it: the real dispatch opens a real worker window (the fake `claude`, which shows the prompt and stays working) with `spawned_by` set, and the call's result line is the command's `Dispatched ...` line. A deny shows `Denied: <reason>` and nothing runs. Every other tool only shows its `result`. Agents named by `--agent`/`-a` in those commands get agent files. Use `--prompt` dispatches: `gh` is stubbed, so `--issue` and `--review-pr` fail. With `dispatch_approval` at its default (`all`) the dispatch waits for the approval popup; set `off` to skip it.
+The pane fires the real hooks the way Claude Code does, so the window's row changes live: `hook-user-prompt` on Enter (working), `hook-pre-tool` and, for Bash, `hook-validate-bash` before each tool, `hook-post-tool` (or `hook-post-tool-failure`) after it, and `hook-check-done` at the end (idle, fired while the spinner is still up, then the footer). Each finished entry is appended to the window's JSONL transcript, so the hub's recap and HUD follow the turn. A Bash entry whose command is `agentctl dispatch ...` really runs, from the window's checkout with the demo PATH, once hook-validate-bash allows it: the real dispatch opens a real worker window (the fake `claude`, which shows the prompt and plays the matching worker script, or stays working under a short title cut from the prompt when none matches) with `spawned_by` set, and the call's result line is the command's `Dispatched ...` line. A deny shows `Denied: <reason>` and nothing runs. Every other tool only shows its `result`. Agents named by `--agent`/`-a` in those commands get agent files. Use `--prompt` dispatches: `gh` is stubbed, so `--issue` and `--review-pr` fail. With `dispatch_approval` at its default (`all`) the dispatch waits for the approval popup; set `off` to skip it.
 
 Reach the pane through the hub's live viewer: open the hub (`prefix: g`), and `key: Enter` on the selected row focuses the viewer, so typed keys go to the agent. Set `new_window_position: right` in such a scene: with the default (`left`) every dispatched window is inserted before the others, and tmux re-syncs the viewer's grouped session by window index, so the viewer (and the hub selection) jumps to another window.
+
+## Storyboards
+
+A storyboard is a scene that plays a whole multi-agent story with no tokens and no network: an orchestrator dispatches workers, the workers do their work and finish, the orchestrator reacts, and so on. `storyboard.yaml` is the stock one (render it with `just demo-shot storyboard`).
+
+**Worker scripts.** Each dispatch in a reply really runs and starts the demo's fake `claude` with the dispatch's `--agent`, prompt and working directory. It plays the first `workers:` script whose `agent` matches, and whose `prompt_contains` (any case) and `project` match when set; the project is the `~/code/<project>` the worker's directory (its worktree) is in. The script plays like a reply turn with the real hooks (UserPromptSubmit, PreToolUse, hook-validate-bash, PostToolUse), so the worker's row goes working, then the window gets `title`/`kind` as its short title (titles are off in the demo, so write it the way the title pipeline would), and the turn is appended to the session's JSONL transcript, which the recap, HUD and cost read. At the end the window gets `pr` (its PR link) and the script ends in `end`: `done` fires Stop, which marks a dispatched window done (✓); `idle` fires Stop and then clears done; `blocked` draws `permission` as Claude Code's dialog and fires PreToolUse and the `permission_prompt` Notification, which marks the row blocked. A dispatch no script matches spins working, as in `hub-orchestrate`. Agents named by worker scripts get agent files.
+
+**Multi-turn replies.** `reply:` may be a list of turns, each `{trigger, entries}`. The first turn's trigger is `prompt` (the typed Enter, as before). A later turn's trigger is `prompt` (the next typed Enter after the previous turn ends) or `{after: name}` / `{after: [names]}`: it starts by itself once every worker script named has ended. A name is a script `key`, or an agent, which stands for every script with that key or agent. Such a turn opens with one `✉ <agent> (<project>): <report>` line per worker (the report is the script's last `say`), as an incoming agent message, fires UserPromptSubmit with those lines and plays. A worker that never ends leaves the turn waiting; the check runs every 250ms and stops with the pane. Strict decoding applies: a turn needs entries, `after` must name a script, a reply cannot mix entries and turns, and a worker script needs `agent`.
+
+**Cross-project dispatch.** `agentctl dispatch --dir ~/code/<other-project> ...` in a reply works as for real: the worktree is cut in the other project, and the window opens in the dispatching window's tmux session (real agentctl creates a dispatched window in the session it was dispatched from, whatever `--dir` says) with `spawned_by` the orchestrator, so the hub shows it under the orchestrator. Set `project:` on its worker script to tell it apart from a same-agent worker in the orchestrator's project.
+
+**Timing.** Every pause is scripted (`delay`), so a storyboard plays the same way each run; the only variable is how long a real dispatch takes to open its window, which `wait:` steps absorb. Wait on text that appears once the moment you want has happened (a hub row title, a turn's say, `Brewed for`) and add a short `sleep:` before a screenshot: the hub polls window state once a second.
 
 ## Phone
 
