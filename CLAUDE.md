@@ -84,7 +84,7 @@ The window ID and pane ID (`main_pane`) are identity; names are not (Claude Code
 
 ## Team and pipeline
 
-Work runs triage → build (`go-engineer`) → review (`code-reviewer`) → UI check (`ux-designer`, UI changes only) → merge → `just install` → QA (`qa`, user-visible changes). Roster, rules per step and dispatch lines: [docs/agents.md](docs/agents.md). Engineers never add `docs/specs/`; read `gh pr checks` before claiming CI is green.
+Work runs triage → build (`go-engineer`) → review (`code-reviewer`) → UI check (`ux-designer`, UI changes only) → merge → `just install` → QA (`qa`, optional: the lead decides per PR). Roster, rules per step and dispatch lines: [docs/agents.md](docs/agents.md). Engineers never add `docs/specs/`; read `gh pr checks` before claiming CI is green.
 
 ## Where to read before touching X
 
