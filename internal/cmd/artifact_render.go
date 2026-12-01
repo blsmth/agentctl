@@ -17,6 +17,9 @@ import (
 // ArtifactRenderOptions are the flags of `agentctl artifact render`.
 type ArtifactRenderOptions struct {
 	Path, Title, Description, Update, Note, Out string
+	// Key publishes under a stable key: create the artifact the first time, add
+	// a revision on every later run.
+	Key string
 	// Brand names a brand profile; it overrides the spec's "brand".
 	Brand               string
 	NoNotify, Pin, JSON bool
@@ -34,8 +37,14 @@ func (e artifactEnv) render(w io.Writer, o ArtifactRenderOptions) error {
 	switch {
 	case o.Out != "" && o.Update != "":
 		return errors.New("--out only writes the file; it cannot be combined with --update")
-	case o.Note != "" && o.Update == "":
-		return errors.New("--note describes a revision; it needs --update <id>")
+	case o.Key != "" && o.Update != "":
+		return errors.New("--key finds the artifact itself; it cannot be combined with --update")
+	case o.Key != "" && o.Out != "":
+		return errors.New("--out only writes the file; it cannot be combined with --key")
+	case o.Key != "" && !artifacts.ValidKey(o.Key):
+		return fmt.Errorf("invalid --key %q: use 1-64 characters of a-z, 0-9, '.', '_' or '-', starting with a letter or digit", o.Key)
+	case o.Note != "" && o.Update == "" && o.Key == "":
+		return errors.New("--note describes a revision; it needs --update <id> or --key")
 	case o.Update != "" && (o.Pin || o.NoNotify || o.Description != ""):
 		return newOnlyFlagsError(o)
 	}
@@ -87,6 +96,9 @@ func (e artifactEnv) render(w io.Writer, o ArtifactRenderOptions) error {
 	}
 	pub := e
 	pub.stdin = bytes.NewReader(page.HTML)
+	if o.Key != "" {
+		return pub.putByKey(w, o, title)
+	}
 	if o.Update != "" {
 		return pub.update(w, ArtifactUpdateOptions{ID: o.Update, Path: "-", Note: o.Note, Title: title, JSON: o.JSON})
 	}
@@ -94,6 +106,30 @@ func (e artifactEnv) render(w io.Writer, o ArtifactRenderOptions) error {
 		Path: "-", Title: title, Description: o.Description, Kind: artifacts.KindHTML, Entry: "index.html",
 		Pin: o.Pin, NoNotify: o.NoNotify, JSON: o.JSON,
 	})
+}
+
+// putByKey is the --key path: create on the first run, add a revision after.
+// --pin, --no-notify and --description only matter when it creates; scripts
+// pass them on every run, so a revision ignores them. --note only applies to a
+// revision.
+func (e artifactEnv) putByKey(w io.Writer, o ArtifactRenderOptions, title string) error {
+	src, err := e.source("-")
+	if err != nil {
+		return err
+	}
+	m, created, err := e.store().PutByKey(o.Key,
+		artifacts.AddOptions{
+			Source: src, Title: title, Description: o.Description, Kind: artifacts.KindHTML, Entry: "index.html",
+			Pin: o.Pin, NoNotify: o.NoNotify, Origin: e.origin(),
+		},
+		artifacts.UpdateOptions{Source: src, Note: o.Note, Title: title})
+	if err != nil {
+		return err
+	}
+	if created {
+		return e.report(w, m, "Published", o.JSON)
+	}
+	return e.report(w, m, "Updated", o.JSON)
 }
 
 // pageOverheadBytes is room reserved for kit.css, kit.js and the rest of the

@@ -12,7 +12,7 @@ import (
 func Cheatsheet() string {
 	var b strings.Builder
 	b.WriteString("Spec = JSON object. Closed: unknown fields and block types are errors. `*` required, `a|b` enum, `[...]` array of objects, `T[]` array of T, `~` supports **bold** `code` [label](url).\n")
-	b.WriteString("Types: str (default), num, bool, sn = str or number, cur = ISO code (USD), date = YYYY-MM-DD, url = http(s), img = local path/https/data URI, nums = numbers or null, rows = objects of scalar cells keyed by column key. `?` after a type: null = unknown allowed.\n")
+	b.WriteString("Types: str (default), num, bool, sn = str or number, cur = ISO code (USD), date = YYYY-MM-DD or RFC 3339 datetime, url = http(s), img = local path/https/data URI, nums = numbers or null, rows = objects of scalar cells keyed by column key. `?` after a type: null = unknown allowed.\n")
 	b.WriteString("top: " + fieldList(topSchema, nil) + "\n")
 	b.WriteString("every block: type* (one of the names below), " + fieldList(commonFields, nil) + "\n")
 	for _, typ := range blockOrder {
@@ -40,6 +40,9 @@ func writeFields(b *strings.Builder, fs []field, indent string) {
 		req := ""
 		if f.req {
 			req = "*"
+		}
+		if f.reqWith != "" {
+			req = " (required with " + f.reqWith + ")"
 		}
 		fmt.Fprintf(b, "%s%s%s: %s\n", indent, f.name, req, typeDesc(f))
 		if f.t == tArr {
@@ -80,6 +83,9 @@ func short(f field) string {
 	s := f.name
 	if f.req {
 		s += "*"
+	}
+	if f.reqWith != "" {
+		s += "(req with " + f.reqWith + ")"
 	}
 	switch f.t {
 	case tStr:

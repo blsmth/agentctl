@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/blsmth/agentctl/internal/state"
+	"github.com/blsmth/agentctl/internal/windowstate"
 )
 
 func TestToWindow(t *testing.T) {
@@ -111,5 +112,37 @@ func TestTagMetaPendingToolOnlyWhenBlocked(t *testing.T) {
 	}
 	if rows[1].PendingTool != "" || rows[1].PendingToolDetail != "" {
 		t.Errorf("working row leaked pending tool: %+v", rows[1])
+	}
+}
+
+func TestToWindowLaunch(t *testing.T) {
+	row := Row{AgentState: state.AgentState{Name: "a", WindowID: "@1", State: "idle"}}
+	tests := []struct {
+		name                         string
+		meta                         Meta
+		wantLaunch, wantErr, wantLog string
+		wantLastError                string
+	}{
+		{name: "unknown", meta: Meta{}},
+		{name: "pending", meta: Meta{Launch: windowstate.LaunchPending, LaunchLog: "/l.log"}, wantLaunch: "pending"},
+		{name: "legacy record with a session", meta: Meta{SessionID: "sid"}, wantLaunch: "started"},
+		{
+			name:       "failed",
+			meta:       Meta{Launch: windowstate.LaunchFailed, LaunchError: "boom", LaunchLog: "/l.log"},
+			wantLaunch: "failed", wantErr: "boom", wantLog: "/l.log",
+		},
+		{
+			name:       "api error",
+			meta:       Meta{SessionID: "sid", Launch: windowstate.LaunchStarted, APIError: "rate_limit"},
+			wantLaunch: "started", wantLastError: "rate_limit",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			w := ToWindow(row, tt.meta)
+			if w.Launch != tt.wantLaunch || w.LaunchError != tt.wantErr || w.LaunchLog != tt.wantLog || w.LastError != tt.wantLastError {
+				t.Errorf("launch=%q error=%q log=%q last_error=%q", w.Launch, w.LaunchError, w.LaunchLog, w.LastError)
+			}
+		})
 	}
 }

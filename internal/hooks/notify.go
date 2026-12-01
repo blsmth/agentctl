@@ -35,6 +35,8 @@ func shouldAlert(ac config.AgentConfig, notificationType string) bool {
 	case "idle_prompt":
 		return ac.AlertConfig.Idle
 	default:
+		// Errors (stop_failure, launch_failed) and the rest are gated only
+		// by the master alerts switch.
 		return true
 	}
 }

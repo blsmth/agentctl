@@ -163,6 +163,30 @@ th[aria-sort=descending] button.sort::after{content:" \25BC";color:var(--accent)
 th button.sort:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 thead th>span{font-weight:650;min-height:var(--tap)}
 
+/* interactive tables: controls bar, count note, tags, row tones */
+.table-block{display:flex;flex-direction:column;gap:8px}
+.table-controls{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+.table-controls label.ctl{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
+.table-controls select,.table-controls input[type=search]{font:inherit;font-size:13px;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:6px 8px;min-height:32px;max-width:100%}
+.table-controls input[type=checkbox]{width:16px;height:16px;margin:0}
+.table-controls select:focus-visible,.table-controls input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.count-note{margin:0}
+tr.empty td{color:var(--muted);text-align:center;font-style:italic}
+.badges,.tags{display:inline-flex;flex-wrap:wrap;gap:4px}
+.chip{display:inline-block;font-size:.75rem;line-height:1.5;padding:0 6px;border-radius:4px;background:var(--card);border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+tr.tone-good td{background:color-mix(in srgb,var(--good) 10%,var(--bg))}
+tr.tone-warn td{background:color-mix(in srgb,var(--warn) 12%,var(--bg))}
+tr.tone-bad td{background:color-mix(in srgb,var(--bad) 10%,var(--bg))}
+tr.tone-info td{background:color-mix(in srgb,var(--info) 9%,var(--bg))}
+tr.tone-good td:first-child{box-shadow:inset 3px 0 0 var(--good)}
+tr.tone-warn td:first-child{box-shadow:inset 3px 0 0 var(--warn)}
+tr.tone-bad td:first-child{box-shadow:inset 3px 0 0 var(--bad)}
+tr.tone-info td:first-child{box-shadow:inset 3px 0 0 var(--info)}
+tr.tone-good td.pin:first-child{box-shadow:inset 3px 0 0 var(--good),1px 0 0 var(--line)}
+tr.tone-warn td.pin:first-child{box-shadow:inset 3px 0 0 var(--warn),1px 0 0 var(--line)}
+tr.tone-bad td.pin:first-child{box-shadow:inset 3px 0 0 var(--bad),1px 0 0 var(--line)}
+tr.tone-info td.pin:first-child{box-shadow:inset 3px 0 0 var(--info),1px 0 0 var(--line)}
+
 /* totals row: heavier and ruled off from the body; it stays at the bottom when the body is sorted */
 tfoot td{border-top:2px solid var(--muted);border-bottom:0;font-weight:650;background:var(--card)}
 tfoot td.pin{background:var(--card)}
@@ -318,6 +342,11 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
   tfoot{display:table-row-group}
   thead th{position:static;padding:8px 12px}
   th.pin,td.pin,thead th.pin{position:static;box-shadow:none}
+  .table-controls,.count-note{display:none}
+  tr.tone-good td:first-child{border-left:3px solid var(--good)}
+  tr.tone-warn td:first-child{border-left:3px solid var(--warn)}
+  tr.tone-bad td:first-child{border-left:3px solid var(--bad)}
+  tr.tone-info td:first-child{border-left:3px solid var(--info)}
   td.pin{background:transparent}
   td.num,td.nowrap{width:auto}
   /* Chrome paints a <button> in a repeated header row empty: show its text directly */
@@ -388,7 +417,7 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
 
   var doc = global.document;
   var TONES = ["info", "good", "warn", "bad"];
-  var TYPES = ["number", "percent", "currency", "duration", "date", "datetime", "text", "status"];
+  var TYPES = ["number", "percent", "currency", "duration", "date", "datetime", "text", "status", "link", "boolean", "badges", "tags"];
   var UNKNOWN = "unknown";
   var CHECK_STATUSES = ["done", "todo", "blocked", "skipped"];
   var CHARTS = ["line", "area", "bar", "stacked_bar", "doughnut", "scatter"];
@@ -498,6 +527,7 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
     },
     text: function (v) { return isNil(v) ? UNKNOWN : String(v); },
     status: function (v) { return isNil(v) ? UNKNOWN : String(v); },
+    boolean: function (v) { return typeof v === "boolean" ? (v ? "Yes" : "No") : isNil(v) ? UNKNOWN : String(v); },
     // chart value with its unit: a unit starting with "%" is a percent ("99.8% uptime")
     withUnit: function (v, u) { return pctUnit(u) ? pct(v) + u.slice(1) : NF.format(v) + (u ? " " + u : ""); },
     by: function (type, v, code) {
@@ -558,10 +588,13 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
     table: {
       title: S({ t: "str" }),
       columns: S({ t: "arr", req: 1, of: {
-        key: { t: "str", req: 1 }, label: { t: "str", req: 1 }, type: { t: "enum", v: TYPES }, currency: { t: "cur" } } }),
+        key: { t: "str", req: 1 }, label: { t: "str", req: 1 }, type: { t: "enum", v: TYPES }, currency: { t: "cur" }, hidden: { t: "bool" } } }),
       rows: S({ t: "rows", req: 1 }),
       totals: S({ t: "strs" }), totals_label: S({ t: "str" }),
-      sortable: S({ t: "bool" }), sort_by: S({ t: "str" }), sort_dir: S({ t: "enum", v: ["asc", "desc"] }), note: S({ t: "str" })
+      sortable: S({ t: "bool" }), sort_by: S({ t: "str" }), sort_dir: S({ t: "enum", v: ["asc", "desc"] }), note: S({ t: "str" }),
+      filters: S({ t: "strs" }), search: S({ t: "bool" }),
+      toggles: S({ t: "arr", of: { label: { t: "str", req: 1 }, column: { t: "str", req: 1 }, "default": { t: "bool" }, exclude: { t: "bool" } } }),
+      row_tone: S({ t: "str" })
     },
     text: { title: S({ t: "str" }), text: S({ t: "str", req: 1, inl: 1 }) },
     mermaid: { title: S({ t: "str" }), source: S({ t: "str", req: 1 }), caption: S({ t: "str" }) },
@@ -676,13 +709,25 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
     flush();
     return out;
   }
+  // the one check behind inline links and link table cells
+  function linkProblem(u) { return isHttp(u) ? "" : "link " + JSON.stringify(u) + " must be an http(s) URL"; }
   function inlineProblem(str) {
     var lines = str.split("\n");
     for (var a = 0; a < lines.length; a++) {
       var toks = inlineTokens(lines[a]);
-      for (var b = 0; b < toks.length; b++) if (toks[b].t === "a" && !isHttp(toks[b].href)) return "link " + JSON.stringify(toks[b].href) + " must be an http(s) URL";
+      for (var b = 0; b < toks.length; b++) if (toks[b].t === "a" && linkProblem(toks[b].href)) return linkProblem(toks[b].href);
     }
     return "";
+  }
+
+  // the shape of a {text, url} table cell; whether the column is a link column is the table rule's concern
+  function linkCellShape(c, path, errs) {
+    Object.keys(c).sort().forEach(function (k) {
+      if (k !== "text" && k !== "url") errs.push([path + "." + k, "unknown field (a link cell has only text and url)"]);
+    });
+    if (typeof c.text !== "string" || c.text.trim() === "") errs.push([path + ".text", "required non-empty string"]);
+    if (typeof c.url !== "string") errs.push([path + ".url", "required http(s) URL"]);
+    else if (linkProblem(c.url)) errs.push([path + ".url", linkProblem(c.url)]);
   }
 
   function check(val, s, path, errs) {
@@ -729,7 +774,10 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
           if (!isObj(r)) { errs.push([path + "[" + j + "]", "expected an object keyed by column key"]); return; }
           Object.keys(r).forEach(function (k) {
             var x = r[k];
-            if (x !== null && typeof x !== "string" && !isNum(x) && typeof x !== "boolean") errs.push([path + "[" + j + "]." + k, "expected a string, number, boolean or null"]);
+            var cp = path + "[" + j + "]." + k;
+            if (isObj(x)) { linkCellShape(x, cp, errs); return; }
+            if (Array.isArray(x)) { x.forEach(function (e, n) { if (typeof e !== "string") errs.push([cp + "[" + n + "]", "expected a string"]); }); return; }
+            if (x !== null && typeof x !== "string" && !isNum(x) && typeof x !== "boolean") errs.push([cp, "expected a string, number, boolean, array of strings, null or a {text, url} link"]);
           });
         });
         break;
@@ -806,21 +854,46 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
         if (isObj(r)) Object.keys(r).forEach(function (k) {
           var ci = keys.indexOf(k);
           if (ci < 0) { errs.push(["rows[" + i + "]." + k, "no column with this key"]); return; }
-          var type = b.columns[ci].type, x = r[k];
+          var type = b.columns[ci].type, x = r[k], listy = type === "badges" || type === "tags";
+          if (type === "link" && x !== null && !isObj(x)) { errs.push(["rows[" + i + "]." + k, "a link column needs {\"text\": ..., \"url\": ...} or null"]); return; }
+          if (type !== "link" && isObj(x)) { errs.push(["rows[" + i + "]." + k, "a {text, url} cell needs a column of type link"]); return; }
+          if (Array.isArray(x) && !listy) { errs.push(["rows[" + i + "]." + k, "an array needs a badges or tags column"]); return; }
+          if (listy && x !== null && !Array.isArray(x)) { errs.push(["rows[" + i + "]." + k, "a " + type + " cell is an array of strings or null"]); return; }
+          if (type === "boolean" && x !== null && typeof x !== "boolean") { errs.push(["rows[" + i + "]." + k, "a boolean cell is true, false or null"]); return; }
           if (x === null || (type !== "date" && type !== "datetime")) return;
           if (typeof x !== "string" || !(type === "date" ? isDateOnly(x) || isDateTime(x) : isDateTime(x)))
             errs.push(["rows[" + i + "]." + k, type === "date" ? "expected an ISO date YYYY-MM-DD or an RFC 3339 datetime" : "expected an RFC 3339 datetime such as 2026-11-24T09:30:00Z"]);
         });
       });
+      var visible = b.columns.filter(function (c) { return isObj(c) && c.hidden !== true; });
+      if (!visible.length) errs.push(["columns", "at least one column must be visible (not hidden)"]);
+      function colOf(k) { var ci = keys.indexOf(k); return ci < 0 ? null : b.columns[ci]; }
+      (Array.isArray(b.filters) ? b.filters : []).forEach(function (k, i) {
+        if (!colOf(k)) errs.push(["filters[" + i + "]", "no column with this key"]);
+      });
+      (Array.isArray(b.toggles) ? b.toggles : []).forEach(function (t, i) {
+        if (!isObj(t)) return;
+        var c = colOf(t.column);
+        if (!c) errs.push(["toggles[" + i + "].column", "no column with this key"]);
+        else if (c.type !== "boolean") errs.push(["toggles[" + i + "].column", "a toggle needs a boolean column (column " + JSON.stringify(t.column) + " is " + (c.type || "text") + ")"]);
+      });
+      if (typeof b.row_tone === "string") {
+        if (!colOf(b.row_tone)) errs.push(["row_tone", "no column with this key"]);
+        else b.rows.forEach(function (r, i) {
+          if (isObj(r) && r[b.row_tone] !== undefined && r[b.row_tone] !== null && TONES.indexOf(r[b.row_tone]) < 0)
+            errs.push(["rows[" + i + "]." + b.row_tone, "row_tone values are good, warn, bad, info or null (got " + JSON.stringify(r[b.row_tone]) + ")"]);
+        });
+      }
       var totals = Array.isArray(b.totals) ? b.totals : [];
       totals.forEach(function (t, i) {
         var ci = keys.indexOf(t);
         if (ci < 0) errs.push(["totals[" + i + "]", "no column with this key"]);
+        else if (b.columns[ci].hidden === true) errs.push(["totals[" + i + "]", "a hidden column cannot be totalled"]);
         else if (TOTAL_TYPES.indexOf(b.columns[ci].type || "text") < 0)
           errs.push(["totals[" + i + "]", "only number, currency and duration columns can be totalled (column " + JSON.stringify(t) + " is " + (b.columns[ci].type || "text") + ")"]);
       });
       if (b.totals_label !== undefined && !totals.length) errs.push(["totals_label", "needs totals"]);
-      if (totals.length && keys.every(function (k) { return totals.indexOf(k) >= 0; })) errs.push(["totals", "leave at least one column untotalled to carry the label"]);
+      if (totals.length && visible.every(function (c) { return totals.indexOf(c.key) >= 0; })) errs.push(["totals", "leave at least one column untotalled to carry the label"]);
       if (typeof b.sort_by === "string" && keys.indexOf(b.sort_by) < 0) errs.push(["sort_by", "no column with this key"]);
     },
     image: function (b, errs) {
@@ -921,6 +994,14 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
       });
     });
     return parent;
+  }
+
+  // an <a> built with DOM calls only; a url that is not http(s) (validation rejects it) is plain text
+  function linkNode(text, href) {
+    if (!isHttp(href)) return doc.createTextNode(String(text));
+    var a = h("a", "ext", String(text));
+    a.href = href; a.target = "_blank"; a.rel = "noopener noreferrer";
+    return a;
   }
 
   function section(b, cls, defaultTitle) {
@@ -1025,18 +1106,73 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
     return wrap;
   }
 
+  // sort value of a cell: badges sort by their first element, tags by their joined text, booleans false before true
+  function sortKey(c, v) {
+    if (c.type === "badges") return Array.isArray(v) && v.length ? v[0] : null;
+    if (c.type === "tags") return Array.isArray(v) && v.length ? v.join(" ") : null;
+    if (c.type === "boolean") return typeof v === "boolean" ? (v ? 1 : 0) : null;
+    if (c.type === "link") return isObj(v) ? v.text : null; // a link sorts by its text
+    return v;
+  }
   function compare(type, a, b) {
     var an = isNil(a), bn = isNil(b);
     if (an || bn) return an === bn ? 0 : an ? 1 : -1; // unknown always last (handled by caller for direction)
     if (type === "date" || type === "datetime") return Date.parse(a) - Date.parse(b) || 0;
     if (isNum(a) && isNum(b)) return a - b;
+    if (isObj(a) && isObj(b)) return String(a.text).localeCompare(String(b.text), "en", { numeric: true });
     return String(a).localeCompare(String(b), "en", { numeric: true });
   }
 
-  // the footer row: the sum of each totalled column, formatted with the column's type; null and non-numeric
-  // cells are skipped. The label sits in the first column that is not totalled.
+  // the distinct values a cell offers a filter: the elements of a badges/tags cell, else the cell itself
+  function cellValues(v) {
+    if (Array.isArray(v)) return v.map(String).filter(function (x) { return x !== ""; });
+    if (isObj(v)) return v.text === "" ? [] : [String(v.text)]; // a link cell filters and searches by its text
+    return isNil(v) ? [] : [String(v)];
+  }
+  // the text a search matches in one cell: only text-like columns take part
+  var SEARCH_TYPES = ["text", "status", "link", "badges", "tags"];
+  function searchText(c, v) {
+    if (SEARCH_TYPES.indexOf(c.type || "text") < 0) return "";
+    return cellValues(v).join(" ");
+  }
+  // Rows that pass every control, ANDed: each chosen filter value, the search text and each toggle.
+  // st = { filters: {key: value}, q: string, toggles: [checked, ...] }; the order of rows is kept.
+  function visibleRows(columns, rows, opts, st) {
+    var byKey = {};
+    columns.forEach(function (c) { byKey[c.key] = c; });
+    var q = ((st && st.q) || "").trim().toLowerCase();
+    var toggles = opts.toggles || [];
+    return rows.filter(function (r) {
+      var f = (st && st.filters) || {};
+      for (var k in f) if (f[k] !== "" && cellValues(r[k]).indexOf(f[k]) < 0) return false;
+      for (var i = 0; i < toggles.length; i++) {
+        var on = !!(st && st.toggles && st.toggles[i]);
+        if (toggles[i].exclude) { if (!on && r[toggles[i].column] === true) return false; }
+        else if (on && r[toggles[i].column] !== true) return false;
+      }
+      if (q) {
+        var hit = columns.some(function (c) { return searchText(c, r[c.key]).toLowerCase().indexOf(q) >= 0; });
+        if (!hit) return false;
+      }
+      return true;
+    });
+  }
+  function sortRows(rows, c, dir) {
+    var order = rows.slice();
+    if (!c) return order;
+    order.sort(function (x, y) {
+      var xv = sortKey(c, x[c.key]), yv = sortKey(c, y[c.key]), xn = isNil(xv), yn = isNil(yv);
+      if (xn || yn) return xn === yn ? 0 : xn ? 1 : -1;
+      return compare(c.type, xv, yv) * dir;
+    });
+    return order;
+  }
+  // the totals row sums the rows it is given (the visible ones): the sum of each totalled column, formatted with
+  // the column's type; null and non-numeric cells are skipped. The label sits in the first visible column that is
+  // not totalled.
   function totalsFoot(columns, rows, totals, label, cellClass) {
     var tf = h("tfoot"), tr = h("tr", "totals"), placed = false;
+    tf.skipped = 0;
     columns.forEach(function (c, ci) {
       var td = h("td", cellClass(c, ci));
       if (totals.indexOf(c.key) >= 0) {
@@ -1048,7 +1184,7 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
           if (skipped) {
             var why = "excludes " + skipped + " unknown value" + (skipped === 1 ? "" : "s");
             td.title = why; td.setAttribute("aria-label", td.textContent + ", " + why);
-            tf.skipped = (tf.skipped || 0) + skipped;
+            tf.skipped += skipped;
           }
         } else td.append(h("span", "unknown", UNKNOWN));
       } else if (!placed) { placed = true; td.textContent = label || "Total"; }
@@ -1058,48 +1194,75 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
     return tf;
   }
 
+  function buildCell(c, v, td) {
+    if (c.type === "badges" || c.type === "tags") {
+      if (v === null || v === undefined) { td.append(h("span", "unknown", UNKNOWN)); return; }
+      var box = h("span", c.type === "badges" ? "badges" : "tags");
+      v.forEach(function (x) { box.append(c.type === "badges" ? h("span", "badge " + statusTone(x), String(x)) : h("span", "chip", String(x))); });
+      td.append(box);
+    } else if (isNil(v)) td.append(h("span", "unknown", UNKNOWN));
+    else if (c.type === "link" && isObj(v)) td.append(linkNode(v.text, v.url));
+    else if (c.type === "status") td.append(h("span", "badge " + statusTone(v), String(v)));
+    else td.textContent = fmt.by(c.type || "text", v, c.currency);
+  }
+
+  // opts: sortable, sortBy, sortDir, totals, totalsLabel, onTotals(skipped) and the interactive controls
+  // filters, search, toggles, rowTone. With controls the result is a block holding the controls bar, the
+  // table and a "Showing N of M" note; without, just the table wrapper.
   function buildTable(columns, rows, opts) {
     opts = opts || {};
     var wrap = h("div", "table-wrap"), table = h("table");
     var thead = h("thead"), hr = h("tr"), tbody = h("tbody");
     var totals = opts.totals || [];
-    var sort = { i: -1, dir: 1 };
+    var vis = columns.filter(function (c) { return !c.hidden; });
+    var sort = { c: null, dir: 1 };
     var ths = [];
+    var filters = opts.filters || [], toggles = opts.toggles || [];
+    var st = { filters: {}, q: "", toggles: toggles.map(function (t) { return t.default === true; }) };
+    var hasControls = filters.length > 0 || opts.search === true || toggles.length > 0;
+    var tfoot = null, countNote = null;
     function numeric(c) { return c.type === "number" || c.type === "percent" || c.type === "currency" || c.type === "duration"; }
-    // the first column is pinned while the table scrolls sideways; a single column has nothing to pin
-    function pinned(i) { return i === 0 && columns.length > 1 ? " pin" : ""; }
+    // the first visible column is pinned while the table scrolls sideways; a single column has nothing to pin
+    function pinned(i) { return i === 0 && vis.length > 1 ? " pin" : ""; }
     function cellClass(c, i) {
       return (numeric(c) ? "num" : c.type === "date" || c.type === "datetime" ? "nowrap" : "") + pinned(i);
     }
     function paint() {
-      var order = rows.slice();
-      if (sort.i >= 0) {
-        var c = columns[sort.i];
-        order.sort(function (x, y) {
-          var xn = isNil(x[c.key]), yn = isNil(y[c.key]);
-          if (xn || yn) return xn === yn ? 0 : xn ? 1 : -1;
-          return compare(c.type, x[c.key], y[c.key]) * sort.dir;
-        });
-      }
+      // printing shows every row: the controls are hidden, so a filtered page would silently drop rows
+      var shown = hasControls && !isPrint() ? visibleRows(columns, rows, opts, st) : rows;
+      var order = sortRows(shown, sort.c, sort.dir);
       tbody.replaceChildren();
       order.forEach(function (r) {
-        var tr = h("tr");
-        columns.forEach(function (c, ci) {
+        var tone = opts.rowTone && TONES.indexOf(r[opts.rowTone]) >= 0 ? r[opts.rowTone] : "";
+        var tr = h("tr", tone ? "tone-" + tone : "");
+        vis.forEach(function (c, ci) {
           var td = h("td", cellClass(c, ci));
-          var v = r[c.key];
-          if (isNil(v)) td.append(h("span", "unknown", UNKNOWN));
-          else if (c.type === "status") td.append(h("span", "badge " + statusTone(v), String(v)));
-          else td.textContent = fmt.by(c.type || "text", v, c.currency);
+          buildCell(c, r[c.key], td);
           tr.append(td);
         });
         tbody.append(tr);
       });
-      ths.forEach(function (th, i) {
-        if (i === sort.i) th.setAttribute("aria-sort", sort.dir === 1 ? "ascending" : "descending");
-        else th.removeAttribute("aria-sort");
+      if (!order.length) {
+        var er = h("tr", "empty"), ed = h("td", "", "No rows match the current filters.");
+        ed.colSpan = vis.length;
+        er.append(ed);
+        tbody.append(er);
+      }
+      if (totals.length) {
+        var nf = totalsFoot(vis, order, totals, opts.totalsLabel, cellClass);
+        if (tfoot) table.removeChild(tfoot);
+        tfoot = order.length ? nf : null;
+        if (tfoot) table.append(tfoot);
+        if (opts.onTotals) opts.onTotals(order.length ? nf.skipped : 0);
+      }
+      if (countNote) countNote.textContent = "Showing " + order.length + " of " + rows.length;
+      if (opts.onCount) opts.onCount(order.length);
+      ths.forEach(function (t) {
+        if (t.c === sort.c) t.th.setAttribute("aria-sort", sort.dir === 1 ? "ascending" : "descending");
+        else t.th.removeAttribute("aria-sort");
       });
     }
-    columns.forEach(function (c, i) {
+    vis.forEach(function (c, i) {
       var th = h("th", (numeric(c) ? "num" : "") + pinned(i));
       th.scope = "col";
       if (opts.sortable === false) th.append(h("span", "", c.label));
@@ -1107,32 +1270,77 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
         var btn = h("button", "sort", c.label);
         btn.type = "button";
         btn.addEventListener("click", function () {
-          sort = { i: i, dir: sort.i === i ? -sort.dir : 1 };
+          sort = { c: c, dir: sort.c === c ? -sort.dir : 1 };
           paint();
         });
         th.append(btn);
       }
-      ths.push(th);
+      ths.push({ c: c, th: th });
       hr.append(th);
     });
     if (opts.sortBy !== undefined) {
-      sort.i = columns.findIndex(function (c) { return c.key === opts.sortBy; });
+      sort.c = columns.filter(function (c) { return c.key === opts.sortBy; })[0] || null;
       if (opts.sortDir === "desc") sort.dir = -1;
     }
     thead.append(hr);
     table.append(thead, tbody);
-    if (totals.length) table.append(totalsFoot(columns, rows, totals, opts.totalsLabel, cellClass));
     wrap.append(table);
+    if (!hasControls) { paint(); return wrap; }
+
+    var box = h("div", "table-block"), bar = h("div", "table-controls");
+    function ctl(label, input, cls) {
+      var l = h("label", "ctl" + (cls ? " " + cls : ""));
+      if (cls === "check") l.append(input, h("span", "", label));
+      else l.append(h("span", "", label), input);
+      bar.append(l);
+    }
+    filters.forEach(function (key) {
+      var c = columns.filter(function (x) { return x.key === key; })[0];
+      var seen = Object.create(null);
+      rows.forEach(function (r) { cellValues(r[key]).forEach(function (x) { seen[x] = true; }); });
+      var sel = h("select"), all = h("option", "", "All");
+      all.value = "";
+      sel.append(all);
+      Object.keys(seen).sort(function (a, b) { return a.localeCompare(b, "en", { numeric: true }); }).forEach(function (x) {
+        var o = h("option", "", x);
+        o.value = x;
+        sel.append(o);
+      });
+      st.filters[key] = "";
+      sel.addEventListener("change", function () { st.filters[key] = sel.value; paint(); });
+      ctl(c.label, sel);
+    });
+    if (opts.search) {
+      var inp = h("input");
+      inp.type = "search"; inp.placeholder = "Search";
+      inp.addEventListener("input", function () { st.q = inp.value; paint(); });
+      ctl("Search", inp);
+    }
+    toggles.forEach(function (t, i) {
+      var cb = h("input");
+      cb.type = "checkbox"; cb.checked = st.toggles[i];
+      cb.addEventListener("change", function () { st.toggles[i] = cb.checked; paint(); });
+      ctl(t.label, cb, "check");
+    });
+    countNote = h("p", "chart-note count-note");
+    countNote.setAttribute("aria-live", "polite");
+    box.append(bar, wrap, countNote);
     paint();
-    return wrap;
+    state.redraws.push(paint);
+    return box;
   }
 
   R.table = function (b) {
     var s = section(b, "table");
-    var wrap = buildTable(b.columns, b.rows, { sortable: b.sortable, sortBy: b.sort_by, sortDir: b.sort_dir, totals: b.totals, totalsLabel: b.totals_label });
-    s.append(wrap);
-    var foot = wrap.querySelector("tfoot");
-    if (foot && foot.skipped) s.append(h("p", "chart-note totals-note", "Totals exclude unknown values"));
+    var note = h("p", "chart-note totals-note", "Totals exclude unknown values");
+    note.hidden = true;
+    var box = buildTable(b.columns, b.rows, {
+      sortable: b.sortable, sortBy: b.sort_by, sortDir: b.sort_dir, totals: b.totals, totalsLabel: b.totals_label,
+      filters: b.filters, search: b.search, toggles: b.toggles, rowTone: b.row_tone,
+      onTotals: function (skipped) { note.hidden = !skipped; }
+    });
+    s.append(box);
+    if (b.totals && b.totals.length) s.append(note);
     if (b.note) s.append(h("p", "chart-note", b.note));
     return s;
   };
@@ -1707,7 +1915,7 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
     return Promise.all(state.work);
   }
 
-  var Kit = { version: 1, render: render, validate: validateSpec, validateBlock: validateBlock, fmt: fmt, isDark: isDark, inline: inl, inlineTokens: inlineTokens, inlineProblem: inlineProblem, blockTypes: Object.keys(SCHEMA) };
+  var Kit = { version: 1, render: render, validate: validateSpec, validateBlock: validateBlock, fmt: fmt, visibleRows: visibleRows, sortRows: sortRows, isDark: isDark, inline: inl, inlineTokens: inlineTokens, inlineProblem: inlineProblem, blockTypes: Object.keys(SCHEMA) };
   global.Kit = Kit;
 
   if (global.matchMedia) {

@@ -15,7 +15,7 @@ func TestTableLayoutRules(t *testing.T) {
 		"css pinned header opaque":    {kit.CSS, "thead th.pin{z-index:2;background:var(--card)}"},
 		"css print drops the pin":     {kit.CSS, "th.pin,td.pin,thead th.pin{position:static;box-shadow:none}"},
 		"css kpi label truncation":    {kit.CSS, ".kpi .breakdown .lab.trunc{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}"},
-		"js pins only multi-column":   {kit.JS, "i === 0 && columns.length > 1"},
+		"js pins only multi-column":   {kit.JS, "i === 0 && vis.length > 1"},
 		"js kpi label has title":      {kit.JS, "lab.title = String(r.label)"},
 		"js fallback shares buildTab": {kit.JS, "buildTable(cols, rows, { sortable: false })"},
 	} {

@@ -527,7 +527,7 @@ func Launch(opts Options) (Result, error) {
 		return Result{}, launchErr
 	}
 	logging.Log("improve: success")
-	launchwatch.Start(wid, caps)
+	launchwatch.Start(wid)
 	if wid != "" {
 		if err := recordRun(runID, wid, tmux.SessionName, paths.RuntimeDir()); err != nil {
 			logging.Log("improve: recording window of run %s: %v", runID, err)

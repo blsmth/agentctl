@@ -350,11 +350,42 @@ func checkRows(val any, path string, errs *Errors) {
 			continue
 		}
 		for _, k := range sortedKeys(row) {
-			switch row[k].(type) {
+			p := idx(path, j) + "." + k
+			switch x := row[k].(type) {
 			case nil, string, float64, bool:
+			case map[string]any:
+				checkLinkCell(x, p, errs)
+			case []any:
+				for n, e := range x {
+					if _, ok := e.(string); !ok {
+						*errs = append(*errs, Error{idx(p, n), "expected a string"})
+					}
+				}
 			default:
-				*errs = append(*errs, Error{idx(path, j) + "." + k, "expected a string, number, boolean or null"})
+				*errs = append(*errs, Error{p, "expected a string, number, boolean, array of strings, null or a {text, url} link"})
 			}
+		}
+	}
+}
+
+// checkLinkCell checks the shape of a {text, url} table cell. Whether the
+// column is a link column is postTable's concern.
+func checkLinkCell(c map[string]any, path string, errs *Errors) {
+	for _, k := range sortedKeys(c) {
+		if k != "text" && k != "url" {
+			*errs = append(*errs, Error{join(path, k), "unknown field (a link cell has only text and url)"})
+		}
+	}
+	if t, ok := c["text"].(string); !ok || strings.TrimSpace(t) == "" {
+		*errs = append(*errs, Error{join(path, "text"), "required non-empty string"})
+	}
+	u, ok := c["url"].(string)
+	switch {
+	case !ok:
+		*errs = append(*errs, Error{join(path, "url"), "required http(s) URL"})
+	default:
+		if msg := linkURLProblem(u); msg != "" {
+			*errs = append(*errs, Error{join(path, "url"), msg})
 		}
 	}
 }
@@ -487,6 +518,7 @@ func postTable(b map[string]any, errs *Errors) {
 	cols, _ := b["columns"].([]any)
 	rows, _ := b["rows"].([]any)
 	types := map[string]string{}
+	hidden := map[string]bool{}
 	for i, c := range cols {
 		cm, _ := c.(map[string]any)
 		key, _ := cm["key"].(string)
@@ -494,6 +526,7 @@ func postTable(b map[string]any, errs *Errors) {
 			*errs = append(*errs, Error{fmt.Sprintf("columns[%d].key", i), "duplicate column key " + quote(key)})
 		}
 		types[key], _ = cm["type"].(string)
+		hidden[key] = cm["hidden"] == true
 	}
 	for i, r := range rows {
 		row, _ := r.(map[string]any)
@@ -505,7 +538,21 @@ func postTable(b map[string]any, errs *Errors) {
 				continue
 			}
 			s, isStr := row[k].(string)
+			_, isObj := row[k].(map[string]any)
+			_, isArr := row[k].([]any)
+			_, isBool := row[k].(bool)
+			listy := typ == "badges" || typ == "tags"
 			switch {
+			case typ == "link" && row[k] != nil && !isObj:
+				*errs = append(*errs, Error{p, "a link column needs {\"text\": ..., \"url\": ...} or null"})
+			case typ != "link" && isObj:
+				*errs = append(*errs, Error{p, "a {text, url} cell needs a column of type link"})
+			case isArr && !listy:
+				*errs = append(*errs, Error{p, "an array needs a badges or tags column"})
+			case listy && row[k] != nil && !isArr:
+				*errs = append(*errs, Error{p, "a " + typ + " cell is an array of strings or null"})
+			case typ == "boolean" && row[k] != nil && !isBool:
+				*errs = append(*errs, Error{p, "a boolean cell is true, false or null"})
 			case row[k] == nil || (typ != "date" && typ != "datetime"):
 			case typ == "date" && !(isStr && (isDateOnly(s) || isDateTime(s))):
 				*errs = append(*errs, Error{p, "expected an ISO date YYYY-MM-DD or an RFC 3339 datetime"})
@@ -514,6 +561,7 @@ func postTable(b map[string]any, errs *Errors) {
 			}
 		}
 	}
+	postTableControls(b, types, hidden, errs)
 	totals, _ := b["totals"].([]any)
 	for i, t := range totals {
 		key, _ := t.(string)
@@ -521,6 +569,8 @@ func postTable(b map[string]any, errs *Errors) {
 		switch {
 		case !ok:
 			*errs = append(*errs, Error{fmt.Sprintf("totals[%d]", i), "no column with this key"})
+		case hidden[key]:
+			*errs = append(*errs, Error{fmt.Sprintf("totals[%d]", i), "a hidden column cannot be totalled"})
 		case !slices.Contains(totalTypes, typ):
 			*errs = append(*errs, Error{fmt.Sprintf("totals[%d]", i), "only number, currency and duration columns can be totalled (column " + quote(key) + " is " + typeName(typ) + ")"})
 		}
@@ -530,7 +580,7 @@ func postTable(b map[string]any, errs *Errors) {
 	}
 	untotalled := false
 	for k := range types {
-		if !slices.Contains(totals, any(k)) {
+		if !hidden[k] && !slices.Contains(totals, any(k)) {
 			untotalled = true
 		}
 	}
@@ -568,5 +618,57 @@ func postImage(b map[string]any, errs *Errors) {
 	}
 	if _, ok := b["alt"]; ok && hasImgs {
 		*errs = append(*errs, Error{"alt", "not allowed with images; set alt on each image"})
+	}
+}
+
+// postTableControls checks the interactive-table fields against the columns:
+// something must stay visible, filters/toggles/row_tone must point at real
+// columns of the right type, and row_tone cells must be tones.
+func postTableControls(b map[string]any, types map[string]string, hidden map[string]bool, errs *Errors) {
+	add := func(path, msg string) { *errs = append(*errs, Error{path, msg}) }
+	allHidden := len(types) > 0
+	for k := range types {
+		if !hidden[k] {
+			allHidden = false
+		}
+	}
+	if allHidden {
+		add("columns", "at least one column must be visible (not hidden)")
+	}
+	filters, _ := b["filters"].([]any)
+	for i, f := range filters {
+		key, _ := f.(string)
+		if _, ok := types[key]; !ok {
+			add(fmt.Sprintf("filters[%d]", i), "no column with this key")
+		}
+	}
+	toggles, _ := b["toggles"].([]any)
+	for i, t := range toggles {
+		tm, _ := t.(map[string]any)
+		key, _ := tm["column"].(string)
+		p := fmt.Sprintf("toggles[%d].column", i)
+		switch typ, ok := types[key]; {
+		case !ok:
+			add(p, "no column with this key")
+		case typ != "boolean":
+			add(p, "a toggle needs a boolean column (column "+quote(key)+" is "+typeName(typ)+")")
+		}
+	}
+	tone, ok := b["row_tone"].(string)
+	if !ok {
+		return
+	}
+	if _, found := types[tone]; !found {
+		add("row_tone", "no column with this key")
+		return
+	}
+	rows, _ := b["rows"].([]any)
+	for i, r := range rows {
+		row, _ := r.(map[string]any)
+		if v := row[tone]; v != nil {
+			if s, _ := v.(string); !slices.Contains(tones, s) {
+				add(fmt.Sprintf("rows[%d].%s", i, tone), "row_tone values are good, warn, bad, info or null (got "+quote(v)+")")
+			}
+		}
 	}
 }

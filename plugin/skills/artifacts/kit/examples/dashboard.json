@@ -48,6 +48,19 @@
       {"team": "Data", "cost": 14},
       {"team": "Growth", "cost": 6}
     ], "totals": ["cost"], "totals_label": "All teams"},
+    {"type": "table", "title": "Service ownership", "note": "Filter by owner or status, search by name, or show only the ones on call.",
+     "columns": [
+       {"key": "svc", "label": "Service"}, {"key": "status", "label": "Status", "type": "status"},
+       {"key": "owner", "label": "Owner"}, {"key": "tags", "label": "Tags", "type": "tags"},
+       {"key": "p95", "label": "p95", "type": "duration"}, {"key": "oncall", "label": "On call", "type": "boolean", "hidden": true},
+       {"key": "tone", "label": "Tone", "hidden": true}],
+     "rows": [
+       {"svc": "api", "status": "ok", "owner": "platform", "tags": ["core", "public"], "p95": 0.21, "oncall": false, "tone": null},
+       {"svc": "web", "status": "degraded", "owner": "frontend", "tags": ["public"], "p95": 0.48, "oncall": true, "tone": "warn"},
+       {"svc": "billing", "status": "ok", "owner": "payments", "tags": ["core"], "p95": 0.33, "oncall": false, "tone": null},
+       {"svc": "search", "status": "failing", "owner": "platform", "tags": [], "p95": null, "oncall": true, "tone": "bad"}],
+     "filters": ["owner", "status"], "search": true, "toggles": [{"label": "On call only", "column": "oncall"}],
+     "row_tone": "tone", "sort_by": "svc"},
     {"type": "sources", "items": [
       {"label": "Prometheus, 17-23 Nov", "note": "requests, errors, latency"},
       {"label": "Cloud billing export, 17-23 Nov", "note": "cost"}

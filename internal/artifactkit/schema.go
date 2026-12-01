@@ -31,11 +31,14 @@ type field struct {
 	of   []field
 	// inline marks a string that supports **bold**, `code` and [label](url).
 	inline bool
+	// reqWith names the sibling that makes this field required (checked in
+	// postBlock, not by checkField); the reference shows it.
+	reqWith string
 }
 
 var (
 	tones       = []string{"info", "good", "warn", "bad"}
-	colTypes    = []string{"number", "percent", "currency", "duration", "date", "datetime", "text", "status"}
+	colTypes    = []string{"number", "percent", "currency", "duration", "date", "datetime", "text", "status", "boolean", "badges", "tags", "link"}
 	imageWidths = []string{"full", "wide", "narrow"}
 	checkStates = []string{"done", "todo", "blocked", "skipped"}
 	kinds       = []string{"report", "dashboard", "comparison", "diagram"}
@@ -101,13 +104,18 @@ var blockSchemas = map[string][]field{
 		{name: "title", t: tStr},
 		{name: "columns", t: tArr, req: true, of: []field{
 			{name: "key", t: tStr, req: true}, {name: "label", t: tStr, req: true},
-			{name: "type", t: tEnum, enum: colTypes}, {name: "currency", t: tCur}}},
+			{name: "type", t: tEnum, enum: colTypes}, {name: "currency", t: tCur}, {name: "hidden", t: tBool}}},
 		{name: "rows", t: tRows, req: true},
 		{name: "totals", t: tStrs}, {name: "totals_label", t: tStr},
 		{name: "sortable", t: tBool},
 		{name: "sort_by", t: tStr},
 		{name: "sort_dir", t: tEnum, enum: []string{"asc", "desc"}},
 		{name: "note", t: tStr},
+		{name: "filters", t: tStrs}, {name: "search", t: tBool},
+		{name: "toggles", t: tArr, of: []field{
+			{name: "label", t: tStr, req: true}, {name: "column", t: tStr, req: true},
+			{name: "default", t: tBool}, {name: "exclude", t: tBool}}},
+		{name: "row_tone", t: tStr},
 	},
 	"text": {{name: "title", t: tStr}, {name: "text", t: tStr, req: true, inline: true}},
 	"mermaid": {
@@ -128,7 +136,7 @@ var blockSchemas = map[string][]field{
 	},
 	"image": {
 		{name: "title", t: tStr},
-		{name: "src", t: tImgSrc}, {name: "alt", t: tStr},
+		{name: "src", t: tImgSrc}, {name: "alt", t: tStr, reqWith: "src"},
 		{name: "images", t: tArr, of: []field{
 			{name: "src", t: tImgSrc, req: true}, {name: "alt", t: tStr, req: true}, {name: "caption", t: tStr}}},
 		{name: "caption", t: tStr},

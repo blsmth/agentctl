@@ -104,6 +104,19 @@ type Window struct {
 	// Verdict is the latest review verdict for the window's review PR, or for
 	// its own PR (workers). Set by `status --json`, which reads the ledger.
 	Verdict string `json:"verdict,omitempty"`
+
+	// Launch is how far the agent program got: "pending" (no session yet),
+	// "started", "trust-prompt" (stopped on the folder-trust dialog) or
+	// "failed" (it exited before its session started); omitted when
+	// unknown. LaunchError is a failed launch's first error line and
+	// LaunchLog the launch diagnostics log, both only for "failed".
+	Launch      string `json:"launch,omitempty"`
+	LaunchError string `json:"launch_error,omitempty"`
+	LaunchLog   string `json:"launch_log,omitempty"`
+	// LastError is the error type of the last API failure that ended a turn
+	// ("rate_limit", "server_error", "billing_error", ...; Claude Code's
+	// StopFailure); omitted when none since launch.
+	LastError string `json:"last_error,omitempty"`
 }
 
 var prURLRepoRe = regexp.MustCompile(`^https?://[^/]+/([^/]+/[^/]+)/pull/\d+`)
@@ -153,6 +166,11 @@ func ToWindow(r Row, m Meta) Window {
 		Harness:      r.Harness,
 		Account:      m.Account,
 		ReviewPR:     m.ReviewPR,
+		Launch:       m.LaunchState(),
+		LastError:    m.APIError,
+	}
+	if w.Launch == windowstate.LaunchFailed {
+		w.LaunchError, w.LaunchLog = m.LaunchError, m.LaunchLog
 	}
 	if m.ParentTrusted() {
 		w.ParentSession = m.SpawnedBySession

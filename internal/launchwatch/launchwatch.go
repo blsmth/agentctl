@@ -1,13 +1,13 @@
 // Package launchwatch starts the launch watcher for a freshly launched agent
-// window: a detached, hidden `agentctl launch-watch <windowID>` that reads
-// the pane for a short while after launch and reports a folder-trust dialog
-// (see hooks.LaunchWatch). Claude Code shows that dialog before it loads any
-// hooks, so nothing else notices a window stuck on it.
+// window: a detached, hidden `agentctl launch-watch <windowID>` that watches
+// the launch for a short while and reports a folder-trust dialog or a failed
+// launch (see hooks.LaunchWatch). Both happen before the harness loads any
+// hooks, so nothing else notices a window stuck on them.
 //
-// This package only decides whether to watch and spawns the process, behind a
-// seam every launching test stubs (SetSpawnForTest, launchtest.Capture). The
-// watching itself lives in internal/hooks, beside the other blocked-state
-// writers and notifications.
+// This package spawns the process, behind a seam every launching test stubs
+// (SetSpawnForTest, launchtest.Capture), and reads a launch's outcome from
+// its launch log (ReadOutcome). The watching itself lives in internal/hooks,
+// beside the other blocked-state writers and notifications.
 package launchwatch
 
 import (
@@ -16,7 +16,6 @@ import (
 	"testing"
 
 	"github.com/blsmth/agentctl/internal/detach"
-	"github.com/blsmth/agentctl/internal/harness"
 	"github.com/blsmth/agentctl/internal/logging"
 	"github.com/blsmth/agentctl/internal/paths"
 )
@@ -54,12 +53,14 @@ func SetSpawnForTest(fn func(windowID string) error) (restore func()) {
 	}
 }
 
-// Start spawns the launch watcher for windowID when the harness can stop on
-// a folder-trust dialog (Caps.TrustDialog). It does nothing without a window
-// ID (no tmux, or the launch did not create one). Failures are logged, never
-// returned: the watcher is a best-effort signal and must not fail a launch.
-func Start(windowID string, caps harness.Caps) {
-	if windowID == "" || !caps.TrustDialog {
+// Start spawns the launch watcher for windowID, whatever the harness: any
+// agent program can fail to start, and the watcher itself checks for the
+// trust dialog only on harnesses that show one (Caps.TrustDialog). It does
+// nothing without a window ID (no tmux, or the launch did not create one).
+// Failures are logged, never returned: the watcher is a best-effort signal
+// and must not fail a launch.
+func Start(windowID string) {
+	if windowID == "" {
 		return
 	}
 	mu.Lock()

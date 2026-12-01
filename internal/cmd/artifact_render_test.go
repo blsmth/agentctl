@@ -147,6 +147,9 @@ func TestArtifactRenderFlagConflicts(t *testing.T) {
 		"no spec":     {},
 		"missing":     {Path: filepath.Join(t.TempDir(), "nope.json")},
 		"update miss": {Path: spec, Update: "doesnotexist"},
+		"key+update":  {Path: spec, Key: "k", Update: "abc"},
+		"key+out":     {Path: spec, Key: "k", Out: "x.html"},
+		"bad key":     {Path: spec, Key: "Bad Key"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if err := h.env.render(&bytes.Buffer{}, o); err == nil {
@@ -357,5 +360,34 @@ func TestRunArtifactBlocks(t *testing.T) {
 	}
 	if err := RunArtifactBlocks(&one, "nope"); err == nil {
 		t.Error("unknown type accepted")
+	}
+}
+
+func TestArtifactRenderKeyUpsert(t *testing.T) {
+	h := newArtifactHarness(t)
+	run := func(spec string, o ArtifactRenderOptions) artifactView {
+		t.Helper()
+		var out bytes.Buffer
+		o.Path, o.Key, o.JSON = writeTmp(t, "s.json", spec), "wodwo-status", true
+		if err := h.env.render(&out, o); err != nil {
+			t.Fatal(err)
+		}
+		var v artifactView
+		if err := json.Unmarshal(out.Bytes(), &v); err != nil {
+			t.Fatalf("bad json %q: %v", out.String(), err)
+		}
+		return v
+	}
+	first := run(goodSpec, ArtifactRenderOptions{Pin: true, NoNotify: true, Description: "d"})
+	if first.Key != "wodwo-status" || len(first.Revs) != 1 || !first.Pinned || !first.NoNotify || first.Description != "d" {
+		t.Errorf("first run = %+v", first)
+	}
+	// Scripts pass the creation flags every run; a revision ignores them, and --note applies.
+	second := run(strings.Replace(goodSpec, "Which queue?", "Which queue now?", 1), ArtifactRenderOptions{Pin: true, NoNotify: true, Description: "other", Note: "daily"})
+	if second.ID != first.ID || len(second.Revs) != 2 || second.Title != "Which queue now?" || second.Revs[1].Note != "daily" || second.Description != "d" {
+		t.Errorf("second run = %+v", second)
+	}
+	if list, _ := h.env.store().List(artifacts.Filter{}); len(list) != 1 {
+		t.Errorf("artifacts = %d, want 1", len(list))
 	}
 }

@@ -103,6 +103,9 @@ func TestLaunchWatchReportsTrustDialog(t *testing.T) {
 	if ws.BlockedSince.IsZero() || ws.PendingToolAt.IsZero() {
 		t.Error("blocked_since / pending_tool_at not set")
 	}
+	if ws.Launch != windowstate.LaunchTrustPrompt {
+		t.Errorf("launch = %q, want trust-prompt", ws.Launch)
+	}
 	if len(f.renames) != 1 || f.renames[0] != "⏸ typescript-engineer" {
 		t.Errorf("renames = %q", f.renames)
 	}
@@ -306,5 +309,160 @@ func TestTrustFolderFallsBackToWindowDir(t *testing.T) {
 	full := strings.Replace(cut, "/Users/x/very/long…", "/repo", 1)
 	if got := trustFolder(full, ws); got != "/repo" {
 		t.Errorf("full path: got %q, want /repo", got)
+	}
+}
+
+// lwFailScreen is the launch script's failure screen.
+const lwFailScreen = "Error: --agent 'go-engineer' not found\nLaunch failed with exit code 1. Check /x/launch-go-engineer.log for details.\nPress Enter to close...\n"
+
+// seedLaunchLog gives the window's record a launch log and this launch's
+// own output file holding output. The shared log also holds a parallel
+// launch's failure (same window name), which must never count.
+func seedLaunchLog(t *testing.T, windowID, output string) string {
+	t.Helper()
+	dir := t.TempDir()
+	logPath := filepath.Join(dir, "launch-typescript-engineer.log")
+	other := "[10:00:00] Launch script starting\nError: someone else's problem\n[10:00:01] Exit code: 1\n"
+	if err := os.WriteFile(logPath, []byte(other+output), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	outPath := filepath.Join(dir, "launch-123.out")
+	if err := os.WriteFile(outPath, []byte(output), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := windowstate.Update(windowID, func(ws *windowstate.WindowState) {
+		ws.Launch = windowstate.LaunchPending
+		ws.LaunchLog, ws.LaunchOutput = logPath, outPath
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return logPath
+}
+
+func TestLaunchWatchReportsFailedLaunch(t *testing.T) {
+	tests := []struct {
+		name     string
+		log      string // this launch's log output ("" = still running)
+		pane     string
+		wantLine string
+	}{
+		{
+			name:     "exit-code line in the launch output",
+			log:      "Error: --agent 'go-engineer' not found\n[10:00:01] Exit code: 1\n",
+			pane:     "",
+			wantLine: "Error: --agent 'go-engineer' not found",
+		},
+		{
+			name:     "failure screen in the pane",
+			pane:     lwFailScreen,
+			wantLine: "Error: --agent 'go-engineer' not found",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := &launchWatchFake{pane: func(int) (string, error) { return tt.pane, nil }}
+			setupLaunchWatch(t, f, nil)
+			seedLaunched(t, "@5")
+			logPath := seedLaunchLog(t, "@5", tt.log)
+
+			LaunchWatch("@5")
+
+			ws, _ := windowstate.Read("@5")
+			if ws.Launch != windowstate.LaunchFailed || ws.LaunchError != tt.wantLine || ws.LaunchLog != logPath {
+				t.Fatalf("launch=%q error=%q log=%q", ws.Launch, ws.LaunchError, ws.LaunchLog)
+			}
+			if ws.State != "idle" || ws.Attention == nil || ws.Attention.Reason != windowstate.AttentionErrors ||
+				ws.Attention.Detail != "launch failed: "+tt.wantLine {
+				t.Errorf("state=%q attention=%+v", ws.State, ws.Attention)
+			}
+			if len(f.renames) != 1 || !strings.Contains(f.renames[0], "!") {
+				t.Errorf("renames = %q, want the ! glyph", f.renames)
+			}
+			if len(f.notified) != 1 || f.notified[0].Env["AGENTCTL_NOTIFICATION_TYPE"] != launchFailedNotificationType ||
+				!strings.Contains(f.notified[0].Message, tt.wantLine) {
+				t.Fatalf("notified = %+v", f.notified)
+			}
+
+			// Reported once.
+			reportLaunchFailure("@5", "%42", "again", "1")
+			if len(f.notified) != 1 {
+				t.Errorf("notifications = %d, want 1", len(f.notified))
+			}
+		})
+	}
+}
+
+// A slow but healthy start, or a clean exit, is never marked failed.
+func TestLaunchWatchSlowStartStaysPending(t *testing.T) {
+	for _, log := range []string{"", "warning: slow npm\n", "[10:00:01] Exit code: 0\n"} {
+		f := &launchWatchFake{pane: func(int) (string, error) { return "", nil }}
+		setupLaunchWatch(t, f, nil)
+		seedLaunched(t, "@5")
+		seedLaunchLog(t, "@5", log)
+		LaunchWatch("@5")
+		ws, _ := windowstate.Read("@5")
+		if ws.Launch != windowstate.LaunchPending || ws.Attention != nil || len(f.notified) != 0 {
+			t.Errorf("log %q: launch=%q attention=%+v notified=%d", log, ws.Launch, ws.Attention, len(f.notified))
+		}
+	}
+}
+
+// The session can start between the read and the mark.
+func TestReportLaunchFailureSkipsStartedSession(t *testing.T) {
+	f := &launchWatchFake{pane: func(int) (string, error) { return "", nil }}
+	setupLaunchWatch(t, f, nil)
+	seedLaunched(t, "@5")
+	_ = windowstate.Update("@5", func(ws *windowstate.WindowState) {
+		ws.SessionID = "sid"
+		ws.Launch = windowstate.LaunchStarted
+	})
+	reportLaunchFailure("@5", "%42", "boom", "1")
+	if ws, _ := windowstate.Read("@5"); ws.Launch != windowstate.LaunchStarted || ws.Attention != nil || len(f.notified) != 0 {
+		t.Errorf("launch=%q attention=%+v notified=%d", ws.Launch, ws.Attention, len(f.notified))
+	}
+}
+
+// pi shows no trust dialog: a trust-looking pane is not reported, but its
+// failed launch is.
+func TestLaunchWatchPi(t *testing.T) {
+	trust := lwTrustPane(t)
+	f := &launchWatchFake{pane: func(n int) (string, error) {
+		if n < 3 {
+			return trust, nil
+		}
+		return lwFailScreen, nil
+	}}
+	setupLaunchWatch(t, f, nil)
+	seedLaunched(t, "@5")
+	_ = windowstate.Update("@5", func(ws *windowstate.WindowState) { ws.Harness = "pi" })
+	LaunchWatch("@5")
+	ws, _ := windowstate.Read("@5")
+	if ws.PendingTool == windowstate.PendingTrust || ws.Launch != windowstate.LaunchFailed {
+		t.Errorf("pending=%q launch=%q", ws.PendingTool, ws.Launch)
+	}
+}
+
+// SessionStart after a launch marked failed (a retry in the same window)
+// clears the failure and its !.
+func TestSessionStartClearsLaunchFailure(t *testing.T) {
+	f := &launchWatchFake{pane: func(int) (string, error) { return "", nil }}
+	setupLaunchWatch(t, f, nil)
+	seedLaunched(t, "@8")
+	reportLaunchFailure("@8", "%42", "boom", "1")
+
+	t.Setenv("AGENTCTL", "1")
+	t.Setenv("CLAUDE_ENV_FILE", filepath.Join(t.TempDir(), "env.sh"))
+	t.Setenv("AGENTCTL_WINDOW_ID", "@8")
+	t.Setenv("TMUX_PANE", "")
+	t.Setenv("AGENTCTL_SESSION_ID", "")
+	t.Setenv("AGENTCTL_AGENT_NAME", "")
+	runHookCaptured(t, nil, `{"session_id":"sid","cwd":"/tmp"}`, SessionStart)
+
+	ws, _ := windowstate.Read("@8")
+	if ws.Launch != windowstate.LaunchStarted || ws.LaunchError != "" || ws.Attention != nil {
+		t.Errorf("launch=%q error=%q attention=%+v", ws.Launch, ws.LaunchError, ws.Attention)
+	}
+	if len(f.renames) == 0 || f.renames[len(f.renames)-1] != "typescript-engineer" {
+		t.Errorf("renames = %q, want the ! dropped", f.renames)
 	}
 }

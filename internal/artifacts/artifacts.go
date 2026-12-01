@@ -103,7 +103,10 @@ type Revision struct {
 
 // Meta is meta.json.
 type Meta struct {
-	ID          string     `json:"id"`
+	ID string `json:"id"`
+	// Key is the stable handle `artifact render --key` finds the artifact by
+	// (the slug follows the title, so it cannot be one). Unique store-wide.
+	Key         string     `json:"key,omitempty"`
 	Slug        string     `json:"slug,omitempty"`
 	Title       string     `json:"title"`
 	Description string     `json:"description,omitempty"`

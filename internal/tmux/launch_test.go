@@ -12,6 +12,8 @@ import (
 	"mvdan.cc/sh/v3/shell"
 	"mvdan.cc/sh/v3/syntax"
 
+	"github.com/blsmth/agentctl/internal/launchwatch"
+	"github.com/blsmth/agentctl/internal/panestate"
 	"github.com/blsmth/agentctl/internal/paths"
 	"github.com/blsmth/agentctl/internal/shellquote"
 )
@@ -106,6 +108,93 @@ func TestBuildLaunchScriptRunsUnderSh(t *testing.T) {
 				t.Error("payload was executed by the shell")
 			}
 		})
+	}
+}
+
+// TestLaunchFailureMarkers runs the real launch script with an agent program
+// that fails at start: the launch watcher's two failure signals (the
+// launch's own output file, and the failure screen the script prints) must
+// both read it, with the program's error line. A second launch sharing the
+// window name (two parallel dispatches of one agent) shares the launch log
+// but must never read the first one's failure, and the output file goes
+// away with the script.
+func TestLaunchFailureMarkers(t *testing.T) {
+	dir := t.TempDir()
+	launchLog := launchLogPath(dir, "go-engineer")
+	shellA := "echo \"Error: --agent 'go-engineer' not found\" >&2; exit 1"
+	if err := writeLaunchLogHeader(launchLog, dir, shellA); err != nil {
+		t.Fatal(err)
+	}
+	scriptA, _, err := writeLaunchScript(dir, shellA, launchLog, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// B launches under the same name before A fails, and is still starting.
+	if err := writeLaunchLogHeader(launchLog, dir, "claude --agent go-engineer"); err != nil {
+		t.Fatal(err)
+	}
+	scriptB, _, err := writeLaunchScript(dir, "claude --agent go-engineer", launchLog, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	outA, outB := launchOutPath(scriptA), launchOutPath(scriptB)
+	if outA == outB {
+		t.Fatalf("launches share an output file %s", outA)
+	}
+	if _, ok := launchwatch.ReadOutcome(outA); ok {
+		t.Fatal("outcome before the program ran")
+	}
+
+	cmd := exec.Command("/bin/sh", scriptA)
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd.Stderr = cmd.Stdout
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	// Read the screen until the script blocks on "Press Enter to close...".
+	var screen strings.Builder
+	buf := make([]byte, 4096)
+	for !strings.Contains(screen.String(), "Press Enter to close...") {
+		n, rerr := stdout.Read(buf)
+		screen.Write(buf[:n])
+		if rerr != nil {
+			t.Fatalf("script output ended early: %v\n%s", rerr, screen.String())
+		}
+	}
+
+	o, ok := launchwatch.ReadOutcome(outA)
+	if !ok || !o.Failed() || o.ExitCode != "1" || o.ErrorLine != "Error: --agent 'go-engineer' not found" {
+		t.Errorf("A outcome = %+v ok=%v", o, ok)
+	}
+	if o, ok := launchwatch.ReadOutcome(outB); ok {
+		t.Errorf("B (still starting) read A's failure: %+v", o)
+	}
+	f, dead := panestate.LaunchFailed(screen.String())
+	if !dead || f.ExitCode != "1" || f.ErrorLine != "Error: --agent 'go-engineer' not found" {
+		t.Errorf("screen = %+v dead=%v\n%s", f, dead, screen.String())
+	}
+
+	if _, err := stdin.Write([]byte("\n")); err != nil {
+		t.Fatal(err)
+	}
+	_ = stdin.Close()
+	if err := cmd.Wait(); err != nil {
+		t.Fatalf("script failed: %v", err)
+	}
+	for _, p := range []string{scriptA, outA} {
+		if _, err := os.Lstat(p); !os.IsNotExist(err) {
+			t.Errorf("%s left behind (err = %v)", p, err)
+		}
+	}
+	if logData, _ := os.ReadFile(launchLog); !strings.Contains(string(logData), "Exit code: 1") {
+		t.Errorf("launch log lost the exit line:\n%s", logData)
 	}
 }
 
