@@ -154,6 +154,30 @@ th[aria-sort=descending] button.sort::after{content:" \25BC";color:var(--accent)
 th button.sort:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 thead th>span{font-weight:650;min-height:var(--tap)}
 
+/* interactive tables: controls bar, count note, tags, row tones */
+.table-block{display:flex;flex-direction:column;gap:8px}
+.table-controls{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+.table-controls label.ctl{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
+.table-controls select,.table-controls input[type=search]{font:inherit;font-size:13px;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:6px 8px;min-height:32px;max-width:100%}
+.table-controls input[type=checkbox]{width:16px;height:16px;margin:0}
+.table-controls select:focus-visible,.table-controls input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.count-note{margin:0}
+tr.empty td{color:var(--muted);text-align:center;font-style:italic}
+.badges,.tags{display:inline-flex;flex-wrap:wrap;gap:4px}
+.chip{display:inline-block;font-size:.75rem;line-height:1.5;padding:0 6px;border-radius:4px;background:var(--card);border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+tr.tone-good td{background:color-mix(in srgb,var(--good) 10%,var(--bg))}
+tr.tone-warn td{background:color-mix(in srgb,var(--warn) 12%,var(--bg))}
+tr.tone-bad td{background:color-mix(in srgb,var(--bad) 10%,var(--bg))}
+tr.tone-info td{background:color-mix(in srgb,var(--info) 9%,var(--bg))}
+tr.tone-good td:first-child{box-shadow:inset 3px 0 0 var(--good)}
+tr.tone-warn td:first-child{box-shadow:inset 3px 0 0 var(--warn)}
+tr.tone-bad td:first-child{box-shadow:inset 3px 0 0 var(--bad)}
+tr.tone-info td:first-child{box-shadow:inset 3px 0 0 var(--info)}
+tr.tone-good td.pin:first-child{box-shadow:inset 3px 0 0 var(--good),1px 0 0 var(--line)}
+tr.tone-warn td.pin:first-child{box-shadow:inset 3px 0 0 var(--warn),1px 0 0 var(--line)}
+tr.tone-bad td.pin:first-child{box-shadow:inset 3px 0 0 var(--bad),1px 0 0 var(--line)}
+tr.tone-info td.pin:first-child{box-shadow:inset 3px 0 0 var(--info),1px 0 0 var(--line)}
+
 /* totals row: heavier and ruled off from the body; it stays at the bottom when the body is sorted */
 tfoot td{border-top:2px solid var(--muted);border-bottom:0;font-weight:650;background:var(--card)}
 tfoot td.pin{background:var(--card)}
@@ -309,6 +333,11 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
   tfoot{display:table-row-group}
   thead th{position:static;padding:8px 12px}
   th.pin,td.pin,thead th.pin{position:static;box-shadow:none}
+  .table-controls,.count-note{display:none}
+  tr.tone-good td:first-child{border-left:3px solid var(--good)}
+  tr.tone-warn td:first-child{border-left:3px solid var(--warn)}
+  tr.tone-bad td:first-child{border-left:3px solid var(--bad)}
+  tr.tone-info td:first-child{border-left:3px solid var(--info)}
   td.pin{background:transparent}
   td.num,td.nowrap{width:auto}
   /* Chrome paints a <button> in a repeated header row empty: show its text directly */

@@ -314,3 +314,24 @@ func TestKitJSIsDark(t *testing.T) {
 		t.Fatalf("isdark.js: %v\n%s", err, out)
 	}
 }
+
+// TestKitJSTables runs kit.js's interactive tables against a stub DOM: the
+// controls combine with AND, sorting and totals follow the visible rows, and
+// print shows every row.
+func TestKitJSTables(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node not found")
+	}
+	out, err := exec.Command(node, filepath.Join(kitDir, "testdata", "table.js"), filepath.Join(kitDir, "kit.js")).CombinedOutput()
+	if err != nil {
+		t.Fatalf("table.js: %v\n%s", err, out)
+	}
+	var bad [][]any
+	if err := json.Unmarshal(out, &bad); err != nil {
+		t.Fatalf("node output: %v\n%s", err, out)
+	}
+	for _, b := range bad {
+		t.Errorf("%v: want %v, got %v", b[0], b[1], b[2])
+	}
+}

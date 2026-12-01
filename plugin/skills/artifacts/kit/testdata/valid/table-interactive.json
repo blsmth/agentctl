@@ -1,0 +1,8 @@
+{"kind":"comparison","title":"Interactive table","blocks":[{"type":"table","title":"Merge requests",
+"columns":[{"key":"title","label":"Title"},{"key":"state","label":"State","type":"status"},{"key":"labels","label":"Labels","type":"tags"},{"key":"checks","label":"Checks","type":"badges"},{"key":"cost","label":"Cost","type":"number"},{"key":"draft","label":"Draft","type":"boolean","hidden":true},{"key":"stale","label":"Stale","type":"boolean","hidden":true},{"key":"tone","label":"Tone","hidden":true}],
+"rows":[{"title":"Add cache","state":"pass","labels":["perf","infra"],"checks":["ok","warn"],"cost":3,"draft":false,"stale":false,"tone":null},
+{"title":"Fix login","state":"fail","labels":[],"checks":null,"cost":null,"draft":true,"stale":true,"tone":"warn"},
+{"title":"Docs","state":"pass","labels":["docs"],"checks":["ok"],"cost":1,"draft":false,"stale":false,"tone":"good"}],
+"filters":["state","labels","checks"],"search":true,
+"toggles":[{"label":"Needs attention","column":"stale"},{"label":"Include drafts","column":"draft","default":false,"exclude":true}],
+"row_tone":"tone","totals":["cost"],"sort_by":"title"}]}
