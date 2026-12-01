@@ -9,6 +9,7 @@ type ftype int
 const (
 	tStr     ftype = iota // string; non-empty when required
 	tStrNum               // string or number
+	tNum                  // number
 	tBool                 // boolean
 	tEnum                 // one of enum
 	tCur                  // 3-letter ISO currency code
@@ -28,6 +29,8 @@ type field struct {
 	nul  bool // null means "unknown" and is allowed
 	enum []string
 	of   []field
+	// inline marks a string that supports **bold**, `code` and [label](url).
+	inline bool
 }
 
 var (
@@ -36,6 +39,9 @@ var (
 	imageWidths = []string{"full", "wide", "narrow"}
 	checkStates = []string{"done", "todo", "blocked", "skipped"}
 	kinds       = []string{"report", "dashboard", "comparison", "diagram"}
+	chartTypes  = []string{"line", "area", "bar", "stacked_bar", "doughnut", "scatter"}
+	levels      = []string{"low", "medium", "high"}
+	spans       = []string{"full", "half"}
 )
 
 var topSchema = []field{
@@ -51,13 +57,13 @@ var topSchema = []field{
 }
 
 // blockOrder is the closed set of block types, in SPEC.md order.
-var blockOrder = []string{"summary", "kpis", "chart", "table", "text", "mermaid", "comparison", "timeline", "image", "code", "steps", "checklist", "facts", "quote", "html", "sources"}
+var blockOrder = []string{"summary", "kpis", "progress", "chart", "table", "text", "mermaid", "comparison", "timeline", "image", "code", "steps", "checklist", "risks", "facts", "quote", "html", "sources"}
 
 var blockSchemas = map[string][]field{
 	"summary": {
 		{name: "title", t: tStr},
 		{name: "items", t: tArr, req: true, of: []field{
-			{name: "tone", t: tEnum, enum: tones}, {name: "title", t: tStr}, {name: "text", t: tStr, req: true}}},
+			{name: "tone", t: tEnum, enum: tones}, {name: "title", t: tStr}, {name: "text", t: tStr, req: true, inline: true}}},
 	},
 	"kpis": {
 		{name: "title", t: tStr},
@@ -69,16 +75,24 @@ var blockSchemas = map[string][]field{
 			{name: "delta", t: tStrNum},
 			{name: "trend", t: tEnum, enum: []string{"good", "bad", "neutral"}},
 			{name: "note", t: tStr},
+			{name: "spark", t: tNums},
 			{name: "breakdown", t: tArr, of: []field{
 				{name: "label", t: tStr, req: true}, {name: "value", t: tStrNum, req: true, nul: true}}},
 		}},
 	},
+	"progress": {
+		{name: "title", t: tStr},
+		{name: "items", t: tArr, req: true, of: []field{
+			{name: "label", t: tStr, req: true}, {name: "value", t: tNum, req: true},
+			{name: "max", t: tNum}, {name: "format", t: tEnum, enum: []string{"number", "currency", "duration"}},
+			{name: "currency", t: tCur}, {name: "tone", t: tEnum, enum: tones}, {name: "note", t: tStr}}},
+	},
 	"chart": {
 		{name: "title", t: tStr},
-		{name: "chart", t: tEnum, req: true, enum: []string{"line", "bar", "stacked_bar", "doughnut"}},
-		{name: "labels", t: tStrs, req: true},
+		{name: "chart", t: tEnum, req: true, enum: chartTypes},
+		{name: "labels", t: tStrs},
 		{name: "series", t: tArr, req: true, of: []field{
-			{name: "name", t: tStr, req: true}, {name: "values", t: tNums, req: true}}},
+			{name: "name", t: tStr, req: true}, {name: "values", t: tNums, req: true}, {name: "x", t: tNums}}},
 		{name: "unit", t: tStr}, {name: "x_label", t: tStr}, {name: "y_label", t: tStr}, {name: "note", t: tStr},
 		{name: "excluded", t: tStrs},
 		{name: "horizontal", t: tBool}, {name: "x_axis", t: tEnum, enum: []string{"date"}},
@@ -89,12 +103,13 @@ var blockSchemas = map[string][]field{
 			{name: "key", t: tStr, req: true}, {name: "label", t: tStr, req: true},
 			{name: "type", t: tEnum, enum: colTypes}, {name: "currency", t: tCur}}},
 		{name: "rows", t: tRows, req: true},
+		{name: "totals", t: tStrs}, {name: "totals_label", t: tStr},
 		{name: "sortable", t: tBool},
 		{name: "sort_by", t: tStr},
 		{name: "sort_dir", t: tEnum, enum: []string{"asc", "desc"}},
 		{name: "note", t: tStr},
 	},
-	"text": {{name: "title", t: tStr}, {name: "text", t: tStr, req: true}},
+	"text": {{name: "title", t: tStr}, {name: "text", t: tStr, req: true, inline: true}},
 	"mermaid": {
 		{name: "title", t: tStr}, {name: "source", t: tStr, req: true}, {name: "caption", t: tStr}},
 	"comparison": {
@@ -103,13 +118,13 @@ var blockSchemas = map[string][]field{
 			{name: "name", t: tStr, req: true}, {name: "description", t: tStr},
 			{name: "pros", t: tStrs}, {name: "cons", t: tStrs},
 			{name: "effort", t: tStr}, {name: "recommended", t: tBool}}},
-		{name: "recommendation", t: tStr},
+		{name: "recommendation", t: tStr, inline: true},
 	},
 	"timeline": {
 		{name: "title", t: tStr},
 		{name: "items", t: tArr, req: true, of: []field{
 			{name: "date", t: tStr, req: true}, {name: "title", t: tStr, req: true},
-			{name: "text", t: tStr}, {name: "tone", t: tEnum, enum: tones}}},
+			{name: "text", t: tStr, inline: true}, {name: "tone", t: tEnum, enum: tones}}},
 	},
 	"image": {
 		{name: "title", t: tStr},
@@ -127,13 +142,20 @@ var blockSchemas = map[string][]field{
 	"steps": {
 		{name: "title", t: tStr},
 		{name: "items", t: tArr, req: true, of: []field{
-			{name: "title", t: tStr, req: true}, {name: "text", t: tStr}, {name: "code", t: tStr}, {name: "language", t: tStr}}},
+			{name: "title", t: tStr, req: true}, {name: "text", t: tStr, inline: true}, {name: "code", t: tStr}, {name: "language", t: tStr}}},
 	},
 	"checklist": {
 		{name: "title", t: tStr},
 		{name: "items", t: tArr, req: true, of: []field{
-			{name: "text", t: tStr, req: true}, {name: "status", t: tEnum, enum: checkStates},
+			{name: "text", t: tStr, req: true, inline: true}, {name: "status", t: tEnum, enum: checkStates},
 			{name: "owner", t: tStr}, {name: "due", t: tISODate}}},
+	},
+	"risks": {
+		{name: "title", t: tStr},
+		{name: "items", t: tArr, req: true, of: []field{
+			{name: "risk", t: tStr, req: true}, {name: "likelihood", t: tEnum, req: true, enum: levels},
+			{name: "impact", t: tEnum, req: true, enum: levels}, {name: "owner", t: tStr},
+			{name: "mitigation", t: tStr}, {name: "status", t: tStr}}},
 	},
 	"facts": {
 		{name: "title", t: tStr},
@@ -147,4 +169,17 @@ var blockSchemas = map[string][]field{
 		{name: "items", t: tArr, req: true, of: []field{
 			{name: "label", t: tStr, req: true}, {name: "url", t: tURL}, {name: "note", t: tStr}}},
 	},
+}
+
+// commonFields are accepted on every block: span places it beside a
+// neighbour, collapsed folds it under its title.
+var commonFields = []field{
+	{name: "span", t: tEnum, enum: spans},
+	{name: "collapsed", t: tBool},
+}
+
+func init() {
+	for typ, fs := range blockSchemas {
+		blockSchemas[typ] = append(fs[:len(fs):len(fs)], commonFields...)
+	}
 }

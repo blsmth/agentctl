@@ -56,6 +56,8 @@ Limits: 25 MB and 500 files per revision, 20 revisions per artifact.
 - Unknown values are `null` (shown as "unknown"), never 0 or a guess.
 - Raw numbers plus `unit`/`format`, so units and formatting stay consistent; the kit formats them.
 - Code, logs and diffs go in a `code` block (`language: "diff"` colours +/- lines); runbooks in `steps`, action items in `checklist`, environment/config details in `facts`, client quotes in `quote`. Never an `html` block for these.
+- Targets and rollouts go in `progress` bars, a risk register in `risks` (likelihood and impact are low/medium/high; severity is derived), a KPI trend in the tile's `spark` array, totals in a table's `totals`. Charts also come as `area` and `scatter` (each series gets an `x` array, no `labels`).
+- In `text`, summary/steps/checklist/timeline `text` and a comparison `recommendation` you can write `**bold**`, `` `code` `` and `[label](url)` (http(s) only), nothing else. Put long optional detail in a block with `collapsed: true` (needs a `title`), and put two small related blocks side by side with `span: "half"` on both.
 - Screenshots, GIFs and diagram images go in an `image` block (`src` is a local file, inlined by `render`; png/jpeg/gif/webp only), not a hand-written HTML page.
 - No new CSS or `html` blocks unless the kit lacks what you need; if so, say so in your report so the kit can grow.
 

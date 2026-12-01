@@ -6,7 +6,7 @@ Rules for the whole spec:
 
 - The spec is closed: an unknown field or block type is an error, not ignored.
 - Fields are flat scalars, arrays of strings/numbers, or arrays of flat objects. `null` is never allowed except where stated (`kpis` value, chart/doughnut values, table cells), meaning "unknown". Omit optional fields instead of setting them to `null`.
-- All text is escaped. The only place raw HTML is allowed is an `html` block.
+- All text is escaped. The only place raw HTML is allowed is an `html` block. Text fields marked "inline" below also understand `**bold**`, `` `code` `` and `[label](url)`, and nothing else (see Inline formatting).
 - A bad block renders as a red error card naming `blocks[i].field` and the problem; the other blocks still render.
 - Numbers shown to the reader go through shared formatters (below), so write raw numbers, not pre-formatted strings, wherever a field accepts a number.
 
@@ -24,13 +24,36 @@ Rules for the whole spec:
 | `client` | string | no | Shown as "Prepared for <client>" in the page header (and on the PDF cover of a branded page). Works with or without a brand |
 | `blocks` | array of block | yes | Rendered in order |
 
-Every block has `type` (required) and `title` (optional string, shown as the section heading; `sources` defaults to "Sources").
+Every block has `type` (required) and `title` (optional string, shown as the section heading; `sources` defaults to "Sources"), plus two optional layout fields:
+
+| Field | Type | Notes |
+|---|---|---|
+| `span` | `full` (default) \| `half` | Two consecutive `half` blocks sit side by side from 900px wide and stack below that. A lone `half` block (the neighbour is a `full` block, an error card, or the end of the page) takes the full width. A third consecutive half starts a new row. Charts inside halves resize with the row. In print halves stack |
+| `collapsed` | boolean | Wraps the block in `<details>`: the `title` is the summary line and the block starts closed. Needs an explicit `title` (a `collapsed` block without one is an error, `sources` included). Always expanded in print and in a PDF |
+
+```json
+{"type": "chart", "title": "Latency", "span": "half", "chart": "area", "labels": ["Mon", "Tue"], "series": [{"name": "p95", "values": [1, 2]}]}
+```
+
+### Inline formatting
+
+These fields are "inline": `text` in a `text` block (per line, bullets included), the `text` of `summary`, `steps`, `checklist` and `timeline` items, and a `comparison`'s `recommendation`. Exactly three constructs, scanned left to right one line at a time:
+
+- `**bold**` (non-empty);
+- `` `code` `` (non-empty, content literal);
+- `[label](url)`: the label has no `[`, `]` or line break; the url runs to the first `)` and has no space. The url must start with `http://` or `https://`; anything else (`javascript:`, `data:`, `ftp:`, a relative path, an empty url) is a validation error at the field's JSON path in both validators.
+
+Markers do not nest: inside `**...**` or a code span everything is literal text (so a link there is not a link and is not checked). An unclosed marker, or a `[label](url)` that does not match the shape above (for example `[x]( https://a )` with spaces), renders as the literal text. The page builds DOM nodes with `textContent`, never `innerHTML`. Links open in a new tab with `rel="noopener noreferrer"`; in print the url is shown after the label.
+
+```json
+{"type": "text", "text": "Run `make fix`, then **check** the [dashboard](https://example.com/d)."}
+```
 
 ## Block types
 
 ### `summary`
 
-Callouts. Fields: `items` (required, non-empty array of `{tone?, title?, text}`). `tone` is `info` (default) \| `good` \| `warn` \| `bad`; `text` required, `title` optional.
+Callouts. Fields: `items` (required, non-empty array of `{tone?, title?, text}`; `text` is inline). `tone` is `info` (default) \| `good` \| `warn` \| `bad`; `text` required, `title` optional.
 
 ```json
 {"type": "summary", "items": [{"tone": "bad", "title": "Regression", "text": "p95 is over the SLO."}]}
@@ -49,10 +72,31 @@ Tiles. `items` (required, non-empty) of:
 | `delta` | string \| number | no | a number is formatted with a sign; a string is shown as given. A leading `+`/`-` adds an arrow |
 | `trend` | `good` \| `bad` \| `neutral` | no | colours the delta by meaning, never by sign |
 | `note` | string | no | small caption |
+| `spark` | array of number \| `null` | no | a small inline trend line under the tile, oldest first; `null` is a gap. Drawn as inline SVG with DOM calls (no Chart.js), so it works offline and in print. Coloured by the tile's `trend` (good, bad) or muted. Fewer than 2 numbers draws nothing |
 | `breakdown` | array of `{label, value}` | no | label/value rows under the tile instead of a long `note`; `label` string, `value` string \| number \| null, formatted with the tile's `format` |
 
 ```json
-{"type": "kpis", "items": [{"label": "p95", "value": 0.48, "format": "duration", "delta": 0.17, "trend": "bad"}]}
+{"type": "kpis", "items": [{"label": "p95", "value": 0.48, "format": "duration", "delta": 0.17, "trend": "bad", "spark": [0.3, 0.31, null, 0.42, 0.48]}]}
+```
+
+### `progress`
+
+Bars toward a target. `items` (required, non-empty) of `{label, value, max?, format?, currency?, tone?, note?}`:
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `label` | string | yes | |
+| `value` | number | yes | |
+| `max` | number > 0 | no | the target; default 100, meaning `value` is a percent. Text is "62%" without `max` and "14 of 20" with it |
+| `format` | `number` \| `currency` \| `duration` | no | formats `value` and `max` in the "of" text; needs `max` (without it `value` is a percent) |
+| `currency` | string | no | 3-letter ISO code for `format: currency`, default `USD`; needs `max` |
+| `tone` | `info` \| `good` \| `warn` \| `bad` | no | default `info`; by meaning, not by value |
+| `note` | string | no | small caption |
+
+Over `max` the bar is full and the text shows the real value ("25 of 20"). The text always carries the numbers, and the bar has an outline, so it reads in a greyscale print.
+
+```json
+{"type": "progress", "title": "Rollout", "items": [{"label": "Migrated", "value": 62}, {"label": "Seats", "value": 14, "max": 20, "tone": "good"}]}
 ```
 
 ### `chart`
@@ -61,19 +105,23 @@ Chart.js via CDN, colours from the CSS tokens, redrawn when the colour scheme ch
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| `chart` | `line` \| `bar` \| `stacked_bar` \| `doughnut` | yes | |
-| `labels` | array of string | yes | one per data point |
-| `series` | array of `{name, values}` | yes | `name` string; `values` array of number or `null` (gap), same length as `labels`. A doughnut takes exactly one series and no `null` |
+| `chart` | `line` \| `area` \| `bar` \| `stacked_bar` \| `doughnut` \| `scatter` | yes | `area` is a `line` with the area under it filled; with more than one series the areas are stacked. `scatter` plots points on a numeric x axis |
+| `labels` | array of string | yes, except `scatter` | one per data point. Not allowed on `scatter` |
+| `series` | array of `{name, values, x?}` | yes | `name` string; `values` array of number or `null` (gap), same length as `labels`. A doughnut takes exactly one series and no `null`. A `scatter` series needs `x`: an array of numbers (no `null`) the same length as `values`; the point `(x[i], values[i])` is skipped when `values[i]` is `null`. `x` is an error on any other chart |
 | `unit` | string | no | shown in the y-axis title "(unit)" and in tooltips |
 | `x_label` | string | no | x-axis title |
 | `y_label` | string | no | y-axis title, before the unit |
 | `note` | string | no | caption under the chart |
-| `horizontal` | boolean | no | `bar`/`stacked_bar` only (ignored by `line`). `true`/`false` forces horizontal/vertical bars. Unset: horizontal when there are more than 8 labels and the viewport is 600px or narrower, so every label stays readable. Not allowed on a doughnut |
-| `x_axis` | `date` | no | `date`: every label must be an ISO date `YYYY-MM-DD`; labels are shown short in the viewer locale (e.g. "Nov 24") and ticks are thinned, not rotated. No date adapter: the axis is categorical, so unevenly spaced dates are not spaced by time. Not allowed on a doughnut |
+| `horizontal` | boolean | no | `bar`/`stacked_bar` only (ignored by `line` and `area`). `true`/`false` forces horizontal/vertical bars. Unset: horizontal when there are more than 8 labels and the viewport is 600px or narrower, so every label stays readable. Not allowed on a doughnut or scatter |
+| `x_axis` | `date` | no | `date`: every label must be an ISO date `YYYY-MM-DD`; labels are shown short in the viewer locale (e.g. "Nov 24") and ticks are thinned, not rotated. No date adapter: the axis is categorical, so unevenly spaced dates are not spaced by time. Not allowed on a doughnut or scatter |
 | `excluded` | array of string | no | what the chart leaves out (e.g. "3 failed runs without a duration"); each is shown under the chart as "Excluded: ..." |
 
 ```json
 {"type": "chart", "title": "Requests per day", "chart": "line", "unit": "requests", "labels": ["Mon", "Tue"], "series": [{"name": "This week", "values": [120, null]}]}
+```
+
+```json
+{"type": "chart", "title": "Latency by payload size", "chart": "scatter", "x_label": "Payload (KB)", "y_label": "p95", "unit": "ms", "series": [{"name": "api", "x": [1, 4, 16], "values": [12, 30, 95]}]}
 ```
 
 ### `table`
@@ -85,19 +133,21 @@ Own scroll container, sticky header, client-side sort (tap a header), numeric co
 | `columns` | array of `{key, label, type?, currency?}` | yes | `key` unique; `type` is `text` (default) \| `number` \| `percent` \| `currency` \| `duration` \| `date` \| `datetime` \| `status` |
 | `rows` | array of objects | yes | keys must be column keys; values string, number, boolean or `null` (unknown) |
 | `sortable` | boolean | no | default `true` |
+| `totals` | array of string | no | column keys to sum in a footer row. Only `number`, `currency` and `duration` columns; at least one column must stay untotalled to carry the label |
+| `totals_label` | string | no | label for the footer row, shown in the first untotalled column; default "Total". Needs `totals` |
 | `sort_by` | string | no | initial sort, a column key |
 | `sort_dir` | `asc` \| `desc` | no | default `asc` |
 | `note` | string | no | caption |
 
-Column types: `percent` values are already percent (`34.5` shows `34.5%`); `duration` values are seconds; `date` values are ISO dates (`YYYY-MM-DD`, or an RFC 3339 datetime); `datetime` values are RFC 3339 datetimes with an offset (`2026-11-24T09:30:00Z`), sort by instant and show in the viewer's local time as `YYYY-MM-DD HH:MM`; text columns have a minimum width and wrap at word boundaries, so a long text column scrolls the table sideways on a phone instead of breaking words. When a table scrolls sideways the first column stays pinned (a one-column table pins nothing); number, percent, currency, duration, date and datetime columns size to their content and never wrap. KPI breakdown labels wrap only at word boundaries; a label with a word over 16 characters is truncated with an ellipsis (the full label is in its `title`). In print the pin is dropped and tables print at full width. `status` shows a pill coloured by meaning: good (`ok pass passed passing healthy good done success succeeded green up`), warn (`warn warning degraded pending slow partial yellow running`), bad (`fail failed failing error down blocked bad red critical`), anything else neutral. Unknown cells sort last.
+Column types: `percent` values are already percent (`34.5` shows `34.5%`); `duration` values are seconds; `date` values are ISO dates (`YYYY-MM-DD`, or an RFC 3339 datetime); `datetime` values are RFC 3339 datetimes with an offset (`2026-11-24T09:30:00Z`), sort by instant and show in the viewer's local time as `YYYY-MM-DD HH:MM`; text columns have a minimum width and wrap at word boundaries, so a long text column scrolls the table sideways on a phone instead of breaking words. When a table scrolls sideways the first column stays pinned (a one-column table pins nothing); number, percent, currency, duration, date and datetime columns size to their content and never wrap. KPI breakdown labels wrap only at word boundaries; a label with a word over 16 characters is truncated with an ellipsis (the full label is in its `title`). In print the pin is dropped and tables print at full width. `status` shows a pill coloured by meaning: good (`ok pass passed passing healthy good done success succeeded green up`), warn (`warn warning degraded pending slow partial yellow running`), bad (`fail failed failing error down blocked bad red critical`), anything else neutral. Unknown cells sort last. The totals row (a `<tfoot>`, bold and ruled off) sums each listed column, formatted with that column's type and currency, skipping `null` and non-numeric cells (a column with nothing to sum shows `unknown`). It stays at the bottom when the table is sorted and prints once, after the last row.
 
 ```json
-{"type": "table", "columns": [{"key": "svc", "label": "Service"}, {"key": "p95", "label": "p95", "type": "duration"}], "rows": [{"svc": "api", "p95": 0.21}, {"svc": "web", "p95": null}]}
+{"type": "table", "columns": [{"key": "svc", "label": "Service"}, {"key": "p95", "label": "p95", "type": "duration"}], "rows": [{"svc": "api", "p95": 0.21}, {"svc": "web", "p95": null}], "totals": ["p95"], "totals_label": "Sum"}
 ```
 
 ### `text`
 
-Paragraphs and bullet lists only. `text` (required): blank line separates paragraphs; lines starting `- ` or `* ` are bullets. No other markup; everything is escaped.
+Paragraphs and bullet lists only. `text` (required, inline): blank line separates paragraphs; lines starting `- ` or `* ` are bullets. The only markup is the inline subset (`**bold**`, `` `code` ``, `[label](url)`); everything else is escaped.
 
 ```json
 {"type": "text", "title": "Findings", "text": "One paragraph.\n\n- first\n- second"}
@@ -113,7 +163,7 @@ Paragraphs and bullet lists only. `text` (required): blank line separates paragr
 
 ### `comparison`
 
-`options` (required, 2 or more) of `{name, description?, pros?, cons?, effort?, recommended?}`: `name` required string, `pros`/`cons` arrays of string, `recommended` boolean (at most one option). `recommendation` (optional string) renders the closing recommendation card.
+`options` (required, 2 or more) of `{name, description?, pros?, cons?, effort?, recommended?}`: `name` required string, `pros`/`cons` arrays of string, `recommended` boolean (at most one option). `recommendation` (optional inline string) renders the closing recommendation card.
 
 ```json
 {"type": "comparison", "options": [{"name": "A", "recommended": true, "pros": ["Fast"]}, {"name": "B", "cons": ["Slow"]}], "recommendation": "A, because it is fast."}
@@ -121,7 +171,7 @@ Paragraphs and bullet lists only. `text` (required): blank line separates paragr
 
 ### `timeline`
 
-`items` (required, non-empty) of `{date, title, text?, tone?}`. `date` is a string (ISO dates are formatted, anything else shown as given); `tone` is `info` (default) \| `good` \| `warn` \| `bad`.
+`items` (required, non-empty) of `{date, title, text?, tone?}` (`text` is inline). `date` is a string (ISO dates are formatted, anything else shown as given); `tone` is `info` (default) \| `good` \| `warn` \| `bad`.
 
 ```json
 {"type": "timeline", "items": [{"date": "2026-11-14", "title": "Deploy", "tone": "bad", "text": "Latency rose."}]}
@@ -147,7 +197,7 @@ A code or log listing in the kit's `pre` styling. No syntax highlighting and no 
 
 ### `steps`
 
-A numbered procedure or runbook. `items` (required, non-empty) of `{title, text?, code?, language?}`: `title` required, `text` a paragraph, `code` a code block under the step, `language` its label (`diff` colours +/- lines like a `code` block). The numbers are CSS counters, so they survive page breaks in print; a step is not split across pages.
+A numbered procedure or runbook. `items` (required, non-empty) of `{title, text?, code?, language?}`: `title` required, `text` an inline paragraph, `code` a code block under the step, `language` its label (`diff` colours +/- lines like a `code` block). The numbers are CSS counters, so they survive page breaks in print; a step is not split across pages.
 
 ```json
 {"type": "steps", "title": "Deploy", "items": [{"title": "Build", "text": "Run the build.", "code": "make build"}, {"title": "Ship"}]}
@@ -155,10 +205,18 @@ A numbered procedure or runbook. `items` (required, non-empty) of `{title, text?
 
 ### `checklist`
 
-Action items or next steps. `items` (required, non-empty) of `{text, status?, owner?, due?}`. `status` is `done` \| `todo` (default) \| `blocked` \| `skipped`; each shows a glyph (✓ ○ ✕ –) coloured by meaning, and every status except `todo` also prints its word, so it reads in a greyscale print. `owner` is a string; `due` an ISO date (`YYYY-MM-DD` or an RFC 3339 datetime), shown like other dates.
+Action items or next steps. `items` (required, non-empty) of `{text, status?, owner?, due?}` (`text` is inline). `status` is `done` \| `todo` (default) \| `blocked` \| `skipped`; each shows a glyph (✓ ○ ✕ –) coloured by meaning, and every status except `todo` also prints its word, so it reads in a greyscale print. `owner` is a string; `due` an ISO date (`YYYY-MM-DD` or an RFC 3339 datetime), shown like other dates.
 
 ```json
 {"type": "checklist", "items": [{"text": "Rotate keys", "status": "done", "owner": "sam", "due": "2026-12-01"}, {"text": "Write the postmortem"}]}
+```
+
+### `risks`
+
+A risk register. `items` (required, non-empty) of `{risk, likelihood, impact, owner?, mitigation?, status?}`. `likelihood` and `impact` are `low` \| `medium` \| `high` (both required). The severity comes from the pair: `high` + `high` is bad ("Severe"); any other `high`, or `medium` + `medium`, is warn ("Moderate"); the rest is neutral ("Minor"). It is shown as a word in a pill plus the card's edge colour, never colour alone, and the likelihood and impact words are printed under the risk. `owner` and `mitigation` are strings; `status` is a free string shown like a table `status` pill (coloured by the same words). Each risk is a card, so the block stacks cleanly at 390px.
+
+```json
+{"type": "risks", "items": [{"risk": "Data loss in the migration", "likelihood": "high", "impact": "high", "owner": "sam", "mitigation": "Dry run on a copy first.", "status": "open"}]}
 ```
 
 ### `facts`

@@ -43,6 +43,19 @@ a{color:var(--accent)}
 .block{margin:0 0 28px;min-width:0}
 .block>h2{margin-bottom:.6em}
 
+/* side by side: two consecutive span:half blocks share a row from 900px; stacked below that and in print */
+.pair{display:grid;grid-template-columns:minmax(0,1fr);gap:0 var(--gap);margin:0 0 28px;min-width:0}
+.pair>.block{margin:0 0 28px}
+.pair>.block:last-child{margin-bottom:0}
+@media(min-width:900px){
+  .pair{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+  .pair>.block{margin-bottom:0}
+}
+
+/* inline markup in text: bold, code and links */
+a.ext{text-underline-offset:2px;overflow-wrap:anywhere}
+:not(pre)>code{background:var(--card);border:1px solid var(--line);border-radius:4px;padding:0 .3em}
+
 /* card */
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;min-width:0}
 
@@ -82,6 +95,36 @@ a{color:var(--accent)}
 .kpi .breakdown .lab.trunc{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .kpi .breakdown .val{flex:none;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
 
+/* KPI sparkline: a trend drawn as inline SVG, so it needs no library and prints */
+.spark{display:block;max-width:100%;height:auto;margin-top:6px;overflow:visible}
+.spark polyline{stroke:var(--muted);stroke-width:1.75;stroke-linejoin:round;stroke-linecap:round}
+.spark .pt{fill:var(--muted)}
+.spark.good polyline{stroke:var(--good)}.spark.good .pt{fill:var(--good)}
+.spark.bad polyline{stroke:var(--bad)}.spark.bad .pt{fill:var(--bad)}
+
+/* progress: a bar plus the numbers in words, so it reads in greyscale */
+ul.progress{list-style:none;margin:0;padding:0;display:grid;gap:14px}
+ul.progress .top{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+ul.progress .lab{min-width:0}
+ul.progress .num{flex:none;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap}
+ul.progress .bar{display:block;height:10px;margin-top:4px;border-radius:99px;background:var(--line);border:1px solid var(--muted);overflow:hidden}
+ul.progress .fill{display:block;height:100%;background:var(--info)}
+ul.progress .tone-good .fill{background:var(--good)}
+ul.progress .tone-warn .fill{background:var(--warn)}
+ul.progress .tone-bad .fill{background:var(--bad)}
+ul.progress .note{color:var(--muted);font-size:.8rem;margin-top:2px}
+
+/* risks: one card per risk, severity as a word plus colour; stacks on a phone */
+ul.risks{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+li.risk{border-left:4px solid var(--muted)}
+li.risk.warn{border-left-color:var(--warn)}
+li.risk.bad{border-left-color:var(--bad)}
+li.risk .head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+li.risk .head .badge{flex:none;font-weight:600}
+li.risk .head .name{min-width:0;flex:1 1 12rem}
+li.risk .meta{color:var(--muted);font-size:.85rem;margin-top:4px}
+li.risk .mitigation{margin-top:6px;font-size:.9rem}
+
 /* table */
 .table-wrap{overflow:auto;max-height:70vh;border:1px solid var(--line);border-radius:var(--r);background:var(--bg)}
 table{border-collapse:separate;border-spacing:0;width:100%;min-width:480px;font-variant-numeric:tabular-nums}
@@ -105,6 +148,10 @@ th[aria-sort=ascending] button.sort::after{content:" \25B2";color:var(--accent)}
 th[aria-sort=descending] button.sort::after{content:" \25BC";color:var(--accent)}
 th button.sort:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 thead th>span{font-weight:650;min-height:var(--tap)}
+
+/* totals row: heavier and ruled off from the body; it stays at the bottom when the body is sorted */
+tfoot td{border-top:2px solid var(--muted);border-bottom:0;font-weight:650;background:var(--card)}
+tfoot td.pin{background:var(--card)}
 
 /* chart box */
 .chart-box{position:relative;height:260px;min-width:0}
@@ -166,6 +213,9 @@ dl.facts dd{margin:0;font-variant-numeric:tabular-nums}
 blockquote.quote{margin:0;padding:2px 0 2px 16px;border-left:3px solid var(--muted);background:none;border-radius:0}
 blockquote.quote p{margin:0;font-size:1.05rem;white-space:pre-line}
 blockquote.quote footer{margin-top:.5em;color:var(--muted);font-size:.875rem}
+
+/* collapsible block: the title is the summary line; always open in print */
+details.collapsible>.block{margin:0}
 
 /* details / summary */
 details{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:0 14px}
@@ -247,7 +297,7 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
   .table-wrap{overflow:visible;max-height:none}
   table{min-width:0;width:100%;table-layout:auto}
   thead{display:table-header-group}
-  tfoot{display:table-footer-group}
+  tfoot{display:table-row-group}
   thead th{position:static;padding:8px 12px}
   th.pin,td.pin,thead th.pin{position:static;box-shadow:none}
   td.pin{background:transparent}
@@ -267,4 +317,14 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
   .diagram{overflow:visible}
   .diagram svg,.chart-box canvas{max-width:100%}
   a{color:inherit}
+  a.ext{text-decoration:underline}
+  a.ext::after{content:" (" attr(href) ")";font-size:.85em;color:var(--muted);overflow-wrap:anywhere}
+  .pair{display:block}
+  .pair>.block{margin:0 0 28px}
+  .pair>.block:last-child{margin-bottom:0}
+  details.collapsible{border:0;padding:0;background:none;break-inside:auto}
+  details.collapsible>summary{display:block;min-height:0;border:0;margin:0 0 .5em;font-size:1.2rem;font-weight:700;break-after:avoid}
+  details.collapsible>summary::-webkit-details-marker,details.collapsible>summary::marker{content:"";display:none}
+  details.collapsible::details-content{content-visibility:visible;display:block;height:auto}
+  ul.progress li,li.risk,ul.risks>li{break-inside:avoid}
 }
