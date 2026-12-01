@@ -20,10 +20,11 @@ import (
 )
 
 // stubbed are programs the demo PATH shadows with a script that fails at
-// once, so nothing in the demo can reach GitHub (gh) or raise a desktop
-// notification. claude is shadowed too, by a fake that stays alive instead
-// (claudeShim), so it can never spend tokens.
-var stubbed = []string{"gh", "alerter", "notify-send", "terminal-notifier"}
+// once, so nothing in the demo can raise a desktop notification. claude
+// and gh are shadowed too, by fakes (claudeShim, ghShim): claude can never
+// spend tokens and gh never reaches GitHub, answering from the scene's PRs
+// instead.
+var stubbed = []string{"alerter", "notify-send", "terminal-notifier"}
 
 // WriteWorld creates everything under the root that does not need tmux:
 // the fake HOME, global config, agents, program stubs, repos with commits
@@ -39,11 +40,12 @@ func WriteWorld(l Layout, s *Scene, fixtures string, now time.Time, self string)
 	steps := []func() error{
 		func() error { return writeHome(l) },
 		func() error { return writeStubs(l, self) },
-		func() error { return writeIssueStub(l, s.Issues) },
 		func() error { return writeConfig(l, s) },
 		func() error { return writeAgents(l, s) },
 		func() error { return writeFile(l.TmuxConf(), []byte(tmuxConf), 0o600) },
 		func() error { return writeWorkers(l.Storyboard(), s.Workers) },
+		func() error { return writePRStore(l.Storyboard(), scenePRs(s)) },
+		func() error { return writeIssueStore(l.Storyboard(), s.Issues) },
 	}
 	for _, f := range steps {
 		if err := f(); err != nil {
@@ -116,6 +118,9 @@ func writeStubs(l Layout, self string) error {
 	if err := writeFile(filepath.Join(l.Bin(), "claude"), []byte(claudeShim(self, l.Storyboard())), 0o755); err != nil {
 		return err
 	}
+	if err := writeFile(filepath.Join(l.Bin(), "gh"), []byte(ghShim(self, l.Storyboard())), 0o755); err != nil {
+		return err
+	}
 	for _, name := range stubbed {
 		body := fmt.Sprintf("#!/bin/sh\necho '%s: disabled in the agentctl demo' >&2\nexit 1\n", name)
 		if err := writeFile(filepath.Join(l.Bin(), name), []byte(body), 0o755); err != nil {
@@ -123,44 +128,6 @@ func writeStubs(l Layout, self string) error {
 		}
 	}
 	return nil
-}
-
-// writeIssueStub replaces the failing gh stub with one that answers `gh
-// issue view N ...` from the scene's issues; anything else still fails. No
-// issues: the failing stub stays.
-func writeIssueStub(l Layout, issues []Issue) error {
-	if len(issues) == 0 {
-		return nil
-	}
-	dir := filepath.Join(l.Root, "gh-issues")
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
-	}
-	for _, is := range issues {
-		labels := make([]map[string]string, 0, len(is.Labels))
-		for _, n := range is.Labels {
-			labels = append(labels, map[string]string{"name": n})
-		}
-		state := is.State
-		if state == "" {
-			state = "OPEN"
-		}
-		b, err := json.Marshal(map[string]any{"title": is.Title, "body": is.Body, "state": state, "labels": labels})
-		if err != nil {
-			return err
-		}
-		if err := writeFile(filepath.Join(dir, fmt.Sprintf("%d.json", is.Number)), b, 0o600); err != nil {
-			return err
-		}
-	}
-	script := fmt.Sprintf(`#!/bin/sh
-if [ "$1" = issue ] && [ "$2" = view ] && [ -f '%[1]s'/"$3".json ]; then
-  exec cat '%[1]s'/"$3".json
-fi
-echo 'gh: disabled in the agentctl demo' >&2
-exit 1
-`, dir)
-	return writeFile(filepath.Join(l.Bin(), "gh"), []byte(script), 0o755)
 }
 
 // demoConfig is the global config: everything that could reach the network,
@@ -184,6 +151,9 @@ func demoConfig(s *Scene) config.Config {
 	}
 	for _, a := range s.Agents() {
 		cfg.Agents[a] = config.AgentConfig{Alerts: false, AlertConfig: config.AlertConfig{}}
+	}
+	if s.Phone != nil && s.Phone.Live {
+		cfg.Serve = liveServeConfig()
 	}
 	return cfg
 }

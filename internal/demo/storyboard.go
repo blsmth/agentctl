@@ -477,3 +477,48 @@ func fallbackTitle(prompt string) string {
 	}
 	return strings.Join(words, " ")
 }
+
+// startedDir holds one record per worker script whose window has started,
+// so a view: step can find the window a dispatch opened.
+const startedDir = "started"
+
+// workerStarted is where a worker script's window is.
+type workerStarted struct {
+	Key      string `json:"key"`
+	WindowID string `json:"window_id"`
+}
+
+func startedPath(dir, key string) string { return filepath.Join(dir, startedDir, key+".json") }
+
+// writeStarted records the worker's window (atomically).
+func writeStarted(dir string, s workerStarted) error {
+	if dir == "" || s.WindowID == "" {
+		return nil
+	}
+	data, err := json.Marshal(s)
+	if err != nil {
+		return err
+	}
+	path := startedPath(dir, s.Key)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}
+
+// readStarted returns the worker's window record, if it has started.
+func readStarted(dir, key string) (workerStarted, bool) {
+	data, err := os.ReadFile(startedPath(dir, key))
+	if err != nil {
+		return workerStarted{}, false
+	}
+	var s workerStarted
+	if json.Unmarshal(data, &s) != nil || s.WindowID == "" {
+		return workerStarted{}, false
+	}
+	return s, true
+}

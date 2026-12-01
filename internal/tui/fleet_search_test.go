@@ -330,7 +330,7 @@ func TestSearchShellRowsOnlyWhenShown(t *testing.T) {
 	}
 }
 
-func TestSearchClosedSectionOnlyWithC(t *testing.T) {
+func TestSearchClosedRowsOnlyInClosedView(t *testing.T) {
 	m := searchModel(t)
 	m.closed = []closedlog.Record{
 		{ClosedAt: time.Now(), WindowID: "@50", Session: "s1", ProjectDir: "/src/alpha", Instance: "old-1", FirstPrompt: "unique-needle"},
@@ -340,11 +340,11 @@ func TestSearchClosedSectionOnlyWithC(t *testing.T) {
 	m = searchFor(t, m, "needle")
 	for _, l := range m.lines {
 		if l.kind == fleetLineClosed {
-			t.Fatal("Closed section shown without C")
+			t.Fatal("closed rows shown in the Active view")
 		}
 	}
 	m, _ = pressCode(m, tea.KeyEscape)
-	m.showClosed = true
+	m.showClosed, m.closedLoaded = true, true
 	m.rebuildLines()
 	m = searchFor(t, m, "needle")
 	var closed []string

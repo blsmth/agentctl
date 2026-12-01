@@ -43,7 +43,10 @@ type Scene struct {
 	// Workers are scripts that dispatched workers play out (see
 	// storyboard.go): matched by agent, they finish instead of spinning.
 	Workers []WorkerScript `yaml:"workers"`
-	Steps   []Step         `yaml:"steps"`
+	// PRs are the pull requests the demo's fake gh answers for (see
+	// prs.go); windows' and workers' pr: numbers get one each by default.
+	PRs   []PR   `yaml:"prs"`
+	Steps []Step `yaml:"steps"`
 	// Phone, when set, drives the phone web app over the same fleet.
 	Phone *Phone `yaml:"phone"`
 	// Issues are the GitHub issues the demo's gh stub answers `gh issue
@@ -198,6 +201,9 @@ type Step struct {
 	Screenshot string `yaml:"screenshot"` // optional file suffix
 	Hide       bool   `yaml:"hide"`
 	Show       bool   `yaml:"show"`
+	// View points the hub's live viewer at a window: a scene window key or
+	// a worker script key (the window its dispatch opened).
+	View string `yaml:"view"`
 
 	// shot marks a screenshot step (Screenshot may be empty).
 	shot bool
@@ -337,6 +343,7 @@ func (s *Scene) applyDefaults() {
 		s.Phone.applyDefaults()
 	}
 	s.applyWorkerDefaults()
+	s.applyPRDefaults()
 	for i := range s.Projects {
 		if s.Projects[i].Branch == "" {
 			s.Projects[i].Branch = "main"
@@ -589,9 +596,13 @@ func (s *Scene) Validate() error {
 		add("steps: at least one step is required")
 	}
 	shots := 0
+	workerKeys := map[string]bool{}
+	for _, w := range s.Workers {
+		workerKeys[w.Key] = true
+	}
 	for i, st := range s.Steps {
 		f := fmt.Sprintf("steps[%d]", i)
-		if err := st.validate(keys); err != nil {
+		if err := st.validate(keys, workerKeys); err != nil {
 			add("%s: %v", f, err)
 		}
 		if st.IsScreenshot() {
@@ -608,6 +619,7 @@ func (s *Scene) Validate() error {
 	}
 	errs = append(errs, s.validateSchedules(projects)...)
 	errs = append(errs, s.validateWorkers(projects)...)
+	errs = append(errs, s.validatePRs(projects)...)
 	return errors.Join(errs...)
 }
 
@@ -665,16 +677,19 @@ func (sc Schedule) Job(dir string) cron.Job {
 	return j
 }
 
-func (st Step) validate(keys map[string]int) error {
+func (st Step) validate(keys map[string]int, workers map[string]bool) error {
 	set := 0
 	for _, b := range []bool{st.Attach != "", st.Prefix != "", st.Type != "", st.Key != "", st.Ctrl != "",
-		st.Sleep != "", st.Wait != "", st.shot, st.Hide, st.Show} {
+		st.Sleep != "", st.Wait != "", st.shot, st.Hide, st.Show, st.View != ""} {
 		if b {
 			set++
 		}
 	}
 	if set != 1 {
-		return fmt.Errorf("exactly one action per step (attach, prefix, type, key, ctrl, sleep, wait, screenshot, hide, show), got %d", set)
+		return fmt.Errorf("exactly one action per step (attach, prefix, type, key, ctrl, sleep, wait, screenshot, hide, show, view), got %d", set)
+	}
+	if st.View != "" && keys[st.View] == 0 && !workers[st.View] {
+		return fmt.Errorf("view: no window or worker script with key %q", st.View)
 	}
 	if st.Repeat != 0 && st.Key == "" {
 		return fmt.Errorf("repeat: only valid with key")
@@ -785,9 +800,9 @@ func (s *Scene) Agents() []string {
 
 // Issue is a fake GitHub issue served by the demo's gh stub.
 type Issue struct {
-	Number int      `yaml:"number" json:"-"`
+	Number int      `yaml:"number" json:"number"`
 	Title  string   `yaml:"title" json:"title"`
 	Body   string   `yaml:"body" json:"body"`
 	State  string   `yaml:"state" json:"state"` // OPEN (default) or CLOSED
-	Labels []string `yaml:"labels" json:"-"`
+	Labels []string `yaml:"labels" json:"labels"`
 }

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/blsmth/agentctl/internal/demo"
+	"github.com/blsmth/agentctl/internal/serve"
 )
 
 var appURLRE = regexp.MustCompile(`^devserver: app\s+(http://\S+)/$`)
@@ -35,6 +36,9 @@ func runPhoneShot(args []string) error {
 	s, err := demo.LoadScene(path)
 	if err != nil {
 		return err
+	}
+	if s.Phone != nil && s.Phone.Live {
+		return fmt.Errorf("scene %s has a live phone (phone.live): it plays alongside the terminal, so render it with `just demo-shot %s`", s.Name, s.Name)
 	}
 	base, err := outBase(*out, s.Name)
 	if err != nil {
@@ -77,16 +81,87 @@ func runPhoneShot(args []string) error {
 	}
 	defer stop()
 
-	node := exec.Command("node", filepath.Join("internal", "serve", "e2e", "shot.mjs"), url, planFile)
-	node.Env = vhsEnv()
-	node.Stdout, node.Stderr = os.Stderr, os.Stderr
-	if err := node.Run(); err != nil {
+	if err := phoneDriver(url, planFile).Run(); err != nil {
 		return fmt.Errorf("driving the phone app: %w", err)
 	}
 	for _, p := range outs {
 		fmt.Println(p)
 	}
 	return nil
+}
+
+// e2eDir is the Playwright install the phone driver uses (run from the
+// repo root).
+var e2eDir = filepath.Join("internal", "serve", "e2e")
+
+// phoneDriver is the Playwright driver (shot.mjs) for a plan against url.
+func phoneDriver(url, planFile string) *exec.Cmd {
+	node := exec.Command("node", filepath.Join(e2eDir, "shot.mjs"), url, planFile)
+	node.Env = vhsEnv()
+	node.Stdout, node.Stderr = os.Stderr, os.Stderr
+	return node
+}
+
+// checkPlaywright reports a missing Playwright install with the command
+// that installs it.
+func checkPlaywright() error {
+	if _, err := os.Stat(filepath.Join(e2eDir, "node_modules", "@playwright", "test")); err != nil {
+		return fmt.Errorf("the live phone needs Playwright: run `just demo-phone-shot hub` once, or `cd %s && npm ci && npx playwright install webkit`", e2eDir)
+	}
+	return nil
+}
+
+// pairLivePhone pairs a device on the demo's agentctl serve (straight into
+// its device store, which the server re-reads) and records its cookie for
+// the driver.
+func pairLivePhone(l demo.Layout) (demo.LivePhone, error) {
+	p, err := demo.ReadLivePhone(l)
+	if err != nil {
+		return p, err
+	}
+	store, err := serve.OpenDeviceStore(l.ServeDir())
+	if err != nil {
+		return p, fmt.Errorf("opening the demo serve's device store: %w", err)
+	}
+	_, token, err := store.Add("demo-phone", time.Now())
+	if err != nil {
+		return p, fmt.Errorf("pairing the demo phone: %w", err)
+	}
+	p.Cookie, p.Token = serve.DeviceCookie, token
+	return p, demo.WriteLivePhone(l, p)
+}
+
+// startLivePhone writes the scene's live phone plan and starts its driver;
+// the caller waits for it after the terminal recording.
+func startLivePhone(l demo.Layout, s *demo.Scene, m *demo.Manifest, base string) (*exec.Cmd, []string, error) {
+	if err := checkPlaywright(); err != nil {
+		return nil, nil, err
+	}
+	p, err := demo.ReadLivePhone(l)
+	if err != nil {
+		return nil, nil, err
+	}
+	if p.Token == "" {
+		return nil, nil, fmt.Errorf("the demo phone is not paired (re-run `just demo`)")
+	}
+	plan, outs, err := demo.BuildPhonePlan(s, base)
+	if err != nil {
+		return nil, nil, err
+	}
+	plan.LivePlan(p.Cookie, p.Token, m)
+	data, err := plan.JSON()
+	if err != nil {
+		return nil, nil, err
+	}
+	planFile := filepath.Join(l.Tmp(), s.Name+"-phone-plan.json")
+	if err := os.WriteFile(planFile, data, 0o600); err != nil {
+		return nil, nil, err
+	}
+	cmd := phoneDriver(p.URL, planFile)
+	if err := cmd.Start(); err != nil {
+		return nil, nil, fmt.Errorf("starting the phone driver: %w", err)
+	}
+	return cmd, outs, nil
 }
 
 // startDevserver runs the dev server on scene and returns its base URL and a

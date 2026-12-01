@@ -1,5 +1,8 @@
 // Drives the phone web app for `just demo-phone-shot` (internal/demo): plays a
-// scene's phone steps against the dev server and writes PNGs.
+// scene's phone steps against the dev server and writes PNGs. A live plan
+// (phone.live, played by `just demo-shot` next to the terminal) runs against
+// the demo's real agentctl serve instead: loopback HTTPS with its own CA,
+// the demo device's cookie, and windows from the demo manifest.
 //
 //	node shot.mjs <base-url> <plan.json>
 //
@@ -16,8 +19,14 @@ if (!base || !planFile) {
 }
 const plan = JSON.parse(readFileSync(planFile, "utf8"));
 
-const scene = await (await fetch(`${base}/__scene`)).json();
+const scene = plan.live
+  ? {
+      windows: Object.entries(plan.windows ?? {}).map(([key, w]) => ({ key, ...w })),
+      approvals: {},
+    }
+  : await (await fetch(`${base}/__scene`)).json();
 const byKey = new Map(scene.windows.map((w) => [w.key, w]));
+const waitMS = plan.wait_ms || 10_000;
 const win = (key) => {
   const w = byKey.get(key);
   if (!w) throw new Error(`scene has no window ${key}`);
@@ -34,6 +43,8 @@ function route(target) {
       return "/#/";
     case "schedules":
       return "/#/schedules";
+    case "approvals":
+      return "/#/approvals";
     case "window": {
       const w = win(key);
       return `/#/w/${encodeURIComponent(w.session)}/${encodeURIComponent(w.window_id)}`;
@@ -64,22 +75,32 @@ try {
     screen: { width: plan.viewport.width, height: plan.viewport.height },
     deviceScaleFactor: plan.viewport.dpr,
     colorScheme: plan.theme,
+    ignoreHTTPSErrors: !!plan.live, // the demo serve's CA is not trusted here
   });
   const page = await context.newPage();
   page.on("pageerror", (e) => console.error("page error:", e.message));
-  await page.goto(`${base}/__login`); // device cookie, then the app
-  await page.waitForLoadState("networkidle");
+  if (plan.live) {
+    await context.addCookies([{ name: plan.cookie.name, value: plan.cookie.value, url: base, secure: true, httpOnly: true, sameSite: "Strict" }]);
+    await page.goto(`${base}/#/`);
+  } else {
+    await page.goto(`${base}/__login`); // device cookie, then the app
+  }
+  await page.waitForLoadState(plan.live ? "load" : "networkidle");
   for (const step of plan.steps) {
     switch (step.kind) {
       case "open":
         await page.goto(base + route(step.arg));
-        await page.waitForLoadState("networkidle");
+        // The live app keeps an event stream open, so it never goes idle.
+        await page.waitForLoadState(plan.live ? "load" : "networkidle");
         break;
       case "tap":
-        await locate(page, step.arg).tap();
+        await locate(page, step.arg).tap({ timeout: waitMS });
         break;
       case "wait":
-        await locate(page, step.arg).waitFor({ state: "visible", timeout: 10_000 });
+        await locate(page, step.arg).waitFor({ state: "visible", timeout: waitMS });
+        break;
+      case "sleep":
+        await page.waitForTimeout(Number(step.arg));
         break;
       case "screenshot":
         await page.evaluate(() => document.fonts.ready);

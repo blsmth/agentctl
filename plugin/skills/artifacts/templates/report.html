@@ -438,6 +438,7 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
 
   var doc = global.document;
   var TONES = ["info", "good", "warn", "bad"];
+  var BADGE_TONES = ["good", "warn", "bad", "info", "neutral"];
   var TYPES = ["number", "percent", "currency", "duration", "date", "datetime", "text", "status", "link", "boolean", "badges", "tags"];
   var UNKNOWN = "unknown";
   var CHECK_STATUSES = ["done", "todo", "blocked", "skipped"];
@@ -609,12 +610,12 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
     table: {
       title: S({ t: "str" }),
       columns: S({ t: "arr", req: 1, of: {
-        key: { t: "str", req: 1 }, label: { t: "str", req: 1 }, type: { t: "enum", v: TYPES }, currency: { t: "cur" }, hidden: { t: "bool" } } }),
+        key: { t: "str", req: 1 }, label: { t: "str", req: 1 }, type: { t: "enum", v: TYPES }, currency: { t: "cur" }, hidden: { t: "bool" }, relative: { t: "bool" } } }),
       rows: S({ t: "rows", req: 1 }),
       totals: S({ t: "strs" }), totals_label: S({ t: "str" }),
       sortable: S({ t: "bool" }), sort_by: S({ t: "str" }), sort_dir: S({ t: "enum", v: ["asc", "desc"] }), note: S({ t: "str" }),
       filters: S({ t: "strs" }), search: S({ t: "bool" }),
-      toggles: S({ t: "arr", of: { label: { t: "str", req: 1 }, column: { t: "str", req: 1 }, "default": { t: "bool" }, exclude: { t: "bool" } } }),
+      toggles: S({ t: "arr", of: { label: { t: "str", req: 1 }, column: { t: "str", req: 1 }, "default": { t: "bool" }, mode: { t: "enum", v: ["only", "include"] } } }),
       row_tone: S({ t: "str" })
     },
     text: { title: S({ t: "str" }), text: S({ t: "str", req: 1, inl: 1 }) },
@@ -797,7 +798,10 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
             var x = r[k];
             var cp = path + "[" + j + "]." + k;
             if (isObj(x)) { linkCellShape(x, cp, errs); return; }
-            if (Array.isArray(x)) { x.forEach(function (e, n) { if (typeof e !== "string") errs.push([cp + "[" + n + "]", "expected a string"]); }); return; }
+            if (Array.isArray(x)) { x.forEach(function (e, n) {
+              if (isObj(e)) badgeShape(e, cp + "[" + n + "]", errs);
+              else if (typeof e !== "string") errs.push([cp + "[" + n + "]", "expected a string or a {text, tone} badge"]);
+            }); return; }
             if (x !== null && typeof x !== "string" && !isNum(x) && typeof x !== "boolean") errs.push([cp, "expected a string, number, boolean, array of strings, null or a {text, url} link"]);
           });
         });
@@ -812,9 +816,20 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
   function checkObj(obj, schema, path, errs) {
     if (!isObj(obj)) { errs.push([path, "expected an object"]); return; }
     Object.keys(obj).forEach(function (k) {
-      if (!Object.prototype.hasOwnProperty.call(schema, k)) errs.push([path ? path + "." + k : k, "unknown field"]);
+      if (!Object.prototype.hasOwnProperty.call(schema, k)) {
+        var msg = k === "exclude" && schema.mode ? "unknown field: exclude was replaced by mode (\"only\" or \"include\"); exclude: true is mode: \"include\"" : "unknown field";
+        errs.push([path ? path + "." + k : k, msg]);
+      }
     });
     Object.keys(schema).forEach(function (k) { check(obj[k], schema[k], path ? path + "." + k : k, errs); });
+  }
+
+  // shape of a {text, tone} badges element; whether the column is a badges column is the table rule's concern
+  function badgeShape(e, path, errs) {
+    Object.keys(e).forEach(function (k) { if (k !== "text" && k !== "tone") errs.push([path + "." + k, "unknown field (a badge has only text and tone)"]); });
+    if (typeof e.text !== "string" || e.text.trim() === "") errs.push([path + ".text", "required non-empty string"]);
+    if (e.tone !== undefined && BADGE_TONES.indexOf(e.tone) < 0)
+      errs.push([path + ".tone", "expected one of " + BADGE_TONES.join(", ") + " (got " + JSON.stringify(e.tone) + ")"]);
   }
 
   // cross-field rules that the per-field schema cannot express
@@ -870,6 +885,8 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
         if (!isObj(c) || typeof c.key !== "string") return;
         if (keys.indexOf(c.key) >= 0) errs.push(["columns[" + i + "].key", "duplicate column key " + JSON.stringify(c.key)]);
         keys.push(c.key);
+        if (c.relative === true && c.type !== "date" && c.type !== "datetime")
+          errs.push(["columns[" + i + "].relative", "relative needs a date or datetime column (column " + JSON.stringify(c.key) + " is " + (c.type || "text") + ")"]);
       });
       b.rows.forEach(function (r, i) {
         if (isObj(r)) Object.keys(r).forEach(function (k) {
@@ -878,6 +895,7 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
           var type = b.columns[ci].type, x = r[k], listy = type === "badges" || type === "tags";
           if (type === "link" && x !== null && !isObj(x)) { errs.push(["rows[" + i + "]." + k, "a link column needs {\"text\": ..., \"url\": ...} or null"]); return; }
           if (type !== "link" && isObj(x)) { errs.push(["rows[" + i + "]." + k, "a {text, url} cell needs a column of type link"]); return; }
+          if (type === "tags" && Array.isArray(x) && x.some(isObj)) { errs.push(["rows[" + i + "]." + k, "a {text, tone} badge needs a column of type badges"]); return; }
           if (Array.isArray(x) && !listy) { errs.push(["rows[" + i + "]." + k, "an array needs a badges or tags column"]); return; }
           if (listy && x !== null && !Array.isArray(x)) { errs.push(["rows[" + i + "]." + k, "a " + type + " cell is an array of strings or null"]); return; }
           if (type === "boolean" && x !== null && typeof x !== "boolean") { errs.push(["rows[" + i + "]." + k, "a boolean cell is true, false or null"]); return; }
@@ -954,6 +972,12 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
     if (!isObj(spec)) return [["spec", "must be a JSON object"]];
     Object.keys(spec).forEach(function (k) { if (!TOP[k]) errs.push([k, "unknown field"]); });
     Object.keys(TOP).forEach(function (k) { check(spec[k], TOP[k], k, errs); });
+    if (spec.date === undefined && Array.isArray(spec.blocks)) spec.blocks.forEach(function (b, i) {
+      if (isObj(b) && Array.isArray(b.columns)) b.columns.forEach(function (c, j) {
+        if (isObj(c) && c.relative === true)
+          errs.push(["blocks[" + i + "].columns[" + j + "].relative", "relative needs a top-level date: ages are measured from the spec's date, not the viewer's clock"]);
+      });
+    });
     return errs;
   }
 
@@ -1128,8 +1152,10 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
   }
 
   // sort value of a cell: badges sort by their first element, tags by their joined text, booleans false before true
+  // a badges element is a string or {text, tone}; filter, search and sort all use the text
+  function elemText(e) { return isObj(e) ? String(e.text) : String(e); }
   function sortKey(c, v) {
-    if (c.type === "badges") return Array.isArray(v) && v.length ? v[0] : null;
+    if (c.type === "badges") return Array.isArray(v) && v.length ? elemText(v[0]) : null;
     if (c.type === "tags") return Array.isArray(v) && v.length ? v.join(" ") : null;
     if (c.type === "boolean") return typeof v === "boolean" ? (v ? 1 : 0) : null;
     if (c.type === "link") return isObj(v) ? v.text : null; // a link sorts by its text
@@ -1146,7 +1172,7 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
 
   // the distinct values a cell offers a filter: the elements of a badges/tags cell, else the cell itself
   function cellValues(v) {
-    if (Array.isArray(v)) return v.map(String).filter(function (x) { return x !== ""; });
+    if (Array.isArray(v)) return v.map(elemText).filter(function (x) { return x !== ""; });
     if (isObj(v)) return v.text === "" ? [] : [String(v.text)]; // a link cell filters and searches by its text
     return isNil(v) ? [] : [String(v)];
   }
@@ -1168,7 +1194,7 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
       for (var k in f) if (f[k] !== "" && cellValues(r[k]).indexOf(f[k]) < 0) return false;
       for (var i = 0; i < toggles.length; i++) {
         var on = !!(st && st.toggles && st.toggles[i]);
-        if (toggles[i].exclude) { if (!on && r[toggles[i].column] === true) return false; }
+        if (toggles[i].mode === "include") { if (!on && r[toggles[i].column] === true) return false; }
         else if (on && r[toggles[i].column] !== true) return false;
       }
       if (q) {
@@ -1215,16 +1241,43 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
     return tf;
   }
 
-  function buildCell(c, v, td) {
+  // age of an ISO instant at `now` (ms) as "just now", "5 min", "3 h", "3 days", "2 mo", "1 yr"; a date-only value
+  // on the same day reads "today". Whole units, rounded down; later than now reads "in ...".
+  // A date-only value is compared by calendar day against the spec's own date (nowDay = its YYYY-MM-DD as UTC ms).
+  function relativeText(v, now, nowDay) {
+    var t = Date.parse(v);
+    if (isNaN(t) || now === undefined || now === null) return null;
+    var MIN = 60000, HOUR = 3600000, DAY = 86400000;
+    var dateOnly = v.length === 10 && nowDay !== undefined && nowDay !== null;
+    var d = dateOnly ? nowDay - t : now - t, ahead = d < 0, a = Math.abs(d), n, unit;
+    function plural(k, one, many) { return k + " " + (k === 1 ? one : many); }
+    if (!dateOnly && a < MIN) return "just now";
+    if (dateOnly && a === 0) return "today";
+    if (a < HOUR) { n = Math.floor(a / MIN); unit = n + " min"; }
+    else if (a < DAY) { n = Math.floor(a / HOUR); unit = n + " h"; }
+    else if (a < 30 * DAY) unit = plural(Math.floor(a / DAY), "day", "days");
+    else if (a < 360 * DAY) unit = Math.floor(a / (30 * DAY)) + " mo";
+    else unit = Math.max(1, Math.floor(a / (365 * DAY))) + " yr";
+    return ahead ? "in " + unit : unit;
+  }
+
+  function buildCell(c, v, td, now, nowDay) {
     if (c.type === "badges" || c.type === "tags") {
       if (v === null || v === undefined) { td.append(h("span", "unknown", UNKNOWN)); return; }
       var box = h("span", c.type === "badges" ? "badges" : "tags");
-      v.forEach(function (x) { box.append(c.type === "badges" ? h("span", "badge " + statusTone(x), String(x)) : h("span", "chip", String(x))); });
+      v.forEach(function (x) {
+        if (c.type !== "badges") box.append(h("span", "chip", String(x)));
+        else if (isObj(x)) box.append(h("span", "badge " + (x.tone || statusTone(x.text)), String(x.text)));
+        else box.append(h("span", "badge " + statusTone(x), String(x)));
+      });
       td.append(box);
     } else if (isNil(v)) td.append(h("span", "unknown", UNKNOWN));
     else if (c.type === "link" && isObj(v)) td.append(linkNode(v.text, v.url));
     else if (c.type === "status") td.append(h("span", "badge " + statusTone(v), String(v)));
-    else td.textContent = fmt.by(c.type || "text", v, c.currency);
+    else if (c.relative === true && relativeText(v, now, nowDay) !== null) {
+      td.textContent = relativeText(v, now, nowDay);
+      td.title = fmt.by(c.type, v, c.currency); // the absolute date, for hover
+    } else td.textContent = fmt.by(c.type || "text", v, c.currency);
   }
 
   // opts: sortable, sortBy, sortDir, totals, totalsLabel, onTotals(skipped) and the interactive controls
@@ -1258,7 +1311,7 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
         var tr = h("tr", tone ? "tone-" + tone : "");
         vis.forEach(function (c, ci) {
           var td = h("td", cellClass(c, ci));
-          buildCell(c, r[c.key], td);
+          buildCell(c, r[c.key], td, opts.now, opts.nowDay);
           tr.append(td);
         });
         tbody.append(tr);
@@ -1357,7 +1410,7 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
     note.hidden = true;
     var box = buildTable(b.columns, b.rows, {
       sortable: b.sortable, sortBy: b.sort_by, sortDir: b.sort_dir, totals: b.totals, totalsLabel: b.totals_label,
-      filters: b.filters, search: b.search, toggles: b.toggles, rowTone: b.row_tone,
+      filters: b.filters, search: b.search, toggles: b.toggles, rowTone: b.row_tone, now: state.now, nowDay: state.nowDay,
       onTotals: function (skipped) { note.hidden = !skipped; }
     });
     s.append(box);
@@ -1897,6 +1950,8 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
     if (topErrs.length) main.append(errorCard("Spec problem", topErrs.map(function (e) { return [e[0], e[1]]; })));
     if (!isObj(spec) || typeof spec.title !== "string") return Promise.resolve();
     doc.title = spec.title;
+    // relative columns measure from the spec's own date, never the viewer's clock
+    if (typeof spec.date === "string" && !isNaN(Date.parse(spec.date))) { state.now = Date.parse(spec.date); state.nowDay = Date.parse(spec.date.slice(0, 10)); }
     main.append(header(spec));
 
     var blocks = Array.isArray(spec.blocks) ? spec.blocks : [];
@@ -1936,7 +1991,7 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
     return Promise.all(state.work);
   }
 
-  var Kit = { version: 1, render: render, validate: validateSpec, validateBlock: validateBlock, fmt: fmt, visibleRows: visibleRows, sortRows: sortRows, isDark: isDark, inline: inl, inlineTokens: inlineTokens, inlineProblem: inlineProblem, blockTypes: Object.keys(SCHEMA) };
+  var Kit = { version: 1, render: render, validate: validateSpec, validateBlock: validateBlock, fmt: fmt, visibleRows: visibleRows, relativeText: relativeText, sortRows: sortRows, isDark: isDark, inline: inl, inlineTokens: inlineTokens, inlineProblem: inlineProblem, blockTypes: Object.keys(SCHEMA) };
   global.Kit = Kit;
 
   if (global.matchMedia) {
