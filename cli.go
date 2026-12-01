@@ -410,7 +410,7 @@ func (c *CleanupCmd) Run() error {
 type SweepCmd struct {
 	Session     string `help:"tmux session to sweep (required outside tmux; default: the session this command runs in)"`
 	DryRun      bool   `name:"dry-run" help:"Print the plan without closing anything"`
-	IncludeBare bool   `name:"include-bare" help:"Also close finished bare (interactive) windows: idle after at least one completed turn, with no pending mail, no live child sessions; worktree/branch/open-PR safety still applies"`
+	IncludeBare bool   `name:"include-bare" help:"Also close finished bare (interactive) windows: idle after at least one completed turn, with no live child sessions; worktree/branch/open-PR safety still applies"`
 	JSON        bool   `help:"Output as JSON"`
 }
 
@@ -1241,7 +1241,7 @@ func (c *SetActiveWindowCmd) Run() error {
 // ReconcileCmd runs Gone detection once (idempotent, flock-guarded); with
 // --housekeeping it also does the janitor's periodic sweeps.
 type ReconcileCmd struct {
-	Housekeeping bool `help:"Also reap orphans and prune mailboxes and session logs"`
+	Housekeeping bool `help:"Also reap orphans and prune session logs and other aged files"`
 }
 
 func (c *ReconcileCmd) Run() error { cmd.RunReconcile(c.Housekeeping); return nil }

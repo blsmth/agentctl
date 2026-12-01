@@ -10,14 +10,14 @@ import (
 )
 
 func TestHousekeepStampsEachSweep(t *testing.T) {
-	var reaps, mail, logs int
+	var reaps, uploads, logs int
 	var protected []string
 	now := time.Now()
 	d := HousekeepingDeps{
 		RuntimeDir:   t.TempDir(),
 		Now:          func() time.Time { return now },
 		ReapOrphans:  func() { reaps++ },
-		PruneMailbox: func() (int, error) { mail++; return 0, nil },
+		PruneUploads: func(time.Time) (int, error) { uploads++; return 0, nil },
 		PruneSessionLogs: func(p []string) (int, error) {
 			logs++
 			protected = p
@@ -31,16 +31,16 @@ func TestHousekeepStampsEachSweep(t *testing.T) {
 	Housekeep(d)
 	now = now.Add(time.Minute) // janitor cadence: reap again, sweeps still stamped
 	Housekeep(d)
-	if reaps != 2 || mail != 1 || logs != 1 {
-		t.Fatalf("reaps=%d mail=%d logs=%d, want 2/1/1", reaps, mail, logs)
+	if reaps != 2 || uploads != 1 || logs != 1 {
+		t.Fatalf("reaps=%d uploads=%d logs=%d, want 2/1/1", reaps, uploads, logs)
 	}
 	if len(protected) != 1 || protected[0] != "/logs/s1.log" {
 		t.Errorf("protected = %v", protected)
 	}
 	now = now.Add(PruneInterval)
 	Housekeep(d)
-	if mail != 2 || logs != 2 {
-		t.Fatalf("after interval mail=%d logs=%d, want 2/2", mail, logs)
+	if uploads != 2 || logs != 2 {
+		t.Fatalf("after interval uploads=%d logs=%d, want 2/2", uploads, logs)
 	}
 }
 
@@ -67,7 +67,6 @@ func TestHousekeepPrunesEventFiles(t *testing.T) {
 	d.Now = func() time.Time { return now }
 	d.ReapOrphans = nil
 	d.SnapshotAgents = nil
-	d.PruneMailbox = nil
 	d.PruneSessionLogs = nil
 	Housekeep(d)
 	if n := len(events.Files(rt)); n != 1 {

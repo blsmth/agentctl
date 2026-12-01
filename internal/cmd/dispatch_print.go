@@ -22,7 +22,7 @@ var (
 func previewDispatch(opts DispatchOptions) (dispatch.Preview, error) {
 	switch {
 	case opts.ReviewPR != 0:
-		req, _, err := reviewRequest(opts)
+		req, err := reviewRequest(opts)
 		if err != nil {
 			return dispatch.Preview{}, err
 		}

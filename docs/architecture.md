@@ -44,7 +44,6 @@ agentctl
     ├── cleanup/         # Worktree and window classification for cleanup/sweep
     ├── sweeprun/        # Runs `agentctl sweep` as a subprocess for the hub and serve
     ├── improve/         # Self-improvement launcher + Gone transition handler
-    ├── mailbox/         # agentctl notices (done/blocked backstop) delivered by hooks
     ├── context/         # Cross-agent context store
     │
     │   # UI

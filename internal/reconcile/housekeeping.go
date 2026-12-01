@@ -11,7 +11,6 @@ import (
 	"github.com/blsmth/agentctl/internal/improverun"
 	"github.com/blsmth/agentctl/internal/llmusage"
 	"github.com/blsmth/agentctl/internal/logging"
-	"github.com/blsmth/agentctl/internal/mailbox"
 	"github.com/blsmth/agentctl/internal/metrics/events"
 	"github.com/blsmth/agentctl/internal/paths"
 	"github.com/blsmth/agentctl/internal/reaper"
@@ -22,7 +21,7 @@ import (
 	"github.com/blsmth/agentctl/internal/windowstate"
 )
 
-// PruneInterval is how often the mailbox and session-log sweeps run (each has
+// PruneInterval is how often the upload and session-log sweeps run (each has
 // its own stamp), mirroring the monitor's ~5 minute cadence.
 const PruneInterval = 5 * time.Minute
 
@@ -31,7 +30,6 @@ type HousekeepingDeps struct {
 	RuntimeDir       string
 	Now              func() time.Time
 	ReapOrphans      func()
-	PruneMailbox     func() (int, error)
 	PruneSessionLogs func(protected []string) (int, error)
 	// PruneEvents removes aged metrics event files (the serve prunes only
 	// while alive, so housekeeping covers machines where it is not running).
@@ -79,9 +77,6 @@ func DefaultHousekeepingDeps(runtimeDir string) HousekeepingDeps {
 		RuntimeDir:  runtimeDir,
 		Now:         time.Now,
 		ReapOrphans: func() { reaper.ReapOrphans(tmux.SessionName, paths.SettingsDir()) },
-		PruneMailbox: func() (int, error) {
-			return mailbox.PruneStale(mailbox.MaxPendingAge)
-		},
 		PruneSessionLogs: func(protected []string) (int, error) {
 			return logging.PruneSessionLogs(logging.MaxSessionLogAge, protected)
 		},
@@ -126,7 +121,7 @@ func DefaultHousekeepingDeps(runtimeDir string) HousekeepingDeps {
 
 // Housekeep runs the janitor's periodic work: orphan reaping (every run, the
 // janitor itself is throttled to about a minute), approval-marker GC, and the
-// mailbox and session-log sweeps, each behind its own PruneInterval stamp so
+// upload and session-log sweeps, each behind its own PruneInterval stamp so
 // concurrent janitors sweep once. Every failure is logged, never fatal.
 func Housekeep(d HousekeepingDeps) {
 	if d.RuntimeDir == "" {
@@ -141,17 +136,6 @@ func Housekeep(d HousekeepingDeps) {
 	}
 	if n := approval.GC(d.RuntimeDir, now); n > 0 {
 		logging.Log("janitor: removed %d stale approval-pending marker(s)", n)
-	}
-	if stamp.Try(filepath.Join(d.RuntimeDir, "prune-mailbox.stamp"), PruneInterval, now) && d.PruneMailbox != nil {
-		// TTL expiry inside mailbox.DrainFor is lazy, so mail for a window that
-		// closed (or whose @N was recycled) would rot without this sweep.
-		n, err := d.PruneMailbox()
-		switch {
-		case err != nil:
-			logging.Log("janitor: mailbox.PruneStale: %v", err)
-		case n > 0:
-			logging.Warn("janitor: pruned %d stale pending mailbox message(s) older than %s", n, mailbox.MaxPendingAge)
-		}
 	}
 	if stamp.Try(filepath.Join(d.RuntimeDir, "prune-uploads.stamp"), PruneInterval, now) && d.PruneUploads != nil {
 		n, err := d.PruneUploads(now)

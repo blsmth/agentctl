@@ -12,7 +12,6 @@ import (
 
 	"github.com/blsmth/agentctl/internal/approval"
 	"github.com/blsmth/agentctl/internal/config"
-	"github.com/blsmth/agentctl/internal/mailbox"
 	"github.com/blsmth/agentctl/internal/notify"
 	"github.com/blsmth/agentctl/internal/windowstate"
 )
@@ -70,10 +69,8 @@ func TestPopupApprovalState(t *testing.T) {
 			popupCloser = func(string) error { return nil }
 
 			var alerts []notify.Options
-			var mails []mailbox.Message
 			d := stubDeps(t)
 			d.Notify = func(o notify.Options) { alerts = append(alerts, o) }
-			d.EnqueueMailboxMessage = func(m mailbox.Message) (string, error) { mails = append(mails, m); return "id", nil }
 			deps = d
 
 			dispatchPopupRunner = func(ctx context.Context, _ string, _, _ int, argsFile string) error {
@@ -118,9 +115,6 @@ func TestPopupApprovalState(t *testing.T) {
 				alerts[0].Message != "Dispatch go-engineer on #3" ||
 				alerts[0].Title != "lead" || alerts[0].Subtitle != "Approval needed · test" {
 				t.Errorf("alert = %+v", alerts[0])
-			}
-			if len(mails) != 1 || mails[0].To != "@1" || mails[0].Kind != mailbox.KindBlocked {
-				t.Errorf("mails = %+v", mails)
 			}
 		})
 	}

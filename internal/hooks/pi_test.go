@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/blsmth/agentctl/internal/mailbox"
 	"github.com/blsmth/agentctl/internal/windowstate"
 )
 
@@ -181,26 +180,6 @@ func TestCheckDone_PiTurnEnd(t *testing.T) {
 	}
 	if len(spawned) != 1 || spawned[0] != "@4" {
 		t.Errorf("dispatch-complete spawns = %v", spawned)
-	}
-}
-
-// TestDeliverMailbox_PiContext: mailbox notices reach a pi window as
-// {"context": ...}, which the bridge injects with pi.sendMessage.
-func TestDeliverMailbox_PiContext(t *testing.T) {
-	usePi(t, "hook-post-tool")
-	dir := t.TempDir()
-	mailbox.SetDirForTest(dir)
-	t.Cleanup(func() { mailbox.SetDirForTest("") })
-	if _, err := mailbox.Enqueue(mailbox.Message{From: "@1", To: "@2", Kind: mailbox.KindDone, Body: "agentctl notice: worker done"}); err != nil {
-		t.Fatal(err)
-	}
-	out := captureStdout(t, func() { deliverMailbox("PostToolUse", "@2", "") })
-	var got map[string]string
-	if err := json.Unmarshal(out, &got); err != nil {
-		t.Fatalf("stdout %q: %v", out, err)
-	}
-	if !strings.Contains(got["context"], "worker done") {
-		t.Errorf("context = %q", got["context"])
 	}
 }
 

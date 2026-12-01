@@ -161,7 +161,6 @@ func PostTool() {
 
 	nowUnix := time.Now().Unix()
 	lastToolDetail := toolinput.Summarize(input.ToolName, input.ToolInput, maxToolDetailLen)
-	var ws windowstate.WindowState
 	if err := winname.Update(windowID, func(w *windowstate.WindowState) {
 		change = stateChange(w.State, "working")
 		w.State = "working"
@@ -169,7 +168,6 @@ func PostTool() {
 		w.LastToolDetail = lastToolDetail
 		w.ToolFailures = 0
 		clearPendingToolIfMatch(w, input.ToolName)
-		ws = *w
 	}); err != nil {
 		logUpdateErr("hook-post-tool", err)
 	}
@@ -203,11 +201,6 @@ func PostTool() {
 		"AGENTCTL_WINDOW_ID":  windowID,
 		"AGENTCTL_TOOL_NAME":  input.ToolName,
 	})
-
-	// Deliver any pending mailbox messages as additionalContext. PostToolUse
-	// fires on every tool call, making it the primary delivery path for a
-	// *working* agent (see docs/agent-messaging-design.md §3).
-	deliverMailbox("PostToolUse", windowID, ws.SessionID)
 }
 
 // PostToolFailure is called by Claude Code's PostToolUseFailure hook (matcher: *).

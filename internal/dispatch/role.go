@@ -54,7 +54,7 @@ func frontmatterRole(cfg *config.Config, agentName, workDir string) string {
 // human reports whether a person issued the launch: the phone (Detached) or a
 // shell with no tracked Claude session behind it. An ad-hoc dispatch from
 // another agent session is unattended: it must stay autonomous so the done
-// state, the dispatcher's done notice and `dispatch --wait` keep working.
+// state and `dispatch --wait` keep working.
 func applyAgentRole(req Request, spec modeSpec, role string, human bool) (Request, modeSpec) {
 	if role == agent.RoleReporter {
 		return req, applyReporterRole(req, spec)

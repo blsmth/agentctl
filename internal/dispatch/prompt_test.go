@@ -63,10 +63,39 @@ func TestPreamble_RoleAware(t *testing.T) {
 					t.Errorf("%s missing %q", name, want)
 				}
 			}
-			for _, gone := range []string{"agentctl send", "agentctl inbox", "agentctl wake"} {
+			for _, gone := range []string{"agentctl send", "agentctl inbox", "agentctl wake", "agentctl notice", "mailbox"} {
 				if strings.Contains(preamble, gone) {
 					t.Errorf("%s still references %q", name, gone)
 				}
+			}
+		}
+	})
+
+	t.Run("no prompt text implies agentctl delivers messages", func(t *testing.T) {
+		texts := map[string]string{
+			"WorkerPreamble(no messaging)":       preambleForHarness(RoleWorker, false),
+			"OrchestratorPreamble(no messaging)": preambleForHarness(RoleOrchestrator, false),
+			"reviewerPreamble":                   reviewerPreamble(true),
+			"reviewerPreamble(no messaging)":     reviewerPreamble(false),
+			"orchestratorSection":                orchestratorSection(),
+			"crossAccountSection":                crossAccountSection,
+			"statusReportingSection":             statusReportingSection,
+			"reviewerStatusReportingSection":     reviewerStatusReportingSection,
+			"reviewerCrossAccountSection":        reviewerCrossAccountSection,
+		}
+		for name, text := range texts {
+			for _, gone := range []string{"agentctl notice", "mailbox", "agentctl tells"} {
+				if strings.Contains(text, gone) {
+					t.Errorf("%s still says %q", name, gone)
+				}
+			}
+		}
+	})
+
+	t.Run("orchestrator waits with notify_when_idle", func(t *testing.T) {
+		for _, want := range []string{"Workers report with SendMessage", "`notify_when_idle: true`", "matched by `@N`", "`agentctl status list`"} {
+			if !strings.Contains(OrchestratorPreamble, want) {
+				t.Errorf("OrchestratorPreamble missing %q", want)
 			}
 		}
 	})

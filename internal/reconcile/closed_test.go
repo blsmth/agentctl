@@ -95,8 +95,8 @@ func TestFinishAppendErrorIsNonFatal(t *testing.T) {
 	t.Cleanup(func() { appendClosed = old })
 	e := newEnv(t)
 	Finish(Claimed{WindowID: "@7", Record: windowstate.WindowState{Instance: "go-engineer"}}, e.deps())
-	if len(e.inboxes) != 1 {
-		t.Errorf("Finish stopped after the ledger error: inboxes = %v", e.inboxes)
+	if len(e.handled) != 1 {
+		t.Errorf("Finish stopped after the ledger error: handled = %v", e.handled)
 	}
 }
 

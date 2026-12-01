@@ -4,7 +4,7 @@
 // its environment, the files it needs in place before launch, the hook
 // payload and output contracts, where its transcript lives, and how its pane
 // reads. The tmux half of agentctl (windows, windowstate, winname, chrome,
-// hub, mailbox storage, reconcile) never needs to know.
+// hub, reconcile) never needs to know.
 //
 // Callers check Caps rather than harness names, so a feature a harness lacks
 // degrades instead of failing. See docs/design/multi-harness.md.
@@ -49,9 +49,6 @@ type Caps struct {
 	// state. Without it a window is only ever blocked while an agentctl
 	// approval popup is open.
 	BlockedSignal bool
-	// ContextInjection: hook output can inject text (mailbox notices) into
-	// the conversation.
-	ContextInjection bool
 	// NativeMessaging: the agent has SendMessage/ListAgents to talk to other
 	// sessions. Without it the worker preamble does not mention them.
 	NativeMessaging bool

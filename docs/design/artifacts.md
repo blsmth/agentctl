@@ -91,7 +91,7 @@ agentctl artifact prune [--older-than 30d] [--dry-run]
 
 ## Feedback (last PR)
 
-- Viewer gets a comment box (Write route `POST /v1/artifacts/{id}/comments`); comments stored in meta (`comments [{rev, at, device, text}]`) and delivered to the author window as an `agentctl notice:`-style mailbox message through the existing reply path when the window is live and idle (queued otherwise). Optionally a tiny `window.agentctl.feedback(obj)` postMessage bridge so interactive mockups can send structured choices back (the parent PWA validates `event.source === iframe.contentWindow`, then posts as a comment).
+- Viewer gets a comment box (Write route `POST /v1/artifacts/{id}/comments`); comments stored in meta (`comments [{rev, at, device, text}]`) and typed into the author window through the phone's existing reply path (reply when idle, queue when working) while the window is live. Optionally a tiny `window.agentctl.feedback(obj)` postMessage bridge so interactive mockups can send structured choices back (the parent PWA validates `event.source === iframe.contentWindow`, then posts as a comment).
 
 ## PR plan
 

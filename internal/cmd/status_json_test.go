@@ -21,7 +21,7 @@ func TestStatusJSONGolden(t *testing.T) {
 				Session: "agentctl-proj", Project: "proj",
 				AgentState: state.AgentState{
 					Name: "go-engineer~2", WindowID: "@5", WindowIndex: 2, State: "working",
-					ContextPct: 41, WorktreePath: "/w/t", LastToolDetail: "Editing x.go", MailboxPending: 1,
+					ContextPct: 41, WorktreePath: "/w/t", LastToolDetail: "Editing x.go",
 				},
 			},
 			meta: fleet.Meta{Mode: "dispatch", Backend: "ollama", Ticket: "#9", Branch: "agent/x/issue-9",

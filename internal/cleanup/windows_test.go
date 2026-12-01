@@ -39,7 +39,6 @@ func TestClassifyWindow(t *testing.T) {
 		{"pane busy beats idle record", tracked(func(f *SweepFacts) { f.Pane = "busy" }), SweepWorking, "", false},
 		{"blocked record", tracked(func(f *SweepFacts) { f.State = "blocked"; f.PendingTool = "Bash"; f.PendingToolDetail = "rm x" }), SweepAction, "Bash rm x", false},
 		{"record idle but pane dialog", tracked(func(f *SweepFacts) { f.Pane = "awaiting" }), SweepAction, "approve/answer", false},
-		{"pending mail on done window", tracked(func(f *SweepFacts) { f.PendingMail = 2 }), SweepAction, "2 unread", false},
 		{"idle not done", tracked(func(f *SweepFacts) { f.Done = false; f.Activity = "Editing x.go" }), SweepAction, "waiting for input: Editing x.go", false},
 		{"bare without include", tracked(func(f *SweepFacts) { f.Mode = "bare" }), SweepAction, "idle interactive", false},
 		{"bare idle after a turn closes (Done never set)", bare(nil), SweepClose, "done, no branch", false},
@@ -53,7 +52,6 @@ func TestClassifyWindow(t *testing.T) {
 		{"bare pane dialog stays", bare(func(f *SweepFacts) { f.Pane = "awaiting" }), SweepAction, "approve/answer", false},
 		{"bare working stays", bare(func(f *SweepFacts) { f.State = "working" }), SweepWorking, "", false},
 		{"bare pane busy stays", bare(func(f *SweepFacts) { f.Pane = "busy" }), SweepWorking, "", false},
-		{"bare pending mail stays", bare(func(f *SweepFacts) { f.PendingMail = 1 }), SweepAction, "1 unread", false},
 		{"bare pane idle beats working record", bare(func(f *SweepFacts) { f.State = "working"; f.Pane = "idle" }), SweepClose, "done, no branch", false},
 		{"non-bare ignores turn count and children", tracked(func(f *SweepFacts) { f.LiveChildren = 3; f.TurnCount = 0 }), SweepClose, "done, no branch", false},
 		{"done no branch no worktree", tracked(nil), SweepClose, "done, no branch", false},
@@ -108,7 +106,6 @@ func TestClassifyImprove(t *testing.T) {
 		{"pane busy beats an idle record", imp(func(f *SweepFacts) { f.Pane = "busy" }), SweepWorking},
 		{"blocked needs the user", imp(func(f *SweepFacts) { f.State = "blocked" }), SweepAction},
 		{"no turn yet is left alone", imp(func(f *SweepFacts) { f.TurnCount = 0 }), SweepAction},
-		{"unread mail is left alone", imp(func(f *SweepFacts) { f.PendingMail = 1 }), SweepAction},
 		{"live children are left alone", imp(func(f *SweepFacts) { f.LiveChildren = 2 }), SweepAction},
 	}
 	for _, tt := range tests {

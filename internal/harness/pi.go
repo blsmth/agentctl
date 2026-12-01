@@ -37,7 +37,6 @@ func (piHarness) Caps() Caps {
 		PreassignSessionID: true,
 		ResumeByID:         true,
 		BlockingPreTool:    true,
-		ContextInjection:   true,
 		Backends:           true,
 		RegistersBackends:  true,
 	}

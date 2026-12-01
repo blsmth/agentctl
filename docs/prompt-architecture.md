@@ -42,7 +42,7 @@ Claude follows instructions in user messages more reliably than in the system pr
    on `agentctl cron`; workers get one line saying never to create jobs). A worker with an
    orchestrator gets the "Your orchestrator" section, which says how to
    find and treat it but not where it is: the location is a launch fact.
-   Harnesses without native messaging (pi) get a mailbox-reporting section
+   Harnesses without native messaging (pi) get a status-reporting section
    instead, and a worker on a different Claude account than its dispatcher
    gets a cross-account section
 1b. Agent definition. On pi (no --agent flag): the whole body, composed

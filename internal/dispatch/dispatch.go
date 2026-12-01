@@ -120,14 +120,14 @@ type Request struct {
 	PRReviewOverride string
 
 	// Set by Launch from the resolved harness, for buildSystemFile.
-	persona          string // full agent body, for harnesses without --agent
-	baseBody         string // extended base's body, for harnesses with --agent
-	baseName         string // name of the base in baseBody
-	resolvedBase     string // base the agent extends, as discovery resolved it (either harness); for PreviewLaunch
-	noMessaging      bool   // harness has no SendMessage/ListAgents
-	prReview         string // config pr_review mode; empty means always
-	backendLines     string // orchestrator Models-section backend lines, built from config at launch
-	reportViaMailbox bool   // a dispatcher exists but cannot be messaged
+	persona         string // full agent body, for harnesses without --agent
+	baseBody        string // extended base's body, for harnesses with --agent
+	baseName        string // name of the base in baseBody
+	resolvedBase    string // base the agent extends, as discovery resolved it (either harness); for PreviewLaunch
+	noMessaging     bool   // harness has no SendMessage/ListAgents
+	prReview        string // config pr_review mode; empty means always
+	backendLines    string // orchestrator Models-section backend lines, built from config at launch
+	reportViaStatus bool   // a dispatcher exists but cannot be messaged
 	// reviewSharedCheckout is set for a ModeReviewPR launch that runs in the
 	// shared checkout (no worktree, or worktree creation failed).
 	reviewSharedCheckout bool
@@ -193,8 +193,8 @@ type Result struct {
 	Harness string
 	// MessagesAuthor is true for a ModeReviewPR launch whose prompt names the
 	// PR author's window as reachable with SendMessage (author known, same
-	// account, messaging harness). The caller introduces the reviewer to the
-	// author only then.
+	// account, messaging harness). Only then does the prompt tell the
+	// reviewer to introduce itself to the author.
 	MessagesAuthor bool
 }
 
@@ -552,9 +552,9 @@ func (p *launchPlan) composeLaunch(site launchSite, windowName string) (launchPr
 	}
 	if !caps.NativeMessaging {
 		// No SendMessage: the worker is not told of an orchestrator to
-		// message. agentctl's done notice still reaches the dispatcher's
-		// mailbox (spawned_by is set from the environment, not from this).
-		req.reportViaMailbox = req.Orchestrator.Known()
+		// message. The dispatcher follows it through agentctl's status
+		// (spawned_by is set from the environment, not from this).
+		req.reportViaStatus = req.Orchestrator.Known()
 		req.Orchestrator = Orchestrator{}
 		req.noMessaging = true
 	}

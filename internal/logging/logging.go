@@ -348,8 +348,7 @@ func Error(format string, args ...any) {
 }
 
 // MaxSessionLogAge is the maximum age a session log file is allowed to reach
-// before PruneSessionLogs removes it. Mirrors mailbox.MaxPendingAge: a named
-// constant so the value lumberjack already uses for agentctl.log's MaxAge
+// before PruneSessionLogs removes it. A named constant so the value lumberjack already uses for agentctl.log's MaxAge
 // isn't duplicated as a bare literal elsewhere.
 const MaxSessionLogAge = 14 * 24 * time.Hour
 

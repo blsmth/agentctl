@@ -8,7 +8,7 @@ agentctl is built around Claude Code. What would it take to run another terminal
 
 ## TL;DR
 
-- **The tmux half of agentctl is already harness-neutral.** Windows, `windowstate`, `winname`, the chrome bar, hub, `status`, mailbox storage, `signal`, `reconcile`, worktrees and cleanup do not care what is running in the pane.
+- **The tmux half of agentctl is already harness-neutral.** Windows, `windowstate`, `winname`, the chrome bar, hub, `status`, `signal`, `reconcile`, worktrees and cleanup do not care what is running in the pane.
 - **The Claude half is two things:** a hard-wired `claude …` command builder, and a hook layer that is the *only* writer of working / blocked / idle / done. Transcripts (cost, recap, restore validation) and pane scraping (prompt injection, mobile dialog answering) are secondary couplings.
 - **A de facto hook standard now exists, and it is Claude Code's shape.** Codex CLI, Factory Droid, Goose (via Open Plugins) and Cursor all accept command hooks with `session_id` / `tool_name` / `tool_input` on stdin, `hookSpecificOutput.permissionDecision` on stdout, and exit 2 to block. One normalizer plus a per-harness event-name table covers most of them.
 - **Recommendation:** introduce a `Harness` interface (pure refactor, Claude only), then ship **Codex CLI** first (closest hook contract, biggest user base after Claude) and **pi** second (cleanest launch interface, needs a small TS bridge extension). Defer opencode until its v2 plugin API settles. Do not use ACP for interactive windows.
@@ -22,7 +22,7 @@ Ranked by how much breaks without it.
 | Launch | `dispatch.ClaudeInvocation` / `BuildBaseFlags` (all four launch paths: `Launch`, `buildRestoreCmd`, `improve.launchImprovement`, `cmd.LaunchWithResume`); `tmux.buildLaunchEnv` | `--agent`, `-n`, `--session-id`, `--resume`, `--fork-session`, `--model`, `--effort`, `--permission-mode`, `--settings`, `--append-system-prompt-file`; `CLAUDE_CODE_*` env | Nothing launches |
 | Hooks → state | `internal/hooks` (`BuildHooksConfig`, `Dispatch`), installed into `.claude/settings.local.json` and the `--settings` file | SessionStart (only session-ID ↔ window link), Pre/PostToolUse (working), Notification `permission_prompt` (only *blocked* source), Stop (only *done* source, plus exit-2 force-continue), SessionEnd (reclaim), StopFailure | No state machine, no done/PR auto-open, no blocked alerts |
 | Approval gate | `hooks/validate.go`, `dispatch_preview.go`, `preview_gate.go` | Blocking PreToolUse with allow/deny JSON | No `blocked_commands`, no dispatch popup. Deny-list logic itself is pure Go |
-| Context injection | `hooks/mailbox_deliver.go` | `additionalContext` on PostToolUse / UserPromptSubmit; `CLAUDE_ENV_FILE` | Mailbox notices not delivered (keystroke injection exists as fallback) |
+| Context injection | `harness.Context` decisions (no producer today) | `additionalContext` on PostToolUse / UserPromptSubmit; `CLAUDE_ENV_FILE` | No in-band text injection (keystroke injection exists as fallback) |
 | Transcripts | `internal/claude/paths.go`, `internal/sessions`, `internal/logstream`, `fleet/loginfo.go` | `~/.claude/projects/<slug>/<sid>.jsonl`, `message.usage`, `message.id` dedup, `away_summary` / `ai-title` / `pr-link` records | No tokens/cost/ctx%, recap, title, PR link, work journal, restore validation. State is unaffected |
 | Pane scraping | `internal/panestate`, `fleet.ClassifyPane`, `tmux/inject.go` | Dialog text, `esc to interrupt`, spinner regex, `❯` prompt glyph | No `status --verify`, prompt injection verification, mobile dialog answering |
 | Statusline | `internal/statusline` | Pushed JSON (ctx%, rate limits, verified session name) | Degrades to JSONL-derived ctx% |
@@ -53,7 +53,7 @@ Notable gotchas found along the way:
 - **Codex 0.167 added `codex agents`**, an "agent command center". It overlaps with agentctl's hub; worth watching, not a blocker.
 - **pi has no permission system at all** (docs recommend a container). agentctl's PreToolUse gate would be pi's approval layer, which is a selling point.
 - **pi in tmux needs `extended-keys on`** (plus `extended-keys-format csi-u` on tmux 3.5+) or Shift+Enter breaks. agentctl owns the session, so it can set this.
-- **No harness has native inter-session messaging** like `SendMessage`/`ListAgents`. The agentctl mailbox becomes the portable substitute.
+- **No harness has native inter-session messaging** like `SendMessage`/`ListAgents`. Workers on those harnesses report through the PR, and the dispatcher follows them in `agentctl status list`.
 
 ### What about ACP?
 
@@ -96,7 +96,7 @@ Hook handlers already do "decode payload → update windowstate". Split them:
 
 - Harness-installed hooks call `agentctl hook-<event> --harness <name>` (Claude keeps the current argv for compatibility).
 - `DecodeHook` produces one of: `SessionStarted{sid, cwd, transcript}`, `PromptSubmitted`, `ToolStarted{name, input}`, `ToolFinished`, `NeedsPermission`, `TurnEnded{lastText}`, `ApiError`, `Interrupted`, `SessionEnded{terminal bool}`.
-- Existing state logic (`windowstate`, `winname`, `ClaimComplete`, mailbox, reconcile, user lifecycle hooks) runs on neutral events unchanged.
+- Existing state logic (`windowstate`, `winname`, `ClaimComplete`, reconcile, user lifecycle hooks) runs on neutral events unchanged.
 - `EncodeDecision` handles the output contract: Claude/Codex/Droid/Goose `permissionDecision` JSON or exit 2; pi's bridge reads a simple JSON reply.
 
 For the Claude-shaped family (Claude, Codex, Droid, Goose) the decoder is one function with an event-name table. Codex mapping: `PermissionRequest` → blocked, `Interrupt` → idle, no Notification.
@@ -108,7 +108,7 @@ For the Claude-shaped family (Claude, Codex, Droid, Goose) the decoder is one fu
 ### 4. Persona and messaging for non-Claude harnesses
 
 - No `--agent` equivalent: agentctl injects the full expanded agent body plus preamble through the harness's system-prompt mechanism (pi `--append-system-prompt <file>`; Codex `-c developer_instructions=…`). This path already carries most of the content today.
-- The worker preamble must not teach `SendMessage`/`ListAgents` to harnesses without them. Instead: workers report via `agentctl signal done` plus the PR, and orchestrator → worker messages go through the mailbox, delivered by hook context injection where supported, otherwise by `tmux/inject.go` keystrokes.
+- The worker preamble must not teach `SendMessage`/`ListAgents` to harnesses without them. Instead: workers report through the PR (or their final message), and the dispatcher follows them in `agentctl status list` and the hub.
 
 ## Harness sketches
 
@@ -125,7 +125,6 @@ For the Claude-shaped family (Claude, Codex, Droid, Goose) the decoder is one fu
 
 - Launch: `pi --session-id <uuid> -n <name> --append-system-prompt <file> --model <provider/id> -e <agentctl-pi.ts>`. Pre-assigned session ID means the transcript path is known before launch, same as Claude today.
 - Ship `agentctl-pi.ts` (~200 lines, embedded in the binary and written to the runtime dir), bridging `session_start`, `input`, `tool_call` (gate: `pi.exec("agentctl", ["hook-validate-bash", "--harness", "pi"])` → `{block, reason}`), `tool_result`, `agent_settled` (not `agent_end`), and `session_shutdown` to `agentctl hook-*`.
-- Mailbox delivery via `pi.sendMessage` inside the extension.
 - Transcript: JSONL tree (`id`/`parentId`, v3) with usage and cost per message; still price through `internal/tokens` and treat pi's cost as a cross-check.
 - Backends: `models.json` provider with `apiKey: "!agentctl backend-token <name>"`.
 - Blocked state: pi has no permission prompts, so "blocked" exists only while an agentctl approval popup is open, which agentctl already marks itself.

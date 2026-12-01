@@ -4,7 +4,7 @@
 // `pi -e`; edits are overwritten. It forwards pi lifecycle events to
 // `agentctl hook-<event> --harness pi` with a JSON payload on stdin, the same
 // way Claude Code runs agentctl's hooks, so window state (working / idle /
-// done), the bash gate and mailbox delivery work in pi windows.
+// done) and the bash gate work in pi windows.
 //
 // pi.exec() cannot write to a child's stdin, so hooks are spawned with
 // node:child_process directly. No other dependencies.
@@ -114,7 +114,7 @@ export default function (pi) {
   // does) and cannot loop.
   let continued = false;
 
-  // inject delivers text a hook returned (agentctl mailbox notices) into
+  // inject delivers additionalContext text a hook returned into
   // the conversation.
   const inject = (res: HookResult, ctx) => {
     const text = output(res).context;

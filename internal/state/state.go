@@ -83,7 +83,6 @@ type AgentState struct {
 	// MissedApproval is the windowstate missed_approval, carried through
 	// restore.json only.
 	MissedApproval *windowstate.MissedApproval `json:"missed_approval,omitempty"`
-	MailboxPending int                         `json:"mailbox_pending,omitempty"` // count-only mailbox.PendingCount, refreshed on a throttled monitor tick; delivered by the hook path
 
 	// ScheduledBy is the cron job that launched the window and ScheduledAt
 	// when it fired (windowstate scheduled_by/scheduled_at); empty otherwise.

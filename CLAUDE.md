@@ -41,7 +41,7 @@ One Go module (`github.com/blsmth/agentctl`). [Kong](https://github.com/alecthom
 - **shorttitle** — 2-5 word row titles; [docs/configuration.md#titles](docs/configuration.md#titles).
 - **closedlog**, **verdicts** — machine-wide NDJSON ledgers of closed windows and PR review verdicts.
 - **worktree**, **cleanup** — git worktree ops; safe-reclaim classification.
-- **fleet**, **mailbox** — cross-session aggregation (hub, `status`); agentctl notices.
+- **fleet** — cross-session aggregation (hub, `status`).
 - **metrics**, **metricsserve**, **metricsproc** — Prometheus; [docs/monitor-architecture.md](docs/monitor-architecture.md#metrics-without-the-monitor).
 - **notify**, **launchd** — desktop notifications; LaunchAgent plumbing.
 - **serve**, **servectl** — HTTPS server for the phone app; [docs/design/mobile-web-app.md](docs/design/mobile-web-app.md).

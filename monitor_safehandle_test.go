@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/blsmth/agentctl/internal/config"
-	"github.com/blsmth/agentctl/internal/mailbox"
 	"github.com/blsmth/agentctl/internal/reconcile"
 	"github.com/blsmth/agentctl/internal/state"
 	"github.com/blsmth/agentctl/internal/tmux"
@@ -91,7 +90,7 @@ func TestReconcileWindowsGonePathSurvivesHandlerPanic(t *testing.T) {
 	}
 }
 
-// seedGoneRecord points windowstate and mailbox at temp dirs and writes the
+// seedGoneRecord points windowstate at a temp dir and writes the
 // record the monitor's shared Gone claim consumes for window id.
 func seedGoneRecord(t *testing.T, id, st, instance string) {
 	t.Helper()
@@ -102,7 +101,6 @@ func seedGoneRecord(t *testing.T, id, st, instance string) {
 	if err := os.MkdirAll(windowstate.Dir(), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	mailbox.SetDirForTest(t.TempDir())
 	rec := windowstate.WindowState{State: st, Instance: instance, AgentName: tmux.BaseAgentName(instance)}
 	if err := windowstate.Write(id, rec); err != nil {
 		t.Fatal(err)

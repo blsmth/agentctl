@@ -229,7 +229,7 @@ func TestPiEncodeDecision(t *testing.T) {
 	}{
 		{"deny", Decision{Kind: Deny, HookEvent: "PreToolUse", Reason: "nope"}, `{"block":true,"reason":"nope"}` + "\n"},
 		{"allow", Decision{Kind: Allow, Reason: "ok"}, `{"block":false}` + "\n"},
-		{"context", Decision{Kind: Context, HookEvent: "PostToolUse", Text: "mail"}, `{"context":"mail"}` + "\n"},
+		{"context", Decision{Kind: Context, HookEvent: "PostToolUse", Text: "note"}, `{"context":"note"}` + "\n"},
 		{"no session context", Decision{Kind: SessionContext, Text: "hi"}, ""},
 	}
 	for _, tt := range tests {

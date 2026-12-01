@@ -37,8 +37,7 @@ type SweepFacts struct {
 	// (unknown / unreadable). A definite pane verdict beats the record.
 	Pane string
 
-	PendingMail int
-	Activity    string // last activity line, for "waiting for input"
+	Activity string // last activity line, for "waiting for input"
 
 	// TurnCount is windowstate.TurnCount: completed turns, bumped by the
 	// Stop hook. A bare window with zero was never used, so IncludeBare does
@@ -122,10 +121,6 @@ func ClassifyWindow(f SweepFacts) SweepVerdict {
 		return SweepVerdict{Kind: SweepAction, Reason: "blocked", Action: action}
 	}
 
-	if f.PendingMail > 0 {
-		return SweepVerdict{Kind: SweepAction, Reason: "idle", Action: fmt.Sprintf("%d unread message(s)", f.PendingMail)}
-	}
-
 	if f.Mode == "bare" {
 		return classifyBare(f)
 	}
@@ -144,7 +139,7 @@ func ClassifyWindow(f SweepFacts) SweepVerdict {
 	return classifyDone(f)
 }
 
-// classifyBare handles an idle, mail-free bare (interactive) window. Bare
+// classifyBare handles an idle bare (interactive) window. Bare
 // windows never get windowstate Done, so with IncludeBare "finished" means
 // idle at a turn end after at least one completed turn (TurnCount, written by
 // the Stop hook), with no live child sessions. It then goes through classifyDone for the worktree/branch/PR checks.

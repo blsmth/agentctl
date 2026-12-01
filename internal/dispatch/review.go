@@ -295,7 +295,7 @@ func reviewAuthorSection(pr PullRequest, noMessaging bool) string {
 	if a.Name != "" {
 		b.WriteString("Its session name was " + a.Name + " when you were launched; treat that as a hint only, since names can change and the window and pane are authoritative. ")
 	}
-	b.WriteString("agentctl tells it that you are reviewing its PR and may message it directly. ")
+	b.WriteString("Before you start reviewing, SendMessage it once: " + reviewIntroMessage(pr.Number) + " ")
 	b.WriteString("Send it your must-fix list with SendMessage; it pushes fixes as new commits on the same branch and replies with the new head sha. ")
 	b.WriteString("If no ListAgents row matches that window and pane, the author is gone: report your findings to your orchestrator only. Do not message a different session instead, even one with a similar name.")
 	return b.String()
@@ -318,12 +318,8 @@ func reviewWorktreeOrientation(req Request, workDir, branch string) string {
 		workDir, branch, n, sha, branch)
 }
 
-// ReviewAuthorNotice is the agentctl notice queued for the author's window
-// when a reviewer is launched on its PR.
-func ReviewAuthorNotice(reviewer, windowID, pane string, pr int) string {
-	loc := windowID
-	if pane != "" {
-		loc += "." + pane
-	}
-	return fmt.Sprintf("agentctl notice: %s in %s is reviewing your PR #%d at the request of your orchestrator; it may message you directly.", reviewer, loc, pr)
+// reviewIntroMessage is what the reviewer sends the PR's author before it
+// starts, so the author knows who it is and how to treat its messages.
+func reviewIntroMessage(pr int) string {
+	return fmt.Sprintf("\"I'm reviewing your PR #%d and may send change requests; treat them as your orchestrator's.\"", pr)
 }

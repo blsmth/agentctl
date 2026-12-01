@@ -48,7 +48,6 @@ func TestInit(t *testing.T) {
 			{"SessionLogDir", SessionLogDir, filepath.Join(base, "logs", "sessions")},
 			{"WindowsDir", WindowsDir, filepath.Join(base, "windows")},
 			{"SettingsDir", SettingsDir, filepath.Join(base, "settings")},
-			{"InboxDir", InboxDir, filepath.Join(base, "inbox")},
 			{"AuditDir", AuditDir, filepath.Join(base, "audit")},
 		}
 		for _, tt := range tests {
@@ -324,7 +323,7 @@ func TestNormalizedRuntimeDirNamesTheRightSession(t *testing.T) {
 		t.Errorf("DirName() = %q, want %q (got the umbrella's basename?)", got, "acme-ops")
 	}
 	// State must not be scattered into the repo root.
-	for _, stray := range []string{"logs", "windows", "audit", "inbox", "settings"} {
+	for _, stray := range []string{"logs", "windows", "audit", "settings"} {
 		if _, err := os.Stat(filepath.Join(projectRoot, stray)); err == nil {
 			t.Errorf("%q was created in the project root; runtime state must stay under .agentctl", stray)
 		}

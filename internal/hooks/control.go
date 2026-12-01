@@ -12,7 +12,6 @@ import (
 	"github.com/blsmth/agentctl/internal/config"
 	"github.com/blsmth/agentctl/internal/fleet"
 	"github.com/blsmth/agentctl/internal/logging"
-	"github.com/blsmth/agentctl/internal/mailbox"
 	"github.com/blsmth/agentctl/internal/notify"
 	"github.com/blsmth/agentctl/internal/paths"
 	"github.com/blsmth/agentctl/internal/textutil"
@@ -169,17 +168,6 @@ func CheckDone() {
 	// interactive improve window also ends turns to wait for an answer.
 	finishImproveOnStop(ws)
 
-	// Auto-emit a "done" message to whoever dispatched this window (see
-	// docs/agent-messaging-design.md §4). This only runs on the genuine
-	// turn-end path: input.StopHookActive and blockReason are both
-	// guaranteed false/"" here (we would have returned/exited above
-	// otherwise), but shouldEmitDone still takes them as explicit
-	// parameters so every branch stays table-driven testable without
-	// re-deriving them.
-	if shouldEmitDone(ws.SpawnedBy, ws.Mode, input.StopHookActive, blockReason, activeSubagents) {
-		emitDoneMessage(windowID, ws, agentName)
-	}
-
 	// Fire user lifecycle hooks (async, non-blocking). Only fires when all
 	// built-in checks pass -- not when exit 2 is about to be called above.
 	runUserHooks("stop", map[string]string{
@@ -302,7 +290,7 @@ func finishImproveRun(runID string) {
 var autonomousModeFn = func(mode string) bool { return false }
 
 // SetAutonomousModeFn overrides the mode-autonomy predicate used by
-// shouldEmitDone. Production code calls this once at startup with
+// shouldMarkDone. Production code calls this once at startup with
 // dispatch.IsAutonomous; tests inject a stub.
 func SetAutonomousModeFn(fn func(mode string) bool) {
 	autonomousModeFn = fn
@@ -352,40 +340,6 @@ func shouldMarkDone(mode string, stopHookActive bool, blockReason string, active
 		return false
 	}
 	return autonomousModeFn(mode)
-}
-
-// shouldEmitDone is the pure decision for whether CheckDone should auto-emit
-// a mailbox "done" message to the window's dispatching parent. It has no
-// hooks/tmux/filesystem dependency, so every branch is independently
-// testable without invoking CheckDone (which can os.Exit(2)). It is exactly
-// shouldMarkDone plus the additional requirement of a parent to report to.
-func shouldEmitDone(spawnedBy, mode string, stopHookActive bool, blockReason string, activeSubagents int) bool {
-	return shouldMarkDone(mode, stopHookActive, blockReason, activeSubagents) && spawnedBy != ""
-}
-
-// emitDoneMessage enqueues a short, factual "done" notice addressed to
-// ws.SpawnedBy (paired with ws.SpawnedBySession so delivery can discard it if
-// the window has since been recycled). It deliberately does not carry the
-// worker's last message: the worker reports for itself with SendMessage, and
-// quoting it here made every report arrive twice. This is only the backstop
-// for a worker that went idle without reporting. Best-effort: any failure is
-// logged and swallowed, since a mailbox problem must never affect whether the
-// agent is allowed to stop.
-func emitDoneMessage(windowID string, ws windowstate.WindowState, agentName string) {
-	body := fmt.Sprintf("agentctl notice: %s at %s finished its turn and is idle.", noticeWho(windowID, ws, agentName), noticeLocation(windowID, ws))
-	_, err := deps.EnqueueMailboxMessage(mailbox.Message{
-		From:      windowID,
-		To:        ws.SpawnedBy,
-		ToSession: ws.SpawnedBySession,
-		Kind:      mailbox.KindDone,
-		Subject:   fmt.Sprintf("%s done", agentName),
-		Body:      body,
-	})
-	if err != nil {
-		logging.Warn("hook-check-done: mailbox enqueue(done) window=%s spawned_by=%s: %v", windowID, ws.SpawnedBy, err)
-		return
-	}
-	logging.Log("hook-check-done: enqueued done notice window=%s -> %s", windowID, ws.SpawnedBy)
 }
 
 // computeBlockReason is the gating decision for whether CheckDone should
@@ -578,7 +532,6 @@ func UserPrompt() {
 	// means the window is no longer done -- Done is a per-turn fact, cleared
 	// here and re-set (if warranted) by CheckDone at the next turn's end.
 	nowUnix := time.Now().Unix()
-	var ws windowstate.WindowState
 	if err := winname.Update(windowID, func(w *windowstate.WindowState) {
 		// A prompt reaching the hook means any folder-trust dialog the
 		// launch watcher reported was answered.
@@ -595,20 +548,12 @@ func UserPrompt() {
 			w.PendingVerdict = nil
 			w.MissedApproval = nil
 		}
-		ws = *w
 	}); err != nil {
 		logUpdateErr("hook-user-prompt", err)
 	}
 
 	agentName := os.Getenv("AGENTCTL_AGENT_NAME")
 	logging.Log("hook-user-prompt: set state=working window=%s agent=%s", windowID, agentName)
-
-	// Deliver any pending mailbox messages as additionalContext.
-	// UserPromptSubmit covers interactive/bare-mode windows, which the old
-	// tmux send-keys delivery design (removed) excluded entirely since it
-	// only ever fired into windows it believed were running Claude
-	// autonomously (see docs/agent-messaging-design.md §3).
-	deliverMailbox("UserPromptSubmit", windowID, ws.SessionID)
 }
 
 // logNotifyHook writes the single INFO line for a Notification hook call. The
@@ -672,10 +617,7 @@ func Notify() {
 	// prevState is the window's State *before* this hook invocation mutates
 	// it, captured inside the Update closure (which hands us the struct as
 	// Read() loaded it, before fn's assignment below runs). It gates
-	// shouldEmitBlocked on a genuine transition into "blocked" -- see
-	// shouldEmitBlocked's doc comment for why this matters (dedup of the
-	// per-invocation, not per-window-lifetime, permission_prompt firing).
-	// The same prevState also gates BlockedSince: it is set only on the
+	// BlockedSince: it is set only on the
 	// transition into "blocked" so elapsed time accumulates across the
 	// repeat firings of this hook while a prompt stays pending, instead of
 	// resetting on every invocation.
@@ -724,16 +666,6 @@ func Notify() {
 
 	if subagentsActive {
 		return
-	}
-
-	// Auto-emit a "blocked" message to whoever dispatched this window (see
-	// docs/agent-messaging-design.md §4). Only for permission_prompt -- an
-	// idle_prompt is not a blockage worth escalating to the parent. Fails
-	// closed on a windowstate.Update error: if the prior state is unknown, a
-	// missed notification is far cheaper than resuming the per-invocation
-	// spam this gate exists to prevent.
-	if updateErr == nil && shouldEmitBlocked(ws.SpawnedBy, input.NotificationType, prevState) {
-		emitBlockedMessage(windowID, ws, agentName)
 	}
 
 	sessionName := resolveInstanceSessionName()
@@ -903,64 +835,4 @@ func compactDuration(d time.Duration) string {
 	default:
 		return fmt.Sprintf("%dm", minutes)
 	}
-}
-
-// shouldEmitBlocked is the pure decision for whether Notify should auto-emit
-// a mailbox "blocked" message to the window's dispatching parent. No mailbox
-// message is worth sending for idle_prompt -- an agent waiting on its next
-// prompt is not "blocked" in any sense the parent needs to hear about.
-//
-// prevState gates this to the *transition* into blocked, not merely "is this
-// a permission_prompt": the Notification hook fires on every invocation
-// while a prompt is pending, so gating on notificationType alone re-emits an
-// identical message once per invocation for as long as the window stays
-// stuck (observed: 18 byte-identical messages from one blocked window in a
-// real incident). Only fire when prevState != "blocked" -- i.e. the window
-// was NOT already blocked coming into this hook call.
-//
-// Accepted trade-off: a *different* permission prompt arriving while the
-// window is already blocked is now silent too (prevState == "blocked"
-// regardless of which prompt is pending). The parent already knows the child
-// is blocked from the first message, so this is not treated as a regression
-// worth message-content hashing to work around.
-func shouldEmitBlocked(spawnedBy, notificationType, prevState string) bool {
-	return spawnedBy != "" && notificationType == "permission_prompt" && prevState != "blocked"
-}
-
-// maxBlockedToolSummary caps the tool summary in a blocked notice.
-const maxBlockedToolSummary = 200
-
-// blockedToolSummary describes the pending permission prompt from agentctl's
-// own state (Claude Code's notification text is a constant). It returns
-// "an unspecified tool call" when no fresh pending tool is recorded.
-func blockedToolSummary(ws windowstate.WindowState, now time.Time) string {
-	if ws.PendingTool == "" || ws.PendingToolAt.IsZero() || now.Sub(ws.PendingToolAt) > pendingToolFreshWindow {
-		return "an unspecified tool call"
-	}
-	summary := ws.PendingTool
-	if d := strings.Join(strings.Fields(ws.PendingToolDetail), " "); d != "" {
-		summary += " " + d
-	}
-	return textutil.Truncate(summary, maxBlockedToolSummary, "...")
-}
-
-// emitBlockedMessage enqueues a short, factual "blocked" notice addressed to
-// ws.SpawnedBy (paired with ws.SpawnedBySession, mirroring emitDoneMessage).
-// Best-effort: any failure is logged and swallowed -- a mailbox problem must
-// never affect notification delivery to the operator.
-func emitBlockedMessage(windowID string, ws windowstate.WindowState, agentName string) {
-	body := fmt.Sprintf("agentctl notice: %s at %s is waiting on a permission prompt: %s.", noticeWho(windowID, ws, agentName), noticeLocation(windowID, ws), blockedToolSummary(ws, time.Now()))
-	_, err := deps.EnqueueMailboxMessage(mailbox.Message{
-		From:      windowID,
-		To:        ws.SpawnedBy,
-		ToSession: ws.SpawnedBySession,
-		Kind:      mailbox.KindBlocked,
-		Subject:   fmt.Sprintf("%s blocked", agentName),
-		Body:      body,
-	})
-	if err != nil {
-		logging.Warn("hook-notify: mailbox enqueue(blocked) window=%s spawned_by=%s: %v", windowID, ws.SpawnedBy, err)
-		return
-	}
-	logging.Log("hook-notify: enqueued blocked message window=%s -> %s", windowID, ws.SpawnedBy)
 }

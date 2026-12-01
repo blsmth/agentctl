@@ -349,16 +349,6 @@ func AuditDir() string {
 	return filepath.Join(runtimeDir, "audit")
 }
 
-// InboxDir returns .agentctl/inbox/, the root of the durable mailbox store
-// (see internal/mailbox and docs/agent-messaging-design.md). Returns "" if
-// Init has not been called.
-func InboxDir() string {
-	if runtimeDir == "" {
-		return ""
-	}
-	return filepath.Join(runtimeDir, "inbox")
-}
-
 // DirName returns the basename of the project directory (the parent of
 // .agentctl/). This is used for display purposes (tmux session name, menu bar).
 // Returns "" if Init has not been called.

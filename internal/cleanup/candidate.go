@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/blsmth/agentctl/internal/logging"
-	"github.com/blsmth/agentctl/internal/mailbox"
 	"github.com/blsmth/agentctl/internal/tmux"
 	"github.com/blsmth/agentctl/internal/windowstate"
 	"github.com/blsmth/agentctl/internal/worktree"
@@ -78,7 +77,7 @@ func plannedSteps(c Candidate) []string {
 	} else {
 		steps = append(steps, "delete branch")
 	}
-	steps = append(steps, "remove window state", "remove mailbox")
+	steps = append(steps, "remove window state")
 	return steps
 }
 
@@ -307,8 +306,6 @@ func resolveStatus(hookState string) string {
 //  2. worktree.Remove(path).
 //  3. Delete the local branch -- landed/empty only, never open-pr, and only
 //     via the safe delete (never forced).
-//  4. Remove the per-window mailbox directory, if there was an associated
-//     window.
 //
 // The window's windowstate record is deliberately NOT removed here: the
 // reconcile that KillWindow spawns (or the window-unlinked tmux hook) claims
@@ -343,14 +340,6 @@ func Reclaim(c *Candidate) {
 			c.Errors = append(c.Errors, fmt.Sprintf("delete branch: %v", err))
 		} else {
 			c.StepsDone = append(c.StepsDone, "deleted branch")
-		}
-	}
-
-	if c.WindowID != "" {
-		if err := mailbox.RemoveInbox(c.WindowID); err != nil {
-			c.Errors = append(c.Errors, fmt.Sprintf("remove mailbox: %v", err))
-		} else {
-			c.StepsDone = append(c.StepsDone, "removed mailbox")
 		}
 	}
 }

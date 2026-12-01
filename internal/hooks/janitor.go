@@ -24,7 +24,7 @@ var spawnJanitorFn = func(runtimeDir string) error {
 // janitor is called next to monitorWatchdog from the frequent, non-per-tool
 // hooks. At most once a minute across all concurrent hooks it spawns a
 // detached `agentctl reconcile --housekeeping` (Gone detection, orphan reaping,
-// mailbox and session-log pruning), so housekeeping needs no monitor. It never
+// session-log and ledger pruning), so housekeeping needs no monitor. It never
 // blocks or fails the hook.
 func janitor() {
 	defer func() {

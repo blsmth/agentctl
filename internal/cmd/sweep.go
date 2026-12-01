@@ -14,7 +14,6 @@ import (
 
 	"github.com/blsmth/agentctl/internal/cleanup"
 	"github.com/blsmth/agentctl/internal/fleet"
-	"github.com/blsmth/agentctl/internal/mailbox"
 	"github.com/blsmth/agentctl/internal/paths"
 	"github.com/blsmth/agentctl/internal/reconcile"
 	"github.com/blsmth/agentctl/internal/state"
@@ -76,14 +75,12 @@ type sweepDeps struct {
 	States       func() map[string]windowstate.WindowState
 	ReadState    func(id string) (windowstate.WindowState, bool)
 	Capture      func(id string) string
-	Mail         func(id string) int
 	Agent        func(id string) (agent, activity string)
 	DirExists    func(path string) bool
 	WorktreeInfo func(ws windowstate.WindowState) (cleanup.Facts, cleanup.PRInfo, string)
 	BranchPR     func(branch string) cleanup.PRInfo
 	CloseWindow  func(id string) error
 	Reclaim      func(c *cleanup.Candidate)
-	RemoveMail   func(id string) error
 	// LiveChildren counts live windows (any state) dispatched by the
 	// window with this ID and session ID (any tmux session).
 	LiveChildren func(id, sessionID string) int
@@ -115,7 +112,6 @@ func (d sweepDeps) refresh(f *cleanup.SweepFacts, id string) bool {
 	}
 	d.applyDynamic(f, ws)
 	f.Pane = paneVerdict(d.Capture(id))
-	f.PendingMail = d.Mail(id)
 	if d.LiveChildren != nil && ((f.IncludeBare && ws.Mode == "bare") || ws.Mode == "improve") {
 		f.LiveChildren = d.LiveChildren(id, ws.SessionID)
 	}
@@ -150,7 +146,7 @@ func runSweep(d sweepDeps, session, selfID string, opts SweepOptions) sweepRepor
 		}
 		var repoDir string
 		var candidate cleanup.Candidate
-		if tracked && !f.IsSelf && !f.NonAgent && (ws.Done || (opts.IncludeBare && ws.Mode == "bare")) && f.PendingMail == 0 {
+		if tracked && !f.IsSelf && !f.NonAgent && (ws.Done || (opts.IncludeBare && ws.Mode == "bare")) {
 			// Only gather git/gh facts for windows that could actually close.
 			if ws.WorktreeDir != "" && d.DirExists(ws.WorktreeDir) {
 				f.HasWorktree = true
@@ -205,9 +201,6 @@ func runSweep(d sweepDeps, session, selfID string, opts SweepOptions) sweepRepor
 				}
 				// The record is left for the reconcile spawned by the kill,
 				// which claims it and fires the Gone handlers once.
-				if err := d.RemoveMail(w.ID); err != nil {
-					row.Errors = append(row.Errors, "remove mailbox: "+err.Error())
-				}
 			}
 			rep.Closed = append(rep.Closed, row)
 		}
@@ -273,7 +266,6 @@ func RunSweep(opts SweepOptions) error {
 			text, _ := tmux.CapturePane(session, id, 60)
 			return text
 		},
-		Mail: func(id string) int { n, _ := mailbox.PendingCount(id); return n },
 		Agent: func(id string) (string, string) {
 			a := byWindow[id]
 			if a == nil {
@@ -307,7 +299,6 @@ func RunSweep(opts SweepOptions) error {
 		},
 		CloseWindow: tmux.KillWindow,
 		Reclaim:     cleanup.Reclaim,
-		RemoveMail:  mailbox.RemoveInbox,
 		LiveChildren: func(id, sessionID string) int {
 			return countLiveChildren(reconcile.ListLiveWindows, id, sessionID)
 		},

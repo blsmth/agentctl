@@ -522,7 +522,6 @@ func TestTitleIgnoresNonRequests(t *testing.T) {
 		"empty":         "",
 		"bare slash":    "/clear",
 		"whitespace":    " \n\t ",
-		"notice only":   "agentctl notice: @5 (go-engineer) finished its turn and is idle.\nagentctl notice: @6 is blocked.",
 		"task notif":    "<task-notification>\n<task-id>x</task-id>\n</task-notification>",
 		"reminder":      "<system-reminder>\nstuff\n</system-reminder>\n",
 	} {
@@ -543,7 +542,7 @@ func TestTitleIgnoresNonRequests(t *testing.T) {
 func TestTitleStripsInjectedPromptParts(t *testing.T) {
 	e := setupTitle(t)
 	seedWindow(t, "@4", windowstate.WindowState{State: "working"})
-	runTitle(context.Background(), "@4", "", "agentctl notice: @5 is idle.\n<system-reminder>x</system-reminder>\nrename the flag", "")
+	runTitle(context.Background(), "@4", "", "<system-reminder>x</system-reminder>\nrename the flag", "")
 	if got := readWS(t, "@4").FirstPrompt; got != "rename the flag" || e.fake.calls != 1 {
 		t.Fatalf("first_prompt = %q calls = %d", got, e.fake.calls)
 	}

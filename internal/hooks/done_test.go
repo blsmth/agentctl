@@ -68,9 +68,8 @@ func TestShouldMarkDone(t *testing.T) {
 			want:        false,
 		},
 		{
-			// This is the case that distinguishes shouldMarkDone from
-			// shouldEmitDone: an unspawned window (no dispatching parent)
-			// still deserves the derived Done fact.
+			// An unspawned window (no dispatching parent) still deserves
+			// the derived Done fact.
 			name:       "empty SpawnedBy is irrelevant -> true",
 			mode:       "dispatch",
 			autonomous: true,
@@ -98,8 +97,8 @@ func TestShouldMarkDone(t *testing.T) {
 }
 
 // TestShouldMarkDone_DoesNotRequireSpawnedBy documents (via the type
-// signature) that shouldMarkDone has no spawnedBy parameter at all -- unlike
-// shouldEmitDone, it cannot be gated on a dispatching parent existing. This
+// signature) that shouldMarkDone has no spawnedBy parameter at all: it
+// cannot be gated on a dispatching parent existing. This
 // test just pins the observable behavior: an otherwise-qualifying turn-end
 // is marked done regardless of any notion of "spawned by."
 func TestShouldMarkDone_DoesNotRequireSpawnedBy(t *testing.T) {
@@ -117,8 +116,7 @@ func TestShouldMarkDone_DoesNotRequireSpawnedBy(t *testing.T) {
 
 // TestCheckDone_SetsWindowstateDoneOnCompletion verifies that a clean,
 // autonomous, non-stop-hook-active turn-end sets windowstate.Done=true, even
-// for a window with no SpawnedBy (i.e. no dispatching parent) -- the case
-// that distinguishes this from the mailbox "done" auto-emit.
+// for a window with no SpawnedBy (i.e. no dispatching parent).
 func TestCheckDone_SetsWindowstateDoneOnCompletion(t *testing.T) {
 	setupWindowstate(t)
 	t.Setenv("HOME", t.TempDir())

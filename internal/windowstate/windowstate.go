@@ -118,9 +118,7 @@ type WindowState struct {
 	// the tmux window ID and session UUID of the process that dispatched this
 	// agent. Both are the window ID/session pair, not just the window ID,
 	// because tmux reuses "@N" window IDs after a window closes -- a bare
-	// window ID can silently resolve to an unrelated later agent. Neither
-	// mailbox nor delivery consume these fields yet (see
-	// docs/agent-messaging-design.md); they may
+	// window ID can silently resolve to an unrelated later agent. They may
 	// legitimately be empty when a window has no dispatching parent.
 	SpawnedBy        string `json:"spawned_by,omitempty"`         // tmux window ID of the dispatcher
 	SpawnedBySession string `json:"spawned_by_session,omitempty"` // dispatcher session UUID

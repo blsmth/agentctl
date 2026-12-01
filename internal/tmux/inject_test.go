@@ -38,7 +38,7 @@ func TestPromptStillStaged(t *testing.T) {
 			name: "staged single-line literal text after prompt marker",
 			captured: "" +
 				"╭──────────────────────────────╮\n" +
-				"│ ❯ wake up, check the mailbox  │\n" +
+				"│ ❯ wake up, check the PR queue │\n" +
 				"╰──────────────────────────────╯\n",
 			want: true,
 		},

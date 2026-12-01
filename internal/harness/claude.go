@@ -26,7 +26,6 @@ func (claudeHarness) Caps() Caps {
 		ResumeByID:         true,
 		BlockingPreTool:    true,
 		BlockedSignal:      true,
-		ContextInjection:   true,
 		NativeMessaging:    true,
 		Statusline:         true,
 		AgentFlag:          true,
