@@ -655,6 +655,9 @@ type FleetModel struct {
 	closed       []closedlog.Record
 	closedLoaded bool
 	closedErr    string
+	// resuming marks closed records whose resume is in flight (by Key), until
+	// their fleetLaunchedMsg arrives.
+	resuming     map[string]bool
 	closedTabs   map[string]bool
 	closedLimits map[string]int
 	closedCache  *closedlog.Cache
@@ -1153,6 +1156,7 @@ func (m FleetModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case fleetLaunchedMsg:
+		delete(m.resuming, msg.resumeKey)
 		if msg.err != nil {
 			m.clearInfo()
 			m.jumpErr = msg.err.Error()
@@ -2853,7 +2857,7 @@ func (m FleetModel) renderLine(i int, cw int) string {
 	case fleetLineDivider:
 		return renderFleetDivider(cw)
 	case fleetLineClosed:
-		return renderClosedRow(l, selected, cw)
+		return renderClosedRow(l, selected, cw, m.closedButtonState(i, selected))
 	case fleetLineClosedMore:
 		return renderClosedMore(l, selected, cw)
 	case fleetLineSchedLabel:
