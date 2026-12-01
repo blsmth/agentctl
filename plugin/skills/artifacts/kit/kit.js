@@ -1580,7 +1580,17 @@
       t.setAttribute("role", "tab");
       p.setAttribute("role", "tabpanel");
       p.append(h("h2", "tab-label", label));
-      items.forEach(function (it) { if (it.label === label) p.append(it.el); });
+      var mine = items.filter(function (it) { return it.label === label; });
+      // a lone block titled like its tab: the tab says it, so the h2 goes and its "(N)" moves onto the tab button
+      // (the table keeps updating the moved span); print still shows the .tab-label heading
+      var only = mine.length === 1 ? mine[0] : null, head = only && only.el.children ? only.el.children[0] : null;
+      if (head && only.title.trim() !== "" && only.title.trim().toLowerCase() === label.trim().toLowerCase() && head.className === "") {
+        for (var c = 0; c < head.children.length; c++) {
+          if (head.children[c].className === "count") { t.append(doc.createTextNode(" "), head.children[c]); break; }
+        }
+        only.el.removeChild(head);
+      }
+      mine.forEach(function (it) { p.append(it.el); });
       t.addEventListener("click", function () { select(n, false); });
       t.addEventListener("keydown", function (e) {
         var to = e.key === "ArrowRight" ? (n + 1) % labels.length : e.key === "ArrowLeft" ? (n + labels.length - 1) % labels.length
@@ -1663,7 +1673,7 @@
       }
       if (!r) { flushRun(); place(el, half); return; }
       if (!run || run.r !== r) { flushRun(); run = { r: r, labels: r.labels, items: [] }; }
-      run.items.push({ label: b.tab, el: el });
+      run.items.push({ label: b.tab, el: el, title: isObj(b) && typeof b.title === "string" ? b.title : "" });
     });
     flushRun();
     if (pending) { main.append(pending); pending = null; }

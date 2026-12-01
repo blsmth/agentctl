@@ -59,7 +59,7 @@ const byClass = (el, cls) => { const out = []; (function walk(e) { e.children.fo
   eq("dashboard class on main", main.className, "dashboard");
   eq("example validates", Kit.validate(example), []);
   const tabs = main.all("button").filter((b) => b.className === "tab");
-  eq("two tabs", tabs.map((b) => b.textContent), ["Merge requests", "Issues"]);
+  eq("two tabs", tabs.map((b) => b.textContent), ["Merge requests (4)", "Issues (4)"]);
   eq("first tab active", tabs.map((b) => b.attrs["aria-selected"]), ["true", "false"]);
   const panels = byClass(main, "tabpanel");
   eq("panels hidden", panels.map((p) => !!p.hidden), [false, true]);
@@ -76,12 +76,24 @@ const byClass = (el, cls) => { const out = []; (function walk(e) { e.children.fo
   const mrPanel = panels[0];
   const box = mrPanel.all("div").find((d) => d.className === "table-block");
   const toggles = box.all("input").filter((i) => i.type === "checkbox");
-  const cnt = byClass(mrPanel, "count")[0];
+  eq("tab button carries the count", tabs.map((b) => b.textContent), ["Merge requests (4)", "Issues (4)"]);
+  eq("tab titled like its label drops the block h2", mrPanel.all("h2").map((h) => h.className), ["tab-label"]);
+  const cnt = byClass(tabs[0], "count")[0];
   eq("draft toggle default hides the draft", cnt.textContent, "(4)");
   toggles[0].checked = true; toggles[0].fire("change");
   eq("count includes drafts", cnt.textContent, "(5)");
   toggles[1].checked = true; toggles[1].fire("change");
   eq("count follows stale-only", cnt.textContent, "(2)");
+  eq("tab button text follows", tabs[0].textContent, "Merge requests (2)");
+}
+
+{
+  const t = (title) => ({ type: "table", title, tab: title === "Other title" ? "A" : "B", count: true, columns: [{ key: "a", label: "A" }], rows: [{ a: "x" }] });
+  const { main, Kit } = setup({ kind: "comparison", title: "T", blocks: [t("Other title"), t("B")] }, { on: false });
+  Kit.render();
+  const panels = byClass(main, "tabpanel");
+  eq("kept h2 in panel A", panels[0].all("h2").map((h) => h.className), ["tab-label", ""]);
+  eq("dropped h2 in panel B", panels[1].all("h2").map((h) => h.className), ["tab-label"]);
 }
 
 {

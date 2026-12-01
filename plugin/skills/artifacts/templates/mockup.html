@@ -351,7 +351,7 @@ ul.items .note{color:var(--muted);font-size:.85rem}
 main.dashboard{max-width:1160px;padding:12px}
 .dashboard .page-head{margin:4px 0 14px}
 .dashboard .block{margin:0 0 14px}
-.dashboard .block:not(.block-kpis):not(.block-sources){border:1px solid var(--line);border-radius:var(--r);background:var(--card);overflow:hidden}
+.dashboard .block:not(.block-kpis):not(.block-sources){border:1px solid var(--line);border-radius:var(--r);background:var(--bg);overflow:hidden}
 .dashboard .block:not(.block-kpis):not(.block-sources)>:not(h2){margin-left:14px;margin-right:14px}
 .dashboard .block:not(.block-kpis):not(.block-sources)>:not(h2):last-child{margin-bottom:12px}
 .dashboard .block>h2{margin:0 0 12px;padding:8px 14px;font-size:.78rem;font-weight:650;line-height:1.4;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--fg) 4%,var(--card))}
@@ -360,7 +360,7 @@ main.dashboard{max-width:1160px;padding:12px}
 .dashboard .pair{gap:14px;margin-bottom:14px}
 .dashboard .pair>.block{margin-bottom:0}
 .dashboard .kpis{gap:10px}
-.dashboard .kpi{padding:12px 14px;border-left:3px solid var(--line)}
+.dashboard .kpi{padding:12px 14px}
 .dashboard .kpi .value{font-size:2.3rem;font-weight:700}
 .dashboard .kpi .label{text-transform:uppercase;letter-spacing:.05em;font-size:.75rem}
 .dashboard .tablist{margin-bottom:12px}
@@ -371,6 +371,8 @@ main.dashboard{max-width:1160px;padding:12px}
 .dashboard .table-wrap{border:0;border-radius:0;max-height:60vh}
 .dashboard .table-controls{margin-bottom:2px}
 .dashboard ul.items li{padding:5px 0 5px 10px}
+.dashboard ul.items li{font-size:.9rem}
+.dashboard ul.items .note{font-size:.8rem}
 
 /* print and PDF export: US Letter, always the light palette, nothing split or clipped */
 @page{size:letter;margin:.5in}
