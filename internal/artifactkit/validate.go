@@ -72,6 +72,9 @@ func parse(data []byte) (map[string]any, Errors) {
 		}
 		validateBlock(b, p, &errs)
 	}
+	if !has(spec, "date") {
+		checkRelativeNeedsDate(blocks, &errs)
+	}
 	kind, _ := spec["kind"].(string)
 	if _, isArr := spec["blocks"].([]any); isArr && (kind == "report" || kind == "dashboard") && !hasSources {
 		errs = append(errs, Error{"blocks", "a " + kind + " needs a sources block (every number must trace to a source)"})
@@ -146,7 +149,11 @@ func join(path, k string) string {
 func checkObj(obj map[string]any, schema []field, path string, errs *Errors) {
 	for _, k := range sortedKeys(obj) {
 		if !hasField(schema, k) {
-			*errs = append(*errs, Error{join(path, k), "unknown field"})
+			msg := "unknown field"
+			if k == "exclude" && hasField(schema, "mode") {
+				msg = "unknown field: exclude was replaced by mode (\"only\" or \"include\"); exclude: true is mode: \"include\""
+			}
+			*errs = append(*errs, Error{join(path, k), msg})
 		}
 	}
 	for _, f := range schema {
@@ -347,13 +354,35 @@ func checkRows(val any, path string, errs *Errors) {
 				checkLinkCell(x, p, errs)
 			case []any:
 				for n, e := range x {
-					if _, ok := e.(string); !ok {
-						*errs = append(*errs, Error{idx(p, n), "expected a string"})
+					switch el := e.(type) {
+					case string:
+					case map[string]any:
+						checkBadge(el, idx(p, n), errs)
+					default:
+						*errs = append(*errs, Error{idx(p, n), "expected a string or a {text, tone} badge"})
 					}
 				}
 			default:
 				*errs = append(*errs, Error{p, "expected a string, number, boolean, array of strings, null or a {text, url} link"})
 			}
+		}
+	}
+}
+
+// checkBadge checks the shape of a {text, tone} badges element. Whether the
+// column is a badges column is postTable's concern.
+func checkBadge(c map[string]any, path string, errs *Errors) {
+	for _, k := range sortedKeys(c) {
+		if k != "text" && k != "tone" {
+			*errs = append(*errs, Error{join(path, k), "unknown field (a badge has only text and tone)"})
+		}
+	}
+	if t, ok := c["text"].(string); !ok || strings.TrimSpace(t) == "" {
+		*errs = append(*errs, Error{join(path, "text"), "required non-empty string"})
+	}
+	if v, has := c["tone"]; has {
+		if s, _ := v.(string); !slices.Contains(badgeTones, s) {
+			*errs = append(*errs, Error{join(path, "tone"), "expected one of " + strings.Join(badgeTones, ", ") + " (got " + quote(v) + ")"})
 		}
 	}
 }
@@ -517,6 +546,9 @@ func postTable(b map[string]any, errs *Errors) {
 		}
 		types[key], _ = cm["type"].(string)
 		hidden[key] = cm["hidden"] == true
+		if cm["relative"] == true && types[key] != "date" && types[key] != "datetime" {
+			*errs = append(*errs, Error{fmt.Sprintf("columns[%d].relative", i), "relative needs a date or datetime column (column " + quote(key) + " is " + typeName(types[key]) + ")"})
+		}
 	}
 	for i, r := range rows {
 		row, _ := r.(map[string]any)
@@ -529,7 +561,7 @@ func postTable(b map[string]any, errs *Errors) {
 			}
 			s, isStr := row[k].(string)
 			_, isObj := row[k].(map[string]any)
-			_, isArr := row[k].([]any)
+			arr, isArr := row[k].([]any)
 			_, isBool := row[k].(bool)
 			listy := typ == "badges" || typ == "tags"
 			switch {
@@ -537,6 +569,8 @@ func postTable(b map[string]any, errs *Errors) {
 				*errs = append(*errs, Error{p, "a link column needs {\"text\": ..., \"url\": ...} or null"})
 			case typ != "link" && isObj:
 				*errs = append(*errs, Error{p, "a {text, url} cell needs a column of type link"})
+			case typ == "tags" && slices.ContainsFunc(arr, func(e any) bool { _, o := e.(map[string]any); return o }):
+				*errs = append(*errs, Error{p, "a {text, tone} badge needs a column of type badges"})
 			case isArr && !listy:
 				*errs = append(*errs, Error{p, "an array needs a badges or tags column"})
 			case listy && row[k] != nil && !isArr:
@@ -658,6 +692,20 @@ func postTableControls(b map[string]any, types map[string]string, hidden map[str
 		if v := row[tone]; v != nil {
 			if s, _ := v.(string); !slices.Contains(tones, s) {
 				add(fmt.Sprintf("rows[%d].%s", i, tone), "row_tone values are good, warn, bad, info or null (got "+quote(v)+")")
+			}
+		}
+	}
+}
+
+// checkRelativeNeedsDate flags every relative column when the spec has no
+// date: relative ages are measured from it, so the page stays deterministic.
+func checkRelativeNeedsDate(blocks []any, errs *Errors) {
+	for i, b := range blocks {
+		m, _ := b.(map[string]any)
+		cols, _ := m["columns"].([]any)
+		for j, c := range cols {
+			if cm, _ := c.(map[string]any); cm["relative"] == true {
+				*errs = append(*errs, Error{fmt.Sprintf("blocks[%d].columns[%d].relative", i, j), "relative needs a top-level date: ages are measured from the spec's date, not the viewer's clock"})
 			}
 		}
 	}
