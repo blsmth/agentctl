@@ -290,14 +290,6 @@ func closedAge(now, at time.Time) string {
 	return strconv.Itoa(int(d/(24*time.Hour))) + "d"
 }
 
-// closedAgeWords is closedAge as a phrase: "just now", "12m ago".
-func closedAgeWords(now, at time.Time) string {
-	if a := closedAge(now, at); a != "now" {
-		return a + " ago"
-	}
-	return "just now"
-}
-
 // closedGlyph is a dim ✓ for a finished session, ○ for any other.
 func closedGlyph(r closedlog.Record) string {
 	if r.Done {
