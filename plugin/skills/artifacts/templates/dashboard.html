@@ -1239,23 +1239,25 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
 
   // age of an ISO instant at `now` (ms) as "just now", "5 min", "3 h", "3 days", "2 mo", "1 yr"; a date-only value
   // on the same day reads "today". Whole units, rounded down; later than now reads "in ...".
-  function relativeText(v, now) {
+  // A date-only value is compared by calendar day against the spec's own date (nowDay = its YYYY-MM-DD as UTC ms).
+  function relativeText(v, now, nowDay) {
     var t = Date.parse(v);
     if (isNaN(t) || now === undefined || now === null) return null;
-    var d = now - t, ahead = d < 0, a = Math.abs(d), n, unit;
     var MIN = 60000, HOUR = 3600000, DAY = 86400000;
+    var dateOnly = v.length === 10 && nowDay !== undefined && nowDay !== null;
+    var d = dateOnly ? nowDay - t : now - t, ahead = d < 0, a = Math.abs(d), n, unit;
     function plural(k, one, many) { return k + " " + (k === 1 ? one : many); }
-    if (a < MIN && v.length > 10) return "just now";
-    if (a < DAY && v.length === 10) return "today";
+    if (!dateOnly && a < MIN) return "just now";
+    if (dateOnly && a === 0) return "today";
     if (a < HOUR) { n = Math.floor(a / MIN); unit = n + " min"; }
     else if (a < DAY) { n = Math.floor(a / HOUR); unit = n + " h"; }
     else if (a < 30 * DAY) unit = plural(Math.floor(a / DAY), "day", "days");
-    else if (a < 365 * DAY) unit = Math.floor(a / (30 * DAY)) + " mo";
-    else unit = Math.floor(a / (365 * DAY)) + " yr";
+    else if (a < 360 * DAY) unit = Math.floor(a / (30 * DAY)) + " mo";
+    else unit = Math.max(1, Math.floor(a / (365 * DAY))) + " yr";
     return ahead ? "in " + unit : unit;
   }
 
-  function buildCell(c, v, td, now) {
+  function buildCell(c, v, td, now, nowDay) {
     if (c.type === "badges" || c.type === "tags") {
       if (v === null || v === undefined) { td.append(h("span", "unknown", UNKNOWN)); return; }
       var box = h("span", c.type === "badges" ? "badges" : "tags");
@@ -1268,8 +1270,8 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
     } else if (isNil(v)) td.append(h("span", "unknown", UNKNOWN));
     else if (c.type === "link" && isObj(v)) td.append(linkNode(v.text, v.url));
     else if (c.type === "status") td.append(h("span", "badge " + statusTone(v), String(v)));
-    else if (c.relative === true && relativeText(v, now) !== null) {
-      td.textContent = relativeText(v, now);
+    else if (c.relative === true && relativeText(v, now, nowDay) !== null) {
+      td.textContent = relativeText(v, now, nowDay);
       td.title = fmt.by(c.type, v, c.currency); // the absolute date, for hover
     } else td.textContent = fmt.by(c.type || "text", v, c.currency);
   }
@@ -1305,7 +1307,7 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
         var tr = h("tr", tone ? "tone-" + tone : "");
         vis.forEach(function (c, ci) {
           var td = h("td", cellClass(c, ci));
-          buildCell(c, r[c.key], td, opts.now);
+          buildCell(c, r[c.key], td, opts.now, opts.nowDay);
           tr.append(td);
         });
         tbody.append(tr);
@@ -1404,7 +1406,7 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
     note.hidden = true;
     var box = buildTable(b.columns, b.rows, {
       sortable: b.sortable, sortBy: b.sort_by, sortDir: b.sort_dir, totals: b.totals, totalsLabel: b.totals_label,
-      filters: b.filters, search: b.search, toggles: b.toggles, rowTone: b.row_tone, now: state.now,
+      filters: b.filters, search: b.search, toggles: b.toggles, rowTone: b.row_tone, now: state.now, nowDay: state.nowDay,
       onTotals: function (skipped) { note.hidden = !skipped; }
     });
     s.append(box);
@@ -1945,7 +1947,7 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
     if (!isObj(spec) || typeof spec.title !== "string") return Promise.resolve();
     doc.title = spec.title;
     // relative columns measure from the spec's own date, never the viewer's clock
-    if (typeof spec.date === "string" && !isNaN(Date.parse(spec.date))) state.now = Date.parse(spec.date);
+    if (typeof spec.date === "string" && !isNaN(Date.parse(spec.date))) { state.now = Date.parse(spec.date); state.nowDay = Date.parse(spec.date.slice(0, 10)); }
     main.append(header(spec));
 
     var blocks = Array.isArray(spec.blocks) ? spec.blocks : [];

@@ -186,6 +186,10 @@ function count(main) { return main.all("p").find((p) => /count-note/.test(p.clas
   flagged.checked = true; flagged.fire("change");
   eq("only checked shows true rows", main.all("tbody")[0].all("tr").map((tr) => tr.children[0].textContent), ["x", "z"]);
   eq("exclude is rejected", Kit.validateBlock({ type: "table", columns: [{ key: "f", label: "F", type: "boolean" }], rows: [], toggles: [{ label: "x", column: "f", exclude: true }] }).map((e) => e[0]), ["toggles[0].exclude"]);
+  {
+    const r = (v, spec) => Kit.relativeText(v, Date.parse(spec), Date.parse(spec.slice(0, 10)));
+    eq("date-only vs spec calendar day", [r("2026-11-30", "2026-11-30T20:00:00-08:00"), r("2026-11-29", "2026-11-30T20:00:00-08:00"), r("2026-12-01", "2026-11-30T12:00:00Z"), r("2026-12-03", "2026-11-30T12:00:00Z"), r("2025-12-05", "2026-11-30T12:00:00Z")], ["today", "1 day", "in 1 day", "in 3 days", "1 yr"]);
+  }
   eq("relative text edge", ["2026-11-30T11:30:00Z", "2026-11-30T09:00:00Z", "2025-11-30T12:00:00Z", "2026-12-02T12:00:00Z"].map((v) => Kit.relativeText(v, Date.parse("2026-11-30T12:00:00Z"))), ["30 min", "3 h", "1 yr", "in 2 days"]);
 }
 
