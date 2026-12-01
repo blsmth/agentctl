@@ -555,3 +555,59 @@ func TestFilterAgentProcesses_Pi(t *testing.T) {
 		}
 	}
 }
+
+func TestReferencesPath(t *testing.T) {
+	tests := []struct {
+		name, cmd string
+		want      bool
+	}{
+		{"settings file under dir", "claude --settings /proj/.agentctl/settings/a.json", true},
+		{"dir at end", "claude --add-dir /proj/.agentctl/settings", true},
+		{"after equals", "claude --settings=/proj/.agentctl/settings/a.json", true},
+		{"quoted", `claude --settings "/proj/.agentctl/settings/a.json"`, true},
+		{"nested project with same tail", "claude --settings /work/proj/.agentctl/settings/a.json", false},
+		{"sibling dir with longer name", "claude --settings /proj/.agentctl/settings-old/a.json", false},
+		{"later whole occurrence counts", "claude --x /work/proj/.agentctl/settings/a --settings /proj/.agentctl/settings/b.json", true},
+		{"absent", "claude --agent x", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := referencesPath(tt.cmd, ourSettings); got != tt.want {
+				t.Errorf("referencesPath(%q) = %v, want %v", tt.cmd, got, tt.want)
+			}
+		})
+	}
+}
+
+// TestReapOrphansUnderServer_ScopedToKilledProject is the hub's "kill
+// project" case: one tmux server hosts the hub, the killed project and
+// another project. After the killed project's session is gone, only its own
+// detached agents are signaled: the other project's agents (live or orphaned,
+// even when its path ends like ours) and the hub are left alone.
+func TestReapOrphansUnderServer_ScopedToKilledProject(t *testing.T) {
+	src := fakeSources{
+		procs: []ProcessInfo{
+			{PID: 1, PPID: 0, Cmd: "/sbin/launchd"},
+			{PID: serverPID, PPID: 1, Cmd: "tmux new-session -d -s agentctl-proj"},
+			// Hub pane: agentctl hub-view, live.
+			{PID: 100, PPID: serverPID, Cmd: "-zsh"},
+			{PID: 101, PPID: 100, Cmd: "agentctl hub-view"},
+			// Killed project: its pane is gone, the agent lingers.
+			{PID: 200, PPID: serverPID, Cmd: "-zsh"},
+			{PID: 201, PPID: 200, Cmd: ourClaude()},
+			// Other project, live pane.
+			{PID: 300, PPID: serverPID, Cmd: "-zsh"},
+			{PID: 301, PPID: 300, Cmd: "claude --settings /work/proj/.agentctl/settings/a.json"},
+			// Other projects' orphans whose paths contain ours as a substring.
+			{PID: 400, PPID: serverPID, Cmd: "claude --settings /work/proj/.agentctl/settings/a.json"},
+			{PID: 401, PPID: serverPID, Cmd: "claude --settings /proj/.agentctl/settings-old/a.json"},
+		},
+		panes:     []int{100, 300},
+		serverPID: serverPID,
+	}
+	src.install(t)
+	n := ReapOrphansUnderServer(serverPID, ourSettings)
+	if n != 1 || !reflect.DeepEqual(src.signaled, []int{201}) {
+		t.Errorf("reaped %d, signaled %v; want only 201", n, src.signaled)
+	}
+}

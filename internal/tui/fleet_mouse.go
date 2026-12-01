@@ -24,9 +24,9 @@ const (
 	fleetClickNewCron                             // armed selector's "cron": new schedule in the project
 	fleetClickClose                               // row's "✕" button: arm / confirm close
 	fleetClickMenu                                // right click: open the context menu
+	fleetClickProjPanel                           // right click on a project header: open the project panel
 	fleetClickRename                              // double click on a row's title: open the rename editor
 	fleetClickFold                                // header's project name: fold / unfold the group
-	fleetClickSweep                               // header's "sweep" button: preview a sweep of the group
 	fleetClickCollapse                            // a parent row's ▾/▸ marker: collapse / expand its sub-agents
 	fleetClickNewSched                            // a "+ new schedule" line: open the new-schedule form
 	fleetClickTabSessions                         // header's Sessions tab
@@ -145,8 +145,9 @@ func (m FleetModel) clickDecision(x, y int) (idx int, action fleetClickAction) {
 }
 
 // buttonDecision resolves a click with the given button. Right click on a row
-// that has sub-agents (anywhere but its ✕) toggles its collapse, anywhere else
-// on a row or header it opens the context menu; left click on a header's "+ new" or a
+// that has sub-agents (anywhere but its ✕) toggles its collapse, on a project
+// header it opens the project panel, anywhere else on a row it opens the
+// context menu; left click on a header's "+ new" or a
 // row's "✕" triggers that button, anything else on a line just selects it.
 func (m FleetModel) buttonDecision(x, y int, button tea.MouseButton) (idx int, action fleetClickAction) {
 	idx, sub, ok := m.lineAtSub(x, y)
@@ -159,7 +160,10 @@ func (m FleetModel) buttonDecision(x, y int, button tea.MouseButton) (idx int, a
 		if (l.kind == fleetLineRow && m.lineCollapsible(idx) && !(sub == 0 && m.onCloseButton(x))) || l.kind == fleetLineSchedHead {
 			return idx, fleetClickCollapse
 		}
-		if l.kind == fleetLineRow || l.kind == fleetLineHeader || l.kind == fleetLineClosed || l.kind == fleetLineSchedule {
+		if l.kind == fleetLineHeader {
+			return idx, fleetClickProjPanel
+		}
+		if l.kind == fleetLineRow || l.kind == fleetLineClosed || l.kind == fleetLineSchedule {
 			return idx, fleetClickMenu
 		}
 		return idx, fleetClickIgnore
@@ -182,9 +186,6 @@ func (m FleetModel) buttonDecision(x, y int, button tea.MouseButton) (idx int, a
 			} else if m.onNewButton(l.group, x) {
 				return idx, fleetClickNew
 			}
-		}
-		if m.onSweepButton(l.group, x) {
-			return idx, fleetClickSweep
 		}
 		if _, ok := m.headerCountAt(l.group, x); ok {
 			return idx, fleetClickCount
@@ -314,9 +315,7 @@ func (m FleetModel) handleClickBody(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 	if action != fleetClickNewShell && action != fleetClickNewAgent && action != fleetClickNewCron {
 		m.cancelNew() // any other click dismisses the selector
 	}
-	if action != fleetClickSweep {
-		m.cancelSweep() // any other click cancels an armed sweep
-	}
+	m.cancelSweep() // any click cancels an armed sweep
 	switch action {
 	case fleetClickSelect:
 		m.closeMenu()
@@ -352,13 +351,6 @@ func (m FleetModel) handleClickBody(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 		m.startClose(idx)
 		show := m.maybeShowCmd()
 		return m, show
-	case fleetClickSweep:
-		m.closeMenu()
-		if m.sweepArmedFor(m.lines[idx].group) || m.sweepBusy != "" {
-			return m, nil // a repeat click neither confirms nor starts a second sweep
-		}
-		m.selectLine(idx)
-		return m, m.startSweep(idx)
 	case fleetClickTabSessions, fleetClickTabSched, fleetClickTabArts, fleetClickTabClosed:
 		m.closeMenu()
 		m.selectLine(idx)
@@ -404,6 +396,9 @@ func (m FleetModel) handleClickBody(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 		m.openMenu(idx)
 		show := m.maybeShowCmd()
 		return m, show
+	case fleetClickProjPanel:
+		open := m.openProjPanel(idx, msg.X)
+		return m, tea.Batch(open, m.maybeShowCmd())
 	}
 	m.closeMenu()
 	return m, nil
@@ -474,7 +469,6 @@ const (
 	fleetHoverNewAgent                     // armed selector's "agent"
 	fleetHoverNewCron                      // armed selector's "cron"
 	fleetHoverFold                         // a group header's fold marker and project name
-	fleetHoverSweep                        // a group header's "sweep" button
 	fleetHoverHeader                       // a group header outside its buttons
 	fleetHoverCollapse                     // a parent row's ▾/▸ collapse marker
 	fleetHoverTabSessions                  // a group header's Sessions tab
@@ -518,9 +512,6 @@ func (m FleetModel) hoverAt(x, y int) fleetHover {
 				return fleetHover{line: idx, reg: fleetHoverNew}
 			}
 		}
-		if m.onSweepButton(l.group, x) {
-			return fleetHover{line: idx, reg: fleetHoverSweep}
-		}
 		if r := m.onHeaderTab(l.group, x); r != fleetHoverNone {
 			return fleetHover{line: idx, reg: r}
 		}
@@ -551,6 +542,16 @@ func (m FleetModel) hoverAt(x, y int) fleetHover {
 // move that lands on the same target changes nothing and returns a nil cmd.
 func (m FleetModel) handleMotion(msg tea.MouseMotionMsg) (tea.Model, tea.Cmd) {
 	m.hoverX, m.hoverY, m.hasPointer = msg.X, msg.Y, true
+	if m.projPanelOpen() {
+		// The panel owns the pointer: it highlights the item under it and
+		// the list beneath shows no hover.
+		m.hoverProjPanel(msg.X, msg.Y)
+		if m.hover != (fleetHover{}) {
+			m.hover = fleetHover{}
+			m.hideCard()
+		}
+		return m, nil
+	}
 	prev := m.hover
 	m.hover = m.hoverAt(msg.X, msg.Y)
 	if m.hover == prev {

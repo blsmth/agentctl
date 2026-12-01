@@ -193,7 +193,7 @@ func TestButtonDecision(t *testing.T) {
 		{"right click row on close col", closeX, 4, tea.MouseRight, 2, fleetClickMenu},
 		{"left click subheader", closeX, 3, tea.MouseLeft, 1, fleetClickIgnore},
 		{"right click subheader", 5, 3, tea.MouseRight, 1, fleetClickIgnore},
-		{"right click header", 5, 2, tea.MouseRight, 0, fleetClickMenu},
+		{"right click header opens the project panel", 5, 2, tea.MouseRight, 0, fleetClickProjPanel},
 		{"right click divider", 5, 7, tea.MouseRight, 4, fleetClickIgnore},
 		{"middle click", 5, 4, tea.MouseMiddle, -1, fleetClickIgnore},
 	}

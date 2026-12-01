@@ -1,0 +1,537 @@
+package tui
+
+import (
+	"errors"
+	"fmt"
+	"path/filepath"
+	"strings"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+
+	"github.com/blsmth/agentctl/internal/fleet"
+	"github.com/blsmth/agentctl/internal/pidfile"
+	"github.com/blsmth/agentctl/internal/reaper"
+	"github.com/blsmth/agentctl/internal/tmux"
+)
+
+// The project panel: a right click on a project header opens a small panel
+// anchored at the click, drawn like the "+ open" dropdown (fleet_panel.go).
+// It offers the header's project actions, one per line: new (arms the
+// shell | cron | agent selector), new cron, sweep, close (detach every client
+// attached to the project session; its agents keep running) and kill (end
+// the session and every process in it, after an inline y/n confirm whose
+// default is no). The hub's own session is never a target.
+
+const (
+	// fleetPPPanelW is the panel's preferred width including its border.
+	fleetPPPanelW = 42
+	// fleetPPMonitorPID is the pidfile name of a project's monitor.
+	fleetPPMonitorPID = "monitor.pid"
+)
+
+// fleetPPAction is what a project panel item does.
+type fleetPPAction int
+
+const (
+	ppActNew fleetPPAction = iota
+	ppActNewCron
+	ppActSweep
+	ppActDetach
+	ppActKill
+	ppActKillYes // confirm step: kill
+	ppActKillNo  // confirm step: back out
+)
+
+// fleetPPItem is one line of the panel: a label, a dim note right-aligned
+// beside it and the action it runs.
+type fleetPPItem struct {
+	label, note string
+	act         fleetPPAction
+}
+
+// fleetProjPanel is the open project panel. It targets its group by session
+// name, so a reload that moves the header never retargets it.
+type fleetProjPanel struct {
+	session string
+	// anchorX/headerY: the click column and the clicked header's screen row.
+	anchorX, headerY int
+	// hl is the highlighted item; confirm marks the kill confirmation step.
+	hl      int
+	confirm bool
+	fleetPanelAnim
+}
+
+// Footer hints while the panel is open.
+var (
+	fleetPPHints        = []fleetHint{{"↑↓", "pick"}, {"⏎", "run"}, {"esc", "close"}}
+	fleetPPConfirmHints = []fleetHint{{"y", "kill"}, {"n", "cancel"}}
+)
+
+// Seams so tests never touch tmux, pidfiles or processes.
+var (
+	projectServerPID   = reaper.ServerPID
+	projectStopMonitor = func(runtimeDir string) { pidfile.Kill(runtimeDir, fleetPPMonitorPID) }
+	projectSaveRestore = tmux.SaveRestoreIn
+	projectKillSession = tmux.KillProjectSession
+	projectReap        = reaper.ReapOrphansUnderServer
+	projectDetach      = tmux.DetachSessionClients
+)
+
+// ppDropTickMsg is one frame of the panel's slide-in; gen guards against
+// ticks of an earlier open.
+type ppDropTickMsg struct{ gen int }
+
+// ppDropTick schedules a frame; a seam so tests drive ticks by message.
+var ppDropTick = func(gen int) tea.Cmd {
+	return tea.Tick(fleetNsSlideEvery, func(time.Time) tea.Msg { return ppDropTickMsg{gen: gen} })
+}
+
+// fleetProjDetachedMsg reports a detach: n clients were attached.
+type fleetProjDetachedMsg struct {
+	project string
+	n       int
+	err     error
+}
+
+// fleetProjKilledMsg reports a project kill.
+type fleetProjKilledMsg struct {
+	project string
+	err     error
+}
+
+// projectCanDetach reports whether the hub may detach g's clients.
+func projectCanDetach(g fleet.Group) bool {
+	return g.Session != "" && g.Session != tmux.HubSessionName && !tmux.IsAnyViewerSession(g.Session)
+}
+
+// projectCanKill reports whether the hub may kill g's session: an agentctl
+// project session (the sweep target rules: a plain session name and an
+// absolute .agentctl runtime dir) that is not the hub or a viewer.
+func projectCanKill(g fleet.Group) bool {
+	return projectCanDetach(g) && groupCanSweep(g)
+}
+
+// groupAgentCount is how many agent (non-shell) windows g has.
+func groupAgentCount(g fleet.Group) int {
+	n := 0
+	for _, r := range g.Rows {
+		if !r.Shell {
+			n++
+		}
+	}
+	return n
+}
+
+// killProject stops g's monitor, saves its restore state, kills its session
+// and reaps the agent processes left behind, like `agentctl quit` does for
+// the current project. The server PID is captured before the kill: once the
+// session is gone it can no longer be resolved. The reap is scoped to g's
+// settings dir and spares anything under a live pane, so other projects on
+// the same tmux server and the hub are untouched.
+func killProject(g fleet.Group) error {
+	if !projectCanKill(g) {
+		return errors.New("not a project session")
+	}
+	// Stop the monitor first so it cannot observe the dying session and
+	// overwrite state.json with zero agents (see relaunch-prep).
+	projectStopMonitor(g.RuntimeDir)
+	projectSaveRestore(g.Session, g.RuntimeDir)
+	serverPID := projectServerPID(g.Session)
+	if err := projectKillSession(g.Session); err != nil {
+		return err
+	}
+	projectReap(serverPID, filepath.Join(g.RuntimeDir, "settings"))
+	return nil
+}
+
+func fleetKillProjectCmd(g fleet.Group, project string) tea.Cmd {
+	return func() tea.Msg {
+		return fleetProjKilledMsg{project: project, err: killProject(g)}
+	}
+}
+
+func fleetDetachProjectCmd(g fleet.Group, project string) tea.Cmd {
+	return func() tea.Msg {
+		n, err := projectDetach(g.Session)
+		return fleetProjDetachedMsg{project: project, n: n, err: err}
+	}
+}
+
+// ── State ────────────────────────────────────────────────────────────────────
+
+func (m FleetModel) projPanelOpen() bool { return m.projPanel != nil }
+
+// projPanelGroup is the panel's group, or nil once it is gone.
+func (m *FleetModel) projPanelGroup() *fleet.Group {
+	if m.projPanel == nil {
+		return nil
+	}
+	return m.groupForSession(m.projPanel.session)
+}
+
+// headerLineOf is the line index of session's header, or -1.
+func (m FleetModel) headerLineOf(session string) int {
+	for i, l := range m.lines {
+		if l.kind == fleetLineHeader && l.group.Session == session {
+			return i
+		}
+	}
+	return -1
+}
+
+// openProjPanel opens the panel for the header at line idx, anchored at the
+// click column x. Every other inline state closes first.
+func (m *FleetModel) openProjPanel(idx, x int) tea.Cmd {
+	m.closeMenu()
+	m.cancelRename()
+	m.cancelClose()
+	m.cancelNew()
+	m.cancelNewSession()
+	m.cancelSweep()
+	m.closeProjPanel()
+	if idx < 0 || idx >= len(m.lines) || m.lines[idx].kind != fleetLineHeader {
+		return nil
+	}
+	m.selectLine(idx)
+	g := m.groupForSession(m.lines[idx].group.Session)
+	if g == nil || len(m.projItems(*g, false)) == 0 {
+		return nil
+	}
+	y, ok := m.lineScreenY(idx)
+	if !ok {
+		y = m.fleetListTop()
+	}
+	m.projPanel = &fleetProjPanel{session: g.Session, anchorX: x, headerY: y}
+	m.ppAnimGen++
+	m.projPanel.startSlide()
+	return ppDropTick(m.ppAnimGen)
+}
+
+// closeProjPanel closes the panel (instantly); late slide ticks go stale.
+func (m *FleetModel) closeProjPanel() {
+	if m.projPanel != nil {
+		m.ppAnimGen++
+	}
+	m.projPanel = nil
+}
+
+// validateProjPanel closes the panel when its group is gone (after a reload,
+// a kill or a detach that ended the session).
+func (m *FleetModel) validateProjPanel() {
+	if m.projPanel == nil {
+		return
+	}
+	if g := m.projPanelGroup(); g == nil || m.headerLineOf(g.Session) < 0 {
+		m.closeProjPanel()
+		return
+	}
+	if n := len(m.projItemsNow()); m.projPanel.hl >= n {
+		m.projPanel.hl = max(n-1, 0)
+	}
+}
+
+// applyProjPanelTick advances the slide-in; stale ticks are ignored.
+func (m *FleetModel) applyProjPanelTick(msg ppDropTickMsg) tea.Cmd {
+	p := m.projPanel
+	if p == nil || msg.gen != m.ppAnimGen || !p.advanceSlide() {
+		return nil
+	}
+	return ppDropTick(msg.gen)
+}
+
+// projItems lists the panel's items for g: the item list, or the kill
+// confirmation's no / yes when confirm is set.
+func (m FleetModel) projItems(g fleet.Group, confirm bool) []fleetPPItem {
+	if confirm {
+		return []fleetPPItem{{label: "no", act: ppActKillNo}, {label: "yes, kill", act: ppActKillYes}}
+	}
+	var items []fleetPPItem
+	if groupCanLaunch(g) {
+		items = append(items,
+			fleetPPItem{label: "new", note: "shell | cron | agent", act: ppActNew},
+			fleetPPItem{label: "new cron", act: ppActNewCron})
+	}
+	if groupCanSweep(g) {
+		note := ""
+		if n := groupSweepable(g); n > 0 {
+			note = fmt.Sprintf("%d done", n)
+		}
+		items = append(items, fleetPPItem{label: fleetSweepLabel, note: note, act: ppActSweep})
+	}
+	if projectCanDetach(g) {
+		items = append(items, fleetPPItem{label: "close", note: "detach · agents keep running", act: ppActDetach})
+	}
+	if projectCanKill(g) {
+		items = append(items, fleetPPItem{label: "kill", note: "ends every agent", act: ppActKill})
+	}
+	return items
+}
+
+// projItemsNow is projItems for the open panel ("" when it has no group).
+func (m *FleetModel) projItemsNow() []fleetPPItem {
+	g := m.projPanelGroup()
+	if g == nil {
+		return nil
+	}
+	return m.projItems(*g, m.projPanel.confirm)
+}
+
+// projPanelHints are the footer hints while the panel is open.
+func (m FleetModel) projPanelHints() []fleetHint {
+	if m.projPanel.confirm {
+		return fleetPPConfirmHints
+	}
+	return fleetPPHints
+}
+
+// ── Actions ──────────────────────────────────────────────────────────────────
+
+// runProjItem runs the panel item act. Every item but kill (which only
+// switches to its confirmation) closes the panel.
+func (m *FleetModel) runProjItem(act fleetPPAction) tea.Cmd {
+	g := m.projPanelGroup()
+	if g == nil {
+		m.closeProjPanel()
+		return nil
+	}
+	switch act {
+	case ppActKill:
+		m.projPanel.confirm, m.projPanel.hl = true, 0 // default: no
+		return nil
+	case ppActKillNo:
+		m.projPanel.confirm = false
+		m.projPanel.hl = len(m.projItems(*g, false)) - 1 // back on kill
+		return nil
+	}
+	gv, project := *g, m.projectLabel(g.Session)
+	idx := m.headerLineOf(g.Session)
+	m.closeProjPanel()
+	switch act {
+	case ppActNew:
+		m.selectLine(idx)
+		m.armNew(idx)
+	case ppActNewCron:
+		return m.cronForGroup(m.groupForSession(gv.Session))
+	case ppActSweep:
+		m.selectLine(idx)
+		return m.startSweep(idx)
+	case ppActDetach:
+		m.jumpErr = ""
+		m.setProgress("detaching " + project + "…")
+		return fleetDetachProjectCmd(gv, project)
+	case ppActKillYes:
+		if !projectCanKill(gv) {
+			m.jumpErr = "cannot kill " + project
+			return nil
+		}
+		m.jumpErr = ""
+		m.setProgress("killing " + project + "…")
+		return fleetKillProjectCmd(gv, project)
+	}
+	return nil
+}
+
+// applyProjDetached reports a detach and reloads.
+func (m *FleetModel) applyProjDetached(msg fleetProjDetachedMsg) tea.Cmd {
+	m.clearInfo()
+	switch {
+	case msg.err != nil:
+		m.jumpErr = "close " + msg.project + ": " + msg.err.Error()
+	case msg.n == 0:
+		m.setSuccess("nothing attached to " + msg.project)
+	default:
+		m.setSuccess(fmt.Sprintf("detached %d client%s from %s (agents keep running)", msg.n, plural(msg.n), msg.project))
+	}
+	return fleetLoadCmd()
+}
+
+// applyProjKilled reports a kill and reloads; the group drops out then.
+func (m *FleetModel) applyProjKilled(msg fleetProjKilledMsg) tea.Cmd {
+	m.clearInfo()
+	if msg.err != nil {
+		m.jumpErr = "kill " + msg.project + ": " + msg.err.Error()
+	} else {
+		m.setSuccess("killed " + msg.project)
+	}
+	return fleetLoadCmd()
+}
+
+// handleProjPanelKey owns every key while the panel is open.
+func (m *FleetModel) handleProjPanelKey(key string) tea.Cmd {
+	p := m.projPanel
+	items := m.projItemsNow()
+	if len(items) == 0 {
+		m.closeProjPanel()
+		return nil
+	}
+	switch key {
+	case "up", "k":
+		p.hl = max(p.hl-1, 0)
+	case "down", "j":
+		p.hl = min(p.hl+1, len(items)-1)
+	case "enter", " ", "space":
+		return m.runProjItem(items[min(p.hl, len(items)-1)].act)
+	case "y", "Y":
+		if p.confirm {
+			return m.runProjItem(ppActKillYes)
+		}
+	case "n", "N":
+		if p.confirm {
+			return m.runProjItem(ppActKillNo)
+		}
+	case "esc":
+		if p.confirm {
+			return m.runProjItem(ppActKillNo)
+		}
+		m.closeProjPanel()
+	case "q":
+		m.closeProjPanel()
+	case "ctrl+c":
+		m.quitting = true
+		return tea.Quit
+	}
+	return nil
+}
+
+// ── Layout and drawing ──────────────────────────────────────────────────────
+
+// projPanelRows renders the panel's inner rows (padded to iw): the project
+// name, then the items, or the kill question and no / yes.
+func (m FleetModel) projPanelRows(iw int) []string {
+	p := m.projPanel
+	g := m.groupForSession(p.session)
+	if g == nil {
+		return nil
+	}
+	project := m.projectLabel(g.Session)
+	rows := []string{fleetDimStyle.Render(padToWidth(truncateToWidth(project, iw), iw))}
+	if p.confirm {
+		n := groupAgentCount(*g)
+		q := fmt.Sprintf("kill %s: %d agent%s running?", project, n, plural(n))
+		rows = append(rows, fleetErrStyle.Render(padToWidth(truncateToWidth(q, iw), iw)))
+	}
+	for i, it := range m.projItems(*g, p.confirm) {
+		rows = append(rows, ppItemRow(it, iw, i == p.hl))
+	}
+	return rows
+}
+
+// ppItemRow renders one item: the label, and its note right-aligned when it
+// fits (dropped on narrow panels).
+func ppItemRow(it fleetPPItem, iw int, hl bool) string {
+	label := truncateToWidth(it.label, iw)
+	text := label
+	if it.note != "" {
+		if gap := iw - lipgloss.Width(label) - lipgloss.Width(it.note); gap >= 2 {
+			text = label + strings.Repeat(" ", gap) + it.note
+		}
+	}
+	text = padToWidth(text, iw)
+	if hl {
+		return fleetBlockedStyle.Reverse(true).Render(text)
+	}
+	st := lipgloss.NewStyle()
+	if it.act == ppActKill || it.act == ppActKillYes {
+		st = fleetErrStyle
+	}
+	if it.note == "" || text == padToWidth(label, iw) {
+		return st.Render(text)
+	}
+	return st.Render(label) + fleetDimStyle.Render(text[len(label):])
+}
+
+// ppFirstItemRow is the panel row (0 = top border) of the first item.
+func (p *fleetProjPanel) ppFirstItemRow() int {
+	r := 2 // top border, project name
+	if p.confirm {
+		r++ // the kill question
+	}
+	return r
+}
+
+// projPanelLines renders the whole panel, border included.
+func (m FleetModel) projPanelLines() []string {
+	cw := m.contentWidth()
+	iw := max(fleetPanelWidth(cw, fleetPPPanelW)-fleetNsChrome, 1)
+	return fleetPanelBox(m.projPanelRows(iw))
+}
+
+// projPanelRect places the panel: below the clicked header at the click
+// column, clamped to the content width; above the header when it does not
+// fit below; pinned to the list bottom when it fits neither way. The slide-in
+// and the list bottom bound the visible height.
+func (m FleetModel) projPanelRect(full int) fleetPanelRect {
+	p := m.projPanel
+	cw := m.contentWidth()
+	w := fleetPanelWidth(cw, fleetPPPanelW)
+	x := max(min(p.anchorX, cw-w), 0)
+	top := fleetNsPanelTop
+	bottom := m.fleetListTop() + m.fleetListRows() // first row past the list
+	y := p.headerY + 1
+	switch {
+	case y+full <= bottom:
+	case p.headerY-full >= top:
+		y = p.headerY - full
+	default:
+		y = max(bottom-full, top)
+	}
+	h := max(min(p.slideRows(full), bottom-y), 0)
+	return fleetPanelRect{x: x, y: y, w: w, h: h}
+}
+
+// withProjPanel draws the panel over the rendered hub.
+func (m FleetModel) withProjPanel(out string) string {
+	if !m.projPanelOpen() || m.groupForSession(m.projPanel.session) == nil {
+		return out
+	}
+	lines := m.projPanelLines()
+	return m.withPanel(out, lines, m.projPanelRect(len(lines)))
+}
+
+// projItemAt maps a screen cell to the panel item drawn there, or -1.
+func (m FleetModel) projItemAt(x, y int) int {
+	if !m.projPanelOpen() || m.groupForSession(m.projPanel.session) == nil {
+		return -1
+	}
+	r := m.projPanelRect(len(m.projPanelLines()))
+	if !r.contains(x, y) {
+		return -1
+	}
+	i := y - r.y - m.projPanel.ppFirstItemRow()
+	if i < 0 || i >= len(m.projItemsNow()) {
+		return -1
+	}
+	return i
+}
+
+// clickProjPanel handles a click while the panel is open. A left click on an
+// item runs it; any other click inside does nothing; a click outside closes
+// the panel and is swallowed.
+func (m *FleetModel) clickProjPanel(x, y int, left bool) tea.Cmd {
+	if m.groupForSession(m.projPanel.session) == nil {
+		m.closeProjPanel()
+		return nil
+	}
+	r := m.projPanelRect(len(m.projPanelLines()))
+	if !r.contains(x, y) {
+		m.closeProjPanel()
+		return nil
+	}
+	if !left {
+		return nil
+	}
+	if i := m.projItemAt(x, y); i >= 0 {
+		m.projPanel.hl = i
+		return m.runProjItem(m.projItemsNow()[i].act)
+	}
+	return nil
+}
+
+// hoverProjPanel highlights the item under the pointer.
+func (m *FleetModel) hoverProjPanel(x, y int) {
+	if i := m.projItemAt(x, y); i >= 0 {
+		m.projPanel.hl = i
+	}
+}

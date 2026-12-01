@@ -10,10 +10,9 @@ import (
 
 	"github.com/blsmth/agentctl/internal/fleet"
 	"github.com/blsmth/agentctl/internal/sweeprun"
-	"github.com/blsmth/agentctl/internal/theme"
 )
 
-// fleetSweepLabel is the group header's sweep button.
+// fleetSweepLabel is the project panel's sweep item.
 const fleetSweepLabel = "sweep"
 
 // fleetSweepKey sweeps the selected group.
@@ -53,31 +52,6 @@ func fleetSweepCmd(t sweeprun.Target, dryRun bool) tea.Cmd {
 	}
 }
 
-// fleetSweepNudge is the sweepable count at which the button stops being dim.
-const fleetSweepNudge = 5
-
-// sweepButtonStyle styles g's sweep button: highlighted while its preview is
-// running, armed or applying, accented under the pointer, dim otherwise.
-func (m FleetModel) sweepButtonStyle(g fleet.Group, hover fleetHoverRegion) lipgloss.Style {
-	switch {
-	case m.sweepBusy == g.Session || m.sweepArmedFor(g):
-		return fleetBlockedStyle
-	case hover == fleetHoverSweep:
-		return fleetNewHoverStyle
-	case groupSweepable(g) >= fleetSweepNudge:
-		// A pile of finished sessions is worth noticing.
-		return lipgloss.NewStyle().Foreground(lipgloss.Color(theme.Current().Text))
-	}
-	return fleetDimStyle
-}
-
-// onSweepButton reports whether column x hits group g's sweep button (one
-// column of slack on the left; the right edge belongs to "+ new").
-func (m FleetModel) onSweepButton(g fleet.Group, x int) bool {
-	span := m.headerSweepSpan(g, m.listColWidth())
-	return span[1] > 0 && x >= span[0]-1 && x < span[1]
-}
-
 // headerCountAt reports which state filter the count slot of g's header under
 // column x selects; blank slots are not targets.
 func (m FleetModel) headerCountAt(g fleet.Group, x int) (fleetFilter, bool) {
@@ -90,11 +64,6 @@ func (m FleetModel) headerCountAt(g fleet.Group, x int) (fleetFilter, bool) {
 }
 
 func (m FleetModel) sweepArmed() bool { return m.sweepSession != "" }
-
-// sweepArmedFor reports whether g's sweep confirmation is showing.
-func (m FleetModel) sweepArmedFor(g fleet.Group) bool {
-	return m.sweepArmed() && g.Session == m.sweepSession
-}
 
 func (m *FleetModel) cancelSweep() {
 	m.sweepSession, m.sweepLine, m.sweepPlan = "", 0, sweeprun.Report{}

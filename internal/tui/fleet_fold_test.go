@@ -592,10 +592,9 @@ func TestHeaderNewGap(t *testing.T) {
 		if !ok {
 			t.Fatalf("w=%d: selected header %q lacks %q", w, hdr, fleetNewLabel)
 		}
-		// The sweep button sits between them: counts, two spaces, "sweep N", two spaces.
-		sweep := sweepLabel(groupSweepable(m.groups[1]))
-		if !strings.HasSuffix(before, "○ 1  "+sweep+"  ") || strings.HasSuffix(before, "○ 1   "+sweep+"  ") {
-			t.Errorf("w=%d: want exactly two spaces between the counts and %q: %q", w, sweep, hdr)
+		// Counts, then exactly two spaces, then "+ new" (no sweep button).
+		if !strings.HasSuffix(before, "○ 1  ") || strings.HasSuffix(before, "○ 1   ") {
+			t.Errorf("w=%d: want exactly two spaces between the counts and %q: %q", w, fleetNewLabel, hdr)
 		}
 		if plain := strings.TrimRight(ansi.Strip(m.renderGroupHeader(m.groups[1], false, w)), " "); strings.Contains(plain, fleetNewLabel) {
 			t.Errorf("w=%d: unselected header shows %q: %q", w, fleetNewLabel, plain)
