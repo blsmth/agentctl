@@ -20,7 +20,7 @@ agentctl is built by Claude Code sessions that agentctl itself dispatches. Each 
 
 ## Pipeline
 
-Every change runs in this order. The lead does not skip steps; the only shortcut is the lead's own true one-liners.
+Every change runs in this order. The lead does not skip steps other than the optional QA step; the only other shortcut is the lead's own true one-liners.
 
 1. **Triage** (`brandon`). Ticket only for multi-PR work Brendan must review first (spec in the context store as `ticket-<N>-spec`); everything else is an ad-hoc dispatch.
 2. **Build** (`go-engineer`). The prompt names files, behavior, edge cases and tests. Engineers never write `docs/specs/`; the lead archives specs.
@@ -28,7 +28,7 @@ Every change runs in this order. The lead does not skip steps; the only shortcut
 4. **UI check** (`ux-designer`). Only when the PR changes something a person sees in the hub, chrome bar, popups, HUD, statusline or phone. Feeds back through the reviewer before the verdict.
 5. **Merge** (`brandon`). On `MERGE` / `MERGE-WITH-FOLLOWUPS` whose `Head:` is still the PR head with `CI: green` and `Mergeable: yes` (the reviewer waited for CI; re-run `gh pr checks` only if a push happened after the verdict, or when no review was used: workers claim green early). Follow-ups go to the lead's notes or a new dispatch.
 6. **Install** (`brandon`). `git pull origin main` in the main checkout, then `just install`. Never `just upgrade` / `just restart` without asking Brendan.
-7. **QA** (`qa`). For any user-visible change. `BROKEN` → a fix dispatch to the original engineer; live-only checks it could not do go to Brendan as one-minute steps.
+7. **QA** (`qa`). Optional; the lead decides per PR. Run it when the change depends on live state that tests and the UI check's demo captures cannot reach (tmux, hooks, dispatch and approvals, serve and the phone, real ledgers or config, install and hot reload, mouse input). Skip it when review and the UI check already exercised the behavior, such as hub rendering verified in the demo harness. The lead says which it chose and why. `BROKEN` → a fix dispatch to the original engineer; live-only checks it could not do go to Brendan as one-minute steps.
 
 Human gates: Brendan approves every non-review dispatch in the popup, reviews plans for ticketed work, and answers `NEEDS-BRENDAN` verdicts.
 
