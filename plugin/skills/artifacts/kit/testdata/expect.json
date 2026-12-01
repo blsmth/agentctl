@@ -111,5 +111,21 @@
   "table-badge-missing-text": {"path": "blocks[0].rows[0].a[0].text"},
   "table-badge-object-in-tags": {"path": "blocks[0].rows[0].a"},
   "table-relative-without-date": {"path": "blocks[0].columns[0].relative"},
-  "table-relative-on-text": {"path": "blocks[0].columns[0].relative"}
+  "table-relative-on-text": {"path": "blocks[0].columns[0].relative"},
+  "kpi-bad-tone": {"path": "blocks[0].items[0].tone"},
+  "list-missing-items": {"path": "blocks[0].items"},
+  "list-item-missing-text": {"path": "blocks[0].items[0].text"},
+  "list-item-bad-tone": {"path": "blocks[0].items[0].tone"},
+  "list-item-bad-link": {"path": "blocks[0].items[0].note"},
+  "list-empty-not-string": {"path": "blocks[0].empty"},
+  "list-unknown-field": {"path": "blocks[0].bogus"},
+  "count-without-title": {"path": "blocks[0].count"},
+  "count-not-bool": {"path": "blocks[0].count"},
+  "count-on-chart": {"path": "blocks[0].count"},
+  "tab-single-label": {"path": "blocks[0].tab"},
+  "tab-lone-block-after-text": {"path": "blocks[1].tab"},
+  "tab-with-collapsed": {"path": "blocks[0].tab"},
+  "tab-with-span-half": {"path": "blocks[0].tab"},
+  "tab-empty": {"path": "blocks[0].tab"},
+  "tab-not-string": {"path": "blocks[0].tab"}
 }

@@ -45,7 +45,7 @@ func TestUnknownFieldListsAllowed(t *testing.T) {
 	}
 	all := strings.Join(got, "\n")
 	for _, want := range []string{
-		`blocks[0].bogus: unknown field (allowed: title, text, attribution, span, collapsed)`,
+		`blocks[0].bogus: unknown field (allowed: title, text, attribution, span, collapsed, tab)`,
 		`nope: unknown field (allowed: kind, title, summary,`,
 	} {
 		if !strings.Contains(all, want) {

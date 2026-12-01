@@ -1,0 +1,15 @@
+{
+ "kind": "comparison",
+ "title": "T",
+ "blocks": [
+  {
+   "type": "list",
+   "items": [
+    {
+     "text": "a",
+     "tone": "neutral"
+    }
+   ]
+  }
+ ]
+}

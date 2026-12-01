@@ -1,5 +1,7 @@
 package artifactkit
 
+import "slices"
+
 // The schema mirrors kit.js SCHEMA and plugin/skills/artifacts/kit/SPEC.md.
 // A change to one needs the same change in the others; the shared fixtures in
 // kit/testdata keep them honest.
@@ -29,6 +31,8 @@ type field struct {
 	nul  bool // null means "unknown" and is allowed
 	enum []string
 	of   []field
+	// emptyOK lets a required array be empty (a list block's items).
+	emptyOK bool
 	// inline marks a string that supports **bold**, `code` and [label](url).
 	inline bool
 	// reqWith names the sibling that makes this field required (checked in
@@ -62,13 +66,19 @@ var topSchema = []field{
 }
 
 // blockOrder is the closed set of block types, in SPEC.md order.
-var blockOrder = []string{"summary", "kpis", "progress", "chart", "table", "text", "mermaid", "comparison", "timeline", "image", "code", "steps", "checklist", "risks", "facts", "quote", "html", "sources"}
+var blockOrder = []string{"summary", "list", "kpis", "progress", "chart", "table", "text", "mermaid", "comparison", "timeline", "image", "code", "steps", "checklist", "risks", "facts", "quote", "html", "sources"}
 
 var blockSchemas = map[string][]field{
 	"summary": {
 		{name: "title", t: tStr},
 		{name: "items", t: tArr, req: true, of: []field{
 			{name: "tone", t: tEnum, enum: tones}, {name: "title", t: tStr}, {name: "text", t: tStr, req: true, inline: true}}},
+	},
+	"list": {
+		{name: "title", t: tStr},
+		{name: "items", t: tArr, req: true, emptyOK: true, of: []field{
+			{name: "text", t: tStr, req: true, inline: true}, {name: "note", t: tStr, inline: true}, {name: "tone", t: tEnum, enum: tones}}},
+		{name: "empty", t: tStr},
 	},
 	"kpis": {
 		{name: "title", t: tStr},
@@ -79,6 +89,7 @@ var blockSchemas = map[string][]field{
 			{name: "currency", t: tCur},
 			{name: "delta", t: tStrNum},
 			{name: "trend", t: tEnum, enum: []string{"good", "bad", "neutral"}},
+			{name: "tone", t: tEnum, enum: tones},
 			{name: "note", t: tStr},
 			{name: "spark", t: tNums},
 			{name: "breakdown", t: tArr, of: []field{
@@ -186,10 +197,18 @@ var blockSchemas = map[string][]field{
 var commonFields = []field{
 	{name: "span", t: tEnum, enum: spans},
 	{name: "collapsed", t: tBool},
+	{name: "tab", t: tStr},
 }
+
+// countTypes are the blocks that can show a "(N)" after their title.
+var countTypes = []string{"list", "summary", "checklist", "table"}
 
 func init() {
 	for typ, fs := range blockSchemas {
-		blockSchemas[typ] = append(fs[:len(fs):len(fs)], commonFields...)
+		fs = append(fs[:len(fs):len(fs)], commonFields...)
+		if slices.Contains(countTypes, typ) {
+			fs = append(fs, field{name: "count", t: tBool})
+		}
+		blockSchemas[typ] = fs
 	}
 }

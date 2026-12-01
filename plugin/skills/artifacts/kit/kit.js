@@ -148,12 +148,17 @@
       items: S({ t: "arr", req: 1, of: {
         tone: { t: "enum", v: TONES }, title: { t: "str" }, text: { t: "str", req: 1, inl: 1 } } })
     },
+    list: {
+      title: S({ t: "str" }),
+      items: S({ t: "arr", req: 1, empty: 1, of: { text: { t: "str", req: 1, inl: 1 }, note: { t: "str", inl: 1 }, tone: { t: "enum", v: TONES } } }),
+      empty: S({ t: "str" })
+    },
     kpis: {
       title: S({ t: "str" }),
       items: S({ t: "arr", req: 1, of: {
         label: { t: "str", req: 1 }, value: { t: "strnum", req: 1, nul: 1 },
         format: { t: "enum", v: ["number", "percent", "currency", "duration", "text"] }, currency: { t: "cur" },
-        delta: { t: "strnum" }, trend: { t: "enum", v: ["good", "bad", "neutral"] }, note: { t: "str" },
+        delta: { t: "strnum" }, trend: { t: "enum", v: ["good", "bad", "neutral"] }, tone: { t: "enum", v: TONES }, note: { t: "str" },
         spark: { t: "nums" },
         breakdown: { t: "arr", of: { label: { t: "str", req: 1 }, value: { t: "strnum", req: 1, nul: 1 } } } } })
     },
@@ -235,8 +240,13 @@
     }
   };
   // accepted on every block: span sits it beside a neighbour, collapsed folds it under its title
-  var COMMON = { span: { t: "enum", v: ["full", "half"] }, collapsed: { t: "bool" } };
-  Object.keys(SCHEMA).forEach(function (k) { Object.keys(COMMON).forEach(function (f) { SCHEMA[k][f] = COMMON[f]; }); });
+  // tab puts it in a tab strip with its neighbouring tabbed blocks; count shows "(N)" after the title
+  var COMMON = { span: { t: "enum", v: ["full", "half"] }, collapsed: { t: "bool" }, tab: { t: "str" } };
+  var COUNTED = ["list", "summary", "checklist", "table"];
+  Object.keys(SCHEMA).forEach(function (k) {
+    Object.keys(COMMON).forEach(function (f) { SCHEMA[k][f] = COMMON[f]; });
+    if (COUNTED.indexOf(k) >= 0) SCHEMA[k].count = { t: "bool" };
+  });
   var TOP = {
     kind: { t: "enum", req: 1, v: ["report", "dashboard", "comparison", "diagram"] },
     title: { t: "str", req: 1 }, summary: { t: "str" }, date: { t: "isodate" }, author: { t: "str" }, scope: { t: "str" },
@@ -374,7 +384,7 @@
         break;
       case "arr":
         if (!Array.isArray(val)) { errs.push([path, "expected an array"]); break; }
-        if (s.req && val.length === 0) errs.push([path, "must not be empty"]);
+        if (s.req && !s.empty && val.length === 0) errs.push([path, "must not be empty"]);
         if (s.of) for (i = 0; i < val.length; i++) checkObj(val[i], s.of, path + "[" + i + "]", errs);
         break;
     }
@@ -530,14 +540,36 @@
     Object.keys(schema).forEach(function (k) { check(b[k], schema[k], k, errs); });
     if (b.collapsed === true && (typeof b.title !== "string" || b.title.trim() === ""))
       errs.push(["collapsed", "needs a title: the title is the line left showing when the block is closed"]);
+    if (b.count === true && (typeof b.title !== "string" || b.title.trim() === ""))
+      errs.push(["count", "needs a title: the count is shown after it"]);
+    if (typeof b.tab === "string") {
+      if (b.tab.trim() === "") errs.push(["tab", "must not be empty"]);
+      else if (b.collapsed === true) errs.push(["tab", "a tabbed block cannot also be collapsed"]);
+      else if (b.span === "half") errs.push(["tab", "a tabbed block cannot also be span: half"]);
+    }
     if (!errs.length && POST[b.type]) POST[b.type](b, errs);
     return errs;
+  }
+  // runs of consecutive blocks that carry a tab label: [{start, end, labels (distinct, first-seen order)}]
+  function tabRuns(blocks) {
+    var runs = [], cur = null;
+    blocks.forEach(function (b, i) {
+      var t = isObj(b) && typeof b.tab === "string" && b.tab.trim() !== "" ? b.tab : null;
+      if (t === null) { cur = null; return; }
+      if (!cur) { cur = { start: i, end: i, labels: [] }; runs.push(cur); }
+      cur.end = i;
+      if (cur.labels.indexOf(t) < 0) cur.labels.push(t);
+    });
+    return runs;
   }
   function validateSpec(spec) {
     var errs = [];
     if (!isObj(spec)) return [["spec", "must be a JSON object"]];
     Object.keys(spec).forEach(function (k) { if (!TOP[k]) errs.push([k, "unknown field"]); });
     Object.keys(TOP).forEach(function (k) { check(spec[k], TOP[k], k, errs); });
+    if (Array.isArray(spec.blocks)) tabRuns(spec.blocks).forEach(function (r) {
+      if (r.labels.length < 2) errs.push(["blocks[" + r.start + "].tab", "a run of tabbed blocks needs at least 2 distinct tab labels (give the neighbouring blocks another tab, or drop tab)"]);
+    });
     if (spec.date === undefined && Array.isArray(spec.blocks)) spec.blocks.forEach(function (b, i) {
       if (isObj(b) && Array.isArray(b.columns)) b.columns.forEach(function (c, j) {
         if (isObj(c) && c.relative === true)
@@ -622,11 +654,38 @@
     return s;
   }
 
+  // "(N)" after the block title; returns the span so a table can keep it current
+  function titleCount(s, b, n) {
+    if (b.count !== true) return null;
+    var head = s.children[0]; // section() puts the h2 first, and count needs a title
+    if (!head) return null;
+    var c = h("span", "count", "(" + n + ")");
+    head.append(doc.createTextNode(" "), c);
+    return c;
+  }
+
   // ---- block renderers ----
   var R = {};
 
+  R.list = function (b) {
+    var s = section(b, "list");
+    titleCount(s, b, b.items.length);
+    if (!b.items.length) { s.append(h("p", "muted list-empty", b.empty || "Nothing here.")); return s; }
+    var ul = h("ul", "items");
+    b.items.forEach(function (it) {
+      var li = h("li", it.tone ? "tone-" + it.tone : "");
+      li.append(inl(h("div", "text"), it.text));
+      if (it.tone && it.tone !== "info") li.append(h("span", "sr", " (" + it.tone + ")"));
+      if (it.note) li.append(inl(h("div", "note"), it.note));
+      ul.append(li);
+    });
+    s.append(ul);
+    return s;
+  };
+
   R.summary = function (b) {
     var s = section(b, "summary"), g = h("div", "callouts");
+    titleCount(s, b, b.items.length);
     b.items.forEach(function (it) {
       var c = h("div", "card callout " + (it.tone || "info"));
       if (it.title) c.append(h("b", "", it.title));
@@ -648,7 +707,8 @@
       var type = k.format || "number";
       var c = h("div", "card kpi");
       c.append(h("div", "label", k.label));
-      var v = h("div", "value", fmt.by(type, k.value, k.currency));
+      var v = h("div", "value" + (k.tone ? " tone-" + k.tone : ""), fmt.by(type, k.value, k.currency));
+      if (k.tone && k.tone !== "info") v.append(h("span", "sr", " (" + k.tone + ")"));
       if (isNil(k.value)) v.classList.add("unknown");
       c.append(v);
       if (!isNil(k.delta)) {
@@ -972,12 +1032,14 @@
 
   R.table = function (b) {
     var s = section(b, "table");
+    var countEl = titleCount(s, b, b.rows.length);
     var note = h("p", "chart-note totals-note", "Totals exclude unknown values");
     note.hidden = true;
     var box = buildTable(b.columns, b.rows, {
       sortable: b.sortable, sortBy: b.sort_by, sortDir: b.sort_dir, totals: b.totals, totalsLabel: b.totals_label,
       filters: b.filters, search: b.search, toggles: b.toggles, rowTone: b.row_tone, now: state.now, nowDay: state.nowDay,
-      onTotals: function (skipped) { note.hidden = !skipped; }
+      onTotals: function (skipped) { note.hidden = !skipped; },
+      onCount: countEl ? function (n) { countEl.textContent = "(" + n + ")"; } : null
     });
     s.append(box);
     if (b.totals && b.totals.length) s.append(note);
@@ -1052,6 +1114,7 @@
   var CHECK_TONES = { done: "good", todo: "", blocked: "bad", skipped: "muted" };
   R.checklist = function (b) {
     var s = section(b, "checklist"), ul = h("ul", "checklist");
+    titleCount(s, b, b.items.length);
     b.items.forEach(function (it) {
       var st = it.status || "todo";
       var li = h("li", "st-" + st);
@@ -1486,12 +1549,62 @@
   // open when printing (render time with ?print=1, and beforeprint) so a PDF shows everything.
   function collapse(el, title) {
     var head = el.querySelector(":scope > h2");
+    var cnt = head && head.querySelector(".count");
     if (head) head.remove();
     var d = h("details", "block collapsible");
     d.open = isPrint();
-    d.append(h("summary", "", title), el);
+    var sm = h("summary", "", title);
+    if (cnt) sm.append(doc.createTextNode(" "), cnt);
+    d.append(sm, el);
     d.addEventListener("toggle", function () { state.resizers.forEach(function (f) { f(); }); });
     return d;
+  }
+  // One tab strip for a run of tabbed blocks: a tablist and one panel per distinct label (blocks sharing a
+  // label share a panel, in spec order). The first tab is active. Panels are hidden with the hidden attribute
+  // on screen; print CSS shows them all, each under its label as a heading.
+  function tabStrip(labels, items) {
+    var box = h("div", "tabs-block"), list = h("div", "tablist"), tabs = [], panels = [];
+    list.setAttribute("role", "tablist");
+    function select(n, focus) {
+      tabs.forEach(function (t, j) {
+        t.setAttribute("aria-selected", j === n ? "true" : "false");
+        t.tabIndex = j === n ? 0 : -1;
+        panels[j].hidden = j !== n;
+      });
+      if (focus && tabs[n].focus) tabs[n].focus();
+      state.resizers.forEach(function (f) { f(); });
+    }
+    labels.forEach(function (label, n) {
+      var t = h("button", "tab", label), p = h("div", "tabpanel");
+      t.type = "button";
+      t.setAttribute("role", "tab");
+      p.setAttribute("role", "tabpanel");
+      p.append(h("h2", "tab-label", label));
+      var mine = items.filter(function (it) { return it.label === label; });
+      // a lone block titled like its tab: the tab says it, so the h2 goes and its "(N)" moves onto the tab button
+      // (the table keeps updating the moved span); print still shows the .tab-label heading
+      var only = mine.length === 1 ? mine[0] : null, head = only && only.el.children ? only.el.children[0] : null;
+      if (head && only.title.trim() !== "" && only.title.trim().toLowerCase() === label.trim().toLowerCase() && head.className === "" && String(head.tagName || head.tag).toLowerCase() === "h2") {
+        for (var c = 0; c < head.children.length; c++) {
+          if (head.children[c].className === "count") { t.append(doc.createTextNode(" "), head.children[c]); break; }
+        }
+        only.el.removeChild(head);
+      }
+      mine.forEach(function (it) { p.append(it.el); });
+      t.addEventListener("click", function () { select(n, false); });
+      t.addEventListener("keydown", function (e) {
+        var to = e.key === "ArrowRight" ? (n + 1) % labels.length : e.key === "ArrowLeft" ? (n + labels.length - 1) % labels.length
+          : e.key === "Home" ? 0 : e.key === "End" ? labels.length - 1 : -1;
+        if (to < 0) return;
+        if (e.preventDefault) e.preventDefault();
+        select(to, true);
+      });
+      tabs.push(t); panels.push(p); list.append(t);
+    });
+    box.append(list);
+    panels.forEach(function (p) { box.append(p); });
+    select(0, false);
+    return box;
   }
   function setDetails(open) {
     var all = doc.querySelectorAll("details.collapsible");
@@ -1505,6 +1618,7 @@
     var main = doc.getElementById("kit-main") || doc.querySelector("main");
     if (!main) { main = doc.createElement("main"); doc.body.prepend(main); }
     main.replaceChildren();
+    main.className = ""; // set to "dashboard" below for kind: dashboard, the only thing the kind changes in the DOM
     state = { redraws: [], resizers: [], work: [] };
     var el = doc.getElementById("spec"), spec;
     if (!el) { main.append(errorCard("Spec missing", [["#spec", 'no <script type="application/json" id="spec"> element'] ])); return Promise.resolve(); }
@@ -1516,6 +1630,7 @@
     if (topErrs.length) main.append(errorCard("Spec problem", topErrs.map(function (e) { return [e[0], e[1]]; })));
     if (!isObj(spec) || typeof spec.title !== "string") return Promise.resolve();
     doc.title = spec.title;
+    if (spec.kind === "dashboard") main.className = "dashboard"; // CSS only: denser cards; no schema or structure change
     // relative columns measure from the spec's own date, never the viewer's clock
     if (typeof spec.date === "string" && !isNaN(Date.parse(spec.date))) { state.now = Date.parse(spec.date); state.nowDay = Date.parse(spec.date.slice(0, 10)); }
     main.append(header(spec));
@@ -1537,17 +1652,30 @@
       if (pending) { main.append(pending); pending = null; }
       main.append(el);
     }
+    // a run of tabbed blocks with 2+ distinct labels becomes one tab strip; fewer is a spec problem (reported
+    // above) and the blocks render untabbed
+    var run = null, runs = tabRuns(blocks).filter(function (r) { return r.labels.length >= 2; });
+    function flushRun() {
+      if (!run) return;
+      place(tabStrip(run.labels, run.items), false);
+      run = null;
+    }
     blocks.forEach(function (b, i) {
-      var errs = validateBlock(b);
+      var r = runs.filter(function (x) { return i >= x.start && i <= x.end; })[0];
+      var el, half = false, errs = validateBlock(b);
       if (errs.length) {
-        place(errorCard("Block " + i + (isObj(b) && typeof b.type === "string" ? " (" + b.type + ")" : ""),
-          errs.map(function (e) { return ["blocks[" + i + "]." + e[0], e[1]]; })), false);
-        return;
+        el = errorCard("Block " + i + (isObj(b) && typeof b.type === "string" ? " (" + b.type + ")" : ""),
+          errs.map(function (e) { return ["blocks[" + i + "]." + e[0], e[1]]; }));
+      } else {
+        if (b.type === "sources") hasSources = true;
+        try { el = b.collapsed ? collapse(R[b.type](b), b.title) : R[b.type](b); half = b.span === "half"; }
+        catch (e) { el = errorCard("Block " + i + " (" + b.type + ") failed to render", [["blocks[" + i + "]", String(e && e.message || e)]]); }
       }
-      if (b.type === "sources") hasSources = true;
-      try { place(b.collapsed ? collapse(R[b.type](b), b.title) : R[b.type](b), b.span === "half"); }
-      catch (e) { place(errorCard("Block " + i + " (" + b.type + ") failed to render", [["blocks[" + i + "]", String(e && e.message || e)]]), false); }
+      if (!r) { flushRun(); place(el, half); return; }
+      if (!run || run.r !== r) { flushRun(); run = { r: r, labels: r.labels, items: [] }; }
+      run.items.push({ label: b.tab, el: el, title: isObj(b) && typeof b.title === "string" ? b.title : "" });
     });
+    flushRun();
     if (pending) { main.append(pending); pending = null; }
     if (!hasSources && (spec.kind === "report" || spec.kind === "dashboard")) {
       var w = h("div", "card callout warn");

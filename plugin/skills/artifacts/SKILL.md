@@ -57,12 +57,13 @@ Generated from the schema (`agentctl artifact blocks` prints the same text); eve
 Spec = JSON object. Closed: unknown fields and block types are errors. `*` required, `a|b` enum, `[...]` array of objects, `T[]` array of T, `~` supports **bold** `code` [label](url).
 Types: str (default), num, bool, sn = str or number, cur = ISO code (USD), date = YYYY-MM-DD or RFC 3339 datetime, url = http(s), img = local path/https/data URI, nums = numbers or null, rows = objects of scalar cells keyed by column key. `?` after a type: null = unknown allowed.
 top: kind*:report|dashboard|comparison|diagram, title*, blocks*[], summary, date:date, author, scope, brand, client
-every block: type* (one of the names below), span:full|half, collapsed:bool
-summary: items*[text*:~, tone:info|good|warn|bad, title], title
-kpis: items*[label*, value*:sn?, format:number|percent|currency|duration|text, currency:cur, delta:sn, trend:good|bad|neutral, note, spark:nums, breakdown[label*, value*:sn?]], title
+every block: type* (one of the names below), span:full|half, collapsed:bool, tab
+summary: items*[text*:~, tone:info|good|warn|bad, title], title, count:bool
+list: items*[text*:~, note:~, tone:info|good|warn|bad], title, empty, count:bool
+kpis: items*[label*, value*:sn?, format:number|percent|currency|duration|text, currency:cur, delta:sn, trend:good|bad|neutral, tone:info|good|warn|bad, note, spark:nums, breakdown[label*, value*:sn?]], title
 progress: items*[label*, value*:num, max:num, format:number|currency|duration, currency:cur, tone:info|good|warn|bad, note], title
 chart: chart*:line|area|bar|stacked_bar|doughnut|scatter, series*[name*, values*:nums, x:nums], title, labels:str[], unit, x_label, y_label, note, excluded:str[], horizontal:bool, x_axis:date
-table: columns*[key*, label*, type:number|percent|currency|duration|date|datetime|text|status|boolean|badges|tags|link, currency:cur, hidden:bool, relative:bool], rows*:rows, title, totals:str[], totals_label, sortable:bool, sort_by, sort_dir:asc|desc, note, filters:str[], search:bool, toggles[label*, column*, default:bool, mode:only|include], row_tone
+table: columns*[key*, label*, type:number|percent|currency|duration|date|datetime|text|status|boolean|badges|tags|link, currency:cur, hidden:bool, relative:bool], rows*:rows, title, totals:str[], totals_label, sortable:bool, sort_by, sort_dir:asc|desc, note, filters:str[], search:bool, toggles[label*, column*, default:bool, mode:only|include], row_tone, count:bool
 text: text*:~, title
 mermaid: source*, title, caption
 comparison: options*[name*, description, pros:str[], cons:str[], effort, recommended:bool], title, recommendation:~
@@ -70,7 +71,7 @@ timeline: items*[date*, title*, text:~, tone:info|good|warn|bad], title
 image: title, src:img, alt(req with src), images[src*:img, alt*, caption], caption, width:full|wide|narrow
 code: code*, title, language, caption, line_numbers:bool
 steps: items*[title*, text:~, code, language], title
-checklist: items*[text*:~, status:done|todo|blocked|skipped, owner, due:date], title
+checklist: items*[text*:~, status:done|todo|blocked|skipped, owner, due:date], title, count:bool
 risks: items*[risk*, likelihood*:low|medium|high, impact*:low|medium|high, owner, mitigation, status], title
 facts: items*[label*, value*:sn?], title
 quote: text*, title, attribution
@@ -78,6 +79,10 @@ html: html*, title
 sources: items*[label*, url:url, note], title
 ```
 <!-- blocks:end -->
+
+## Dashboards
+
+A dashboard is a spec with `"kind": "dashboard"` built from the same blocks as any report: `kpis` with `tone`, `table` (filters, search, toggles, badges, link and relative-date columns), `list` for "needs you" and "what changed", `count: true` for panel counts, and `tab` to put consecutive blocks under tabs. The kind only adds a denser card style; no block needs it. Start from `${CLAUDE_PLUGIN_ROOT}/skills/artifacts/kit/examples/dashboard.json` and have a script generate the spec from your data. Refresh it daily with `agentctl artifact render spec.json --key <key> --pin --no-notify` (first run publishes, later runs add a revision). "Changed since last snapshot" is computed by your producer script (compare today's data with the last snapshot it saved) and written into a `list` block; the kit does no revision diffing. Set the spec's top-level `date` so relative columns ("3 days") read the same in every revision.
 
 ## Style guide
 

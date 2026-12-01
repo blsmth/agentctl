@@ -1,0 +1,18 @@
+{
+ "kind": "comparison",
+ "title": "T",
+ "blocks": [
+  {
+   "type": "text",
+   "title": "t",
+   "collapsed": true,
+   "tab": "A",
+   "text": "x"
+  },
+  {
+   "type": "text",
+   "tab": "B",
+   "text": "y"
+  }
+ ]
+}

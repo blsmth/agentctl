@@ -1,0 +1,629 @@
+{
+ "kind": "dashboard",
+ "title": "Platform status",
+ "summary": "CI is green except web; two merge requests have gone stale.",
+ "date": "2026-12-01T08:00:00Z",
+ "author": "status script",
+ "scope": "acme/platform",
+ "blocks": [
+  {
+   "type": "kpis",
+   "items": [
+    {
+     "label": "Open MRs",
+     "value": 5,
+     "tone": "info",
+     "note": "1 draft"
+    },
+    {
+     "label": "In progress",
+     "value": 3,
+     "tone": "warn",
+     "delta": "+1",
+     "trend": "neutral",
+     "note": "board items"
+    },
+    {
+     "label": "CI failing",
+     "value": 1,
+     "tone": "bad",
+     "note": "web"
+    },
+    {
+     "label": "Stale",
+     "value": 4,
+     "tone": "warn",
+     "note": "idle over 14 days"
+    },
+    {
+     "label": "Done this week",
+     "value": 6,
+     "tone": "good",
+     "delta": "+2",
+     "trend": "good",
+     "spark": [
+      2,
+      3,
+      1,
+      4,
+      6
+     ]
+    }
+   ]
+  },
+  {
+   "type": "table",
+   "title": "Default-branch CI",
+   "count": true,
+   "columns": [
+    {
+     "key": "project",
+     "label": "Project"
+    },
+    {
+     "key": "status",
+     "label": "Status",
+     "type": "status"
+    },
+    {
+     "key": "jobs",
+     "label": "Jobs",
+     "type": "badges"
+    },
+    {
+     "key": "ran",
+     "label": "Last run",
+     "type": "datetime",
+     "relative": true
+    },
+    {
+     "key": "pipeline",
+     "label": "Pipeline",
+     "type": "link"
+    }
+   ],
+   "rows": [
+    {
+     "project": "platform",
+     "status": "ok",
+     "jobs": [
+      "main",
+      "deploy"
+     ],
+     "ran": "2026-12-01T06:12:00Z",
+     "pipeline": {
+      "text": "#1482",
+      "url": "https://gitlab.example.com/acme/platform/platform/-/pipelines/1482"
+     }
+    },
+    {
+     "project": "api",
+     "status": "ok",
+     "jobs": [
+      "main"
+     ],
+     "ran": "2026-12-01T05:40:00Z",
+     "pipeline": {
+      "text": "#1475",
+      "url": "https://gitlab.example.com/acme/platform/api/-/pipelines/1475"
+     }
+    },
+    {
+     "project": "web",
+     "status": "failing",
+     "jobs": [
+      "main",
+      {
+       "text": "e2e flaky",
+       "tone": "warn"
+      }
+     ],
+     "ran": "2026-11-30T22:03:00Z",
+     "pipeline": {
+      "text": "#1470",
+      "url": "https://gitlab.example.com/acme/platform/web/-/pipelines/1470"
+     }
+    },
+    {
+     "project": "worker",
+     "status": "running",
+     "jobs": [
+      "main"
+     ],
+     "ran": "2026-12-01T07:20:00Z",
+     "pipeline": {
+      "text": "#1488",
+      "url": "https://gitlab.example.com/acme/platform/worker/-/pipelines/1488"
+     }
+    },
+    {
+     "project": "infra",
+     "status": "ok",
+     "jobs": [
+      "main",
+      "tf-plan"
+     ],
+     "ran": "2026-11-28T11:00:00Z",
+     "pipeline": {
+      "text": "#1461",
+      "url": "https://gitlab.example.com/acme/platform/infra/-/pipelines/1461"
+     }
+    }
+   ],
+   "sort_by": "ran",
+   "sort_dir": "desc"
+  },
+  {
+   "type": "list",
+   "title": "Needs you",
+   "count": true,
+   "span": "half",
+   "items": [
+    {
+     "text": "Review [!409](https://gitlab.example.com/acme/platform/-/merge_requests/409)",
+     "note": "Rotate signing keys, waiting since yesterday",
+     "tone": "warn"
+    },
+    {
+     "text": "web pipeline is failing on e2e",
+     "note": "main, 10 hours ago",
+     "tone": "bad"
+    },
+    {
+     "text": "PLAT-95 is blocked on a DBA slot",
+     "note": "Upgrade Postgres to 16",
+     "tone": "warn"
+    }
+   ]
+  },
+  {
+   "type": "list",
+   "title": "Changed since last snapshot",
+   "count": true,
+   "span": "half",
+   "items": [
+    {
+     "text": "PLAT-88 moved to Done",
+     "note": "Cut cold-start time",
+     "tone": "good"
+    },
+    {
+     "text": "!412 opened",
+     "note": "Add retry budget to the worker",
+     "tone": "info"
+    },
+    {
+     "text": "web pipeline went red",
+     "tone": "bad"
+    },
+    {
+     "text": "!395 merged",
+     "note": "Tighten CI cache keys"
+    }
+   ]
+  },
+  {
+   "type": "table",
+   "title": "Platform Team board",
+   "count": true,
+   "columns": [
+    {
+     "key": "item",
+     "label": "Item",
+     "type": "link"
+    },
+    {
+     "key": "status",
+     "label": "Status",
+     "type": "status"
+    },
+    {
+     "key": "title",
+     "label": "Title"
+    },
+    {
+     "key": "priority",
+     "label": "Priority"
+    },
+    {
+     "key": "size",
+     "label": "Size"
+    },
+    {
+     "key": "assignees",
+     "label": "Assignees",
+     "type": "tags"
+    },
+    {
+     "key": "updated",
+     "label": "Updated",
+     "type": "date",
+     "relative": true
+    },
+    {
+     "key": "stale",
+     "label": "Stale",
+     "type": "boolean",
+     "hidden": true
+    }
+   ],
+   "rows": [
+    {
+     "item": {
+      "text": "PLAT-101",
+      "url": "https://gitlab.example.com/acme/platform/-/issues/101"
+     },
+     "status": "In progress",
+     "title": "Move workers to the new runtime",
+     "priority": "High",
+     "size": "M",
+     "assignees": [
+      "sam"
+     ],
+     "updated": "2026-11-29",
+     "stale": false
+    },
+    {
+     "item": {
+      "text": "PLAT-98",
+      "url": "https://gitlab.example.com/acme/platform/-/issues/98"
+     },
+     "status": "In review",
+     "title": "Rotate signing keys",
+     "priority": "High",
+     "size": "S",
+     "assignees": [
+      "ana"
+     ],
+     "updated": "2026-11-30",
+     "stale": false
+    },
+    {
+     "item": {
+      "text": "PLAT-95",
+      "url": "https://gitlab.example.com/acme/platform/-/issues/95"
+     },
+     "status": "Blocked",
+     "title": "Upgrade Postgres to 16",
+     "priority": "Medium",
+     "size": "L",
+     "assignees": [
+      "lee"
+     ],
+     "updated": "2026-11-20",
+     "stale": false
+    },
+    {
+     "item": {
+      "text": "PLAT-90",
+      "url": "https://gitlab.example.com/acme/platform/-/issues/90"
+     },
+     "status": "Todo",
+     "title": "Dashboards for the on-call rota",
+     "priority": "Low",
+     "size": "S",
+     "assignees": [],
+     "updated": "2026-11-12",
+     "stale": true
+    },
+    {
+     "item": {
+      "text": "PLAT-88",
+      "url": "https://gitlab.example.com/acme/platform/-/issues/88"
+     },
+     "status": "Done",
+     "title": "Cut cold-start time",
+     "priority": "Medium",
+     "size": "M",
+     "assignees": [
+      "sam"
+     ],
+     "updated": "2026-11-27",
+     "stale": false
+    }
+   ],
+   "filters": [
+    "status",
+    "priority"
+   ],
+   "search": true,
+   "toggles": [
+    {
+     "label": "Stale only",
+     "column": "stale"
+    }
+   ],
+   "sort_by": "item"
+  },
+  {
+   "type": "table",
+   "title": "Merge requests",
+   "tab": "Merge requests",
+   "count": true,
+   "columns": [
+    {
+     "key": "mr",
+     "label": "MR",
+     "type": "link"
+    },
+    {
+     "key": "title",
+     "label": "Title"
+    },
+    {
+     "key": "author",
+     "label": "Author"
+    },
+    {
+     "key": "labels",
+     "label": "Labels",
+     "type": "badges"
+    },
+    {
+     "key": "updated",
+     "label": "Updated",
+     "type": "datetime",
+     "relative": true
+    },
+    {
+     "key": "stale",
+     "label": "Stale",
+     "type": "boolean",
+     "hidden": true
+    },
+    {
+     "key": "tone",
+     "label": "Tone",
+     "hidden": true
+    },
+    {
+     "key": "draft",
+     "label": "Draft",
+     "type": "boolean",
+     "hidden": true
+    }
+   ],
+   "rows": [
+    {
+     "mr": {
+      "text": "!412",
+      "url": "https://gitlab.example.com/acme/platform/-/merge_requests/412"
+     },
+     "title": "Add retry budget to the worker",
+     "author": "sam",
+     "updated": "2026-11-30T16:00:00Z",
+     "labels": [
+      {
+       "text": "ci failing",
+       "tone": "bad"
+      }
+     ],
+     "draft": false,
+     "stale": false,
+     "tone": "bad"
+    },
+    {
+     "mr": {
+      "text": "!409",
+      "url": "https://gitlab.example.com/acme/platform/-/merge_requests/409"
+     },
+     "title": "Rotate signing keys",
+     "author": "ana",
+     "updated": "2026-11-30T09:30:00Z",
+     "labels": [
+      "review"
+     ],
+     "draft": false,
+     "stale": false,
+     "tone": null
+    },
+    {
+     "mr": {
+      "text": "!401",
+      "url": "https://gitlab.example.com/acme/platform/-/merge_requests/401"
+     },
+     "title": "WIP: new runtime flags",
+     "author": "lee",
+     "updated": "2026-11-21T10:00:00Z",
+     "labels": [
+      "review"
+     ],
+     "draft": true,
+     "stale": false,
+     "tone": null
+    },
+    {
+     "mr": {
+      "text": "!388",
+      "url": "https://gitlab.example.com/acme/platform/-/merge_requests/388"
+     },
+     "title": "Bump terraform providers",
+     "author": "sam",
+     "updated": "2026-11-10T08:00:00Z",
+     "labels": [
+      "review"
+     ],
+     "draft": false,
+     "stale": true,
+     "tone": "warn"
+    },
+    {
+     "mr": {
+      "text": "!377",
+      "url": "https://gitlab.example.com/acme/platform/-/merge_requests/377"
+     },
+     "title": "Drop legacy cron wrapper",
+     "author": "ana",
+     "updated": "2026-10-30T08:00:00Z",
+     "labels": [
+      "review"
+     ],
+     "draft": false,
+     "stale": true,
+     "tone": "warn"
+    }
+   ],
+   "filters": [
+    "author"
+   ],
+   "search": true,
+   "toggles": [
+    {
+     "label": "Include drafts",
+     "column": "draft",
+     "mode": "include"
+    },
+    {
+     "label": "Stale only",
+     "column": "stale"
+    }
+   ],
+   "row_tone": "tone",
+   "sort_by": "updated",
+   "sort_dir": "desc"
+  },
+  {
+   "type": "table",
+   "title": "Issues",
+   "tab": "Issues",
+   "count": true,
+   "columns": [
+    {
+     "key": "issue",
+     "label": "Issue",
+     "type": "link"
+    },
+    {
+     "key": "title",
+     "label": "Title"
+    },
+    {
+     "key": "assignee",
+     "label": "Assignee"
+    },
+    {
+     "key": "labels",
+     "label": "Labels",
+     "type": "badges"
+    },
+    {
+     "key": "updated",
+     "label": "Updated",
+     "type": "datetime",
+     "relative": true
+    },
+    {
+     "key": "stale",
+     "label": "Stale",
+     "type": "boolean",
+     "hidden": true
+    },
+    {
+     "key": "tone",
+     "label": "Tone",
+     "hidden": true
+    }
+   ],
+   "rows": [
+    {
+     "issue": {
+      "text": "#231",
+      "url": "https://gitlab.example.com/acme/platform/-/issues/231"
+     },
+     "title": "Worker OOM on large batches",
+     "assignee": "sam",
+     "updated": "2026-12-01T03:00:00Z",
+     "labels": [
+      "bug"
+     ],
+     "stale": false,
+     "tone": null
+    },
+    {
+     "issue": {
+      "text": "#226",
+      "url": "https://gitlab.example.com/acme/platform/-/issues/226"
+     },
+     "title": "Docs: on-call handbook",
+     "assignee": "ana",
+     "updated": "2026-11-26T12:00:00Z",
+     "labels": [
+      "docs"
+     ],
+     "stale": false,
+     "tone": null
+    },
+    {
+     "issue": {
+      "text": "#210",
+      "url": "https://gitlab.example.com/acme/platform/-/issues/210"
+     },
+     "title": "Flaky e2e login test",
+     "assignee": "lee",
+     "updated": "2026-11-09T12:00:00Z",
+     "labels": [
+      "bug"
+     ],
+     "stale": true,
+     "tone": "warn"
+    },
+    {
+     "issue": {
+      "text": "#198",
+      "url": "https://gitlab.example.com/acme/platform/-/issues/198"
+     },
+     "title": "Support arm64 runners",
+     "assignee": "sam",
+     "updated": "2026-10-20T12:00:00Z",
+     "labels": [
+      "infra"
+     ],
+     "stale": true,
+     "tone": "warn"
+    }
+   ],
+   "filters": [
+    "assignee"
+   ],
+   "search": true,
+   "toggles": [
+    {
+     "label": "Stale only",
+     "column": "stale"
+    }
+   ],
+   "row_tone": "tone",
+   "sort_by": "updated",
+   "sort_dir": "desc"
+  },
+  {
+   "type": "list",
+   "title": "Stale and out of sync",
+   "count": true,
+   "items": [
+    {
+     "text": "[!377](https://gitlab.example.com/acme/platform/-/merge_requests/377) has had no activity for a month",
+     "tone": "warn"
+    },
+    {
+     "text": "[#198](https://gitlab.example.com/acme/platform/-/issues/198) is labelled infra but has no board item",
+     "tone": "warn"
+    }
+   ]
+  },
+  {
+   "type": "sources",
+   "items": [
+    {
+     "label": "GitLab API, acme/platform",
+     "url": "https://gitlab.example.com/acme/platform",
+     "note": "pipelines, merge requests, issues"
+    },
+    {
+     "label": "Platform Team board",
+     "note": "board status"
+    }
+   ]
+  }
+ ]
+}

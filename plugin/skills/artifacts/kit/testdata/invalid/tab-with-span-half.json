@@ -1,0 +1,17 @@
+{
+ "kind": "comparison",
+ "title": "T",
+ "blocks": [
+  {
+   "type": "text",
+   "span": "half",
+   "tab": "A",
+   "text": "x"
+  },
+  {
+   "type": "text",
+   "tab": "B",
+   "text": "y"
+  }
+ ]
+}

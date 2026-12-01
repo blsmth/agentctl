@@ -1,0 +1,23 @@
+{
+ "kind": "comparison",
+ "title": "T",
+ "blocks": [
+  {
+   "type": "chart",
+   "title": "t",
+   "count": true,
+   "chart": "bar",
+   "labels": [
+    "a"
+   ],
+   "series": [
+    {
+     "name": "s",
+     "values": [
+      1
+     ]
+    }
+   ]
+  }
+ ]
+}
