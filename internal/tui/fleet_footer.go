@@ -79,6 +79,9 @@ var fleetNewHints = []fleetHint{
 const fleetHintSep = " · "
 
 func renderHint(h fleetHint) string {
+	if h.label == closedCantResume {
+		return fleetDimStyle.Render(h.key + " " + h.label)
+	}
 	return menuHintKeyStyle.Render(h.key) + " " + menuHintLabelStyle.Render(h.label)
 }
 

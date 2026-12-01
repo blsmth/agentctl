@@ -582,7 +582,7 @@ func TestClosedFooterHintsAndDropOrder(t *testing.T) {
 	}
 	// A row without a PR has no p PR.
 	selectClosed(t, &m, "@7")
-	if got := ansi.Strip(m.renderFooter(100)); !strings.Contains(got, "⏎ resume · / search · C sessions · ? more") || strings.Contains(got, "PR") {
+	if got := ansi.Strip(m.renderFooter(100)); !strings.Contains(got, "⏎ can't resume · / search · C sessions · ? more") || strings.Contains(got, "PR") {
 		t.Errorf("no-PR footer = %q", got)
 	}
 	selectClosed(t, &m, "@5")
@@ -1083,7 +1083,7 @@ func closedBtnLine(t *testing.T, m FleetModel, windowID string) (y, idx int) {
 func closedBtnX(t *testing.T, m FleetModel, idx int) int {
 	t.Helper()
 	l := m.lines[idx]
-	sp := closedButtonSpan(l, m.resuming[l.closed.Key()], m.listColWidth())
+	_, _, sp, _ := closedLayout(l, m.listColWidth(), true, m.resuming[l.closed.Key()])
 	if sp[1] == 0 {
 		t.Fatal("no button span")
 	}
@@ -1095,15 +1095,16 @@ func TestClosedResumeButtonDrawnOnSelectedOrHovered(t *testing.T) {
 	m = openClosedTab(t, m, "s1")
 	selectClosed(t, &m, "@5")
 	_, sel := closedBtnLine(t, m, "@5")
-	_, other := closedBtnLine(t, m, "@7")
-	if got := ansi.Strip(m.renderLine(sel, 95)); !strings.Contains(got, closedBtnResume) || strings.Contains(got, "#1") {
+	if got := ansi.Strip(m.renderLine(sel, 95)); !strings.Contains(got, closedBtnResume+"  #1") {
 		t.Errorf("selected row = %q", got)
 	}
-	if got := ansi.Strip(m.renderLine(other, 95)); strings.Contains(got, "⏎") {
+	// Select the other row: @5 is now neither selected nor hovered.
+	selectClosed(t, &m, "@7")
+	if got := ansi.Strip(m.renderLine(sel, 95)); strings.Contains(got, "⏎") || !strings.Contains(got, "#1") {
 		t.Errorf("unselected row = %q", got)
 	}
-	m.hover = fleetHover{line: other, reg: fleetHoverClosed}
-	if got := ansi.Strip(m.renderLine(other, 95)); !strings.Contains(got, closedBtnResume) {
+	m.hover = fleetHover{line: sel, reg: fleetHoverClosed}
+	if got := ansi.Strip(m.renderLine(sel, 95)); !strings.Contains(got, closedBtnResume+"  #1") {
 		t.Errorf("hovered row = %q", got)
 	}
 }
@@ -1179,17 +1180,30 @@ func TestClosedResumeButtonUnresumable(t *testing.T) {
 	m = openClosedTab(t, m, "s1")
 	selectClosed(t, &m, "@7") // no session ID
 	y, idx := closedBtnLine(t, m, "@7")
-	x := closedBtnX(t, m, idx)
-	if got := ansi.Strip(m.renderLine(idx, 95)); !strings.Contains(got, closedBtnResume) {
-		t.Errorf("row = %q", got)
+	row := ansi.Strip(m.renderLine(idx, 95))
+	if strings.Contains(row, "⏎") || !strings.Contains(row, "4h") {
+		t.Errorf("unresumable row = %q", row)
 	}
-	if st := m.closedButtonState(idx, true); st.ok {
-		t.Error("button state ok for unresumable record")
+	if st := m.closedButtonState(idx, true); st.show {
+		t.Error("button shown for unresumable record")
 	}
-	next, cmd := m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
+	// A click at the right edge only selects; ⏎ says why.
+	next, cmd := m.Update(tea.MouseClickMsg{X: m.listColWidth() - 6, Y: y, Button: tea.MouseLeft})
+	m = next.(FleetModel)
+	if cmd != nil && len(f.calls) != 0 {
+		t.Errorf("click launched: %v", f.calls)
+	}
+	next, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	m = next.(FleetModel)
 	if cmd != nil || len(f.calls) != 0 || !strings.HasPrefix(m.jumpErr, "cannot resume: ") {
 		t.Errorf("cmd %v calls %v err %q", cmd, f.calls, m.jumpErr)
+	}
+	var cant bool
+	for _, h := range m.closedHints() {
+		cant = cant || h.label == closedCantResume
+	}
+	if !cant {
+		t.Errorf("hints = %v", m.closedHints())
 	}
 }
 
@@ -1209,26 +1223,59 @@ func TestClosedResumeButtonWidths(t *testing.T) {
 	m = openClosedTab(t, m, "s1")
 	selectClosed(t, &m, "@5")
 	_, idx := closedBtnLine(t, m, "@5")
-	for _, w := range []int{95, 56, 44, 30, 20} {
+	l := m.lines[idx]
+	for _, w := range []int{95, 56, 44, 30, 27, 24, 20} {
 		for _, resuming := range []bool{false, true} {
-			l := m.lines[idx]
-			st := closedBtnState{show: true, ok: true, resuming: resuming}
-			got := renderClosedRow(l, true, w, st)
+			got := renderClosedRow(l, true, w, closedBtnState{show: true, resuming: resuming})
 			if lw := lipgloss.Width(got); lw > w {
 				t.Errorf("width %d resuming %v: row is %d wide", w, resuming, lw)
 			}
-			sp := closedButtonSpan(l, resuming, w)
+			_, _, sp, _ := closedLayout(l, w, true, resuming)
 			if sp[1] > w-fleetSidebarRightGutter {
 				t.Errorf("width %d: span %v overflows", w, sp)
 			}
 		}
 	}
-	// 95 shows the full label, 44 the compact one.
-	l := m.lines[idx]
-	if got := ansi.Strip(renderClosedRow(l, true, 95, closedBtnState{show: true, ok: true})); !strings.Contains(got, closedBtnResume) {
-		t.Errorf("95: %q", got)
+	for _, tt := range []struct {
+		w    int
+		want string
+		not  string
+	}{
+		{95, "⏎ resume  #1  2h", ""},
+		{34, "⏎ resume", "#1"},
+		{30, "⏎   2h", "resume"},
+		{20, "⏎", "2h"},
+	} {
+		got := ansi.Strip(renderClosedRow(l, true, tt.w, closedBtnState{show: true}))
+		if !strings.Contains(got, tt.want) || (tt.not != "" && strings.Contains(got, tt.not)) {
+			t.Errorf("%d: %q (want %q, not %q)", tt.w, got, tt.want, tt.not)
+		}
 	}
-	if got := ansi.Strip(renderClosedRow(l, true, 24, closedBtnState{show: true, ok: true})); strings.Contains(got, "resume") || !strings.Contains(got, "⏎") {
-		t.Errorf("24: %q", got)
+	got := ansi.Strip(renderClosedRow(l, true, 95, closedBtnState{show: true, resuming: true}))
+	if !strings.Contains(got, "resuming  #1") || strings.Contains(got, "…") {
+		t.Errorf("resuming: %q", got)
+	}
+}
+
+func TestClosedResumeButtonClickOnHoveredUnselectedRow(t *testing.T) {
+	f, m, _, _ := closedSetup(t)
+	m = openClosedTab(t, m, "s1")
+	selectClosed(t, &m, "@7")
+	y, idx := closedBtnLine(t, m, "@5")
+	x := closedBtnX(t, m, idx)
+	// Not hovered, not selected: no button, so the click only selects.
+	if _, a := m.buttonDecision(x, y, tea.MouseLeft); a != fleetClickSelect {
+		t.Errorf("no hover: action %v", a)
+	}
+	next, _ := m.Update(tea.MouseMotionMsg{X: x, Y: y})
+	m = next.(FleetModel)
+	next, cmd := m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
+	m = next.(FleetModel)
+	if cmd == nil {
+		t.Fatalf("hovered click did not resume (err %q)", m.jumpErr)
+	}
+	cmd()
+	if len(f.calls) != 1 || f.calls[0].WindowID != "@5" {
+		t.Errorf("calls = %+v", f.calls)
 	}
 }
