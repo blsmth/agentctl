@@ -712,8 +712,8 @@
 
   // the distinct values a cell offers a filter: the elements of a badges/tags cell, else the cell itself
   function cellValues(v) {
-    if (Array.isArray(v)) return v.map(String);
-    if (isObj(v)) return [String(v.text)]; // a link cell filters and searches by its text
+    if (Array.isArray(v)) return v.map(String).filter(function (x) { return x !== ""; });
+    if (isObj(v)) return v.text === "" ? [] : [String(v.text)]; // a link cell filters and searches by its text
     return isNil(v) ? [] : [String(v)];
   }
   // the text a search matches in one cell: only text-like columns take part
@@ -883,7 +883,7 @@
     }
     filters.forEach(function (key) {
       var c = columns.filter(function (x) { return x.key === key; })[0];
-      var seen = {};
+      var seen = Object.create(null);
       rows.forEach(function (r) { cellValues(r[key]).forEach(function (x) { seen[x] = true; }); });
       var sel = h("select"), all = h("option", "", "All");
       all.value = "";
