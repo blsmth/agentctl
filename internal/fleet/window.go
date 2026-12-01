@@ -95,7 +95,7 @@ type Window struct {
 	Handle string `json:"handle,omitempty"`
 
 	// Account is the configured Claude account; SessionID the window's agent
-	// session; ParentSession the dispatcher's session (set only with Parent,
+	// session (set by `status --json` only, not ToWindow); ParentSession the dispatcher's session (set only with Parent,
 	// which it vouches for). ReviewPR is the PR a review-pr window reviews.
 	Account       string `json:"account,omitempty"`
 	SessionID     string `json:"session_id,omitempty"`
@@ -152,7 +152,6 @@ func ToWindow(r Row, m Meta) Window {
 		Label:        RowDisplayName(r),
 		Harness:      r.Harness,
 		Account:      m.Account,
-		SessionID:    r.SessionID,
 		ReviewPR:     m.ReviewPR,
 	}
 	if m.ParentTrusted() {

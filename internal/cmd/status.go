@@ -61,6 +61,9 @@ func (sr statusRow) jsonRow() statusJSONRow {
 	j.Window.Label = sr.label
 	j.Window.Handle = sr.handle
 	j.Closed = sr.closed
+	// Not set by fleet.ToWindow: serve's bus treats any Window change as a
+	// render change, and a session id change is not one.
+	j.Window.SessionID = sr.row.SessionID
 	if pr, repo := j.Window.VerdictTarget(sr.meta); pr > 0 {
 		if v, ok := verdicts.Latest(pr, repo); ok {
 			j.Window.Verdict = v.Verdict
