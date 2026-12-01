@@ -1,0 +1,129 @@
+{
+ "kind": "comparison",
+ "title": "T",
+ "blocks": [
+  {
+   "type": "kpis",
+   "items": [
+    {
+     "label": "Open",
+     "value": 3,
+     "tone": "warn",
+     "delta": "+1",
+     "trend": "bad"
+    },
+    {
+     "label": "Done",
+     "value": 9,
+     "tone": "good"
+    },
+    {
+     "label": "Info",
+     "value": 1,
+     "tone": "info"
+    },
+    {
+     "label": "Down",
+     "value": 0,
+     "tone": "bad"
+    }
+   ]
+  },
+  {
+   "type": "list",
+   "title": "Needs you",
+   "count": true,
+   "items": [
+    {
+     "text": "Review [PR 42](https://example.com/pr/42)",
+     "note": "waiting since **Monday**",
+     "tone": "warn"
+    },
+    {
+     "text": "Plain row"
+    },
+    {
+     "text": "Broken",
+     "tone": "bad",
+     "note": "see `logs`"
+    }
+   ]
+  },
+  {
+   "type": "list",
+   "title": "Nothing yet",
+   "count": true,
+   "items": []
+  },
+  {
+   "type": "list",
+   "items": [],
+   "empty": "All clear."
+  },
+  {
+   "type": "summary",
+   "title": "Notes",
+   "count": true,
+   "items": [
+    {
+     "text": "one"
+    },
+    {
+     "tone": "good",
+     "text": "two"
+    }
+   ]
+  },
+  {
+   "type": "checklist",
+   "title": "Next",
+   "count": true,
+   "items": [
+    {
+     "text": "a"
+    },
+    {
+     "text": "b",
+     "status": "done"
+    }
+   ]
+  },
+  {
+   "type": "table",
+   "title": "Rows",
+   "columns": [
+    {
+     "key": "a",
+     "label": "A"
+    },
+    {
+     "key": "d",
+     "label": "D",
+     "type": "boolean",
+     "hidden": true
+    }
+   ],
+   "rows": [
+    {
+     "a": "x",
+     "d": false
+    },
+    {
+     "a": "y",
+     "d": true
+    }
+   ],
+   "count": true,
+   "filters": [
+    "a"
+   ],
+   "search": true,
+   "toggles": [
+    {
+     "label": "Only d",
+     "column": "d"
+    }
+   ]
+  }
+ ]
+}

@@ -24,12 +24,17 @@ Rules for the whole spec:
 | `client` | string | no | Shown as "Prepared for <client>" in the page header (and on the PDF cover of a branded page). Works with or without a brand |
 | `blocks` | array of block | yes | Rendered in order |
 
-Every block has `type` (required) and `title` (optional string, shown as the section heading; `sources` defaults to "Sources"), plus two optional layout fields:
+Every block has `type` (required) and `title` (optional string, shown as the section heading; `sources` defaults to "Sources"), plus three optional layout fields:
 
 | Field | Type | Notes |
 |---|---|---|
 | `span` | `full` (default) \| `half` | Two consecutive `half` blocks sit side by side from 900px wide and stack below that. With `span: half`, give both halves a title or neither. A lone `half` block (the neighbour is a `full` block, an error card, or the end of the page) takes the full width. A third consecutive half starts a new row. Charts inside halves resize with the row. In print halves stack |
 | `collapsed` | boolean | Wraps the block in `<details>`: the `title` is the summary line and the block starts closed. Needs an explicit `title` (a `collapsed` block without one is an error, `sources` included). Always expanded in print and in a PDF |
+| `tab` | non-empty string | A run of consecutive blocks that carry `tab` forms one tab strip; the value is the tab label. Blocks with the same label within a run share one panel (in spec order). A run needs at least 2 distinct labels, else an error at the run's first block (`blocks[i].tab`). The first tab is active; tabs are buttons (arrow keys move between them). A block without `tab` ends the run, so two strips can follow each other with an untabbed block between. A tabbed block may not also be `collapsed` or `span: half` (an error at `tab`): the panel owns the width, and a title on the block is its heading inside the panel. In print and in a PDF the strip is hidden and every panel shows, each under its label as a heading. A block with an error card keeps its place in its panel |
+
+`count: true` (allowed on `list`, `summary`, `checklist` and `table` only) shows a muted "(N)" after the block title: the number of items, or for a table the visible rows, so it follows filters, search and toggles (in print every row). It needs a `title` (else an error at `count`), and a collapsed block keeps it on its summary line.
+
+`kind: dashboard` changes nothing in validation (beyond the `sources` rule every `report` has) and nothing in the DOM except one class, `dashboard`, on `<main>`: denser spacing, each block drawn as a card with a header bar, dense table cells, big KPI numbers. It uses the kit's tokens only, so dark mode and brands carry over. Swap the `kind` of `examples/dashboard.json` for `report` and it validates and renders the same blocks in the plain style. The dashboard is made of general pieces: `kpis` with `tone`, `list`, `count`, `tab` and the interactive `table`.
 
 ```json
 {"type": "chart", "title": "Latency", "span": "half", "chart": "area", "labels": ["Mon", "Tue"], "series": [{"name": "p95", "values": [1, 2]}]}
@@ -61,6 +66,14 @@ Callouts. Fields: `items` (required, non-empty array of `{tone?, title?, text}`;
 
 `text` supports inline links, so an item can point at a PR or dashboard: `{"tone": "warn", "text": "CI is red on [PR 42](https://github.com/org/repo/pull/42)."}`.
 
+### `list`
+
+Compact divided rows: findings, "needs you" items, what changed. `items` (required, but it **may be empty**) of `{text, note?, tone?}`: `text` is inline and required, `note` is an inline muted second line, `tone` (`info` \| `good` \| `warn` \| `bad`) draws a small coloured bar on the left edge (and a screen-reader word for every tone but `info`). `empty` (optional string) is what shows when `items` is empty, default "Nothing here.". `count: true` works (an empty list shows "(0)"). Rows do not split across pages in print.
+
+```json
+{"type": "list", "title": "Needs you", "count": true, "items": [{"text": "Review [PR 42](https://example.com/pr/42)", "note": "waiting since Monday", "tone": "warn"}], "empty": "All clear."}
+```
+
 ### `kpis`
 
 Tiles. `items` (required, non-empty) of:
@@ -73,6 +86,7 @@ Tiles. `items` (required, non-empty) of:
 | `currency` | string | no | 3-letter ISO code, default `USD` |
 | `delta` | string \| number | no | a number is formatted with a sign; a string is shown as given. A leading `+`/`-` adds an arrow |
 | `trend` | `good` \| `bad` \| `neutral` | no | colours the delta by meaning, never by sign |
+| `tone` | `info` \| `good` \| `warn` \| `bad` | no | colours the value (the big number); the delta keeps the `trend` colour. A tone other than `info` is also announced to screen readers ("(bad)"), so the meaning is not colour alone |
 | `note` | string | no | small caption |
 | `spark` | array of number \| `null` | no | a small inline trend line under the tile, oldest first; `null` is a gap, bridged by a dashed segment between the known points either side (none for leading or trailing gaps). A muted caption under the line gives the range ("1 to 5") in the tile's `format`. Drawn as inline SVG with DOM calls (no Chart.js), so it works offline and in print. Coloured by the tile's `trend` (good, bad) or muted. Fewer than 2 numbers draws nothing |
 | `breakdown` | array of `{label, value}` | no | label/value rows under the tile instead of a long `note`; `label` string, `value` string \| number \| null, formatted with the tile's `format` |

@@ -1,0 +1,68 @@
+{
+ "kind": "comparison",
+ "title": "T",
+ "blocks": [
+  {
+   "type": "text",
+   "text": "Above the tabs"
+  },
+  {
+   "type": "table",
+   "title": "Merge requests",
+   "tab": "MRs",
+   "columns": [
+    {
+     "key": "a",
+     "label": "A"
+    }
+   ],
+   "rows": [
+    {
+     "a": "x"
+    }
+   ],
+   "count": true
+  },
+  {
+   "type": "list",
+   "title": "Issues",
+   "tab": "Issues",
+   "items": [
+    {
+     "text": "i1"
+    }
+   ]
+  },
+  {
+   "type": "text",
+   "tab": "MRs",
+   "text": "Shares the MRs panel"
+  },
+  {
+   "type": "text",
+   "text": "Between runs"
+  },
+  {
+   "type": "text",
+   "tab": "Solo",
+   "text": "first of a second run"
+  },
+  {
+   "type": "text",
+   "tab": "Other",
+   "text": "second"
+  },
+  {
+   "type": "text",
+   "span": "half",
+   "title": "H1",
+   "text": "after"
+  },
+  {
+   "type": "text",
+   "span": "half",
+   "title": "H2",
+   "text": "after"
+  }
+ ]
+}

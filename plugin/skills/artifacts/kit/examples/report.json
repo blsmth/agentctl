@@ -13,14 +13,19 @@
     ]},
     {"type": "kpis", "title": "Checkout p95", "items": [
       {"label": "Before (1-13 Nov)", "value": 0.31, "format": "duration"},
-      {"label": "After (14-23 Nov)", "value": 0.48, "format": "duration", "delta": 0.17, "trend": "bad"},
+      {"label": "After (14-23 Nov)", "value": 0.48, "format": "duration", "delta": 0.17, "trend": "bad", "tone": "bad"},
       {"label": "Error rate", "value": 0.4, "format": "percent", "delta": "+0.1 pt", "trend": "bad"},
       {"label": "Staging with cache", "value": 0.33, "format": "duration", "note": "single run"}
     ]},
     {"type": "chart", "title": "p95 latency by day", "chart": "line", "unit": "ms", "x_label": "Day",
      "labels": ["Nov 10", "Nov 12", "Nov 14", "Nov 16", "Nov 18", "Nov 20", "Nov 22"],
      "series": [{"name": "p95", "values": [305, 312, 450, 482, 470, 495, 478]}, {"name": "SLO", "values": [400, 400, 400, 400, 400, 400, 400]}]},
-    {"type": "text", "title": "Findings", "text": "The deploy on 14 Nov added a **synchronous call** to `tax-service` on every checkout.\n\n- 71% of the added time is that call (median 140 ms).\n- Errors rose only on requests that hit a tax-service timeout.\n- No change in database time."},
+    {"type": "list", "title": "Findings", "count": true, "items": [
+      {"text": "The deploy on 14 Nov added a **synchronous call** to `tax-service` on every checkout.", "tone": "bad"},
+      {"text": "71% of the added time is that call.", "note": "median 140 ms"},
+      {"text": "Errors rose only on requests that hit a tax-service timeout.", "tone": "warn"},
+      {"text": "No change in database time.", "tone": "good"}
+    ]},
     {"type": "table", "title": "Slowest endpoints", "columns": [
       {"key": "endpoint", "label": "Endpoint"},
       {"key": "status", "label": "Status", "type": "status"},

@@ -48,6 +48,10 @@ Other commands: `artifact list`, `show <id>`, `url <id>`, `open <id>` (laptop br
 
 Limits: 25 MB and 500 files per revision, 20 revisions per artifact.
 
+## Dashboards
+
+A dashboard is a spec with `"kind": "dashboard"` built from the same blocks as any report: `kpis` with `tone`, `table` (filters, search, toggles, badges, link and relative-date columns), `list` for "needs you" and "what changed", `count: true` for panel counts, and `tab` to put consecutive blocks under tabs. The kind only adds a denser card style; no block needs it. Start from `${CLAUDE_PLUGIN_ROOT}/skills/artifacts/kit/examples/dashboard.json` and have a script generate the spec from your data. Refresh it daily with `agentctl artifact render spec.json --key <key> --pin --no-notify` (first run publishes, later runs add a revision). "Changed since last snapshot" is computed by your producer script (compare today's data with the last snapshot it saved) and written into a `list` block; the kit does no revision diffing. Set the spec's top-level `date` so relative columns ("3 days") read the same in every revision.
+
 ## Style guide
 
 - Lead with the answer: a title that states it and a one-sentence `summary`.

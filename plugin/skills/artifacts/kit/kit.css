@@ -308,6 +308,61 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
 .error-card b{color:var(--bad);display:block}
 .error-card ul{margin:.4em 0 0;padding-left:1.2em}
 
+/* a muted "(N)" after a block title (count: true) */
+.count{color:var(--muted);font-weight:400;font-variant-numeric:tabular-nums}
+
+/* list block: compact divided rows with an optional tone bar and a muted second line */
+ul.items{list-style:none;margin:0;padding:0}
+ul.items li{padding:6px 0 6px 10px;border-bottom:1px solid var(--line);border-left:3px solid transparent}
+ul.items li:last-child{border-bottom:0}
+ul.items li.tone-info{border-left-color:var(--info)}
+ul.items li.tone-good{border-left-color:var(--good)}
+ul.items li.tone-warn{border-left-color:var(--warn)}
+ul.items li.tone-bad{border-left-color:var(--bad)}
+ul.items .note{color:var(--muted);font-size:.85rem}
+.list-empty{margin:0}
+
+/* a kpi tile's tone colours its value; the delta keeps the trend colour */
+.kpi .value.tone-info{color:var(--info)}
+.kpi .value.tone-good{color:var(--good)}
+.kpi .value.tone-warn{color:var(--warn)}
+.kpi .value.tone-bad{color:var(--bad)}
+
+/* tabs: a run of consecutive blocks with a tab label; the label heading shows only in print */
+.tabs-block{margin:0 0 28px;min-width:0}
+.tablist{display:flex;gap:2px;border-bottom:1px solid var(--line);margin:0 0 14px;overflow-x:auto}
+.tab{background:none;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;padding:6px 14px;min-height:var(--tap);color:var(--muted);font:inherit;font-weight:600;white-space:nowrap;cursor:pointer}
+.tab[aria-selected=true]{color:var(--fg);border-bottom-color:var(--accent)}
+.tab:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.tabpanel>.block:last-child,.tabpanel>.pair:last-child{margin-bottom:0}
+.tab-label{display:none}
+
+/* kind: dashboard adds the dashboard class on main: denser spacing, each block a card panel with a header
+   bar, dense tables, big kpi numbers. Tokens only, so brands and dark mode follow. Nothing else changes. */
+main.dashboard{max-width:1160px;padding:12px}
+.dashboard .page-head{margin:4px 0 14px}
+.dashboard .block{margin:0 0 14px}
+.dashboard .block:not(.block-kpis):not(.block-sources){border:1px solid var(--line);border-radius:var(--r);background:var(--card);overflow:hidden}
+.dashboard .block:not(.block-kpis):not(.block-sources)>:not(h2){margin-left:14px;margin-right:14px}
+.dashboard .block:not(.block-kpis):not(.block-sources)>:not(h2):last-child{margin-bottom:12px}
+.dashboard .block>h2{margin:0 0 12px;padding:8px 14px;font-size:.78rem;font-weight:650;line-height:1.4;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--fg) 4%,var(--card))}
+.dashboard .block>h2 .count{text-transform:none;letter-spacing:0}
+.dashboard .block-sources>h2{background:none;border:0;padding:0;text-transform:none;letter-spacing:0}
+.dashboard .pair{gap:14px;margin-bottom:14px}
+.dashboard .pair>.block{margin-bottom:0}
+.dashboard .kpis{gap:10px}
+.dashboard .kpi{padding:12px 14px;border-left:3px solid var(--line)}
+.dashboard .kpi .value{font-size:2.3rem;font-weight:700}
+.dashboard .kpi .label{text-transform:uppercase;letter-spacing:.05em;font-size:.75rem}
+.dashboard .tablist{margin-bottom:12px}
+.dashboard .tabpanel>.block:last-child{margin-bottom:0}
+.dashboard th,.dashboard td{padding:5px 10px;font-size:.85rem}
+.dashboard thead th{padding:0}
+.dashboard thead th>span,.dashboard thead th>button,.dashboard th button.sort{padding:5px 10px;min-height:0}
+.dashboard .table-wrap{border:0;border-radius:0;max-height:60vh}
+.dashboard .table-controls{margin-bottom:2px}
+.dashboard ul.items li{padding:5px 0 5px 10px}
+
 /* print and PDF export: US Letter, always the light palette, nothing split or clipped */
 @page{size:letter;margin:.5in}
 @media print{
@@ -366,4 +421,9 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
   details.collapsible>summary::-webkit-details-marker,details.collapsible>summary::marker{content:"";display:none}
   details.collapsible::details-content{content-visibility:visible;display:block;height:auto}
   ul.progress li,li.risk,ul.risks>li{break-inside:avoid}
+  .tablist{display:none}
+  .tabpanel[hidden]{display:block}
+  .tab-label{display:block;font-size:1.2rem;line-height:1.3;margin:0 0 .5em;break-after:avoid}
+  ul.items li{break-inside:avoid}
+  .dashboard .block>h2{break-after:avoid}
 }

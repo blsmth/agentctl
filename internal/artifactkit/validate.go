@@ -72,6 +72,7 @@ func parse(data []byte) (map[string]any, Errors) {
 		}
 		validateBlock(b, p, &errs)
 	}
+	checkTabRuns(blocks, &errs)
 	if !has(spec, "date") {
 		checkRelativeNeedsDate(blocks, &errs)
 	}
@@ -111,6 +112,7 @@ func validateBlock(b any, path string, errs *Errors) {
 			local = append(local, Error{"collapsed", "needs a title: the title is the line left showing when the block is closed"})
 		}
 	}
+	checkCommon(m, &local)
 	if len(local) == 0 {
 		postBlock(typ, m, &local)
 	}
@@ -293,7 +295,7 @@ func checkField(val any, present bool, f field, path string, errs *Errors) {
 			add("expected an array")
 			return
 		}
-		if f.req && len(arr) == 0 {
+		if f.req && !f.emptyOK && len(arr) == 0 {
 			add("must not be empty")
 		}
 		if f.of != nil {
@@ -709,4 +711,52 @@ func checkRelativeNeedsDate(blocks []any, errs *Errors) {
 			}
 		}
 	}
+}
+
+// checkCommon holds the rules for the fields every block shares: count needs a
+// title to sit beside, and a tabbed block cannot also be collapsed or half
+// width (the tab panel owns its heading and its full width).
+func checkCommon(m map[string]any, errs *Errors) {
+	if m["count"] == true {
+		if title, _ := m["title"].(string); strings.TrimSpace(title) == "" {
+			*errs = append(*errs, Error{"count", "needs a title: the count is shown after it"})
+		}
+	}
+	tab, ok := m["tab"].(string)
+	if !ok {
+		return
+	}
+	switch {
+	case strings.TrimSpace(tab) == "":
+		*errs = append(*errs, Error{"tab", "must not be empty"})
+	case m["collapsed"] == true:
+		*errs = append(*errs, Error{"tab", "a tabbed block cannot also be collapsed"})
+	case m["span"] == "half":
+		*errs = append(*errs, Error{"tab", "a tabbed block cannot also be span: half"})
+	}
+}
+
+// checkTabRuns flags every run of consecutive tabbed blocks that has fewer
+// than two distinct labels: one tab is just a block with a heading.
+func checkTabRuns(blocks []any, errs *Errors) {
+	start, labels := -1, map[string]bool{}
+	flush := func() {
+		if start >= 0 && len(labels) < 2 {
+			*errs = append(*errs, Error{fmt.Sprintf("blocks[%d].tab", start), "a run of tabbed blocks needs at least 2 distinct tab labels (give the neighbouring blocks another tab, or drop tab)"})
+		}
+		start, labels = -1, map[string]bool{}
+	}
+	for i, b := range blocks {
+		m, _ := b.(map[string]any)
+		tab, ok := m["tab"].(string)
+		if !ok || strings.TrimSpace(tab) == "" {
+			flush()
+			continue
+		}
+		if start < 0 {
+			start = i
+		}
+		labels[tab] = true
+	}
+	flush()
 }
