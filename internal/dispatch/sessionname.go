@@ -14,19 +14,24 @@ const EnvSessionName = "AGENTCTL_CLAUDE_NAME"
 // uses the worktree slug (e.g. agent-go-engineer-issue-42), which is already
 // unique per dispatch.
 //
-// Any other launch uses <agent>-<project>-<N>, where N is the agentctl
-// instance number from the window name (instance is "brandon" for the first
-// window, which counts as 1, or "brandon:30"). Instance numbers are already
-// unique per agent among running windows and are known before the window is
-// created (the tmux window index is not), so concurrent windows of one agent
-// in one project never ask claude for the same name; claude silently renames
-// duplicates, which would leave the recorded name stale. An empty instance
-// yields the legacy <agent>-<project> form (resume of an unrecorded session,
+// Any other launch uses <agent>-<project>-<N>-<adjective>-<noun>, where N is
+// the agentctl instance number from the window name (instance is "brandon" for
+// the first window, which counts as 1, or "brandon:30"). N is unique only
+// within one project's runtime, so a random two-word suffix makes the name
+// unique machine-wide (two projects sharing a directory basename, or two
+// accounts); otherwise claude silently renames the duplicate, which would
+// leave the recorded name stale. An empty instance omits N
+// (<agent>-<project>-<adjective>-<noun>: resume of an unrecorded session,
 // improvement sessions).
 func SessionNameFor(agent, instance, workDir, repoDir string, useWorktree bool) string {
 	if useWorktree && workDir != "" && workDir != repoDir {
 		return filepath.Base(workDir)
 	}
+	return baseSessionName(agent, instance, repoDir) + "-" + randomWords()
+}
+
+// baseSessionName builds <agent>[-<project>][-<N>] without the random suffix.
+func baseSessionName(agent, instance, repoDir string) string {
 	name := agent
 	if base := filepath.Base(repoDir); repoDir != "" && base != "." && base != string(filepath.Separator) {
 		name = agent + "-" + base
@@ -63,7 +68,7 @@ func RestoreSessionName(recorded, agent, instance, workDir string, taken map[str
 		return ""
 	}
 	name := recorded
-	legacy := SessionNameFor(agent, "", workDir, workDir, false)
+	legacy := baseSessionName(agent, "", workDir)
 	if recorded == legacy || taken[recorded] {
 		name = SessionNameFor(agent, instance, workDir, workDir, false)
 	}

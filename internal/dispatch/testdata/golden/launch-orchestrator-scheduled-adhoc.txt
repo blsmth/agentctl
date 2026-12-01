@@ -15,7 +15,7 @@ env:
   AGENTCTL=1
   AGENTCTL_AGENT_NAME=lead
   AGENTCTL_BIN=<BIN>
-  AGENTCTL_CLAUDE_NAME=lead-002-1
+  AGENTCTL_CLAUDE_NAME=lead-002-1-jolly-clarke
   AGENTCTL_INSTANCE=launchtest
   AGENTCTL_INSTANCE_NAME=lead
   AGENTCTL_MODE=adhoc
@@ -31,7 +31,7 @@ env:
   DISABLE_AUTOUPDATER=1
 command:
   unset AGENTCTL_WINDOW_ID AGENTCTL_WINDOW_INDEX AGENTCTL_BRANCH AGENTCTL_WORKTREE AGENTCTL_TICKET AGENTCTL_TICKET_TITLE AGENTCTL_IMPROVE_RUN AGENTCTL_SPAWNED_BY AGENTCTL_SPAWNED_BY_SESSION AGENTCTL_BACKEND AGENTCTL_ACCOUNT AGENTCTL_HARNESS AGENTCTL_PI_PROVIDER
-  claude --agent 'lead' -n 'lead-002-1' --session-id '<UUID>' --permission-mode 'auto' --settings '$PROJECT/.agentctl/settings/lead.json' --append-system-prompt-file '$PROJECT/.agentctl/launch/adhoc-sys-<RAND>.txt' '## Task
+  claude --agent 'lead' -n 'lead-002-1-jolly-clarke' --session-id '<UUID>' --permission-mode 'auto' --settings '$PROJECT/.agentctl/settings/lead.json' --append-system-prompt-file '$PROJECT/.agentctl/launch/adhoc-sys-<RAND>.txt' '## Task
   
   Audit the repo.
   
@@ -51,7 +51,7 @@ windowstate:
   agent=lead
   mode=adhoc
   log_path=$HOME/.claude/projects/<SLUG:$PROJECT>/<UUID>.jsonl
-  session_name=lead-002-1
+  session_name=lead-002-1-jolly-clarke
   backend=
   account=
 system-prompt-file:

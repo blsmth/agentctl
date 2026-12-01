@@ -14,6 +14,7 @@ import (
 // prove the harness refactor changed nothing for Claude; regenerate with
 // AGENTCTL_UPDATE_GOLDEN=1 only for an intended change.
 func TestLaunchWithResumeGolden(t *testing.T) {
+	t.Cleanup(dispatch.SetRandomWordsForTest(func() string { return "jolly-clarke" }))
 	env := launchtest.Setup(t, `{"agents": {"golden": {"model": "opus", "effort_level": "high"}}}`, map[string]string{
 		"golden": "---\nname: golden\ndescription: golden test agent\n---\nYou are the golden test agent.\n",
 	})

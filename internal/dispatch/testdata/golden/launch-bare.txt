@@ -15,7 +15,7 @@ env:
   AGENTCTL=1
   AGENTCTL_AGENT_NAME=golden
   AGENTCTL_BIN=<BIN>
-  AGENTCTL_CLAUDE_NAME=golden-002-1
+  AGENTCTL_CLAUDE_NAME=golden-002-1-jolly-clarke
   AGENTCTL_INSTANCE=launchtest
   AGENTCTL_INSTANCE_NAME=golden
   AGENTCTL_MODE=bare
@@ -31,13 +31,13 @@ env:
   MAX_THINKING_TOKENS=4096
 command:
   unset AGENTCTL_WINDOW_ID AGENTCTL_WINDOW_INDEX AGENTCTL_BRANCH AGENTCTL_WORKTREE AGENTCTL_TICKET AGENTCTL_TICKET_TITLE AGENTCTL_IMPROVE_RUN AGENTCTL_REPO AGENTCTL_SPAWNED_BY AGENTCTL_SPAWNED_BY_SESSION AGENTCTL_BACKEND AGENTCTL_ACCOUNT AGENTCTL_HARNESS AGENTCTL_PI_PROVIDER
-  claude --agent 'golden' -n 'golden-002-1' --session-id '<UUID>' --model 'opus' --effort 'high' --settings '$PROJECT/.agentctl/settings/golden.json' --append-system-prompt-file '$PROJECT/.agentctl/launch/bare-sys-<RAND>.txt'
+  claude --agent 'golden' -n 'golden-002-1-jolly-clarke' --session-id '<UUID>' --model 'opus' --effort 'high' --settings '$PROJECT/.agentctl/settings/golden.json' --append-system-prompt-file '$PROJECT/.agentctl/launch/bare-sys-<RAND>.txt'
 windowstate:
   instance=golden
   agent=golden
   mode=bare
   log_path=$HOME/.claude/projects/<SLUG:$PROJECT>/<UUID>.jsonl
-  session_name=golden-002-1
+  session_name=golden-002-1-jolly-clarke
   backend=
   account=
 settings:
