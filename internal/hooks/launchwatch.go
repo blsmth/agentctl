@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/blsmth/agentctl/internal/logging"
-	"github.com/blsmth/agentctl/internal/mailbox"
 	"github.com/blsmth/agentctl/internal/notify"
 	"github.com/blsmth/agentctl/internal/panestate"
 	"github.com/blsmth/agentctl/internal/tmux"
@@ -108,10 +107,9 @@ func trustFolder(text string, ws windowstate.WindowState) string {
 
 // reportTrustPrompt marks windowID blocked on the folder-trust dialog
 // (PendingTool windowstate.PendingTrust, the folder as its detail, ⏸ in the
-// window name), then sends the blocked desktop notification and queues an
-// agentctl notice for the dispatcher. The mark is made at most once: a
-// window whose session already started, or already marked, is left alone
-// and nothing is sent. The first hook of the session clears it
+// window name), then sends the blocked desktop notification. The mark is
+// made at most once: a window whose session already started, or already
+// marked, is left alone and nothing is sent. The first hook of the session clears it
 // (windowstate.ClearPendingTrust).
 func reportTrustPrompt(windowID, pane, folder string) {
 	marked := false
@@ -152,27 +150,4 @@ func reportTrustPrompt(windowID, pane, folder string) {
 			"AGENTCTL_SWITCH_TARGET":     tmuxSwitchTarget(sessionName, windowID),
 		},
 	})
-	if ws.SpawnedBy != "" {
-		emitTrustMessage(windowID, ws, folder)
-	}
-}
-
-// emitTrustMessage queues the agentctl notice telling the dispatcher its
-// worker has not started and needs a human at the trust prompt.
-func emitTrustMessage(windowID string, ws windowstate.WindowState, folder string) {
-	agent := ws.AgentName
-	if agent == "" {
-		agent = "the agent"
-	}
-	body := fmt.Sprintf("agentctl notice: %s at %s has not started: it is waiting on Claude Code's folder trust prompt for %s. A human must answer it in that window.", noticeWho(windowID, ws, agent), noticeLocation(windowID, ws), folder)
-	if _, err := deps.EnqueueMailboxMessage(mailbox.Message{
-		From:      windowID,
-		To:        ws.SpawnedBy,
-		ToSession: ws.SpawnedBySession,
-		Kind:      mailbox.KindBlocked,
-		Subject:   agent + " waiting on folder trust",
-		Body:      body,
-	}); err != nil {
-		logging.Warn("launch-watch: mailbox enqueue(trust) window=%s spawned_by=%s: %v", windowID, ws.SpawnedBy, err)
-	}
 }

@@ -349,7 +349,7 @@ var slashCommandRe = regexp.MustCompile(`^/[\w:-]+(\s|$)`)
 
 // realPrompt returns the user-typed part of a prompt, and false when there
 // is none: empty text, a slash command, or only injected content (task
-// notifications, system reminders, `agentctl notice:` lines).
+// notifications, system reminders).
 func realPrompt(prompt string) (string, bool) {
 	text, ok := realPromptFull(prompt)
 	if !ok {
@@ -373,14 +373,7 @@ func realPromptFull(prompt string) (string, bool) {
 	for _, re := range injectedBlockRes {
 		prompt = re.ReplaceAllString(prompt, "")
 	}
-	var kept []string
-	for _, line := range strings.Split(prompt, "\n") {
-		if strings.HasPrefix(strings.TrimSpace(line), "agentctl notice:") {
-			continue
-		}
-		kept = append(kept, line)
-	}
-	text := strings.TrimSpace(strings.Join(kept, "\n"))
+	text := strings.TrimSpace(prompt)
 	if text == "" || slashCommandRe.MatchString(text) {
 		return "", false
 	}

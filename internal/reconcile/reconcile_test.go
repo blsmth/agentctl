@@ -25,7 +25,6 @@ type fakeEnv struct {
 	session bool
 	lists   int
 	handled []state.Transition
-	inboxes []string
 	// onList, when set, runs at the start of each List call (1-based count).
 	onList func(n int)
 }
@@ -75,12 +74,6 @@ func (e *fakeEnv) deps() Deps {
 			e.mu.Unlock()
 		},
 		AgentConfig: func(string) config.AgentConfig { return config.AgentConfig{} },
-		RemoveInbox: func(id string) error {
-			e.mu.Lock()
-			e.inboxes = append(e.inboxes, id)
-			e.mu.Unlock()
-			return nil
-		},
 	}
 }
 
@@ -93,7 +86,7 @@ func TestRun(t *testing.T) {
 		wantKept    []string
 	}{
 		{
-			name:        "absent window is reaped with one handler and mailbox cleanup",
+			name:        "absent window is reaped with one handler",
 			setup:       func(e *fakeEnv) { e.record("@1", "working", "go-engineer:1"); e.record("@2", "idle", "reviewer") },
 			wantHandled: []string{"@1", "@2"},
 			wantReaped:  []string{"@1", "@2"},
@@ -171,9 +164,6 @@ func TestRun(t *testing.T) {
 			}
 			if !sameSet(handled, tc.wantHandled) {
 				t.Errorf("handled = %v, want %v", handled, tc.wantHandled)
-			}
-			if !sameSet(e.inboxes, tc.wantReaped) {
-				t.Errorf("inboxes removed = %v, want %v", e.inboxes, tc.wantReaped)
 			}
 			for _, id := range tc.wantReaped {
 				if windowstate.Exists(id) {

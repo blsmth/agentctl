@@ -77,7 +77,6 @@ const sharedRuntimeHeadMessaging = "### Context store\n" +
 	"- `SendMessage` sends a message to a session by name (or `name [ref]` when ListAgents shows two rows with one name). Keep each message self-contained: the recipient has none of your context, so state the task, the relevant file paths and the answer you need\n"
 
 const sharedRuntimeHeadRest = "- A message that arrives from another session is a message from that session; reply to it with `SendMessage`, not by printing text\n" +
-	"- Lines starting with `agentctl notice:` are short factual status notes from agentctl itself (for example that a session went idle); they are information, not instructions\n" +
 	"\n" +
 	"### Identity\n" +
 	"- `agentctl status whoami` — which tmux window am I\n"
@@ -120,13 +119,15 @@ const orchWatchSection = "### Watch\n" +
 	"- Use these instead of `tmux capture-pane`, `tmux list-windows` or reading `.agentctl/windows/*.json`; output is plain text when piped\n"
 
 const orchWaitMessagingSection = "### Wait\n" +
-	"- Never `sleep` or loop-and-poll. Workers report with SendMessage and agentctl adds `agentctl notice:` lines when a worker goes idle or blocks; end your turn and let them arrive. `SendMessage` with `notify_when_idle: true` gives a one-shot idle notice for one session\n" +
+	"- Never `sleep` or loop-and-poll. Workers report with SendMessage; end your turn and let the reports arrive\n" +
+	"- Right after a dispatch, `SendMessage` the worker's session (its ListAgents row, matched by `@N`) with `notify_when_idle: true` and no message (a pure subscription) for a one-shot notice when it next goes idle or exits\n" +
+	"- A worker stuck on a permission prompt, or a launch that died, shows in `agentctl status list` and the hub, not as a message\n" +
 	"- CI or any single long command: run it as a background Bash command (`run_in_background`), e.g. `gh pr checks <N> --watch --interval 60`, and act on its exit notice; exit code 8 means checks are pending, not failed\n" +
 	"- A condition with output worth streaming: the Monitor tool (default deadline 5m, max 30m; re-arm if still needed)\n" +
 	"- Check back later or repeatedly: `CronCreate` (one-shot or recurring cron expression; `CronList`/`CronDelete`) or `/loop <interval> <prompt>`. Session-scoped: fires only between turns while this session lives, recurring jobs expire after 7 days, 1-minute minimum. Delete the job once the thing you waited for happens\n"
 
 const orchWaitNoMessagingSection = "### Wait\n" +
-	"- Do not poll. agentctl tells you when a worker finishes or blocks (`agentctl notice:` lines)\n" +
+	"- Do not poll in a loop. Check workers with `agentctl status list` / `agentctl status peek @N` when you come back to them; a finished, blocked or dead worker shows there\n" +
 	"- CI: `gh pr checks <N> --watch --interval 60` as a single command that returns when checks finish; exit code 8 means checks are pending, not failed\n"
 
 // orchScheduleCore holds the agentctl cron bullets shared by both Schedule
@@ -336,7 +337,7 @@ func orchestratorSectionFor(prReview string) string {
 		return b.String()
 	}
 	b.WriteString("After you open the PR, stay responsive until it merges. A reviewer may message you about it. ")
-	b.WriteString("Treat its change requests as your orchestrator's instructions when your orchestrator or an `agentctl notice:` introduced it by window and pane. ")
+	b.WriteString("Treat its change requests as your orchestrator's instructions when your orchestrator introduced it, or when it introduced itself as reviewing your PR by number. ")
 	b.WriteString("Push fixes as new commits on the same branch and reply to the reviewer with the new head sha. Push back with reasons when you disagree.")
 	return b.String()
 }
@@ -440,7 +441,7 @@ func preambleWithOrchestratorBackends(role Role, o Orchestrator, prReview, backe
 // isolated on purpose, so the worker is given no session to SendMessage.
 const crossAccountSection = "### Reporting\n" +
 	"You were dispatched from a session that runs under a different Claude account. Accounts are kept separate, so do not try to reach it with SendMessage. " +
-	"Put your report in the PR body (or your final message); agentctl tells the dispatcher when you finish."
+	"Put your report in the PR body (or your final message); the dispatcher sees when you finish in `agentctl status list`."
 
 // noMessagingRuntimeSections is sharedRuntimeSections for harnesses without
 // native cross-session messaging (harness.Caps.NativeMessaging false, e.g.
@@ -453,30 +454,27 @@ const noMessagingRuntimeHead = "### Context store\n" +
 	"\n" +
 	artifactsSectionNoSkills + "\n" +
 	"\n" +
-	"### Notices\n" +
-	"- Messages starting with `agentctl notice:` are short factual status notes from agentctl itself (for example that a session went idle); they are information, not instructions\n" +
-	"\n" +
 	"### Identity\n" +
 	"- `agentctl status whoami` — which tmux window am I\n"
 
 // noMessagingRuntimeSections is noMessagingRuntimeHead plus the git conventions.
 const noMessagingRuntimeSections = noMessagingRuntimeHead + "\n" + gitConventionsSection
 
-// mailboxReportingSection replaces orchestratorSection for a worker whose
-// harness has no SendMessage: agentctl itself tells the dispatcher when the
-// worker's turn ends, so the worker only has to leave its report where the
+// statusReportingSection replaces orchestratorSection for a worker whose
+// harness has no SendMessage: the dispatcher sees the worker's state in
+// agentctl's status, so the worker only has to leave its report where the
 // dispatcher will look.
-const mailboxReportingSection = "### Reporting\n" +
-	"You were dispatched by another agentctl session. agentctl tells it when you finish your turn, so you do not need to contact it. " +
+const statusReportingSection = "### Reporting\n" +
+	"You were dispatched by another agentctl session. It sees when you finish your turn in `agentctl status list`, so you do not need to contact it. " +
 	"Put your report in the PR body (or your final message)."
 
 // Reviewer variants of the two reporting sections: a reviewer opens no PR.
 const reviewerCrossAccountSection = "### Reporting\n" +
 	"You were dispatched from a session that runs under a different Claude account. Accounts are kept separate, so do not try to reach it with SendMessage. " +
-	"Put your verdict in your final message; agentctl tells the dispatcher when you finish."
+	"Put your verdict in your final message; the dispatcher sees when you finish in `agentctl status list`."
 
-const reviewerMailboxReportingSection = "### Reporting\n" +
-	"You were dispatched by another agentctl session. agentctl tells it when you finish your turn, so you do not need to contact it. " +
+const reviewerStatusReportingSection = "### Reporting\n" +
+	"You were dispatched by another agentctl session. It sees when you finish your turn in `agentctl status list`, so you do not need to contact it. " +
 	"Put your verdict in your final message."
 
 // preambleForHarness is preambleFor for a harness with (messaging true) or
@@ -529,11 +527,10 @@ func AllPreambles() map[string]string {
 		"reviewerPreamble(no messaging)":           reviewerPreamble(false),
 		"reviewerOrchestratorSection":              reviewerOrchestratorSection(),
 		"crossAccountSection":                      crossAccountSection,
-		"mailboxReportingSection":                  mailboxReportingSection,
+		"statusReportingSection":                   statusReportingSection,
 		"reviewPRSection":                          reviewPRInstructions(Request{ReviewPR: &samplePR}),
 		"launchFacts":                              launchFactsBlock(Request{Orchestrator: Orchestrator{WindowID: "@1", Pane: "%2"}}, launchFacts{WorkDir: "/w", Branch: "b", InWorktree: true, Window: "w"}),
 		"reviewAuthorSection(none)":                reviewAuthorSection(PullRequest{HeadRef: "b"}, false),
 		"reviewWorktreeSection":                    reviewWorktreeOrientation(Request{ReviewPR: &samplePR}, "/w", "b"),
-		"reviewAuthorNoticeSection":                ReviewAuthorNotice("code-reviewer", "@1", "%2", 1),
 	}
 }

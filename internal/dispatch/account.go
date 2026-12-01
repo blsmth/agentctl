@@ -119,8 +119,8 @@ func crossAccount(workerDir, parentDir string) bool {
 // req.CrossAccount when the worker (workerDir) and its dispatcher
 // (parentDir) run under different Claude accounts. Accounts do not message
 // each other: the worker gets no SendMessage report step and no @N.%P
-// pointer. spawned_by (applyParentEnv) still links the windows, so
-// agentctl's own done/blocked notices reach the dispatcher.
+// pointer. spawned_by (applyParentEnv) still links the windows, so the
+// dispatcher's status and hub views still show the worker as its child.
 func dropCrossAccountOrchestrator(req *Request, workerDir, parentDir string) {
 	if !req.Orchestrator.Known() || !crossAccount(workerDir, parentDir) {
 		return

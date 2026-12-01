@@ -52,7 +52,7 @@ func findChild(n *kong.Node, word string) *kong.Node {
 func checkInvocation(model *kong.Node, ctxCases map[string]bool, span string) string {
 	fields := strings.Fields(span)[1:] // drop "agentctl"
 	if len(fields) == 0 || strings.HasSuffix(fields[0], ":") {
-		return "" // "agentctl notice:" is a line prefix, not a command
+		return "" // "agentctl status:" is a line prefix, not a command
 	}
 	node := model
 	var path []string
@@ -149,7 +149,7 @@ func TestCheckInvocation(t *testing.T) {
 		{"agentctl status list [--json] [--blocked]", false},
 		{"agentctl tickets", false},
 		{"agentctl context set <key> <value> --agent <name> --tag <t>", false},
-		{"agentctl notice:", false},
+		{"agentctl status:", false},
 		{"agentctl send @N hi", true},
 		{"agentctl dispatch --nonsense", true},
 		{"agentctl status peek @N --nope", true},

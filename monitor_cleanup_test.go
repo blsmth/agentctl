@@ -42,11 +42,9 @@ func TestReconcileWindows_GoneUntrackedWindowsCleanedUpWithoutHandlers(t *testin
 }
 
 func TestPruneTick_FirstTickPrunes(t *testing.T) {
-	origM, origS := pruneMailboxFn, pruneSessionLogsFn
-	t.Cleanup(func() { pruneMailboxFn, pruneSessionLogsFn = origM, origS })
-	mailboxCh := make(chan struct{}, 4)
+	origS := pruneSessionLogsFn
+	t.Cleanup(func() { pruneSessionLogsFn = origS })
 	logsCh := make(chan struct{}, 4)
-	pruneMailboxFn = func(time.Duration) (int, error) { mailboxCh <- struct{}{}; return 0, nil }
 	pruneSessionLogsFn = func(time.Duration, []string) (int, error) { logsCh <- struct{}{}; return 0, nil }
 
 	wait := func(ch chan struct{}, want bool, what string) {
@@ -65,12 +63,10 @@ func TestPruneTick_FirstTickPrunes(t *testing.T) {
 
 	m := &monitorModel{windows: map[string]*instanceState{}, firstTick: true}
 	m.pruneTick()
-	wait(mailboxCh, true, "first-tick mailbox prune")
 	wait(logsCh, true, "first-tick session log prune")
 
 	m.firstTick = false
 	m.pruneTick()
-	wait(mailboxCh, false, "second-tick mailbox prune")
 	wait(logsCh, false, "second-tick session log prune")
 }
 

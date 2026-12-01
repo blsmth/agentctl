@@ -13,16 +13,6 @@ func TestNoticeWho(t *testing.T) {
 		AgentName: "go-engineer",
 	}
 	ws.ShortTitle.Title = "esc fix in hub"
-	if got, want := noticeWho("@12", ws, "go-engineer"), `go-engineer "esc fix in hub" (a3f9)`; got != want {
-		t.Errorf("who = %q, want %q", got, want)
-	}
-	if got, want := noticeLocation("@12", ws), "@12.%34"; got != want {
-		t.Errorf("location = %q, want %q", got, want)
-	}
-	ws.MainPane = ""
-	if got := noticeLocation("@12", ws); got != "@12" {
-		t.Errorf("location = %q", got)
-	}
 	if got := alertHandle(windowstate.WindowState{}); got != "" {
 		t.Errorf("handle without a session = %q", got)
 	}

@@ -22,7 +22,6 @@ import (
 
 	"github.com/blsmth/agentctl/internal/backendauth"
 	"github.com/blsmth/agentctl/internal/config"
-	"github.com/blsmth/agentctl/internal/mailbox"
 	"github.com/blsmth/agentctl/internal/notify"
 	"github.com/blsmth/agentctl/internal/paths"
 	"github.com/blsmth/agentctl/internal/sessionname"
@@ -54,9 +53,6 @@ func stubDeps(t *testing.T) *Deps {
 		Notify: func(opts notify.Options) {},
 		StatFile: func(name string) (os.FileInfo, error) {
 			return nil, errors.New("not found")
-		},
-		EnqueueMailboxMessage: func(m mailbox.Message) (string, error) {
-			return "stub-id", nil
 		},
 	}
 }

@@ -5,7 +5,6 @@ import (
 	"os/exec"
 
 	"github.com/blsmth/agentctl/internal/config"
-	"github.com/blsmth/agentctl/internal/mailbox"
 	"github.com/blsmth/agentctl/internal/notify"
 	"github.com/blsmth/agentctl/internal/tmux"
 )
@@ -35,24 +34,17 @@ type Deps struct {
 	// Wraps os.Stat. Used by CheckDone to detect go.mod without requiring
 	// the test process to run from a real Go project directory.
 	StatFile func(name string) (os.FileInfo, error)
-
-	// EnqueueMailboxMessage durably writes a mailbox message (see
-	// docs/agent-messaging-design.md §4). Wraps mailbox.Enqueue. Injectable
-	// so tests can assert on what CheckDone/Notify would have sent, or force
-	// an enqueue failure, without touching the real filesystem.
-	EnqueueMailboxMessage func(m mailbox.Message) (string, error)
 }
 
 // DefaultDeps returns the production dependency set.
 func DefaultDeps() *Deps {
 	return &Deps{
-		RunCommand:            defaultRunCommand,
-		TmuxDisplay:           tmux.DisplayTarget,
-		LoadConfig:            config.Load,
-		LoadProjectConfig:     config.LoadProject,
-		Notify:                hookNotify,
-		StatFile:              os.Stat,
-		EnqueueMailboxMessage: mailbox.Enqueue,
+		RunCommand:        defaultRunCommand,
+		TmuxDisplay:       tmux.DisplayTarget,
+		LoadConfig:        config.Load,
+		LoadProjectConfig: config.LoadProject,
+		Notify:            hookNotify,
+		StatFile:          os.Stat,
 	}
 }
 

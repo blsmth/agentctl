@@ -55,8 +55,7 @@ Brendan wants hard separation: LL sessions and personal sessions must not messag
 
 Consequences:
 
-- **Cross-account dispatch.** When the worker's resolved account differs from the dispatching window's, the worker preamble omits the "report to your orchestrator with SendMessage" section and the orchestrator `@N.%P` pointer. The worker finishes with its PR as usual, and the orchestrator learns about it from the existing `agentctl notice:` done/blocked backstop (agentctl's own mailbox, which is per-machine, not per-account) and the PR itself. The dispatch popup shows the resolved account.
-- **The agentctl mailbox notices are allowed across accounts.** They are short factual status lines written by agentctl, not agent-to-agent messages.
+- **Cross-account dispatch.** When the worker's resolved account differs from the dispatching window's, the worker preamble omits the "report to your orchestrator with SendMessage" section and the orchestrator `@N.%P` pointer. The worker finishes with its PR as usual, and the orchestrator learns about it from `agentctl status list` and the hub (agentctl's window state, which is per-machine, not per-account) and the PR itself. The dispatch popup shows the resolved account.
 
 ## Design
 

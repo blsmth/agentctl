@@ -139,9 +139,6 @@ func beginApproval(n popupNotice) (end func(approvalEnding)) {
 		}
 	}
 
-	if stateSet && ws.SpawnedBy != "" && prevState != "blocked" {
-		emitBlockedMessage(windowID, ws, n.Agent)
-	}
 	title, titled := alertTitle(ws, n.Agent, windowID)
 	// notify.NotifyWithOptions is fire-and-forget, so this does not delay
 	// the popup.

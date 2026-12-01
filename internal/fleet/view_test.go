@@ -31,7 +31,7 @@ func TestBuildAgents(t *testing.T) {
 	}
 	freshSnap := func(age time.Duration) *state.Snapshot {
 		return &state.Snapshot{State: &state.State{Timestamp: now.Add(-age),
-			Agents: []state.AgentState{{WindowID: "@5", InputTokens: 10, OutputTokens: 5, LastTurnInput: 7, StartTime: 99, MailboxPending: 2}}}}
+			Agents: []state.AgentState{{WindowID: "@5", InputTokens: 10, OutputTokens: 5, LastTurnInput: 7, StartTime: 99}}}}
 	}
 	// Snapshot indexes are unexported; build through a file-free path.
 	snapOf := func(age time.Duration) *state.Snapshot {
@@ -97,7 +97,7 @@ func TestBuildAgents(t *testing.T) {
 			name: "fresh snapshot enriches by window id", snap: snapOf(time.Second), wantIDs: []string{"@5", "@2", "@7", "@8"},
 			check: func(t *testing.T, got []state.AgentState) {
 				a := got[0]
-				if a.InputTokens != 10 || a.OutputTokens != 5 || a.LastTurnInput != 7 || a.StartTime != 99 || a.MailboxPending != 2 {
+				if a.InputTokens != 10 || a.OutputTokens != 5 || a.LastTurnInput != 7 || a.StartTime != 99 {
 					t.Errorf("enrichment missing: %+v", a)
 				}
 				if got[1].InputTokens != 0 {

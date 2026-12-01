@@ -20,7 +20,6 @@ import (
 	"github.com/blsmth/agentctl/internal/improve"
 	"github.com/blsmth/agentctl/internal/improverun"
 	"github.com/blsmth/agentctl/internal/logging"
-	"github.com/blsmth/agentctl/internal/mailbox"
 	"github.com/blsmth/agentctl/internal/notify"
 	"github.com/blsmth/agentctl/internal/paths"
 	"github.com/blsmth/agentctl/internal/prompttemplate"
@@ -889,7 +888,7 @@ func cronDispatchOptions(req cron.LaunchRequest) (DispatchOptions, error) {
 }
 
 // cronInterrupt handles a timed-out window: C-c to its main pane, the window
-// left idle with a timeout attention, a mailbox notice for the agent and a desktop notification.
+// left idle with a timeout attention and a desktop notification.
 // The window is never killed, so a human can look.
 func cronInterrupt(w cron.Window, job cron.Job, timeout time.Duration) error {
 	p := cronProject{root: filepath.Dir(w.RuntimeDir), runtimeDir: w.RuntimeDir, session: w.Session}
@@ -916,13 +915,6 @@ func cronInterrupt(w cron.Window, job cron.Job, timeout time.Duration) error {
 			ws.Attention = &windowstate.Attention{Reason: windowstate.AttentionTimeout, Detail: detail, At: now}
 		}); uerr != nil {
 			logging.Warn("cron: marking %s timed out: %v", w.ID, uerr)
-		}
-		if _, merr := mailbox.Enqueue(mailbox.Message{
-			To: w.ID, ToSession: w.SessionID, Kind: mailbox.KindBlocked,
-			Subject: "cron timeout",
-			Body:    fmt.Sprintf("agentctl: this scheduled run (%s) passed its %s timeout and was interrupted. Wrap up, report where you got to, and stop.", job.Name, timeout),
-		}); merr != nil {
-			logging.Warn("cron: mailbox notice for %s: %v", w.ID, merr)
 		}
 		notify.NotifyWithOptions(notify.Options{
 			Title:    title,

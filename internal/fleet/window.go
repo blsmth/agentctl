@@ -26,7 +26,6 @@ type Window struct {
 	WorktreePath string `json:"worktree_path,omitempty"`
 	Parent       string `json:"parent,omitempty"`
 	Activity     string `json:"activity,omitempty"`
-	MailPending  int    `json:"mail_pending,omitempty"`
 
 	// Additive fields (serve). PRURL is the PR recorded by dispatch completion
 	// (windowstate), else the newest pr-link record in the session log (see
@@ -112,7 +111,6 @@ func ToWindow(r Row, m Meta) Window {
 		WorktreePath: r.WorktreePath,
 		Parent:       m.Parent(),
 		Activity:     ActivityLine(r),
-		MailPending:  r.MailboxPending,
 		Issue:        r.Ticket,
 		PRURL:        r.PRURL,
 		PRNumber:     r.PRNumber,

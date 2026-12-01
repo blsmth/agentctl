@@ -12,9 +12,7 @@ import (
 	"github.com/blsmth/agentctl/internal/dispatchplan"
 	"github.com/blsmth/agentctl/internal/fleet"
 	"github.com/blsmth/agentctl/internal/logging"
-	"github.com/blsmth/agentctl/internal/mailbox"
 	"github.com/blsmth/agentctl/internal/signal"
-	"github.com/blsmth/agentctl/internal/tmux"
 	"github.com/blsmth/agentctl/internal/windowstate"
 )
 
@@ -25,33 +23,25 @@ const defaultReviewAgent = config.DefaultReviewAgent
 
 // Seams for tests: every one of these reaches gh, tmux or another session.
 var (
-	fetchPR          = dispatch.FetchPR
-	launchReview     = dispatch.Launch
-	loadFleetGroups  = fleet.Load
-	enqueueNoticeIn  = mailbox.EnqueueIn
-	reviewerMainPane = func(windowID string) string {
-		id, err := tmux.MainPaneOf(tmux.SessionName, windowID, "", "")
-		if err != nil {
-			logging.Warn("dispatch: main pane of reviewer %s: %v", windowID, err)
-		}
-		return id
-	}
+	fetchPR         = dispatch.FetchPR
+	launchReview    = dispatch.Launch
+	loadFleetGroups = fleet.Load
 )
 
-// prAuthorWindow is the live window that owns a PR's branch, with what the
-// introduction notice needs to reach it.
+// prAuthorWindow is the live window that owns a PR's branch, with the
+// session facts the review verdict is recorded against.
 type prAuthorWindow struct {
 	dispatch.PRAuthor
-	RuntimeDir string // the author session's .agentctl dir (its mailbox)
-	SessionID  string // the author's Claude session, for the notice's ToSession
+	RuntimeDir string // the author session's .agentctl dir
+	SessionID  string // the author's Claude session
 }
 
-// dispatchReviewPR launches a reviewer on open PR opts.ReviewPR (ModeReviewPR)
-// and, when the author's window is known and reachable, introduces the
-// reviewer to it with an agentctl notice. opts.Prompt, already resolved from
-// --prompt-key, is extra review instructions.
+// dispatchReviewPR launches a reviewer on open PR opts.ReviewPR (ModeReviewPR).
+// When the author's window is known and reachable, the reviewer's prompt names
+// it and tells the reviewer to introduce itself with SendMessage. opts.Prompt,
+// already resolved from --prompt-key, is extra review instructions.
 func dispatchReviewPR(opts DispatchOptions) (string, string, error) {
-	req, author, err := reviewRequest(opts)
+	req, err := reviewRequest(opts)
 	if err != nil {
 		return "", "", err
 	}
@@ -64,24 +54,21 @@ func dispatchReviewPR(opts DispatchOptions) (string, string, error) {
 	if err != nil {
 		return "", "", err
 	}
-	if res.MessagesAuthor {
-		introduceReviewer(author, res, opts.ReviewPR)
-	}
 	return res.WindowID, res.AgentName, nil
 }
 
 // reviewRequest fetches PR opts.ReviewPR and returns the Request a review
-// dispatch launches (dispatchReviewPR) or previews (--print-prompt), with
+// dispatch launches (dispatchReviewPR) or previews (--print-prompt), naming
 // the PR author's live window when one is found. It checks no approval:
 // that is dispatchReviewPR's, at launch.
-func reviewRequest(opts DispatchOptions) (dispatch.Request, prAuthorWindow, error) {
+func reviewRequest(opts DispatchOptions) (dispatch.Request, error) {
 	repoSlug, err := resolveDispatchRepo(opts.Dir, opts.Repo)
 	if err != nil {
-		return dispatch.Request{}, prAuthorWindow{}, err
+		return dispatch.Request{}, err
 	}
 	pr, err := fetchPR(repoSlug, opts.ReviewPR)
 	if err != nil {
-		return dispatch.Request{}, prAuthorWindow{}, err
+		return dispatch.Request{}, err
 	}
 	pr.Extra = opts.Prompt
 
@@ -89,7 +76,7 @@ func reviewRequest(opts DispatchOptions) (dispatch.Request, prAuthorWindow, erro
 	if agentName == "" {
 		agentName = defaultReviewAgent
 		if err := validateAgentName(agentName, opts.Dir); err != nil {
-			return dispatch.Request{}, prAuthorWindow{}, fmt.Errorf("--review-pr launches %s by default: %w", agentName, err)
+			return dispatch.Request{}, fmt.Errorf("--review-pr launches %s by default: %w", agentName, err)
 		}
 	}
 	workDir := opts.Dir
@@ -103,7 +90,7 @@ func reviewRequest(opts DispatchOptions) (dispatch.Request, prAuthorWindow, erro
 	}
 	author, err := findPRAuthor(groups, pr.HeadRef, opts.Author)
 	if err != nil {
-		return dispatch.Request{}, prAuthorWindow{}, err
+		return dispatch.Request{}, err
 	}
 	pr.Author = author.PRAuthor
 	pr.Author.SessionID, pr.Author.RuntimeDir = author.SessionID, author.RuntimeDir
@@ -127,7 +114,7 @@ func reviewRequest(opts DispatchOptions) (dispatch.Request, prAuthorWindow, erro
 		Account:     opts.Account,
 		Harness:     opts.Harness,
 		Background:  true,
-	}, author, nil
+	}, nil
 }
 
 // findPRAuthor returns the window that owns the PR: the --author window when
@@ -176,26 +163,6 @@ func findPRAuthor(groups []fleet.Group, headRef, override string) (prAuthorWindo
 		return prAuthorWindow{}, nil
 	}
 	return *found, nil
-}
-
-// introduceReviewer queues an agentctl notice in the author's window (in the
-// author session's own mailbox) naming the reviewer by window and pane, so
-// the author can tell the reviewer's messages apart from anyone else's.
-func introduceReviewer(author prAuthorWindow, res dispatch.Result, pr int) {
-	pane := reviewerMainPane(res.WindowID)
-	_, err := enqueueNoticeIn(author.RuntimeDir, mailbox.Message{
-		From:      res.WindowID,
-		To:        author.WindowID,
-		ToSession: author.SessionID,
-		Kind:      mailbox.KindFYI,
-		Subject:   fmt.Sprintf("review of PR #%d", pr),
-		Body:      dispatch.ReviewAuthorNotice(res.AgentName, res.WindowID, pane, pr),
-	})
-	if err != nil {
-		logging.Warn("dispatch: introducing reviewer %s to author %s: %v", res.WindowID, author.WindowID, err)
-		return
-	}
-	logging.Log("dispatch: queued reviewer notice for author %s (PR #%d)", author.WindowID, pr)
 }
 
 // Seams for the reviewer approval check (reviewerGate).

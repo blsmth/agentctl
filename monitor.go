@@ -22,7 +22,6 @@ import (
 	"github.com/blsmth/agentctl/internal/hooks"
 	"github.com/blsmth/agentctl/internal/logging"
 	"github.com/blsmth/agentctl/internal/logstream"
-	"github.com/blsmth/agentctl/internal/mailbox"
 	"github.com/blsmth/agentctl/internal/paths"
 	"github.com/blsmth/agentctl/internal/pidfile"
 	"github.com/blsmth/agentctl/internal/reaper"
@@ -144,13 +143,6 @@ type instanceState struct {
 	stream       *logstream.Stream
 	usage        *logstream.UsageAccumulator
 	stateTracker *logstream.StateTracker
-
-	// mailboxPending is a cached count of this window's undelivered mailbox
-	// messages, refreshed on a throttled tick (see monitorModel.mailboxTick)
-	// rather than every 500ms. Count-only: the monitor must never drain or
-	// deliver mail itself; delivery belongs to the UserPromptSubmit and
-	// PostToolUse hooks (internal/hooks/mailbox_deliver.go).
-	mailboxPending int
 }
 
 // tickMsg is sent every 500ms to drive the monitor poll cycle.
@@ -169,8 +161,6 @@ type monitorModel struct {
 	chromeTick          int            // tick counter for throttling EnforceAllChromeSizes
 	reaperTick          int            // tick counter for throttling orphan reaper (~60 s)
 	registryTick        int            // tick counter for throttling registry.Heartbeat (~5 s)
-	mailboxTick         int            // tick counter for throttling per-window mailbox.PendingCount (~5 s)
-	mailboxPruneTick    int            // tick counter for throttling mailbox.PruneStale (~5 min)
 	sessionLogPruneTick int            // tick counter for throttling logging.PruneSessionLogs (~5 min)
 	projectsDir         string         // override for ~/.claude/projects (tests); "" = default
 	activeWindowFile    string         // path to hook-written active-window file
@@ -357,11 +347,6 @@ func (m *monitorModel) processTick() bool {
 	activeWindowID := tmux.ActiveWindowIDFast(m.activeWindowFile)
 	now := time.Now().Unix()
 
-	// Throttle counters for this tick, checked (not incremented) per-window
-	// below -- incrementing once here keeps every window's mailbox refresh
-	// aligned to the same tick rather than drifting relative to each other.
-	m.mailboxTick++
-
 	if !m.reconcileListed(cfg, windows, listErr, now) {
 		return true // list failed: skip the whole tick (and its state snapshot)
 	}
@@ -484,7 +469,7 @@ func (m *monitorModel) reconcileWindows(cfg *config.Config, windows []tmux.Windo
 		}
 		logging.Log("monitor: window gone instance=%s (was %s)", inst.instance, inst.prevState)
 		// The shared claim fires the Gone handlers (shell/improve~ windows
-		// get none) and cleans up the mailbox exactly once, whether this
+		// get none) exactly once, whether this
 		// tick or an `agentctl reconcile` notices first.
 		if c, ok := reconcile.Claim(id, nil); ok {
 			reconcile.Finish(c, m.reconcileDeps(cfg))
@@ -508,7 +493,6 @@ func (m *monitorModel) reconcileDeps(cfg *config.Config) reconcile.Deps {
 		Session:     tmux.SessionName,
 		Handle:      func(t state.Transition, ac config.AgentConfig) { m.fireHandlers(t, ac) },
 		AgentConfig: cfg.ForAgent,
-		RemoveInbox: mailbox.RemoveInbox,
 		Cascade:     cascadeDepsFn(m.runtimeDir, tmux.SessionName),
 	}
 }
@@ -805,20 +789,6 @@ func (m *monitorModel) updateMetrics(inst *instanceState, windowID string) {
 	inst.lastOutputTokens = inst.cumulativeOutput
 	inst.lastCacheReadTokens = inst.cumulativeCacheRead
 	inst.lastCacheCreateTokens = inst.cumulativeCacheCreate
-
-	// Refresh the cached mailbox-pending count on a throttled cadence
-	// (~5 s, matching registryTick's cadence) rather than every 500ms tick:
-	// mailbox.PendingCount is one os.ReadDir per window, cheap in isolation
-	// but unnecessary at full tick rate for a number that only matters to a
-	// human glancing at the chrome bar. Count-only -- this must never drain
-	// or deliver; the hooks own delivery.
-	if m.firstTick || m.mailboxTick%10 == 0 {
-		if n, err := mailbox.PendingCount(windowID); err != nil {
-			logging.Debug("monitor: mailbox.PendingCount(%s): %v", windowID, err)
-		} else {
-			inst.mailboxPending = n
-		}
-	}
 }
 
 // resolveState determines the current AgentStatus from the hook-driven
@@ -1060,7 +1030,6 @@ func (m *monitorModel) persistState(cfg *config.Config, windows []tmux.WindowInf
 			Ticket:              inst.ticket,
 			LastToolDetail:      inst.lastToolDetail,
 			LastText:            inst.lastText,
-			MailboxPending:      inst.mailboxPending,
 			Backend:             backendWS.Backend,
 			SessionName:         backendWS.SessionName,
 			MainPane:            inst.mainPane,
@@ -1147,11 +1116,9 @@ func fileSize(path string) int64 {
 	return info.Size()
 }
 
-// Seams for the periodic prune calls so tests can observe them.
-var (
-	pruneMailboxFn     = mailbox.PruneStale
-	pruneSessionLogsFn = logging.PruneSessionLogs
-)
+// pruneSessionLogsFn is a seam for the periodic prune call so tests can
+// observe it.
+var pruneSessionLogsFn = logging.PruneSessionLogs
 
 // protectedSessionLogs returns the agentctl session-log paths
 // (.agentctl/logs/sessions/<session-id>.log) that back live windows, for
@@ -1191,35 +1158,12 @@ func (m *monitorModel) protectedSessionLogs(read func(string) (windowstate.Windo
 	return out
 }
 
-// pruneTick runs the throttled mailbox and session-log sweeps. It is called
+// pruneTick runs the throttled session-log sweep. It is called
 // once per tick before firstTick is cleared, so a fresh monitor sweeps on its
 // first tick instead of waiting ~5 minutes.
 func (m *monitorModel) pruneTick() {
-	// Sweep stale pending mailbox messages: every ~5 min (600 ticks × 500 ms).
-	// TTL expiry inside mailbox.DrainFor is lazy -- it only runs when a hook
-	// fires for a still-live window -- so mail addressed to a window that
-	// has since closed (or whose "@N" ID tmux later recycles onto an
-	// unrelated session) would otherwise rot on disk forever with no hook
-	// ever firing to catch it. This is a hard backstop independent of any
-	// hook. Logged at Warn (not Debug) when non-zero: silent cleanup is
-	// exactly how the original unbounded-backlog bug went unnoticed for
-	// days (see docs/agent-messaging-design.md §3).
-	m.mailboxPruneTick++
-	if m.firstTick || m.mailboxPruneTick%600 == 0 {
-		go func() {
-			n, err := pruneMailboxFn(mailbox.MaxPendingAge)
-			if err != nil {
-				logging.Log("monitor: mailbox.PruneStale: %v", err)
-				return
-			}
-			if n > 0 {
-				logging.Warn("monitor: pruned %d stale pending mailbox message(s) older than %s", n, mailbox.MaxPendingAge)
-			}
-		}()
-	}
-
-	// Sweep old session log files: every ~5 min (600 ticks x 500 ms), same
-	// cadence as the mailbox sweep above. Session logs get a brand-new
+	// Sweep old session log files: every ~5 min (600 ticks x 500 ms).
+	// Session logs get a brand-new
 	// filename per session, so lumberjack's MaxAge/MaxBackups retention
 	// (which is per-filename) never sees old session log files again to
 	// prune them -- this is the backstop that actually bounds the

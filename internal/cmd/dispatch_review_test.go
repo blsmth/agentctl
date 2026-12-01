@@ -7,7 +7,6 @@ import (
 
 	"github.com/blsmth/agentctl/internal/dispatch"
 	"github.com/blsmth/agentctl/internal/fleet"
-	"github.com/blsmth/agentctl/internal/mailbox"
 	"github.com/blsmth/agentctl/internal/state"
 )
 
@@ -116,10 +115,9 @@ func TestFindPRAuthor(t *testing.T) {
 }
 
 // stubReviewDispatch replaces every seam dispatchReviewPR reaches gh, tmux,
-// the fleet or another session's mailbox through.
+// or the fleet through.
 type reviewStubs struct {
 	launched *dispatch.Request
-	notices  []string // runtimeDir + "|" + To + "|" + ToSession + "|" + Body
 	result   dispatch.Result
 	pr       dispatch.PullRequest
 	prErr    error
@@ -128,10 +126,10 @@ type reviewStubs struct {
 
 func stubReviewDispatch(t *testing.T, s *reviewStubs) {
 	t.Helper()
-	prevFetch, prevLaunch, prevFleet, prevEnqueue, prevPane := fetchPR, launchReview, loadFleetGroups, enqueueNoticeIn, reviewerMainPane
+	prevFetch, prevLaunch, prevFleet := fetchPR, launchReview, loadFleetGroups
 	prevSlug, prevValidate := resolveRepoSlug, validateAgentName
 	t.Cleanup(func() {
-		fetchPR, launchReview, loadFleetGroups, enqueueNoticeIn, reviewerMainPane = prevFetch, prevLaunch, prevFleet, prevEnqueue, prevPane
+		fetchPR, launchReview, loadFleetGroups = prevFetch, prevLaunch, prevFleet
 		resolveRepoSlug, validateAgentName = prevSlug, prevValidate
 	})
 	resolveRepoSlug = func(string) (string, error) { return "o/r", nil }
@@ -155,14 +153,6 @@ func stubReviewDispatch(t *testing.T, s *reviewStubs) {
 		return res, nil
 	}
 	loadFleetGroups = func() ([]fleet.Group, error) { return s.groups, nil }
-	enqueueNoticeIn = func(dir string, m mailbox.Message) (string, error) {
-		if m.Kind != mailbox.KindFYI || m.From != s.result.WindowID {
-			t.Errorf("notice = %+v", m)
-		}
-		s.notices = append(s.notices, dir+"|"+m.To+"|"+m.ToSession+"|"+m.Body)
-		return "id", nil
-	}
-	reviewerMainPane = func(string) string { return "%41" }
 }
 
 func TestDispatchReviewPR(t *testing.T) {
@@ -171,7 +161,6 @@ func TestDispatchReviewPR(t *testing.T) {
 		authorRow("@13", "%35", "", "sess-13", ""),
 	}}}
 	pr := dispatch.PullRequest{Title: "Add widgets", HeadRef: "agent/go-engineer/issue-9", State: "OPEN"}
-	wantNotice := "/p/.agentctl|@12|sess-12|agentctl notice: code-reviewer in @40.%41 is reviewing your PR #42 at the request of your orchestrator; it may message you directly."
 	tests := []struct {
 		name          string
 		opts          DispatchOptions
@@ -180,20 +169,18 @@ func TestDispatchReviewPR(t *testing.T) {
 		prErr         error
 		wantAgent     string
 		wantAuthor    string
-		wantNotice    string
 		wantErr       string
 		wantExtra     string
 		wantPromptKey string
 	}{
 		{name: "author found", opts: DispatchOptions{ReviewPR: 42}, groups: authorGroups, messages: true,
-			wantAgent: "code-reviewer", wantAuthor: "@12", wantNotice: wantNotice},
+			wantAgent: "code-reviewer", wantAuthor: "@12"},
 		{name: "author unreachable (other account)", opts: DispatchOptions{ReviewPR: 42}, groups: authorGroups, messages: false,
 			wantAgent: "code-reviewer", wantAuthor: "@12"},
 		{name: "author not found", opts: DispatchOptions{ReviewPR: 42}, groups: nil,
 			wantAgent: "code-reviewer"},
 		{name: "author override", opts: DispatchOptions{ReviewPR: 42, Author: "@13", Agent: "other-reviewer"}, groups: authorGroups, messages: true,
-			wantAgent: "other-reviewer", wantAuthor: "@13",
-			wantNotice: "/p/.agentctl|@13|sess-13|agentctl notice: other-reviewer in @40.%41 is reviewing your PR #42 at the request of your orchestrator; it may message you directly."},
+			wantAgent: "other-reviewer", wantAuthor: "@13"},
 		{name: "author override not found", opts: DispatchOptions{ReviewPR: 42, Author: "@77"}, groups: authorGroups,
 			wantErr: "--author @77"},
 		{name: "extra instructions", opts: DispatchOptions{ReviewPR: 42, Prompt: "Focus on tmux.", PromptKey: "k"}, groups: nil,
@@ -236,12 +223,6 @@ func TestDispatchReviewPR(t *testing.T) {
 			}
 			if req.ReviewPR.Extra != tt.wantExtra || req.PromptKey != tt.wantPromptKey {
 				t.Errorf("extra = %q key = %q", req.ReviewPR.Extra, req.PromptKey)
-			}
-			switch {
-			case tt.wantNotice == "" && len(s.notices) != 0:
-				t.Errorf("notices = %v, want none", s.notices)
-			case tt.wantNotice != "" && (len(s.notices) != 1 || s.notices[0] != tt.wantNotice):
-				t.Errorf("notices = %v, want %q", s.notices, tt.wantNotice)
 			}
 		})
 	}

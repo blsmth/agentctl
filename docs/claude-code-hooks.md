@@ -112,7 +112,6 @@ Blocking hooks can return JSON on stdout:
 - **Extra payload**: `tool_name`, `tool_input`, `tool_response`, `tool_use_id`
 - **agentctl status**: ✅ IMPLEMENTED (`hook-post-tool`)
   - Sets windowstate `state` to `working` and refreshes `last_tool_time` (fixes the stuck-spinner/stuck-blocked bugs where `idle_prompt` doesn't fire)
-  - Delivers pending agentctl notices (done/blocked backstop) as `additionalContext` (see [design/agent-messaging-design.md](design/agent-messaging-design.md))
   - Appends a record to the hook-sourced audit trail (`internal/audit`; see `agentctl audit`) — this is the primary audit source, since it fires for every tool, not just Bash
 
 #### PostToolUseFailure
@@ -168,7 +167,6 @@ Blocking hooks can return JSON on stdout:
 - **Extra payload**: User prompt text
 - **agentctl status**: ✅ IMPLEMENTED (`hook-user-prompt`)
   - Sets windowstate `state` to `working` immediately, before the first tool fires, and clears `done`/`TurnDone`/`attention` and the tool-failure streak; a prompt the human typed (not a `<cross-session-message>` or task notification) also answers a `pending_verdict` and a `missed_approval`
-  - Delivers pending agentctl notices as `additionalContext`
   - Runs the watchdog and janitor, like SessionStart
   - `hook-title` (async) runs next to it and titles a bare window from its first prompt
 

@@ -98,7 +98,7 @@ const taskMaterialHeading = "## Task material (too large for the first message)"
 // cache write. The file therefore holds only stable rules, most stable first:
 //
 //  1. Preamble (agentctl capabilities, role-selected, see preamble.go), with
-//     the orchestrator, cross-account or mailbox reporting section. The
+//     the orchestrator, cross-account or status reporting section. The
 //     orchestrator's location is a launch fact, not part of it.
 //     1b. Agent definition body, for harnesses without --agent (pi); or,
 //     with --agent, the body of the base the agent extends (--agent loads
@@ -182,13 +182,13 @@ func buildSystemFile(req Request, spec modeSpec, facts launchFacts, sharedConven
 	switch {
 	case req.noMessaging && reviewer:
 		parts = append(parts, reviewerPreamble(false))
-		if req.reportViaMailbox {
-			parts = append(parts, reviewerMailboxReportingSection)
+		if req.reportViaStatus {
+			parts = append(parts, reviewerStatusReportingSection)
 		}
 	case req.noMessaging:
 		parts = append(parts, preambleForHarnessBackends(spec.Role, false, req.prReview, req.backendLines))
-		if req.reportViaMailbox && spec.Role != RoleOrchestrator {
-			parts = append(parts, mailboxReportingSection)
+		if req.reportViaStatus && spec.Role != RoleOrchestrator {
+			parts = append(parts, statusReportingSection)
 		}
 	case reviewer:
 		parts = append(parts, reviewerPreamble(true))

@@ -102,7 +102,6 @@ func BuildAgents(wins []tmux.WindowInfo, records map[string]windowstate.WindowSt
 				if a.StartTime == 0 {
 					a.StartTime = m.StartTime
 				}
-				a.MailboxPending = m.MailboxPending
 			}
 		}
 		out = append(out, a)

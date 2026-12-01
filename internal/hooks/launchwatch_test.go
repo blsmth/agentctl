@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/blsmth/agentctl/internal/config"
-	"github.com/blsmth/agentctl/internal/mailbox"
 	"github.com/blsmth/agentctl/internal/notify"
 	"github.com/blsmth/agentctl/internal/windowstate"
 	"github.com/blsmth/agentctl/internal/winname"
@@ -35,7 +34,6 @@ type launchWatchFake struct {
 	// pane returns the pane text for the n-th capture (0-based).
 	pane     func(n int) (string, error)
 	notified []notify.Options
-	mail     []mailbox.Message
 	renames  []string
 }
 
@@ -64,7 +62,6 @@ func setupLaunchWatch(t *testing.T, f *launchWatchFake, cfg *config.Config) {
 		d.LoadConfig = func() *config.Config { return cfg }
 	}
 	d.Notify = func(o notify.Options) { f.notified = append(f.notified, o) }
-	d.EnqueueMailboxMessage = func(m mailbox.Message) (string, error) { f.mail = append(f.mail, m); return "id", nil }
 	SetDepsForTest(d)
 	t.Cleanup(func() { SetDepsForTest(DefaultDeps()) })
 	restore := winname.SetSeamsForTest(func(_, name string) error { f.renames = append(f.renames, name); return nil }, nil, nil)
@@ -119,23 +116,13 @@ func TestLaunchWatchReportsTrustDialog(t *testing.T) {
 	if !strings.Contains(n.Subtitle, "Trust this folder?") || !strings.Contains(n.Subtitle, "weather") {
 		t.Errorf("subtitle = %q", n.Subtitle)
 	}
-	if len(f.mail) != 1 {
-		t.Fatalf("mail = %d, want 1", len(f.mail))
-	}
-	m := f.mail[0]
-	if m.To != "@1772" || m.ToSession != "parent-sid" || m.From != "@1774" || m.Kind != mailbox.KindBlocked {
-		t.Errorf("mail = %+v", m)
-	}
-	if !strings.HasPrefix(m.Body, "agentctl notice: ") || !strings.Contains(m.Body, "folder trust prompt for "+lwFolder) || !strings.Contains(m.Body, "A human must answer it") {
-		t.Errorf("body = %q", m.Body)
-	}
 
 	// A second watcher (or a re-run) sends nothing more.
 	f.captures = 0
 	LaunchWatch("@1774")
 	reportTrustPrompt("@1774", "%42", lwFolder)
-	if len(f.notified) != 1 || len(f.mail) != 1 {
-		t.Errorf("repeat: notifications=%d mail=%d, want 1 and 1", len(f.notified), len(f.mail))
+	if len(f.notified) != 1 {
+		t.Errorf("repeat: notifications=%d, want 1", len(f.notified))
 	}
 }
 
@@ -187,8 +174,8 @@ func TestLaunchWatchStops(t *testing.T) {
 			if f.captures > tt.wantMaxCap {
 				t.Errorf("captures = %d, want <= %d", f.captures, tt.wantMaxCap)
 			}
-			if len(f.notified) != 0 || len(f.mail) != 0 {
-				t.Errorf("notified=%d mail=%d, want none", len(f.notified), len(f.mail))
+			if len(f.notified) != 0 {
+				t.Errorf("notified=%d, want none", len(f.notified))
 			}
 			if ws, _ := windowstate.Read("@5"); ws.State == "blocked" {
 				t.Error("window marked blocked")
@@ -205,8 +192,8 @@ func TestReportTrustPromptSkipsStartedSession(t *testing.T) {
 	seedLaunched(t, "@5")
 	_ = windowstate.Update("@5", func(ws *windowstate.WindowState) { ws.SessionID = "sid" })
 	reportTrustPrompt("@5", "%42", lwFolder)
-	if ws, _ := windowstate.Read("@5"); ws.State == "blocked" || len(f.notified) != 0 || len(f.mail) != 0 {
-		t.Errorf("state=%q notified=%d mail=%d", ws.State, len(f.notified), len(f.mail))
+	if ws, _ := windowstate.Read("@5"); ws.State == "blocked" || len(f.notified) != 0 {
+		t.Errorf("state=%q notified=%d", ws.State, len(f.notified))
 	}
 }
 
@@ -217,7 +204,7 @@ func TestReportTrustPromptRespectsAlertConfig(t *testing.T) {
 	f := &launchWatchFake{pane: func(int) (string, error) { return "", nil }}
 	setupLaunchWatch(t, f, cfg)
 	seedLaunched(t, "@5")
-	// A bare window: no dispatcher to tell.
+	// A bare window.
 	_ = windowstate.Update("@5", func(ws *windowstate.WindowState) { ws.SpawnedBy, ws.SpawnedBySession = "", "" })
 	reportTrustPrompt("@5", "%42", lwFolder)
 	ws, _ := windowstate.Read("@5")
@@ -226,9 +213,6 @@ func TestReportTrustPromptRespectsAlertConfig(t *testing.T) {
 	}
 	if len(f.notified) != 0 {
 		t.Error("notified with alert_config.blocked off")
-	}
-	if len(f.mail) != 0 {
-		t.Error("mailed a bare window's nonexistent dispatcher")
 	}
 }
 

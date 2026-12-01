@@ -165,8 +165,8 @@ func TestClaudeEncodeDecision(t *testing.T) {
 			`{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"no \u003cway\u003e"}}` + "\n"}, // HTML-escaped, as json.Encoder writes it
 		{"allow", Decision{Kind: Allow, HookEvent: "PreToolUse", Reason: "ok"},
 			`{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow","permissionDecisionReason":"ok"}}` + "\n"},
-		{"context", Decision{Kind: Context, HookEvent: "PostToolUse", Text: "mail"},
-			`{"hookSpecificOutput":{"additionalContext":"mail","hookEventName":"PostToolUse"}}` + "\n"},
+		{"context", Decision{Kind: Context, HookEvent: "PostToolUse", Text: "note"},
+			`{"hookSpecificOutput":{"additionalContext":"note","hookEventName":"PostToolUse"}}` + "\n"},
 		{"session context", Decision{Kind: SessionContext, Text: "hi"}, `{"additionalContext":"hi"}` + "\n"},
 	}
 	for _, tt := range tests {

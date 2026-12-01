@@ -93,7 +93,7 @@ func TestCapsHonest(t *testing.T) {
 	if p.NativeMessaging || p.BlockedSignal || p.Statusline || p.Accounts || p.AgentFlag || p.PermissionModes || p.EnvFile || p.PaneClassifier || p.TrustDialog {
 		t.Errorf("pi declares a capability it lacks: %+v", p)
 	}
-	if !p.PreassignSessionID || !p.BlockingPreTool || !p.ContextInjection || !p.ResumeByID || !p.Backends || !p.RegistersBackends {
+	if !p.PreassignSessionID || !p.BlockingPreTool || !p.ResumeByID || !p.Backends || !p.RegistersBackends {
 		t.Errorf("pi caps missing bridge-provided capability: %+v", p)
 	}
 }

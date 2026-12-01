@@ -61,7 +61,6 @@ func TestRunSweepScopingAndRecheck(t *testing.T) {
 			return ws, ok
 		},
 		Capture:   func(string) string { return "" },
-		Mail:      func(string) int { return 0 },
 		Agent:     func(string) (string, string) { return "", "" },
 		DirExists: func(string) bool { return false },
 		BranchPR: func(string) cleanup.PRInfo {
@@ -69,7 +68,6 @@ func TestRunSweepScopingAndRecheck(t *testing.T) {
 		},
 		CloseWindow: func(id string) error { closed = append(closed, id); return nil },
 		Reclaim:     func(*cleanup.Candidate) { t.Fatal("no worktrees here") },
-		RemoveMail:  func(string) error { return nil },
 	}
 	rep := runSweep(d, "sess", "@5", SweepOptions{DryRun: false})
 
@@ -95,7 +93,6 @@ func TestRunSweepDryRunClosesNothing(t *testing.T) {
 		},
 		ReadState:   func(string) (windowstate.WindowState, bool) { return windowstate.WindowState{Done: true}, true },
 		Capture:     func(string) string { return "" },
-		Mail:        func(string) int { return 0 },
 		Agent:       func(string) (string, string) { return "", "" },
 		DirExists:   func(string) bool { return false },
 		CloseWindow: func(string) error { t.Fatal("dry-run closed a window"); return nil },
@@ -131,7 +128,6 @@ func TestSweepCloseThenReconcileFiresGoneOnce(t *testing.T) {
 		States:    windowstate.All,
 		ReadState: func(id string) (windowstate.WindowState, bool) { ws, ok := recs[id]; return ws, ok },
 		Capture:   func(string) string { return "" },
-		Mail:      func(string) int { return 0 },
 		Agent:     func(string) (string, string) { return "", "" },
 		DirExists: func(string) bool { return false },
 		CloseWindow: func(id string) error {
@@ -145,7 +141,6 @@ func TestSweepCloseThenReconcileFiresGoneOnce(t *testing.T) {
 			}
 			return nil
 		},
-		RemoveMail: func(string) error { return nil },
 	}
 	runSweep(d, "sess", "", SweepOptions{})
 	if !windowstate.Exists("@3") {
@@ -165,7 +160,6 @@ func TestSweepCloseThenReconcileFiresGoneOnce(t *testing.T) {
 			hmu.Unlock()
 		},
 		AgentConfig: func(string) config.AgentConfig { return config.AgentConfig{} },
-		RemoveInbox: func(string) error { return nil },
 	}
 	reconcile.Run(rd)
 	reconcile.Run(rd)
@@ -226,7 +220,6 @@ func TestRunSweepIncludeBare(t *testing.T) {
 		States:    func() map[string]windowstate.WindowState { return states },
 		ReadState: func(id string) (windowstate.WindowState, bool) { ws, ok := states[id]; return ws, ok },
 		Capture:   func(string) string { return "" },
-		Mail:      func(string) int { return 0 },
 		Agent:     func(string) (string, string) { return "", "" },
 		DirExists: func(string) bool { return false },
 		BranchPR:  func(string) cleanup.PRInfo { return cleanup.PRInfo{State: cleanup.PROpen, Number: 5, URL: "u"} },
@@ -238,7 +231,6 @@ func TestRunSweepIncludeBare(t *testing.T) {
 		},
 		CloseWindow: func(id string) error { closed = append(closed, id); return nil },
 		Reclaim:     func(*cleanup.Candidate) { t.Fatal("no worktrees here") },
-		RemoveMail:  func(string) error { return nil },
 	}
 	// Without include-bare nothing closes.
 	rep := runSweep(d, "sess", "@9", SweepOptions{})
@@ -272,7 +264,6 @@ func TestRunSweepImproveWithLiveChild(t *testing.T) {
 		States:    func() map[string]windowstate.WindowState { return states },
 		ReadState: func(id string) (windowstate.WindowState, bool) { ws, ok := states[id]; return ws, ok },
 		Capture:   func(string) string { return "" },
-		Mail:      func(string) int { return 0 },
 		Agent:     func(string) (string, string) { return "", "" },
 		DirExists: func(string) bool { return false },
 		LiveChildren: func(id, sess string) int {
@@ -283,7 +274,6 @@ func TestRunSweepImproveWithLiveChild(t *testing.T) {
 		},
 		CloseWindow: func(id string) error { closed = append(closed, id); return nil },
 		Reclaim:     func(*cleanup.Candidate) { t.Fatal("no worktrees here") },
-		RemoveMail:  func(string) error { return nil },
 	}
 	rep := runSweep(d, "sess", "@9", SweepOptions{})
 	if len(closed) != 1 || closed[0] != "@1" {

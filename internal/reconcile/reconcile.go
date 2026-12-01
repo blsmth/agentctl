@@ -1,6 +1,6 @@
 // Package reconcile notices tmux windows that have disappeared and finishes
 // them: it claims the window's windowstate record, fires the Gone handlers
-// once, and removes the window's mailbox. It needs no long-lived process: the
+// once, and closes the windows it dispatched. It needs no long-lived process: the
 // hidden `agentctl reconcile` command runs it from a tmux hook or a detached
 // spawn, and the monitor (when enabled) calls the same Claim/Finish code, so
 // the outcome is identical whichever notices first and the windowstate claim
@@ -18,7 +18,6 @@ import (
 	"github.com/blsmth/agentctl/internal/config"
 	"github.com/blsmth/agentctl/internal/improverun"
 	"github.com/blsmth/agentctl/internal/logging"
-	"github.com/blsmth/agentctl/internal/mailbox"
 	"github.com/blsmth/agentctl/internal/metrics/events"
 	"github.com/blsmth/agentctl/internal/state"
 	"github.com/blsmth/agentctl/internal/tmux"
@@ -51,14 +50,12 @@ type Deps struct {
 	Handle func(t state.Transition, agentCfg config.AgentConfig)
 	// AgentConfig resolves a base agent name's config.
 	AgentConfig func(base string) config.AgentConfig
-	// RemoveInbox deletes a window's mailbox.
-	RemoveInbox func(windowID string) error
 	// Cascade closes the windows a gone window dispatched (close_children).
 	// The zero value does nothing.
 	Cascade CascadeDeps
 }
 
-// DefaultDeps wires Deps to tmux, config and mailbox for the current session
+// DefaultDeps wires Deps to tmux and config for the current session
 // and sync handlers (the caller is a short-lived process: handler work must
 // finish before it exits).
 func DefaultDeps(runtimeDir string, handle func(state.Transition, config.AgentConfig)) Deps {
@@ -72,7 +69,6 @@ func DefaultDeps(runtimeDir string, handle func(state.Transition, config.AgentCo
 		Sleep:       time.Sleep,
 		Handle:      handle,
 		AgentConfig: func(base string) config.AgentConfig { return config.Load().ForAgent(base) },
-		RemoveInbox: mailbox.RemoveInbox,
 		Cascade:     DefaultCascadeDeps(runtimeDir, session),
 	}
 }
@@ -131,10 +127,10 @@ func parseStatus(s string) state.AgentStatus {
 }
 
 // Finish fires the Gone transition (From is the record's state) unless the
-// window is shell/improve~ or unidentifiable, removes the window's mailbox,
-// and closes the live windows it dispatched (see closeChildren). The same
-// tracked windows get one line in the closed ledger (internal/closedlog). A
-// handler panic is recovered and logged.
+// window is shell/improve~ or unidentifiable, and closes the live windows it
+// dispatched (see closeChildren). The same tracked windows get one line in
+// the closed ledger (internal/closedlog). A handler panic is recovered and
+// logged.
 func Finish(c Claimed, d Deps) {
 	instance, base := identity(c.Record)
 	logging.Log("reconcile: window gone window=%s instance=%q (was %q)", c.WindowID, instance, c.Record.State)
@@ -177,11 +173,6 @@ func Finish(c Claimed, d Deps) {
 			}()
 			d.Handle(t, cfg)
 		}()
-	}
-	if d.RemoveInbox != nil {
-		if err := d.RemoveInbox(c.WindowID); err != nil {
-			logging.Log("reconcile: removing mailbox for %s: %v", c.WindowID, err)
-		}
 	}
 }
 

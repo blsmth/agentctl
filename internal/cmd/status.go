@@ -522,9 +522,6 @@ func RunStatusDetail(window string, jsonOut bool) error {
 	if a := fleet.AttentionLine(sr.row.AgentState); a != "" {
 		line("needs you", a)
 	}
-	if sr.row.MailboxPending > 0 {
-		line("mail pending", fmt.Sprintf("%d", sr.row.MailboxPending))
-	}
 
 	// Parent attribution, with the trust rule made explicit rather than
 	// silently dropping the field.

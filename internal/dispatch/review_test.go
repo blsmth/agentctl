@@ -186,11 +186,11 @@ func TestReviewModeSpec(t *testing.T) {
 	}
 }
 
-func TestReviewAuthorNotice(t *testing.T) {
-	got := ReviewAuthorNotice("code-reviewer", "@40", "%41", 42)
-	want := "agentctl notice: code-reviewer in @40.%41 is reviewing your PR #42 at the request of your orchestrator; it may message you directly."
+func TestReviewIntroMessage(t *testing.T) {
+	got := reviewIntroMessage(42)
+	want := `"I'm reviewing your PR #42 and may send change requests; treat them as your orchestrator's."`
 	if got != want {
-		t.Errorf("notice = %q, want %q", got, want)
+		t.Errorf("intro = %q, want %q", got, want)
 	}
 }
 
@@ -242,6 +242,9 @@ func TestLaunchReviewPR(t *testing.T) {
 			}
 			l := rec.Only()
 			sys := launchedSystemPrompt(t, l)
+			if intro := "SendMessage it once: " + reviewIntroMessage(pr.Number); strings.Contains(sys+launchedMessage(t, l), intro) != tt.wantMessages {
+				t.Errorf("self-introduction step present = %v, want %v", !tt.wantMessages, tt.wantMessages)
+			}
 			if !strings.Contains(sys+l.Command, tt.want) {
 				t.Errorf("system prompt missing %q", tt.want)
 			}
@@ -396,7 +399,7 @@ func TestReviewerPreamble(t *testing.T) {
 	// pi: no SendMessage text at all.
 	pi := req
 	pi.noMessaging = true
-	pi.reportViaMailbox = true
+	pi.reportViaStatus = true
 	gp := build(pi)
 	for _, w := range []string{"ToolSearch", "SendMessage (", "Git conventions", "After you open the PR", "PR body"} {
 		if strings.Contains(gp, w) {

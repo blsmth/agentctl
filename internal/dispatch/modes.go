@@ -292,17 +292,15 @@ func issueRef(req Request) string {
 	return fmt.Sprintf("issue #%d", req.Ticket)
 }
 
-// IsAutonomous reports whether mode runs without human interaction, i.e.
-// whether it is safe for the monitor to auto-deliver an unsolicited mailbox
-// message into the window (see docs/agent-messaging-design.md §3's "Risks"
-// section: the Stop hook writes "idle" unconditionally between every turn,
-// including in interactive sessions, so gating delivery on state alone would
-// inject into a window where a human is mid-conversation).
+// IsAutonomous reports whether mode runs without human interaction: one
+// kickoff prompt, nobody types after it, so turn-end is task-end. The Stop
+// hook writes "idle" between every turn, including in interactive sessions,
+// so state alone cannot tell a finished worker from a paused conversation.
 //
 // True for dispatch, adhoc, review-pr and triage — the fully autonomous modes with no
 // expected human turn-taking. False for discuss, review, custom, and bare,
 // and for any unrecognised/empty mode string (e.g. a window launched before
-// hooks recorded a mode) — those default to the safe answer, not delivery.
+// hooks recorded a mode) — those default to the safe answer.
 func IsAutonomous(mode string) bool {
 	spec, ok := modes[Mode(mode)]
 	return ok && spec.Autonomous
