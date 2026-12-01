@@ -32,9 +32,10 @@ const (
 	fleetClickTabSessions                         // header's Sessions tab
 	fleetClickTabSched                            // header's Schedules tab
 	fleetClickTabArts                             // header's Artifacts tab
+	fleetClickTabClosed                           // header's Closed tab
 	fleetClickOpenArt                             // an artifact row: open it in the browser
 	fleetClickCount                               // a header's count slot: toggle that state filter
-	fleetClickClosedMore                          // the Closed view's "show more" line
+	fleetClickClosedMore                          // a Closed tab's "show more" line
 )
 
 // fleetListTop returns the screen row where the list (or sidebar) begins: the
@@ -195,6 +196,8 @@ func (m FleetModel) buttonDecision(x, y int, button tea.MouseButton) (idx int, a
 			return idx, fleetClickTabSched
 		case fleetHoverTabArts:
 			return idx, fleetClickTabArts
+		case fleetHoverTabClosed:
+			return idx, fleetClickTabClosed
 		}
 		if m.onHeaderName(l.group, x) {
 			return idx, fleetClickFold
@@ -297,14 +300,6 @@ func (m FleetModel) handleClickBody(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 			return m, m.toggleStateFilter(f)
 		}
 	}
-	if msg.Button == tea.MouseLeft {
-		if closed, ok := m.titleViewAt(msg.X, msg.Y); ok {
-			m.closeMenu()
-			m.cancelNew()
-			m.cancelSweep()
-			return m, m.setClosedView(closed)
-		}
-	}
 	if msg.Button == tea.MouseLeft && m.onSortTag(msg.X, msg.Y) {
 		m.closeMenu()
 		m.cancelNew()
@@ -364,7 +359,7 @@ func (m FleetModel) handleClickBody(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 		}
 		m.selectLine(idx)
 		return m, m.startSweep(idx)
-	case fleetClickTabSessions, fleetClickTabSched, fleetClickTabArts:
+	case fleetClickTabSessions, fleetClickTabSched, fleetClickTabArts, fleetClickTabClosed:
 		m.closeMenu()
 		m.selectLine(idx)
 		g, t, ok := m.tabGroupOfLine(idx)
@@ -377,10 +372,13 @@ func (m FleetModel) handleClickBody(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 			k = tabKindSched
 		case fleetClickTabArts:
 			k = tabKindArtifacts
+		case fleetClickTabClosed:
+			k = tabKindClosed
 		}
 		return m, m.switchTab(g, t, k, false)
 	case fleetClickClosedMore:
 		m.closeMenu()
+		m.selectLine(idx)
 		m.closedMore()
 		return m, nil
 	case fleetClickOpenArt:
@@ -482,6 +480,7 @@ const (
 	fleetHoverTabSessions                  // a group header's Sessions tab
 	fleetHoverTabSched                     // a group header's Schedules tab
 	fleetHoverTabArts                      // a group header's Artifacts tab
+	fleetHoverTabClosed                    // a group header's Closed tab
 	fleetHoverArt                          // an artifact row
 )
 
@@ -597,6 +596,8 @@ func (m FleetModel) onHeaderTab(g fleet.Group, x int) fleetHoverRegion {
 		return fleetHoverTabSched
 	case spans.tabArts[1] > 0 && x >= spans.tabArts[0]-1 && x < spans.tabArts[1]+1:
 		return fleetHoverTabArts
+	case spans.tabClosed[1] > 0 && x >= spans.tabClosed[0]-1 && x < spans.tabClosed[1]+1:
+		return fleetHoverTabClosed
 	}
 	return fleetHoverNone
 }

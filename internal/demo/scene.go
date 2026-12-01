@@ -40,6 +40,8 @@ type Scene struct {
 	// Schedules are `agentctl cron` jobs written to schedules.json, with
 	// their run history, for the hub's Schedules section.
 	Schedules []Schedule `yaml:"schedules"`
+	// Closed are closed-ledger records, for the hub's per-project Closed tabs.
+	Closed []ClosedSession `yaml:"closed"`
 	// Workers are scripts that dispatched workers play out (see
 	// storyboard.go): matched by agent, they finish instead of spinning.
 	Workers []WorkerScript `yaml:"workers"`
@@ -104,6 +106,16 @@ type Schedule struct {
 	Worktree *bool  `yaml:"worktree"` // default true
 	Timeout  string `yaml:"timeout"`
 	Runs     []Run  `yaml:"runs"` // oldest first
+}
+
+// ClosedSession is one closed-ledger record of the scene.
+type ClosedSession struct {
+	Project string `yaml:"project"`
+	Agent   string `yaml:"agent"`
+	Title   string `yaml:"title"`
+	Ago     string `yaml:"ago"`  // how long before now, e.g. 14m
+	Done    bool   `yaml:"done"` // a finished session (✓), else ○
+	PR      int    `yaml:"pr"`   // optional PR number
 }
 
 // Run is one runs.ndjson entry of a schedule.
@@ -618,6 +630,17 @@ func (s *Scene) Validate() error {
 		}
 	}
 	errs = append(errs, s.validateSchedules(projects)...)
+	for i, c := range s.Closed {
+		if !projects[c.Project] {
+			errs = append(errs, fmt.Errorf("closed[%d].project: unknown project %q", i, c.Project))
+		}
+		if d, err := time.ParseDuration(c.Ago); err != nil || d < 0 {
+			errs = append(errs, fmt.Errorf("closed[%d].ago: %q is not a duration like 3h", i, c.Ago))
+		}
+		if c.Title == "" {
+			errs = append(errs, fmt.Errorf("closed[%d].title: required", i))
+		}
+	}
 	errs = append(errs, s.validateWorkers(projects)...)
 	errs = append(errs, s.validatePRs(projects)...)
 	return errors.Join(errs...)

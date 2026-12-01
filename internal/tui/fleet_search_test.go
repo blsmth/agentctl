@@ -330,21 +330,23 @@ func TestSearchShellRowsOnlyWhenShown(t *testing.T) {
 	}
 }
 
-func TestSearchClosedRowsOnlyInClosedView(t *testing.T) {
+func TestSearchClosedRowsOnlyOnClosedTab(t *testing.T) {
 	m := searchModel(t)
 	m.closed = []closedlog.Record{
 		{ClosedAt: time.Now(), WindowID: "@50", Session: "s1", ProjectDir: "/src/alpha", Instance: "old-1", FirstPrompt: "unique-needle"},
 		{ClosedAt: time.Now(), WindowID: "@51", Session: "s1", ProjectDir: "/src/alpha", Instance: "old-2"},
 	}
+	m.closedLoaded = true
 	m.searchReset()
+	m.rebuildLines()
 	m = searchFor(t, m, "needle")
 	for _, l := range m.lines {
 		if l.kind == fleetLineClosed {
-			t.Fatal("closed rows shown in the Active view")
+			t.Fatal("closed rows shown on the Sessions tab")
 		}
 	}
 	m, _ = pressCode(m, tea.KeyEscape)
-	m.showClosed, m.closedLoaded = true, true
+	m.setTab(m.schedGroupKeys()[0], tabKindClosed)
 	m.rebuildLines()
 	m = searchFor(t, m, "needle")
 	var closed []string

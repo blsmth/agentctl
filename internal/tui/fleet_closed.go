@@ -12,37 +12,36 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/blsmth/agentctl/internal/closedlog"
+	"github.com/blsmth/agentctl/internal/fleet"
 	"github.com/blsmth/agentctl/internal/tmux"
 )
 
-// The hub's Closed view (fleetClosedKey, or a click on the title row's
-// Active | Closed selector): the list shows the most recently closed agent
-// windows across all projects instead of the live sessions. They come from
-// the closed ledger (internal/closedlog), read only while the view is up,
-// through a Cache that re-reads on a file change. Closed rows never drive the
-// live viewer; Enter (or the row menu's resume) relaunches the agent resuming
-// its recorded session through the hidden `agentctl hub-resume` helper, run
-// like hub-new-session.
+// The Closed tab: a project group with closed sessions in the last 30 days
+// gets a "Closed N" header tab (after Sessions, Schedules and Artifacts, see
+// fleet_schedgroup.go) that lists that project's closed agent windows, newest
+// first, a page at a time. They come from the closed ledger
+// (internal/closedlog), read in the background through a Cache that re-reads
+// on a file change, never on the render path. A record belongs to a group the
+// way a job does: its ProjectDir (else WorkDir) is the group's project dir or
+// below it, longest match first; records of a project with no group are not
+// listed. Closed rows never drive the live viewer; Enter (or the row menu's
+// resume) relaunches the agent resuming its recorded session through the
+// hidden `agentctl hub-resume` helper, run like hub-new-session. The tab is
+// never persisted.
 
-// fleetClosedKey switches between the Active and Closed views.
+// fleetClosedKey jumps the cursor's project to its Closed tab, or back to
+// Sessions when it is already there.
 const fleetClosedKey = "C"
 
-// fleetClosedMoreKey extends the Closed view by fleetClosedPage rows.
+// fleetClosedMoreKey extends the Closed tab by fleetClosedPage rows.
 const fleetClosedMoreKey = "m"
 
-// fleetClosedWindow bounds the ledger read; the view shows a page at a time.
+// fleetClosedWindow bounds the ledger read; the tab shows a page at a time.
 const fleetClosedWindow = 30 * 24 * time.Hour
 
-// fleetClosedPage is how many closed rows the view shows, and how many each
+// fleetClosedPage is how many closed rows a tab shows, and how many each
 // "show more" adds.
 const fleetClosedPage = 10
-
-// The title row's view selector: "Active | Closed".
-const (
-	fleetViewActive = "Active"
-	fleetViewClosed = "Closed"
-	fleetViewSep    = " | "
-)
 
 // Seams so tests never read the real ledger or spawn agentctl.
 var (
@@ -59,17 +58,10 @@ type fleetClosedLoadedMsg struct {
 	err  error
 }
 
-// activeSelection is the Active view's selection, kept while the Closed view
-// is up so switching back lands on the same row.
-type activeSelection struct {
-	session, windowID, schedule string
-	isHeader                    bool
-}
-
-// closedLoadCmd reads the ledger in the background; nil in the Active view,
-// so a hub that never shows the Closed view never touches the ledger.
+// closedLoadCmd reads the ledger in the background (the Cache re-reads only
+// when the files change).
 func (m FleetModel) closedLoadCmd() tea.Cmd {
-	if !m.showClosed || m.closedCache == nil {
+	if m.closedCache == nil {
 		return nil
 	}
 	c := m.closedCache
@@ -80,68 +72,96 @@ func (m FleetModel) closedLoadCmd() tea.Cmd {
 	}
 }
 
-// applyClosedLoaded stores a ledger read (newest first) and re-lays out the list.
+// applyClosedLoaded stores a ledger read (newest first) and re-lays out the
+// list when it changed. A load error shows once in the footer, not per tick.
 func (m *FleetModel) applyClosedLoaded(msg fleetClosedLoadedMsg) {
-	if !m.showClosed {
-		return // switched back meanwhile
-	}
 	if msg.err != nil {
-		m.jumpErr = "closed agents: " + msg.err.Error()
+		text := "closed agents: " + msg.err.Error()
+		if m.closedErr != text {
+			m.closedErr = text
+			m.jumpErr = text
+		}
 		return
 	}
+	m.closedErr = ""
 	recs := slices.Clone(msg.recs)
 	slices.SortStableFunc(recs, func(a, b closedlog.Record) int { return b.ClosedAt.Compare(a.ClosedAt) })
+	if m.closedLoaded && slices.EqualFunc(recs, m.closed, func(a, b closedlog.Record) bool { return a.Key() == b.Key() && a.PRURL == b.PRURL && a.Done == b.Done }) {
+		return
+	}
 	m.closed = recs
 	m.closedLoaded = true
 	m.searchReset()
 	m.relayout()
 }
 
-// toggleClosed is fleetClosedKey: flip between the Active and Closed views.
-func (m *FleetModel) toggleClosed() tea.Cmd {
-	return m.setClosedView(!m.showClosed)
-}
-
-// setClosedView switches the list to the Closed (true) or Active (false) view.
-// Leaving Active remembers its selection; returning restores it.
-func (m *FleetModel) setClosedView(closed bool) tea.Cmd {
-	if m.showClosed == closed {
+// placeClosed assigns the closed records to the groups that host a block
+// (keys, see schedGroupKeys), newest first. A record's project is its
+// ProjectDir, else its WorkDir.
+func (m *FleetModel) placeClosed(keys map[int]string) map[int][]closedlog.Record {
+	if len(m.closed) == 0 {
 		return nil
 	}
-	m.jumpErr = ""
-	m.clearInfo()
-	m.cancelNew()
-	m.closeMenu()
-	if closed {
-		m.activeSel = &activeSelection{session: m.selSession, windowID: m.selWindowID, schedule: m.selSchedule, isHeader: m.selIsHeader}
-		m.showClosed = true
-		m.closedLimit = fleetClosedPage
-		m.selClosed, m.selSchedule = "", ""
-	} else {
-		m.showClosed = false
-		m.closed, m.closedLoaded = nil, false
-		m.selClosed = ""
-		if s := m.activeSel; s != nil {
-			m.selSession, m.selWindowID, m.selSchedule, m.selIsHeader = s.session, s.windowID, s.schedule, s.isHeader
-		}
-		m.activeSel = nil
+	if m.schedDirs == nil {
+		m.schedDirs = newFleetDirCache()
 	}
-	m.searchReset()
-	m.relayout()
-	return tea.Batch(m.closedLoadCmd(), m.maybeShowCmd())
+	out := make(map[int][]closedlog.Record)
+	for _, r := range m.closed {
+		dir := r.ProjectDir
+		if dir == "" {
+			dir = r.WorkDir
+		}
+		if dir == "" {
+			continue
+		}
+		dir = m.schedDirs.resolve(dir)
+		best, bestLen := -1, -1
+		for i := range m.groups {
+			key, ok := keys[i]
+			if ok && pathWithin(dir, key) && len(key) > bestLen {
+				best, bestLen = i, len(key)
+			}
+		}
+		if best >= 0 {
+			out[best] = append(out[best], r)
+		}
+	}
+	return out
+}
+
+// closedMoreKey is the selection key of a Closed tab's "show more" line,
+// distinct from any record key.
+func closedMoreKey(l fleetLine) string { return "\x00more:" + l.schedBlock }
+
+// closedLineKey is the selection key of a closed row or "show more" line.
+func closedLineKey(l fleetLine) string {
+	if l.kind == fleetLineClosedMore {
+		return closedMoreKey(l)
+	}
+	return l.closed.Key()
+}
+
+// closedLimitOf is how many closed rows the project's tab lists.
+func (m FleetModel) closedLimitOf(key string) int {
+	return max(m.closedLimits[key], fleetClosedPage)
 }
 
 // closedMore is fleetClosedMoreKey (or ⏎ / a click on the "show more" line):
-// extend the Closed view by one page, leaving the cursor on the first new row.
+// extend the cursor's project's Closed tab by one page, leaving the cursor on
+// the first new row.
 func (m *FleetModel) closedMore() {
-	if !m.showClosed {
+	g, t, ok := m.tabGroupOfLine(m.splitPane.Cursor())
+	if !ok || t.tab != tabKindClosed {
 		return
 	}
-	first := m.closedShown()
-	m.closedLimit += fleetClosedPage
+	first := min(len(m.closedMatches(m.closedOf(g))), m.closedLimitOf(t.key))
+	if m.closedLimits == nil {
+		m.closedLimits = make(map[string]int)
+	}
+	m.closedLimits[t.key] = m.closedLimitOf(t.key) + fleetClosedPage
 	m.rebuildLines()
 	for i, l := range m.lines {
-		if l.kind == fleetLineClosed && l.closedIdx == first {
+		if l.kind == fleetLineClosed && l.group.Session == g.Session && l.closedIdx == first {
 			m.splitPane.SetListContent(m.splitPane.listContent, len(m.lines))
 			m.splitPane.SetCursor(i)
 			m.syncSelectionFromCursor()
@@ -152,48 +172,70 @@ func (m *FleetModel) closedMore() {
 	m.resolveSelection()
 }
 
-// closedShown is how many closed rows the view currently lists.
-func (m FleetModel) closedShown() int {
-	return min(len(m.closedMatches()), max(m.closedLimit, fleetClosedPage))
+// closedOf is g's closed records.
+func (m *FleetModel) closedOf(g fleet.Group) []closedlog.Record {
+	for i, gg := range m.groups {
+		if gg.Session == g.Session {
+			return m.placeClosed(m.schedGroupKeys())[i]
+		}
+	}
+	return nil
 }
 
-// closedMatches is the closed records the search keeps (all without one).
-func (m FleetModel) closedMatches() []closedlog.Record {
+// closedMatches is the records the search keeps (all without one).
+func (m FleetModel) closedMatches(recs []closedlog.Record) []closedlog.Record {
 	if !m.searching() {
-		return m.closed
+		return recs
 	}
-	var recs []closedlog.Record
-	for _, r := range m.closed {
+	var out []closedlog.Record
+	for _, r := range recs {
 		if m.searchClosed(r) {
-			recs = append(recs, r)
+			out = append(out, r)
 		}
 	}
-	return recs
+	return out
 }
 
-// closedViewLines is the Closed view's list: the newest closed records, flat,
+// closedGroupLines is group g's Closed tab body: its newest closed records,
 // then a "show more" line while some are left.
-func (m FleetModel) closedViewLines() []fleetLine {
-	if !m.closedLoaded {
-		return []fleetLine{{kind: fleetLineClosedLabel, label: "loading closed sessions…"}}
-	}
-	recs := m.closedMatches()
+func (m *FleetModel) closedGroupLines(g fleet.Group, key string, all []closedlog.Record) []fleetLine {
+	recs := m.closedMatches(all)
 	if len(recs) == 0 {
-		if m.searching() {
-			return nil // rebuildLines adds the "no matches" line
-		}
-		return []fleetLine{{kind: fleetLineClosedLabel, label: "no sessions closed in the last 30 days"}}
+		return nil
 	}
-	n := min(len(recs), max(m.closedLimit, fleetClosedPage))
+	n := min(len(recs), m.closedLimitOf(key))
 	lines := make([]fleetLine, 0, n+1)
-	projW, prW := closedColumns(recs[:n])
+	prW := closedPRWidth(recs[:n])
 	for i, r := range recs[:n] {
-		lines = append(lines, fleetLine{kind: fleetLineClosed, closed: r, closedIdx: i, projW: projW, prW: prW})
+		lines = append(lines, fleetLine{kind: fleetLineClosed, group: g, schedBlock: key, closed: r, closedIdx: i, prW: prW})
 	}
 	if n < len(recs) {
-		lines = append(lines, fleetLine{kind: fleetLineClosedMore, label: fmt.Sprintf("show %d more (%d left)", min(fleetClosedPage, len(recs)-n), len(recs)-n)})
+		left := len(recs) - n
+		next := min(fleetClosedPage, left)
+		label := fmt.Sprintf("show %d more", next)
+		if left != next {
+			label += fmt.Sprintf(" (%d left)", left)
+		}
+		lines = append(lines, fleetLine{kind: fleetLineClosedMore, group: g, schedBlock: key, label: label})
 	}
 	return lines
+}
+
+// toggleClosedTab is fleetClosedKey: jump the cursor's project to its Closed
+// tab, or back to Sessions when it is already there.
+func (m *FleetModel) toggleClosedTab() tea.Cmd {
+	idx := m.splitPane.Cursor()
+	g, t, ok := m.tabGroupOfLine(idx)
+	if !ok || !t.has(tabKindClosed) {
+		m.jumpErr = ""
+		m.setSuccess("no closed sessions in this project in the last 30 days")
+		return nil
+	}
+	k := tabKindClosed
+	if t.tab == tabKindClosed {
+		k = tabKindSessions
+	}
+	return m.switchTab(g, t, k, m.lines[idx].kind != fleetLineHeader)
 }
 
 // selectedClosed is the selected closed row's record, or nil.
@@ -212,39 +254,13 @@ func (m *FleetModel) selectedClosedMore() bool {
 	return idx >= 0 && idx < len(m.lines) && m.lines[idx].kind == fleetLineClosedMore
 }
 
-// resolveClosedSelection is resolveSelection in the Closed view: keep the
-// selected record, else the first closed row.
-func (m *FleetModel) resolveClosedSelection() {
-	pick := func(i int) {
-		m.splitPane.SetCursor(i)
-		m.syncSelectionFromCursor()
-		m.ensureCursorVisible()
-	}
-	if m.selClosed != "" {
-		for i, l := range m.lines {
-			if l.kind == fleetLineClosed && l.closed.Key() == m.selClosed {
-				pick(i)
-				return
-			}
-		}
-	}
-	for i, l := range m.lines {
-		if l.selectable() {
-			pick(i)
-			return
-		}
-	}
-	m.selClosed = ""
-}
-
-// renderClosedLabel renders a non-selectable Closed view line.
-func renderClosedLabel(l fleetLine, cw int) string {
-	return fleetFitLine("  "+fleetDimStyle.Render(l.label), false, cw)
-}
-
 // renderClosedMore renders the "show more" line.
 func renderClosedMore(l fleetLine, selected bool, cw int) string {
-	return fleetFitLine("  "+fleetDimStyle.Render("↳ "+l.label+" · "+fleetClosedMoreKey), selected, cw)
+	cursor := "  "
+	if selected {
+		cursor = cursorActiveStyle.Render("▸") + " "
+	}
+	return fleetFitLine(fleetProjectBar(l.group.Project)+cursor+fleetDimStyle.Render("↳ "+l.label+" · "+fleetClosedMoreKey), selected, cw)
 }
 
 // closedPRLabel is "#123" for a PR URL ending in its number, else "PR".
@@ -274,14 +290,6 @@ func closedAge(now, at time.Time) string {
 	return strconv.Itoa(int(d/(24*time.Hour))) + "d"
 }
 
-// closedAgeWords is closedAge as a phrase: "just now", "12m ago".
-func closedAgeWords(now, at time.Time) string {
-	if a := closedAge(now, at); a != "now" {
-		return a + " ago"
-	}
-	return "just now"
-}
-
 // closedGlyph is a dim ✓ for a finished session, ○ for any other.
 func closedGlyph(r closedlog.Record) string {
 	if r.Done {
@@ -293,60 +301,44 @@ func closedGlyph(r closedlog.Record) string {
 // Closed row columns.
 const (
 	fleetClosedAgeW      = 3
-	fleetClosedProjectW  = 12
-	fleetClosedTitleMin  = 24 // the project column goes first when the title would get less
-	fleetClosedTitleLeft = 12 // then the PR column
+	fleetClosedTitleLeft = 12 // the PR column goes when the title would get less
 )
 
-// closedColumns are the widths of a Closed view's project and PR columns,
-// from the rows shown (so every row lines up).
-func closedColumns(recs []closedlog.Record) (projW, prW int) {
+// closedPRWidth is the width of a tab's PR column, from the rows shown (so
+// every row lines up).
+func closedPRWidth(recs []closedlog.Record) int {
+	w := 0
 	for _, r := range recs {
-		projW = max(projW, lipgloss.Width(r.Project()))
-		prW = max(prW, lipgloss.Width(closedPRLabel(r.PRURL)))
+		w = max(w, lipgloss.Width(closedPRLabel(r.PRURL)))
 	}
-	return min(projW, fleetClosedProjectW), prW
+	return w
 }
 
-// renderClosedRow renders a closed row: dim state glyph, title, a dim project
-// column, a right-aligned PR column and a right-aligned 3-column age. The
-// project column goes first on narrow panes, then the PR; never the age.
+// renderClosedRow renders a closed row: dim state glyph, title, a
+// right-aligned PR column and a right-aligned 3-column age. The PR column goes
+// first on narrow panes, never the age.
 func renderClosedRow(l fleetLine, selected bool, cw int) string {
 	r := l.closed
 	cursor := "  "
 	if selected {
 		cursor = cursorActiveStyle.Render("▸") + " "
 	}
-	prefix := fleetProjectBar(r.Project()) + cursor + fleetDimStyle.Render(closedGlyph(r)+" ")
+	prefix := fleetProjectBar(l.group.Project) + cursor + fleetDimStyle.Render(closedGlyph(r)+" ")
 	age := fmt.Sprintf("%*s", fleetClosedAgeW, closedAge(fleetNow(), r.ClosedAt))
 	inner := cw - fleetSidebarRightGutter
 	room := inner - lipgloss.Width(prefix) - fleetClosedAgeW - 1
-	projW, prW := l.projW, l.prW
-	pr := func() string { return fmt.Sprintf("%*s", prW, closedPRLabel(r.PRURL)) }
 	tail := age
-	if prW > 0 && room-prW-1 >= fleetClosedTitleLeft {
-		tail = pr() + " " + age
-		room -= prW + 1
-	}
-	proj := ""
-	if projW > 0 && room-projW-2 >= fleetClosedTitleMin {
-		p := truncateToWidth(r.Project(), projW)
-		proj = "  " + p + strings.Repeat(" ", projW-lipgloss.Width(p))
-		room -= projW + 2
+	if l.prW > 0 && room-l.prW-1 >= fleetClosedTitleLeft {
+		tail = fmt.Sprintf("%*s", l.prW, closedPRLabel(r.PRURL)) + " " + age
+		room -= l.prW + 1
 	}
 	title := truncateToWidth(r.Title(), max(room, 0))
-	body := prefix + title
-	gap := inner - lipgloss.Width(body) - lipgloss.Width(proj) - lipgloss.Width(tail)
+	body := prefix + fleetRecapIdleStyle.Render(title)
+	gap := inner - lipgloss.Width(body) - lipgloss.Width(tail)
 	if gap < 1 {
 		return fleetFitLine(body, selected, cw)
 	}
-	// The project column sits right after the longest title room, so rows
-	// line up: pad the title to the room first.
-	pad := max(room-lipgloss.Width(title), 0)
-	if proj == "" {
-		return fleetFitLine(body+strings.Repeat(" ", gap)+fleetDimStyle.Render(tail), selected, cw)
-	}
-	return fleetFitLine(body+strings.Repeat(" ", pad)+fleetDimStyle.Render(proj)+strings.Repeat(" ", gap-pad)+fleetDimStyle.Render(tail), selected, cw)
+	return fleetFitLine(body+strings.Repeat(" ", gap)+fleetDimStyle.Render(tail), selected, cw)
 }
 
 // closedMenuItems is the row menu for a closed row.
@@ -389,9 +381,14 @@ func runHubResumeHelper(r closedlog.Record, env []string) (string, error) {
 	return runAgentctlHelper(r.ProjectDir, env, closedlog.ResumeArgs(r)...)
 }
 
-// closedHints are the footer's hints in the Closed view.
+// closedHints are the footer's hints on a closed row (or its "show more"
+// line), in display order; closedHintDrop is the order a narrow footer drops
+// them in.
 func (m FleetModel) closedHints() []fleetHint {
-	end := []fleetHint{{fleetClosedKey, "active"}, {"?", "more"}}
+	end := []fleetHint{{fleetClosedKey, "sessions"}, {"?", "more"}}
+	if m.selectedClosedMore() {
+		return append([]fleetHint{{"⏎", "show more"}, {fleetSearchKey, "search"}}, end...)
+	}
 	r := m.selectedClosed()
 	if r == nil {
 		return end
@@ -402,3 +399,7 @@ func (m FleetModel) closedHints() []fleetHint {
 	}
 	return append(append(hints, fleetHint{fleetSearchKey, "search"}), end...)
 }
+
+// closedHintDrop is the keys a narrow footer drops first to last on a closed
+// row; "? more" and ⏎ stay.
+var closedHintDrop = []string{"p", fleetSearchKey, fleetClosedKey}

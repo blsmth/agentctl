@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 	"time"
 
@@ -84,6 +85,13 @@ func renderHint(h fleetHint) string {
 // fitHints renders hints on one line no wider than cw, dropping hints from
 // the right (but never the last one) until it fits, and centres it.
 func fitHints(hints []fleetHint, cw int) string {
+	return fitHintsDropping(hints, nil, cw)
+}
+
+// fitHintsDropping is fitHints that, while too wide, first drops the hints
+// whose keys are in dropFirst (in that order), then falls back to dropping
+// from the end.
+func fitHintsDropping(hints []fleetHint, dropFirst []string, cw int) string {
 	keep := append([]fleetHint(nil), hints...)
 	join := func(hs []fleetHint) string {
 		parts := make([]string, len(hs))
@@ -94,7 +102,16 @@ func fitHints(hints []fleetHint, cw int) string {
 	}
 	line := join(keep)
 	for lipgloss.Width(line) > cw && len(keep) > 1 {
-		keep = append(keep[:len(keep)-2], keep[len(keep)-1])
+		drop := len(keep) - 2
+		for len(dropFirst) > 0 {
+			i := slices.IndexFunc(keep, func(h fleetHint) bool { return h.key == dropFirst[0] })
+			dropFirst = dropFirst[1:]
+			if i >= 0 && i < len(keep)-1 {
+				drop = i
+				break
+			}
+		}
+		keep = slices.Delete(keep, drop, drop+1)
 		line = join(keep)
 	}
 	line = truncateToWidth(line, cw)
@@ -138,7 +155,11 @@ func (m FleetModel) footerBody(cw int) string {
 		b.WriteString(m.searchCommittedLine(cw))
 	}
 	b.WriteString("\n")
-	b.WriteString(fitHints(m.footerHints(), cw))
+	var dropFirst []string
+	if m.selectedClosed() != nil || m.selectedClosedMore() {
+		dropFirst = closedHintDrop
+	}
+	b.WriteString(fitHintsDropping(m.footerHints(), dropFirst, cw))
 	return b.String()
 }
 
@@ -150,7 +171,7 @@ func (m FleetModel) footerHints() []fleetHint {
 		hints = append(append(append([]fleetHint(nil), hints[:len(hints)-2]...), fleetHint{fleetArtifactKey, "artifact"}), hints[len(hints)-2:]...)
 	}
 	if _, t, ok := m.tabGroupOfLine(m.splitPane.Cursor()); ok {
-		label := [...]string{"sessions", "schedules", "artifacts"}[t.next()]
+		label := [...]string{"sessions", "schedules", "artifacts", "closed"}[t.next()]
 		hints = append(append(append([]fleetHint(nil), hints[:len(hints)-2]...), fleetHint{fleetSchedulesKey, label}), hints[len(hints)-2:]...)
 	}
 	hints = m.searchHints(hints)
@@ -180,7 +201,7 @@ func (m FleetModel) footerHints() []fleetHint {
 		hints = m.schedHints()
 	case m.selectedArtLine() != nil:
 		hints = m.artifactHints(*m.selectedArtLine())
-	case m.showClosed:
+	case m.selectedClosed() != nil || m.selectedClosedMore():
 		hints = m.closedHints()
 	}
 	return hints
@@ -232,9 +253,9 @@ func fleetHelpItems() []fleetHelpItem {
 		{fleetSearchKey, "search (⏎ keep, esc clear)", fleetSearchKey},
 		{fleetArtifactKey, "open newest ◆ artifact", fleetArtifactKey},
 		{fleetShellsKey, "shells", fleetShellsKey},
-		{fleetClosedKey, "Active / Closed view", fleetClosedKey},
-		{fleetClosedMoreKey, "Closed view: show 10 more", fleetClosedMoreKey},
-		{fleetSchedulesKey, "Sessions / Schedules / Artifacts tab (project)", fleetSchedulesKey},
+		{fleetClosedKey, "project's Closed tab / back to Sessions", fleetClosedKey},
+		{fleetClosedMoreKey, "Closed tab: show 10 more", fleetClosedMoreKey},
+		{fleetSchedulesKey, "Sessions / Schedules / Artifacts / Closed tab (project)", fleetSchedulesKey},
 		{"⏎/p/x", "artifact row: open in browser / pin / delete", ""},
 		{"e/space/g/d/x", "schedule row: edit/pause/run/dup/delete", ""},
 		{fleetServeKey, "phone on/off", fleetServeKey},

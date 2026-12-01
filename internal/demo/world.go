@@ -14,6 +14,7 @@ import (
 
 	"github.com/blsmth/agentctl/internal/agent"
 	"github.com/blsmth/agentctl/internal/claude"
+	"github.com/blsmth/agentctl/internal/closedlog"
 	"github.com/blsmth/agentctl/internal/config"
 	"github.com/blsmth/agentctl/internal/cron"
 	"github.com/blsmth/agentctl/internal/launchd"
@@ -62,7 +63,44 @@ func WriteWorld(l Layout, s *Scene, fixtures string, now time.Time, self string)
 			return fmt.Errorf("window %s: %w", w.Key, err)
 		}
 	}
+	if err := writeClosed(l, s, now); err != nil {
+		return err
+	}
 	return writeSchedules(l, s, now)
+}
+
+// writeClosed writes the scene's closed sessions to the fake state dir's
+// closed ledger (<stateDir>/closed/closed-YYYY-MM.ndjson), one file per month.
+func writeClosed(l Layout, s *Scene, now time.Time) error {
+	files := map[string]*strings.Builder{}
+	for i, c := range s.Closed {
+		ago, _ := time.ParseDuration(c.Ago)
+		at := now.Add(-ago)
+		dir := l.Repo(c.Project)
+		r := closedlog.Record{
+			ClosedAt: at, WindowID: fmt.Sprintf("@%d", 900+i), Session: "agentctl-" + c.Project, ProjectDir: dir, WorkDir: dir,
+			Agent: c.Agent, Instance: c.Agent, ShortTitle: c.Title, Done: c.Done, SessionID: fmt.Sprintf("demo-closed-%d", i),
+		}
+		if c.PR > 0 {
+			r.PRNumber, r.PRURL = c.PR, fmt.Sprintf("https://github.com/acme/%s/pull/%d", c.Project, c.PR)
+		}
+		line, err := json.Marshal(r)
+		if err != nil {
+			return err
+		}
+		name := closedlog.FileName(at)
+		if files[name] == nil {
+			files[name] = &strings.Builder{}
+		}
+		files[name].Write(line)
+		files[name].WriteByte('\n')
+	}
+	for name, b := range files {
+		if err := writeFile(filepath.Join(l.StateHome(), "agentctl", "closed", name), []byte(b.String()), 0o600); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // writeSchedules writes the scene's cron jobs to the global schedules.json,

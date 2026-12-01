@@ -13,7 +13,7 @@ import (
 	"github.com/blsmth/agentctl/internal/fleet"
 )
 
-// Schedules tabs: each cron job belongs to the project group it runs in, and
+// Schedules tabs (and the Artifacts and Closed ones, in their own files): each cron job belongs to the project group it runs in, and
 // a group with at least one job gets "Sessions N · Schedules M" tabs on its
 // header. The selected tab (Sessions by default, per project, persisted in
 // hubViewState.SchedTabs by block key) decides what the group body lists:
@@ -187,9 +187,10 @@ func (m FleetModel) isSchedCollapsed(key string) bool {
 type fleetTab int
 
 const (
-	tabKindSessions fleetTab = iota // the agent rows (the default)
-	tabKindSched                    // the project's cron jobs
-	tabKindArtifacts                // the project's artifacts
+	tabKindSessions  fleetTab = iota // the agent rows (the default)
+	tabKindSched                     // the project's cron jobs
+	tabKindArtifacts                 // the project's artifacts
+	tabKindClosed                    // the project's closed sessions (never persisted)
 )
 
 // fleetGroupTab is the tab state of a group header with jobs or artifacts.
@@ -198,6 +199,7 @@ type fleetGroupTab struct {
 	sessions int    // agent rows (shells excluded)
 	jobs     int
 	arts     int
+	closed   int
 	tab      fleetTab // the selected tab
 }
 
@@ -210,6 +212,9 @@ func (t fleetGroupTab) tabs() []fleetTab {
 	}
 	if t.arts > 0 {
 		out = append(out, tabKindArtifacts)
+	}
+	if t.closed > 0 {
+		out = append(out, tabKindClosed)
 	}
 	return out
 }
@@ -235,15 +240,17 @@ func (m FleetModel) tabOf(key string) fleetTab {
 		return tabKindSched
 	case m.artTabs[key]:
 		return tabKindArtifacts
+	case m.closedTabs[key]:
+		return tabKindClosed
 	}
 	return tabKindSessions
 }
 
 // buildGroupTab records g's tab info for the header renderer (tabbed is false
-// for a group with no jobs and no artifacts, or no block key: no tabs, header
+// for a group with no jobs, artifacts or closed sessions, or no block key: no tabs, header
 // unchanged). A selected tab that has no items falls back to Sessions.
-func (m *FleetModel) buildGroupTab(g fleet.Group, key string, jobs, arts int) (fleetGroupTab, bool) {
-	if key == "" || (jobs == 0 && arts == 0) {
+func (m *FleetModel) buildGroupTab(g fleet.Group, key string, jobs, arts, closed int) (fleetGroupTab, bool) {
+	if key == "" || (jobs == 0 && arts == 0 && closed == 0) {
 		return fleetGroupTab{}, false
 	}
 	sessions := 0
@@ -252,7 +259,7 @@ func (m *FleetModel) buildGroupTab(g fleet.Group, key string, jobs, arts int) (f
 			sessions++
 		}
 	}
-	t := fleetGroupTab{key: key, sessions: sessions, jobs: jobs, arts: arts, tab: m.tabOf(key)}
+	t := fleetGroupTab{key: key, sessions: sessions, jobs: jobs, arts: arts, closed: closed, tab: m.tabOf(key)}
 	if !t.has(t.tab) {
 		t.tab = tabKindSessions
 	}
@@ -286,6 +293,7 @@ func (m *FleetModel) setTab(key string, k fleetTab) {
 	m.cancelArtDelete()
 	delete(m.schedTabs, key)
 	delete(m.artTabs, key)
+	delete(m.closedTabs, key)
 	switch k {
 	case tabKindSched:
 		if m.schedTabs == nil {
@@ -297,6 +305,11 @@ func (m *FleetModel) setTab(key string, k fleetTab) {
 			m.artTabs = make(map[string]bool)
 		}
 		m.artTabs[key] = true
+	case tabKindClosed:
+		if m.closedTabs == nil {
+			m.closedTabs = make(map[string]bool)
+		}
+		m.closedTabs[key] = true
 	}
 }
 
@@ -309,7 +322,7 @@ func (m FleetModel) tabGroupOfLine(idx int) (fleet.Group, fleetGroupTab, bool) {
 	l := m.lines[idx]
 	session := ""
 	switch l.kind {
-	case fleetLineHeader, fleetLinePlaceholder, fleetLineSchedule, fleetLineSubheader, fleetLineArtifact, fleetLineGroupPad:
+	case fleetLineHeader, fleetLinePlaceholder, fleetLineSchedule, fleetLineSubheader, fleetLineArtifact, fleetLineGroupPad, fleetLineClosed, fleetLineClosedMore:
 		session = l.group.Session
 	case fleetLineRow:
 		session = l.row.Session
@@ -336,7 +349,7 @@ func (m *FleetModel) toggleGroupTab() tea.Cmd {
 			return nil
 		}
 		m.jumpErr = ""
-		m.setSuccess("no schedules or artifacts in this project · " + fleetCronKey + " adds a schedule")
+		m.setSuccess("no schedules, artifacts or closed sessions in this project · " + fleetCronKey + " adds a schedule")
 		return nil
 	}
 	return m.switchTab(g, t, t.next(), m.lines[idx].kind != fleetLineHeader)
@@ -369,7 +382,7 @@ func (m *FleetModel) switchTab(g fleet.Group, t fleetGroupTab, k fleetTab, first
 			if l.kind == fleetLineHeader || l.kind == fleetLineDivider {
 				break
 			}
-			if (l.kind == fleetLineRow || l.kind == fleetLineSchedule || l.kind == fleetLineArtifact) && !l.schedNew {
+			if (l.kind == fleetLineRow || l.kind == fleetLineSchedule || l.kind == fleetLineArtifact || l.kind == fleetLineClosed) && !l.schedNew {
 				m.selectLine(i)
 				break
 			}
