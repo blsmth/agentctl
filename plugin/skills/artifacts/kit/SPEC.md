@@ -28,7 +28,7 @@ Every block has `type` (required) and `title` (optional string, shown as the sec
 
 | Field | Type | Notes |
 |---|---|---|
-| `span` | `full` (default) \| `half` | Two consecutive `half` blocks sit side by side from 900px wide and stack below that. A lone `half` block (the neighbour is a `full` block, an error card, or the end of the page) takes the full width. A third consecutive half starts a new row. Charts inside halves resize with the row. In print halves stack |
+| `span` | `full` (default) \| `half` | Two consecutive `half` blocks sit side by side from 900px wide and stack below that. With `span: half`, give both halves a title or neither. A lone `half` block (the neighbour is a `full` block, an error card, or the end of the page) takes the full width. A third consecutive half starts a new row. Charts inside halves resize with the row. In print halves stack |
 | `collapsed` | boolean | Wraps the block in `<details>`: the `title` is the summary line and the block starts closed. Needs an explicit `title` (a `collapsed` block without one is an error, `sources` included). Always expanded in print and in a PDF |
 
 ```json
@@ -72,7 +72,7 @@ Tiles. `items` (required, non-empty) of:
 | `delta` | string \| number | no | a number is formatted with a sign; a string is shown as given. A leading `+`/`-` adds an arrow |
 | `trend` | `good` \| `bad` \| `neutral` | no | colours the delta by meaning, never by sign |
 | `note` | string | no | small caption |
-| `spark` | array of number \| `null` | no | a small inline trend line under the tile, oldest first; `null` is a gap. Drawn as inline SVG with DOM calls (no Chart.js), so it works offline and in print. Coloured by the tile's `trend` (good, bad) or muted. Fewer than 2 numbers draws nothing |
+| `spark` | array of number \| `null` | no | a small inline trend line under the tile, oldest first; `null` is a gap, bridged by a dashed segment between the known points either side (none for leading or trailing gaps). A muted caption under the line gives the range ("1 to 5") in the tile's `format`. Drawn as inline SVG with DOM calls (no Chart.js), so it works offline and in print. Coloured by the tile's `trend` (good, bad) or muted. Fewer than 2 numbers draws nothing |
 | `breakdown` | array of `{label, value}` | no | label/value rows under the tile instead of a long `note`; `label` string, `value` string \| number \| null, formatted with the tile's `format` |
 
 ```json
@@ -93,7 +93,7 @@ Bars toward a target. `items` (required, non-empty) of `{label, value, max?, for
 | `tone` | `info` \| `good` \| `warn` \| `bad` | no | default `info`; by meaning, not by value |
 | `note` | string | no | small caption |
 
-Over `max` the bar is full and the text shows the real value ("25 of 20"). The text always carries the numbers, and the bar has an outline, so it reads in a greyscale print.
+Over `max` the bar is full and the text shows the real value and the percentage ("25 of 20 · 125%"). The `tone` is decoration you choose, not derived from the numbers: put the meaning in `note` too. The text always carries the numbers, and the bar has an outline, so it reads in a greyscale print.
 
 ```json
 {"type": "progress", "title": "Rollout", "items": [{"label": "Migrated", "value": 62}, {"label": "Seats", "value": 14, "max": 20, "tone": "good"}]}
@@ -139,7 +139,7 @@ Own scroll container, sticky header, client-side sort (tap a header), numeric co
 | `sort_dir` | `asc` \| `desc` | no | default `asc` |
 | `note` | string | no | caption |
 
-Column types: `percent` values are already percent (`34.5` shows `34.5%`); `duration` values are seconds; `date` values are ISO dates (`YYYY-MM-DD`, or an RFC 3339 datetime); `datetime` values are RFC 3339 datetimes with an offset (`2026-11-24T09:30:00Z`), sort by instant and show in the viewer's local time as `YYYY-MM-DD HH:MM`; text columns have a minimum width and wrap at word boundaries, so a long text column scrolls the table sideways on a phone instead of breaking words. When a table scrolls sideways the first column stays pinned (a one-column table pins nothing); number, percent, currency, duration, date and datetime columns size to their content and never wrap. KPI breakdown labels wrap only at word boundaries; a label with a word over 16 characters is truncated with an ellipsis (the full label is in its `title`). In print the pin is dropped and tables print at full width. `status` shows a pill coloured by meaning: good (`ok pass passed passing healthy good done success succeeded green up`), warn (`warn warning degraded pending slow partial yellow running`), bad (`fail failed failing error down blocked bad red critical`), anything else neutral. Unknown cells sort last. The totals row (a `<tfoot>`, bold and ruled off) sums each listed column, formatted with that column's type and currency, skipping `null` and non-numeric cells, so a total over a column with unknowns is a sum of the known values only (a column with nothing to sum shows `unknown`). It stays at the bottom when the table is sorted and prints once, after the last row.
+Column types: `percent` values are already percent (`34.5` shows `34.5%`); `duration` values are seconds; `date` values are ISO dates (`YYYY-MM-DD`, or an RFC 3339 datetime); `datetime` values are RFC 3339 datetimes with an offset (`2026-11-24T09:30:00Z`), sort by instant and show in the viewer's local time as `YYYY-MM-DD HH:MM`; text columns have a minimum width and wrap at word boundaries, so a long text column scrolls the table sideways on a phone instead of breaking words. When a table scrolls sideways the first column stays pinned (a one-column table pins nothing); number, percent, currency, duration, date and datetime columns size to their content and never wrap. KPI breakdown labels wrap only at word boundaries; a label with a word over 16 characters is truncated with an ellipsis (the full label is in its `title`). In print the pin is dropped and tables print at full width. `status` shows a pill coloured by meaning: good (`ok pass passed passing healthy good done success succeeded green up`), warn (`warn warning degraded pending slow partial yellow running`), bad (`fail failed failing error down blocked bad red critical`), anything else neutral. Unknown cells sort last. The totals row (a `<tfoot>`, bold and ruled off) sums each listed column, formatted with that column's type and currency, skipping `null` and non-numeric cells, so a total over a column with unknowns is a sum of the known values only: it is shown with a "+" (title "excludes N unknown values") and a "Totals exclude unknown values" note prints under the table (a column with nothing to sum shows `unknown`). It stays at the bottom when the table is sorted and prints once, after the last row.
 
 ```json
 {"type": "table", "columns": [{"key": "svc", "label": "Service"}, {"key": "p95", "label": "p95", "type": "duration"}], "rows": [{"svc": "api", "p95": 0.21}, {"svc": "web", "p95": null}], "totals": ["p95"], "totals_label": "Sum"}
@@ -213,7 +213,7 @@ Action items or next steps. `items` (required, non-empty) of `{text, status?, ow
 
 ### `risks`
 
-A risk register. `items` (required, non-empty) of `{risk, likelihood, impact, owner?, mitigation?, status?}`. `likelihood` and `impact` are `low` \| `medium` \| `high` (both required). The severity comes from the pair: `high` + `high` is bad ("Severe"); any other `high`, or `medium` + `medium`, is warn ("Moderate"); the rest is neutral ("Minor"). It is shown as a word in a pill plus the card's edge colour, never colour alone, and the likelihood and impact words are printed under the risk. `owner` and `mitigation` are strings; `status` is a free string shown like a table `status` pill (coloured by the same words). Each risk is a card, so the block stacks cleanly at 390px.
+A risk register. `items` (required, non-empty) of `{risk, likelihood, impact, owner?, mitigation?, status?}`. `likelihood` and `impact` are `low` \| `medium` \| `high` (both required). The severity comes from the pair: `high` + `high` is bad ("Severe"); any other `high`, or `medium` + `medium`, is warn ("Moderate"); the rest is neutral ("Minor"). It is shown as a word in a pill plus the card's edge colour, never colour alone, and the likelihood and impact words are printed under the risk. `owner` and `mitigation` are strings; `status` is a free string shown like a table `status` pill (coloured by the same words); a risk whose status is `mitigated` or `closed` is dimmed so open risks stand out. Each risk is a card, so the block stacks cleanly at 390px.
 
 ```json
 {"type": "risks", "items": [{"risk": "Data loss in the migration", "likelihood": "high", "impact": "high", "owner": "sam", "mitigation": "Dry run on a copy first.", "status": "open"}]}

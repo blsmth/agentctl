@@ -110,6 +110,9 @@ a.ext{text-underline-offset:2px;overflow-wrap:anywhere}
 .spark .pt{fill:var(--muted)}
 .spark.good polyline{stroke:var(--good)}.spark.good .pt{fill:var(--good)}
 .spark.bad polyline{stroke:var(--bad)}.spark.bad .pt{fill:var(--bad)}
+.spark .bridge{stroke:var(--muted);stroke-width:1.75;stroke-dasharray:2 3;stroke-linecap:round}
+.spark.good .bridge{stroke:var(--good)}.spark.bad .bridge{stroke:var(--bad)}
+.spark-range{color:var(--muted);font-size:.75rem;font-variant-numeric:tabular-nums}
 
 /* progress: a bar plus the numbers in words, so it reads in greyscale */
 ul.progress{list-style:none;margin:0;padding:0;display:grid;gap:14px}
@@ -132,6 +135,8 @@ li.risk .head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
 li.risk .head .badge{flex:none;font-weight:600}
 li.risk .head .name{min-width:0;flex:1 1 12rem}
 li.risk .meta{color:var(--muted);font-size:.85rem;margin-top:4px}
+li.risk.resolved{opacity:.75}
+li.risk.resolved .name{font-weight:500}
 li.risk .mitigation{margin-top:6px;font-size:.9rem}
 
 /* table */
@@ -225,10 +230,14 @@ blockquote.quote footer{margin-top:.5em;color:var(--muted);font-size:.875rem}
 
 /* collapsible block: the title is the summary line; always open in print */
 details.collapsible>.block{margin:0}
+details.collapsible>.sources{border-top:0;padding-top:0}
 
 /* details / summary */
 details{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:0 14px}
-details>summary{min-height:var(--tap);display:flex;align-items:center;cursor:pointer;font-weight:600}
+details>summary{min-height:var(--tap);display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer;font-weight:600}
+details>summary::after{content:"";flex:none;width:.55em;height:.55em;margin-right:2px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);transition:transform .15s}
+details[open]>summary::after{transform:rotate(-135deg)}
+@media(max-width:600px){details>summary{min-height:44px}}
 details[open]>summary{border-bottom:1px solid var(--line);margin-bottom:10px}
 details>:last-child{margin-bottom:12px}
 
@@ -332,6 +341,7 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
   .pair>.block{margin:0 0 28px}
   .pair>.block:last-child{margin-bottom:0}
   details.collapsible{border:0;padding:0;background:none;break-inside:auto}
+  details.collapsible>summary::after{display:none}
   details.collapsible>summary{display:block;min-height:0;border:0;margin:0 0 .5em;font-size:1.2rem;font-weight:700;break-after:avoid}
   details.collapsible>summary::-webkit-details-marker,details.collapsible>summary::marker{content:"";display:none}
   details.collapsible::details-content{content-visibility:visible;display:block;height:auto}
@@ -980,7 +990,7 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
         c.append(d);
       }
       if (k.note) c.append(h("div", "note", k.note));
-      if (k.spark) { var sp = spark(k.spark, k.trend); if (sp) c.append(sp); }
+      if (k.spark) { var sp = spark(k.spark, k.trend, type, k.currency); if (sp) c.append(sp); }
       if (k.breakdown && k.breakdown.length) {
         var ul = h("ul", "breakdown");
         k.breakdown.forEach(function (r) {
@@ -1006,7 +1016,7 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
     Object.keys(attrs || {}).forEach(function (k) { e.setAttribute(k, String(attrs[k])); });
     return e;
   }
-  function spark(values, trend) {
+  function spark(values, trend, type, code) {
     var nums = values.filter(function (v) { return v !== null; });
     if (nums.length < 2) return null;
     var W = 120, H = 28, pad = 3, lo = Math.min.apply(null, nums), hi = Math.max.apply(null, nums);
@@ -1020,15 +1030,20 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
       else if (run.length === 1) { var p = run[0].split(","); svg.append(svgEl("circle", { cx: p[0], cy: p[1], r: 1.5, "class": "pt" })); }
       run = [];
     }
-    var last = null;
+    var last = null, gap = false;
     values.forEach(function (v, i) {
-      if (v === null) { flush(); return; }
+      if (v === null) { flush(); gap = true; return; }
+      // a gap between two known points is bridged with a dashed segment; leading and trailing gaps are not
+      if (gap && last) svg.append(svgEl("line", { x1: last[0].toFixed(1), y1: last[1].toFixed(1), x2: px(i).toFixed(1), y2: py(v).toFixed(1), "class": "bridge" }));
+      gap = false;
       run.push(px(i).toFixed(1) + "," + py(v).toFixed(1));
       last = [px(i), py(v)];
     });
     flush();
     svg.append(svgEl("circle", { cx: last[0].toFixed(1), cy: last[1].toFixed(1), r: 2.5, "class": "pt" }));
-    return svg;
+    var wrap = h("div", "spark-wrap");
+    wrap.append(svg, h("div", "spark-range", fmt.by(type, lo, code) + " to " + fmt.by(type, hi, code)));
+    return wrap;
   }
 
   function compare(type, a, b) {
@@ -1048,8 +1063,15 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
       if (totals.indexOf(c.key) >= 0) {
         var sum = 0, n = 0;
         rows.forEach(function (r) { if (isNum(r[c.key])) { sum += r[c.key]; n++; } });
-        if (n) td.textContent = fmt.by(c.type, sum, c.currency);
-        else td.append(h("span", "unknown", UNKNOWN));
+        var skipped = rows.length - n;
+        if (n) {
+          td.textContent = fmt.by(c.type, sum, c.currency) + (skipped ? "+" : "");
+          if (skipped) {
+            var why = "excludes " + skipped + " unknown value" + (skipped === 1 ? "" : "s");
+            td.title = why; td.setAttribute("aria-label", td.textContent + ", " + why);
+            tf.skipped = (tf.skipped || 0) + skipped;
+          }
+        } else td.append(h("span", "unknown", UNKNOWN));
       } else if (!placed) { placed = true; td.textContent = label || "Total"; }
       tr.append(td);
     });
@@ -1128,7 +1150,10 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
 
   R.table = function (b) {
     var s = section(b, "table");
-    s.append(buildTable(b.columns, b.rows, { sortable: b.sortable, sortBy: b.sort_by, sortDir: b.sort_dir, totals: b.totals, totalsLabel: b.totals_label }));
+    var wrap = buildTable(b.columns, b.rows, { sortable: b.sortable, sortBy: b.sort_by, sortDir: b.sort_dir, totals: b.totals, totalsLabel: b.totals_label });
+    s.append(wrap);
+    var foot = wrap.querySelector("tfoot");
+    if (foot && foot.skipped) s.append(h("p", "chart-note totals-note", "Totals exclude unknown values"));
     if (b.note) s.append(h("p", "chart-note", b.note));
     return s;
   };
@@ -1228,6 +1253,7 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
       var type = it.format || "number", max = it.max === undefined ? 100 : it.max;
       var tone = it.tone || "info";
       var text = it.max === undefined ? fmt.percent(it.value) : fmt.by(type, it.value, it.currency) + " of " + fmt.by(type, max, it.currency);
+      if (it.max !== undefined && it.value > max) text += " · " + fmt.percent(it.value / max * 100);
       var li = h("li", "tone-" + tone);
       var top = h("div", "top");
       top.append(h("span", "lab", it.label), h("span", "num", text));
@@ -1262,7 +1288,7 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
     var s = section(b, "risks"), ul = h("ul", "risks");
     b.items.forEach(function (it) {
       var sev = severity(it.likelihood, it.impact);
-      var li = h("li", "card risk " + (sev || "neutral"));
+      var li = h("li", "card risk " + (sev || "neutral") + (it.status && /^(mitigated|closed)$/i.test(it.status) ? " resolved" : ""));
       var head = h("div", "head");
       head.append(h("span", "badge " + sev, SEVERITY[sev]), h("b", "name", it.risk));
       li.append(head);

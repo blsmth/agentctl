@@ -101,6 +101,9 @@ a.ext{text-underline-offset:2px;overflow-wrap:anywhere}
 .spark .pt{fill:var(--muted)}
 .spark.good polyline{stroke:var(--good)}.spark.good .pt{fill:var(--good)}
 .spark.bad polyline{stroke:var(--bad)}.spark.bad .pt{fill:var(--bad)}
+.spark .bridge{stroke:var(--muted);stroke-width:1.75;stroke-dasharray:2 3;stroke-linecap:round}
+.spark.good .bridge{stroke:var(--good)}.spark.bad .bridge{stroke:var(--bad)}
+.spark-range{color:var(--muted);font-size:.75rem;font-variant-numeric:tabular-nums}
 
 /* progress: a bar plus the numbers in words, so it reads in greyscale */
 ul.progress{list-style:none;margin:0;padding:0;display:grid;gap:14px}
@@ -123,6 +126,8 @@ li.risk .head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
 li.risk .head .badge{flex:none;font-weight:600}
 li.risk .head .name{min-width:0;flex:1 1 12rem}
 li.risk .meta{color:var(--muted);font-size:.85rem;margin-top:4px}
+li.risk.resolved{opacity:.75}
+li.risk.resolved .name{font-weight:500}
 li.risk .mitigation{margin-top:6px;font-size:.9rem}
 
 /* table */
@@ -216,10 +221,14 @@ blockquote.quote footer{margin-top:.5em;color:var(--muted);font-size:.875rem}
 
 /* collapsible block: the title is the summary line; always open in print */
 details.collapsible>.block{margin:0}
+details.collapsible>.sources{border-top:0;padding-top:0}
 
 /* details / summary */
 details{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:0 14px}
-details>summary{min-height:var(--tap);display:flex;align-items:center;cursor:pointer;font-weight:600}
+details>summary{min-height:var(--tap);display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer;font-weight:600}
+details>summary::after{content:"";flex:none;width:.55em;height:.55em;margin-right:2px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);transition:transform .15s}
+details[open]>summary::after{transform:rotate(-135deg)}
+@media(max-width:600px){details>summary{min-height:44px}}
 details[open]>summary{border-bottom:1px solid var(--line);margin-bottom:10px}
 details>:last-child{margin-bottom:12px}
 
@@ -323,6 +332,7 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
   .pair>.block{margin:0 0 28px}
   .pair>.block:last-child{margin-bottom:0}
   details.collapsible{border:0;padding:0;background:none;break-inside:auto}
+  details.collapsible>summary::after{display:none}
   details.collapsible>summary{display:block;min-height:0;border:0;margin:0 0 .5em;font-size:1.2rem;font-weight:700;break-after:avoid}
   details.collapsible>summary::-webkit-details-marker,details.collapsible>summary::marker{content:"";display:none}
   details.collapsible::details-content{content-visibility:visible;display:block;height:auto}

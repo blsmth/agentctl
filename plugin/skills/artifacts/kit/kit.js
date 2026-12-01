@@ -585,7 +585,7 @@
         c.append(d);
       }
       if (k.note) c.append(h("div", "note", k.note));
-      if (k.spark) { var sp = spark(k.spark, k.trend); if (sp) c.append(sp); }
+      if (k.spark) { var sp = spark(k.spark, k.trend, type, k.currency); if (sp) c.append(sp); }
       if (k.breakdown && k.breakdown.length) {
         var ul = h("ul", "breakdown");
         k.breakdown.forEach(function (r) {
@@ -611,7 +611,7 @@
     Object.keys(attrs || {}).forEach(function (k) { e.setAttribute(k, String(attrs[k])); });
     return e;
   }
-  function spark(values, trend) {
+  function spark(values, trend, type, code) {
     var nums = values.filter(function (v) { return v !== null; });
     if (nums.length < 2) return null;
     var W = 120, H = 28, pad = 3, lo = Math.min.apply(null, nums), hi = Math.max.apply(null, nums);
@@ -625,15 +625,20 @@
       else if (run.length === 1) { var p = run[0].split(","); svg.append(svgEl("circle", { cx: p[0], cy: p[1], r: 1.5, "class": "pt" })); }
       run = [];
     }
-    var last = null;
+    var last = null, gap = false;
     values.forEach(function (v, i) {
-      if (v === null) { flush(); return; }
+      if (v === null) { flush(); gap = true; return; }
+      // a gap between two known points is bridged with a dashed segment; leading and trailing gaps are not
+      if (gap && last) svg.append(svgEl("line", { x1: last[0].toFixed(1), y1: last[1].toFixed(1), x2: px(i).toFixed(1), y2: py(v).toFixed(1), "class": "bridge" }));
+      gap = false;
       run.push(px(i).toFixed(1) + "," + py(v).toFixed(1));
       last = [px(i), py(v)];
     });
     flush();
     svg.append(svgEl("circle", { cx: last[0].toFixed(1), cy: last[1].toFixed(1), r: 2.5, "class": "pt" }));
-    return svg;
+    var wrap = h("div", "spark-wrap");
+    wrap.append(svg, h("div", "spark-range", fmt.by(type, lo, code) + " to " + fmt.by(type, hi, code)));
+    return wrap;
   }
 
   function compare(type, a, b) {
@@ -653,8 +658,15 @@
       if (totals.indexOf(c.key) >= 0) {
         var sum = 0, n = 0;
         rows.forEach(function (r) { if (isNum(r[c.key])) { sum += r[c.key]; n++; } });
-        if (n) td.textContent = fmt.by(c.type, sum, c.currency);
-        else td.append(h("span", "unknown", UNKNOWN));
+        var skipped = rows.length - n;
+        if (n) {
+          td.textContent = fmt.by(c.type, sum, c.currency) + (skipped ? "+" : "");
+          if (skipped) {
+            var why = "excludes " + skipped + " unknown value" + (skipped === 1 ? "" : "s");
+            td.title = why; td.setAttribute("aria-label", td.textContent + ", " + why);
+            tf.skipped = (tf.skipped || 0) + skipped;
+          }
+        } else td.append(h("span", "unknown", UNKNOWN));
       } else if (!placed) { placed = true; td.textContent = label || "Total"; }
       tr.append(td);
     });
@@ -733,7 +745,10 @@
 
   R.table = function (b) {
     var s = section(b, "table");
-    s.append(buildTable(b.columns, b.rows, { sortable: b.sortable, sortBy: b.sort_by, sortDir: b.sort_dir, totals: b.totals, totalsLabel: b.totals_label }));
+    var wrap = buildTable(b.columns, b.rows, { sortable: b.sortable, sortBy: b.sort_by, sortDir: b.sort_dir, totals: b.totals, totalsLabel: b.totals_label });
+    s.append(wrap);
+    var foot = wrap.querySelector("tfoot");
+    if (foot && foot.skipped) s.append(h("p", "chart-note totals-note", "Totals exclude unknown values"));
     if (b.note) s.append(h("p", "chart-note", b.note));
     return s;
   };
@@ -833,6 +848,7 @@
       var type = it.format || "number", max = it.max === undefined ? 100 : it.max;
       var tone = it.tone || "info";
       var text = it.max === undefined ? fmt.percent(it.value) : fmt.by(type, it.value, it.currency) + " of " + fmt.by(type, max, it.currency);
+      if (it.max !== undefined && it.value > max) text += " · " + fmt.percent(it.value / max * 100);
       var li = h("li", "tone-" + tone);
       var top = h("div", "top");
       top.append(h("span", "lab", it.label), h("span", "num", text));
@@ -867,7 +883,7 @@
     var s = section(b, "risks"), ul = h("ul", "risks");
     b.items.forEach(function (it) {
       var sev = severity(it.likelihood, it.impact);
-      var li = h("li", "card risk " + (sev || "neutral"));
+      var li = h("li", "card risk " + (sev || "neutral") + (it.status && /^(mitigated|closed)$/i.test(it.status) ? " resolved" : ""));
       var head = h("div", "head");
       head.append(h("span", "badge " + sev, SEVERITY[sev]), h("b", "name", it.risk));
       li.append(head);
