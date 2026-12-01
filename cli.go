@@ -1841,7 +1841,7 @@ func (c *TemplateRmCmd) Run() error { return cmd.RunTemplateRm(os.Stdout, c.Name
 type ArtifactCmd struct {
 	Add      ArtifactAddCmd      `cmd:"" help:"Publish a file, a directory (with index.html) or stdin (-) as an artifact"`
 	Update   ArtifactUpdateCmd   `cmd:"" help:"Add a revision to an artifact (the latest is the default view)"`
-	Render   ArtifactRenderCmd   `cmd:"" help:"Validate a kit spec (.json), build its page and publish it (--update <id> adds a revision; --out only writes the file)"`
+	Render   ArtifactRenderCmd   `cmd:"" help:"Validate a kit spec (.json), build its page and publish it (--update <id> adds a revision, --key <key> creates or revises by key; --out only writes the file)"`
 	List     ArtifactListCmd     `cmd:"" help:"List artifacts (this project; --all for every project)"`
 	Show     ArtifactShowCmd     `cmd:"" help:"Show an artifact's metadata, revisions and URL"`
 	Comments ArtifactCommentsCmd `cmd:"" help:"List the feedback sent on an artifact from the viewer"`
@@ -1893,7 +1893,8 @@ type ArtifactRenderCmd struct {
 	Description string `help:"One-line description"`
 	Brand       string `help:"Brand profile to apply (overrides the spec's brand); see 'artifact brand list'"`
 	Update      string `help:"Add a revision to this artifact id instead of publishing a new one"`
-	Note        string `help:"What changed in this revision (with --update)"`
+	Key         string `help:"Stable key: the first run publishes a new artifact, later runs with the same key add a revision to it (a-z, 0-9, . _ -; --pin, --no-notify and --description apply only on the first run)"`
+	Note        string `help:"What changed in this revision (with --update or --key)"`
 	Out         string `help:"Only write the HTML to this file; do not publish"`
 	NoNotify    bool   `name:"no-notify" help:"Do not send a push notification for this artifact"`
 	Pin         bool   `help:"Pin so retention never prunes it"`
@@ -1902,7 +1903,7 @@ type ArtifactRenderCmd struct {
 
 func (c *ArtifactRenderCmd) Run() error {
 	return cmd.RunArtifactRender(os.Stdout, cmd.ArtifactRenderOptions{
-		Path: c.Spec, Title: c.Title, Description: c.Description, Update: c.Update, Note: c.Note, Out: c.Out, Brand: c.Brand,
+		Path: c.Spec, Title: c.Title, Description: c.Description, Update: c.Update, Key: c.Key, Note: c.Note, Out: c.Out, Brand: c.Brand,
 		NoNotify: c.NoNotify, Pin: c.Pin, JSON: c.JSON,
 	})
 }

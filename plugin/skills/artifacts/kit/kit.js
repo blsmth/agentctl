@@ -4,7 +4,7 @@
 
   var doc = global.document;
   var TONES = ["info", "good", "warn", "bad"];
-  var TYPES = ["number", "percent", "currency", "duration", "date", "datetime", "text", "status"];
+  var TYPES = ["number", "percent", "currency", "duration", "date", "datetime", "text", "status", "link"];
   var UNKNOWN = "unknown";
   var CHECK_STATUSES = ["done", "todo", "blocked", "skipped"];
   var CHARTS = ["line", "area", "bar", "stacked_bar", "doughnut", "scatter"];
@@ -292,13 +292,25 @@
     flush();
     return out;
   }
+  // the one check behind inline links and link table cells
+  function linkProblem(u) { return isHttp(u) ? "" : "link " + JSON.stringify(u) + " must be an http(s) URL"; }
   function inlineProblem(str) {
     var lines = str.split("\n");
     for (var a = 0; a < lines.length; a++) {
       var toks = inlineTokens(lines[a]);
-      for (var b = 0; b < toks.length; b++) if (toks[b].t === "a" && !isHttp(toks[b].href)) return "link " + JSON.stringify(toks[b].href) + " must be an http(s) URL";
+      for (var b = 0; b < toks.length; b++) if (toks[b].t === "a" && linkProblem(toks[b].href)) return linkProblem(toks[b].href);
     }
     return "";
+  }
+
+  // the shape of a {text, url} table cell; whether the column is a link column is the table rule's concern
+  function linkCellShape(c, path, errs) {
+    Object.keys(c).sort().forEach(function (k) {
+      if (k !== "text" && k !== "url") errs.push([path + "." + k, "unknown field (a link cell has only text and url)"]);
+    });
+    if (typeof c.text !== "string" || c.text.trim() === "") errs.push([path + ".text", "required non-empty string"]);
+    if (typeof c.url !== "string") errs.push([path + ".url", "required http(s) URL"]);
+    else if (linkProblem(c.url)) errs.push([path + ".url", linkProblem(c.url)]);
   }
 
   function check(val, s, path, errs) {
@@ -345,7 +357,9 @@
           if (!isObj(r)) { errs.push([path + "[" + j + "]", "expected an object keyed by column key"]); return; }
           Object.keys(r).forEach(function (k) {
             var x = r[k];
-            if (x !== null && typeof x !== "string" && !isNum(x) && typeof x !== "boolean") errs.push([path + "[" + j + "]." + k, "expected a string, number, boolean or null"]);
+            var cp = path + "[" + j + "]." + k;
+            if (isObj(x)) linkCellShape(x, cp, errs);
+            else if (x !== null && typeof x !== "string" && !isNum(x) && typeof x !== "boolean") errs.push([cp, "expected a string, number, boolean, null or a {text, url} link"]);
           });
         });
         break;
@@ -423,6 +437,8 @@
           var ci = keys.indexOf(k);
           if (ci < 0) { errs.push(["rows[" + i + "]." + k, "no column with this key"]); return; }
           var type = b.columns[ci].type, x = r[k];
+          if (type === "link" && x !== null && !isObj(x)) { errs.push(["rows[" + i + "]." + k, "a link column needs {\"text\": ..., \"url\": ...} or null"]); return; }
+          if (type !== "link" && isObj(x)) { errs.push(["rows[" + i + "]." + k, "a {text, url} cell needs a column of type link"]); return; }
           if (x === null || (type !== "date" && type !== "datetime")) return;
           if (typeof x !== "string" || !(type === "date" ? isDateOnly(x) || isDateTime(x) : isDateTime(x)))
             errs.push(["rows[" + i + "]." + k, type === "date" ? "expected an ISO date YYYY-MM-DD or an RFC 3339 datetime" : "expected an RFC 3339 datetime such as 2026-11-24T09:30:00Z"]);
@@ -539,6 +555,14 @@
     return parent;
   }
 
+  // an <a> built with DOM calls only; a url that is not http(s) (validation rejects it) is plain text
+  function linkNode(text, href) {
+    if (!isHttp(href)) return doc.createTextNode(String(text));
+    var a = h("a", "ext", String(text));
+    a.href = href; a.target = "_blank"; a.rel = "noopener noreferrer";
+    return a;
+  }
+
   function section(b, cls, defaultTitle) {
     var s = h("section", "block block-" + cls);
     var t = b.title || defaultTitle;
@@ -646,6 +670,7 @@
     if (an || bn) return an === bn ? 0 : an ? 1 : -1; // unknown always last (handled by caller for direction)
     if (type === "date" || type === "datetime") return Date.parse(a) - Date.parse(b) || 0;
     if (isNum(a) && isNum(b)) return a - b;
+    if (isObj(a) && isObj(b)) return String(a.text).localeCompare(String(b.text), "en", { numeric: true });
     return String(a).localeCompare(String(b), "en", { numeric: true });
   }
 
@@ -704,6 +729,7 @@
           var td = h("td", cellClass(c, ci));
           var v = r[c.key];
           if (isNil(v)) td.append(h("span", "unknown", UNKNOWN));
+          else if (c.type === "link" && isObj(v)) td.append(linkNode(v.text, v.url));
           else if (c.type === "status") td.append(h("span", "badge " + statusTone(v), String(v)));
           else td.textContent = fmt.by(c.type || "text", v, c.currency);
           tr.append(td);

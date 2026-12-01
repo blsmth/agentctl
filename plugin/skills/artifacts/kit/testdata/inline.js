@@ -13,6 +13,11 @@ function node(tag) {
   Object.defineProperty(n, "innerHTML", { set: () => { throw new Error("innerHTML was set on <" + tag + ">"); } });
   n.append = (...kids) => { n.children.push(...kids); };
   n.setAttribute = (k, v) => { n.attrs[k] = v; };
+  n.removeAttribute = (k) => { delete n.attrs[k]; };
+  n.replaceChildren = (...kids) => { n.children = kids; };
+  n.prepend = (...kids) => { n.children.unshift(...kids); };
+  n.addEventListener = () => {};
+  n.querySelector = () => null;
   n.classList = { add() {} };
   return n;
 }
@@ -75,6 +80,27 @@ expect("mixed tail is literal", mixed[mixed.length - 1].s === " **h");
   expect("code does not span lines", !ml("`a\n`[x](javascript:1)`").split("|").some((p) => p.startsWith("code:") && p.includes("\n")));
   expect("bold does not span lines", ml("**a\n**[x](https://ok.com)**") === "#text:**a|#text:\n|strong:[x](https://ok.com)");
   expect("newline kept between lines", ml("a\nb") === "#text:a|#text:\n|#text:b");
+}
+
+// link table cells: an anchor built with DOM calls only, sorted and shown by text
+{
+  const spec = { kind: "comparison", title: "T", blocks: [{ type: "table", sort_by: "l", columns: [{ key: "n", label: "N" }, { key: "l", label: "L", type: "link" }],
+    rows: [{ n: "a", l: { text: "<img onerror=x>", url: "https://a.com/x" } }, { n: "b", l: null }, { n: "c", l: { text: "Alpha", url: "http://b.com" } }] }] };
+  const main = node("main");
+  const rdoc = Object.assign({}, doc, { body: node("body"), querySelector: () => main,
+    getElementById: (id) => (id === "kit-main" ? main : id === "spec" ? { textContent: JSON.stringify(spec) } : null) });
+  const sb = { window: { document: rdoc } };
+  vm.createContext(sb);
+  vm.runInContext(fs.readFileSync(process.argv[2], "utf8"), sb);
+  sb.window.Kit.render();
+  const all = flat(main, []);
+  const anchors = all.filter((n) => n.tag === "a");
+  expect("link cells render as anchors", anchors.length === 2);
+  const a0 = anchors[0];
+  expect("link cell sorts by text", a0 && a0.textContent === "<img onerror=x>");
+  expect("link cell is safe", anchors.every((a) => a.target === "_blank" && a.rel === "noopener noreferrer" && a.className === "ext"));
+  expect("link cell href", anchors.map((a) => a.href).sort().join() === "http://b.com,https://a.com/x");
+  expect("no error card for link cells", !all.some((n) => n.className && String(n.className).includes("error")));
 }
 
 process.stdout.write(JSON.stringify(bad));

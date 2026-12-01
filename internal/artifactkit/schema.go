@@ -35,7 +35,7 @@ type field struct {
 
 var (
 	tones       = []string{"info", "good", "warn", "bad"}
-	colTypes    = []string{"number", "percent", "currency", "duration", "date", "datetime", "text", "status"}
+	colTypes    = []string{"number", "percent", "currency", "duration", "date", "datetime", "text", "status", "link"}
 	imageWidths = []string{"full", "wide", "narrow"}
 	checkStates = []string{"done", "todo", "blocked", "skipped"}
 	kinds       = []string{"report", "dashboard", "comparison", "diagram"}

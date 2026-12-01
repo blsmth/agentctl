@@ -36,6 +36,7 @@ func TestCheckArtifactsTamper(t *testing.T) {
 		{"read, save elsewhere", `cat ~/.local/state/agentctl/artifacts/x/meta.json > /tmp/m.json`, false},
 		{"agentctl add", `agentctl artifact add report.html --title 'x'`, false},
 		{"agentctl add mentions path", `agentctl artifact add r.html --description 'see > ~/.local/state/agentctl/artifacts/x'`, false},
+		{"agentctl render key", `agentctl artifact render spec.json --key wodwo-status --pin --no-notify --note 'artifacts > x'`, false},
 		{"agentctl rm", `agentctl artifact rm abcdefghij --yes`, false},
 		{"agentctl prune", `agentctl artifact prune --older-than 7d`, false},
 		{"go test", `go test ./internal/artifacts/...`, false},
