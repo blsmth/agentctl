@@ -132,6 +132,13 @@ prs:                                  # optional: pull requests the demo's fake 
     diff: |                           # gh pr diff; default: a header per file
       ...
 
+issues:                               # optional: issues the fake gh answers `gh issue view N` for (see Pull requests)
+  - number: 142                       # required
+    title: Add token-bucket rate limiter
+    body: Free text                   # what the dispatch approval previews as the worker's prompt
+    state: OPEN                       # OPEN (default) | CLOSED
+    labels: [go, backend]
+
 steps:                                # one action per step
   - attach: orch                      # attach the vhs client to a window (later attaches switch-client)
   - prefix: g                         # tmux prefix (C-b) then this key
@@ -173,7 +180,7 @@ A storyboard is a scene that plays a whole multi-agent story with no tokens and 
 
 ## Pull requests
 
-`gh` on the demo PATH is a fake that never reaches the network: it answers from the scene's PRs (`prs:`, plus one per window and worker script `pr:` not listed there, titled after the window or script), kept in `<root>/storyboard/prs.json`. Repositories are `acme/<project>`; with no `--repo`, the project and branch are the working directory's. It answers `gh pr view` (by number, URL or branch, the current branch by default; `--json` with the fields agentctl reads and `--jq .field` paths), `pr checks` (`build`, `lint` and `test`, from `checks`, with gh's exit codes), `pr diff [--name-only]`, `pr list [--state] [--head] [--json]`, `pr create` (opens the PR a worker script declares, else the lowest-numbered unopened one in the project, else the next number from 101; the head is the current branch), `pr merge` (refused when `mergeable: no` or checks fail or are pending; marks the PR merged), `pr review --approve|--request-changes|--comment`, `pr comment`, `pr close`, `pr ready`, `repo view` and `auth status`, and the REST reads behind the hub's CI chip (`gh api repos/acme/<p>/pulls/<n>`, `.../commits/<sha>/check-runs` and `/status`, `user`). Anything else, issues and API writes included, fails with "not faked in the agentctl demo".
+`gh` on the demo PATH is a fake that never reaches the network: it answers from the scene's PRs (`prs:`, plus one per window and worker script `pr:` not listed there, titled after the window or script), kept in `<root>/storyboard/prs.json`. Repositories are `acme/<project>`; with no `--repo`, the project and branch are the working directory's. It answers `gh pr view` (by number, URL or branch, the current branch by default; `--json` with the fields agentctl reads and `--jq .field` paths), `pr checks` (`build`, `lint` and `test`, from `checks`, with gh's exit codes), `pr diff [--name-only]`, `pr list [--state] [--head] [--json]`, `pr create` (opens the PR a worker script declares, else the lowest-numbered unopened one in the project, else the next number from 101; the head is the current branch), `pr merge` (refused when `mergeable: no` or checks fail or are pending; marks the PR merged), `pr review --approve|--request-changes|--comment`, `pr comment`, `pr close`, `pr ready`, `repo view` and `auth status`, and the REST reads behind the hub's CI chip (`gh api repos/acme/<p>/pulls/<n>`, `.../commits/<sha>/check-runs` and `/status`, `user`), and `gh issue view N [--repo] [--json title,body,state,labels]` from the scene's `issues:` (`number`, `title`, `body`, `state` OPEN or CLOSED, `labels`; kept in `<root>/storyboard/issues.json`), which the dispatch approval popup's issue preview reads (`approval-issue.yaml`); an issue not listed fails like a missing one on GitHub. Anything else, other issue commands and API writes included, fails with "not faked in the agentctl demo".
 
 A PR a worker script declares (`pr:` on the script) stays invisible to gh until the worker opens it: with its own `gh pr create` entry, or when its script ends. So `agentctl dispatch --review-pr 64` works once the worker has opened PR 64: agentctl fetches it, finds the worker's window by the PR's head branch, and the review dispatches like a real one.
 

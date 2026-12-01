@@ -314,6 +314,7 @@ body.term-open nav { display: none; }
 .approval-detail { color: var(--muted); font-size: .8rem; overflow-wrap: anywhere; flex-basis: 100%; }
 .approval-row[data-row="agent"] .approval-detail, .approval-row[data-row="model"] .approval-detail,
 .approval-row[data-row="mode"] .approval-detail { flex-basis: auto; }
+.approval-title { flex-basis: 100%; }
 .approval-flag { font-size: .75rem; font-weight: 600; color: var(--blocked); border: 1px solid var(--blocked); border-radius: 999px; padding: 0 .45em; }
 
 /* Swipe-left-to-close on fleet rows. */

@@ -32,6 +32,7 @@ One Go module (`github.com/blsmth/agentctl`). [Kong](https://github.com/alecthom
 - **claudehome** — per-account Claude config dirs (`CLAUDE_CONFIG_DIR`); [config](docs/configuration.md#accounts-multiple-claude-logins).
 - **config** — layered settings, project over global; [docs/configuration.md](docs/configuration.md).
 - **dispatch**, **dispatchplan**, **dispatchapproval** — dispatch/worktree orchestration, precedence rules, single-use approval markers; [docs/dispatch.md](docs/dispatch.md).
+- **issueprompt** — issue + ticket spec task text shared by the launch and the approval preview; untrusted-text cleaning.
 - **improve**, **improverun** — manual self-improvement sessions and their run records.
 - **harness** — agent program per window (Claude or pi); [config](docs/configuration.md#harnesses-claude-code-and-pi).
 - **transcript** — normalizes non-Claude transcripts into Claude JSONL shape.

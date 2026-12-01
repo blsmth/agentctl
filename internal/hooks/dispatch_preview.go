@@ -547,7 +547,8 @@ func dispatchPreviewGate(agentName, command, cwd string) (approved, decided bool
 	}
 
 	// Where and how the agent will run. Best effort: it never fails the gate.
-	details := resolveDispatchDetails(config.Load(), command, bashCwd, tmpl)
+	cfg := config.Load()
+	details := resolveDispatchDetails(cfg, command, bashCwd, tmpl)
 	vpHeight = dispatchPreviewVPHeight(vpHeight, details)
 
 	// Build the args struct.
@@ -588,6 +589,16 @@ func dispatchPreviewGate(agentName, command, cwd string) (approved, decided bool
 			return false, false, promptKeyDenyReason(promptKey)
 		}
 		args.Prompt = content
+	}
+
+	// An issue dispatch: show the issue and the prompt the worker is sent
+	// for it (issue and ticket spec), not the raw command. Fails soft: an
+	// unreachable GitHub only says so on the issue row.
+	if issue > 0 && !details.Unparsed && prompt == "" && promptKey == "" && tmpl == nil {
+		ip := resolveIssuePreview(cfg, command, bashCwd, issue, targetAgent)
+		details.Issue = &ip.Info
+		args.Details = details
+		args.Prompt = ip.Prompt
 	}
 
 	// Dispatch text inside a script (an interpreter heredoc, a -c string):
@@ -642,6 +653,8 @@ func dispatchPreviewGate(agentName, command, cwd string) (approved, decided bool
 	case reviewPR > 0:
 		notice.Detail = fmt.Sprintf("%s reviewing PR #%d", targetAgent, reviewPR)
 		notice.Action = notice.Detail
+	case details.Issue != nil && details.Issue.Title != "":
+		notice.Detail += ": " + textutil.Truncate(details.Issue.Title, 80, "...")
 	}
 	notice.Remote = &remoteDetails{
 		Kind:        remoteapproval.KindDispatch,
@@ -839,8 +852,7 @@ func gatedDispatchSegment(command string) []cmdToken {
 }
 
 // parseDispatchReviewPR returns the --review-pr number of the dispatch in
-// command, or 0. Issue titles are not fetched for the popup, so neither is
-// the PR title: the popup shows the number.
+// command, or 0. The PR title is not fetched: the popup shows the number.
 func parseDispatchReviewPR(command string) int {
 	tokens := dispatchTokens(command)
 	n := 0

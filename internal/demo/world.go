@@ -45,6 +45,7 @@ func WriteWorld(l Layout, s *Scene, fixtures string, now time.Time, self string)
 		func() error { return writeFile(l.TmuxConf(), []byte(tmuxConf), 0o600) },
 		func() error { return writeWorkers(l.Storyboard(), s.Workers) },
 		func() error { return writePRStore(l.Storyboard(), scenePRs(s)) },
+		func() error { return writeIssueStore(l.Storyboard(), s.Issues) },
 	}
 	for _, f := range steps {
 		if err := f(); err != nil {

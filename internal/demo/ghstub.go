@@ -158,6 +158,10 @@ func runGh(env ghEnv, args []string, stdout, stderr io.Writer) int {
 		}
 	case "api":
 		return ghAPI(env, parseGhArgs(args[1:], "api"), o)
+	case "issue":
+		if len(args) > 1 && args[1] == "view" {
+			return ghIssueView(env, parseGhArgs(args[2:], ""), o)
+		}
 	}
 	return o.fail(1, "gh %s: not faked in the agentctl demo", strings.Join(args, " "))
 }

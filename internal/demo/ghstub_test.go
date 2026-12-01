@@ -66,7 +66,8 @@ func TestGhStub(t *testing.T) {
 		{"api user", []string{"api", "user", "--jq", ".login"}, 0, "dana-demo\n", ""},
 		{"api write refused", []string{"api", "-X", "POST", "repos/acme/acme-api/pulls"}, 1, "", "not faked"},
 		{"api fields refused", []string{"api", "repos/acme/acme-api/pulls/64/reviews", "-f", "event=APPROVE"}, 1, "", "with fields (a write)"},
-		{"issue not faked", []string{"issue", "view", "3"}, 1, "", "not faked in the agentctl demo"},
+		{"issue not faked", []string{"issue", "list"}, 1, "", "not faked in the agentctl demo"},
+		{"unknown issue", []string{"issue", "view", "3"}, 1, "", "number of 3"},
 		{"no args", nil, 1, "", "no command"},
 	}
 	for _, tt := range tests {
