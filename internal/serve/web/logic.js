@@ -1931,8 +1931,11 @@ export function approvalRows(a) {
   const d = a?.kind === "dispatch" || a?.kind === "template" ? a.details : null;
   if (!d) return [];
   const rows = [];
-  const add = (label, value, detail = "", flag = "") => {
-    if (value) rows.push({ label, value, detail, flag });
+  const add = (label, value, detail = "", flag = "", text = "") => {
+    if (!value) return;
+    const row = { label, value, detail, flag };
+    if (text) row.text = text;
+    rows.push(row);
   };
   // Dispatch text inside a script (heredoc, -c string): nothing was read
   // from a real argv, so only a warning; the raw command is shown below.
@@ -1947,13 +1950,17 @@ export function approvalRows(a) {
     add("Agent", d.agent);
     return rows;
   }
-  // The issue a `dispatch --issue N` works on (details.issue_info): its
-  // title, labels and a flag when it is closed, or why it could not be read.
+  // The issue a `dispatch --issue N` works on (details.issue_info): the
+  // number with a "closed" flag right after it, the title, up to four
+  // labels (then +N); or why it could not be read, flagged.
   const iss = d.issue_info;
   if (iss) {
     const num = a.issue ? `#${a.issue}` : "issue";
-    if (iss.unavailable) add("Issue", num, `details unavailable: ${iss.unavailable}`);
-    else add("Issue", iss.title ? `${num} ${iss.title}` : num, (iss.labels || []).join(", "), String(iss.state || "").toLowerCase() === "closed" ? "closed" : "");
+    if (iss.unavailable) add("Issue", num, iss.unavailable, "details unavailable");
+    else {
+      const closed = String(iss.state || "").toLowerCase() === "closed";
+      add("Issue", num, labelList(iss.labels), closed ? "closed" : "", iss.title || "");
+    }
     if (iss.spec_key) add("Spec", iss.spec_key, `${formatBytes(iss.spec_bytes || 0)} injected`);
   }
   if (d.project) add("Project", d.project, d.dir, d.other_project ? `not ${d.asking_project || "the asking project"}` : "");
@@ -1965,28 +1972,45 @@ export function approvalRows(a) {
   add("Harness", d.harness);
   add("Account", d.account);
   const how = [d.worktree, d.permission_mode ? `${d.permission_mode} permissions` : ""].filter(Boolean).join(" · ");
-  add("Mode", d.mode, how);
+  // An issue dispatch already names its issue above: only how it runs.
+  if (iss) add("Runs", how);
+  else add("Mode", d.mode, how);
   return rows;
 }
 
 /** approvalRowText renders one approvalRows row as plain text. */
 export function approvalRowText(r) {
   const extra = [r.detail, r.flag ? `⚠ ${r.flag}` : ""].filter(Boolean).join(" · ");
-  return `${r.label.toLowerCase()}: ${r.value}${extra ? ` (${extra})` : ""}`;
+  return `${r.label.toLowerCase()}: ${r.value}${r.text ? ` ${r.text}` : ""}${extra ? ` (${extra})` : ""}`;
+}
+
+/** APPROVAL_MAX_LABELS is how many issue labels an approval row lists before "+N". */
+export const APPROVAL_MAX_LABELS = 4;
+
+/** labelList joins up to APPROVAL_MAX_LABELS labels and counts the rest as "+N". */
+export function labelList(labels) {
+  const ls = (labels || []).filter(Boolean);
+  const shown = ls.slice(0, APPROVAL_MAX_LABELS).join(", ");
+  const rest = ls.length - APPROVAL_MAX_LABELS;
+  return rest > 0 ? `${shown} +${rest}` : shown;
 }
 
 /**
  * approvalPromptLabel labels an approval's prompt block. An issue dispatch's
- * prompt is the issue and its ticket spec as the worker gets them, so the
- * label says so, and says when the text shown was cut.
+ * prompt is the issue and its ticket spec as the worker gets them: the Spec
+ * row already names the spec, so the label only adds what the rows do not
+ * say (spec only, an issue without a spec, a cut text).
  */
 export function approvalPromptLabel(a) {
   if (a.kind === "cron") return "Job";
   if (a.kind === "template") return "Template";
   const iss = a.kind === "dispatch" ? a.details?.issue_info : null;
   if (!iss) return "Prompt";
-  const what = iss.unavailable && iss.spec_key ? "spec only" : iss.spec_key ? "issue + spec" : "issue";
-  return `Prompt (${what}${iss.truncated ? ", shown truncated" : ""})`;
+  const parts = [];
+  if (iss.unavailable && iss.spec_key) parts.push("spec only");
+  else if (!iss.spec_key) parts.push("issue");
+  if (iss.truncated) parts.push("shown truncated");
+  return parts.length ? `Prompt (${parts.join(", ")})` : "Prompt";
 }
 
 /** PROMPT_FOLD_LINES is how many lines a long prompt shows before "Show all". */

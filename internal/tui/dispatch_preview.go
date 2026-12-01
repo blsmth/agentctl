@@ -741,66 +741,84 @@ func (m DispatchPreviewModel) preToggle() string {
 	return b.String()
 }
 
+// toggleLabel is what the toggle line opens ("View prompt", "View
+// command", ...). An issue dispatch with no prompt (the fetch failed and
+// there is no spec) shows the bare command, so it says so.
+func (m DispatchPreviewModel) toggleLabel() string {
+	switch {
+	case m.isBash(), m.isUnparsed():
+		return "View command"
+	case m.isCron():
+		return "View job"
+	case m.isTemplate():
+		return "View template"
+	case m.issueInfo() != nil && m.prompt == "":
+		return "View command"
+	}
+	return "View prompt"
+}
+
+// toggleHint is the hint bar's label for v: "toggle" plus what the toggle
+// line opens.
+func (m DispatchPreviewModel) toggleHint() string {
+	return "toggle " + strings.ToLower(strings.TrimPrefix(m.toggleLabel(), "View "))
+}
+
 // toggleText renders the toggle line, with a dim line-count suffix.
 func (m DispatchPreviewModel) toggleText() string {
 	toggleIcon := "▶"
 	if m.expanded {
 		toggleIcon = "▼"
 	}
-	toggleLabel := "View prompt"
-	switch {
-	case m.isBash(), m.isUnparsed():
-		toggleLabel = "View command"
-	case m.isCron():
-		toggleLabel = "View job"
-	case m.isTemplate():
-		toggleLabel = "View template"
-	}
-	lineCount := strings.Count(m.rawContent, "\n") + 1
-	head := dpToggleStyle.Render(toggleIcon + " " + toggleLabel)
+	head := dpToggleStyle.Render(toggleIcon + " " + m.toggleLabel())
 	info := m.issueInfo()
-	if info == nil || m.prompt == "" {
+	if info != nil && m.prompt == "" {
+		return head
+	}
+	if info == nil {
+		lineCount := strings.Count(m.rawContent, "\n") + 1
 		return head + " " + dpDimStyle.Render(fmt.Sprintf("(%d lines)", lineCount))
 	}
 	return head + " " + m.issueToggleSuffix(info, lipgloss.Width(head)+1)
 }
 
 // issueToggleSuffix is the toggle line's suffix for an issue prompt: what
-// the prompt holds and its length, then the injected spec and a truncation
-// note while they fit on the line (used cells are taken already).
+// the prompt holds, naming the spec once, and its length, then a
+// truncation note. Narrower forms are tried in turn so the line never
+// wraps; the truncation note outlasts the spec key (used cells are taken
+// already).
 func (m DispatchPreviewModel) issueToggleSuffix(info *remoteapproval.IssueInfo, used int) string {
-	what := "issue"
-	switch {
-	case info.Unavailable != "" && info.SpecKey != "":
-		what = "spec only"
-	case info.SpecKey != "":
-		what = "issue + spec"
-	}
 	lines := info.PromptLines
 	if lines == 0 {
 		lines = strings.Count(m.prompt, "\n") + 1
 	}
-	segs := []dpSeg{{fmt.Sprintf("(%s, %d lines)", what, lines), dpDimStyle}}
-	if info.SpecKey != "" {
-		segs = append(segs, dpSeg{fmt.Sprintf("  spec: %s (%s)", info.SpecKey, issueprompt.FormatSize(info.SpecBytes)), dpSkyStyle})
+	what, short := "issue", "issue"
+	switch {
+	case info.Unavailable != "" && info.SpecKey != "":
+		what = fmt.Sprintf("spec only: %s %s", info.SpecKey, issueprompt.FormatSize(info.SpecBytes))
+		short = "spec only"
+	case info.SpecKey != "":
+		what = fmt.Sprintf("issue + %s %s", info.SpecKey, issueprompt.FormatSize(info.SpecBytes))
+		short = "issue + spec"
 	}
+	trunc := ""
 	if info.Truncated {
-		segs = append(segs, dpSeg{"  shown truncated", dpWarnStyle})
+		trunc = "  shown truncated"
 	}
-	var b strings.Builder
 	left := m.effectiveContentWidth() - used
-	for i, sg := range segs {
-		w := lipgloss.Width(sg.text)
-		if w > left {
-			if i == 0 {
-				b.WriteString(sg.style.Render(textutil.Truncate(sg.text, max(left, 1), "…")))
+	for _, c := range []struct{ desc, note string }{
+		{what, trunc}, {short, trunc}, {short, ""},
+	} {
+		text := fmt.Sprintf("(%s, %d lines)", c.desc, lines)
+		if lipgloss.Width(text)+lipgloss.Width(c.note) <= left {
+			out := dpDimStyle.Render(text)
+			if c.note != "" {
+				out += dpWarnStyle.Render(c.note)
 			}
-			break
+			return out
 		}
-		b.WriteString(sg.style.Render(sg.text))
-		left -= w
 	}
-	return b.String()
+	return dpDimStyle.Render(textutil.Truncate(fmt.Sprintf("(%s, %d lines)", short, lines), max(left, 1), "…"))
 }
 
 // issueInfo is the fetched issue of an issue dispatch, or nil.
@@ -811,9 +829,11 @@ func (m DispatchPreviewModel) issueInfo() *remoteapproval.IssueInfo {
 	return m.details.Issue
 }
 
-// issueRow renders the Issue row on one line: "#N title", then "closed"
-// when it is, then the labels, cut from the end to fit. A closed issue's
-// title is dimmed. Without details the number alone is shown, as before.
+// issueRow renders the Issue row on one line: "#N", "closed" when it is
+// (ahead of the title, so a long title never cuts it), the title, then as
+// many whole labels as fit and "+N" for the rest. A failed fetch reads
+// "#N details unavailable: <reason>". Without details the number alone is
+// shown, as before.
 func (m DispatchPreviewModel) issueRow() string {
 	num := fmt.Sprintf("#%d", m.issue)
 	info := m.issueInfo()
@@ -823,27 +843,49 @@ func (m DispatchPreviewModel) issueRow() string {
 	}
 	segs := []dpSeg{{num, dpSkyStyle}}
 	if info.Unavailable != "" {
-		segs = append(segs, dpSeg{" (issue details unavailable: " + issueprompt.Clean(info.Unavailable, false) + ")", dpDimStyle})
+		segs = append(segs, dpSeg{" details unavailable", dpWarnStyle},
+			dpSeg{": " + issueprompt.Clean(info.Unavailable, false), dpDimStyle})
 		return fitSegs(segs, avail)
 	}
-	titleStyle := dpBodyStyle
 	if info.Closed() {
-		titleStyle = dpDimStyle
+		segs = append(segs, dpSeg{" closed", dpWarnStyle})
+	}
+	sep := " "
+	if info.Closed() {
+		sep = " · "
 	}
 	if t := issueprompt.Clean(info.Title, false); t != "" {
-		segs = append(segs, dpSeg{" " + t, titleStyle})
+		segs = append(segs, dpSeg{sep + t, dpBodyStyle})
 	}
-	if info.Closed() {
-		segs = append(segs, dpSeg{" · closed", dpWarnStyle})
+	used := 0
+	for _, sg := range segs {
+		used += ansi.StringWidth(sg.text)
 	}
-	if len(info.Labels) > 0 {
-		labels := make([]string, len(info.Labels))
-		for i, l := range info.Labels {
-			labels[i] = issueprompt.Clean(l, false)
-		}
-		segs = append(segs, dpSeg{" · " + strings.Join(labels, ", "), dpDimStyle})
+	if l := fitLabels(info.Labels, avail-used-3); l != "" {
+		segs = append(segs, dpSeg{" · " + l, dpDimStyle})
 	}
 	return fitSegs(segs, avail)
+}
+
+// fitLabels joins as many whole labels as fit in width cells, followed by
+// "+N" for the ones left out; "" when not even "+N" fits.
+func fitLabels(labels []string, width int) string {
+	clean := make([]string, 0, len(labels))
+	for _, l := range labels {
+		if c := issueprompt.Clean(l, false); c != "" {
+			clean = append(clean, c)
+		}
+	}
+	for n := len(clean); n >= 0; n-- {
+		text := strings.Join(clean[:n], ", ")
+		if rest := len(clean) - n; rest > 0 {
+			text = strings.TrimSpace(fmt.Sprintf("%s +%d", text, rest))
+		}
+		if text != "" && ansi.StringWidth(text) <= width {
+			return text
+		}
+	}
+	return ""
 }
 
 // clickArmed reports whether the arming delay since opening has elapsed.
@@ -1146,7 +1188,7 @@ func (m DispatchPreviewModel) hintSegments() []dpHintSeg {
 	segs := []dpHintSeg{
 		seg(dpKeyAllowStyle, "y", "allow", dpTargetAllow),
 		seg(dpKeyDenyStyle, "n", "deny", dpTargetDeny),
-		seg(menuHintKeyStyle, "v", "toggle prompt", dpTargetToggle),
+		seg(menuHintKeyStyle, "v", m.toggleHint(), dpTargetToggle),
 	}
 	if m.expanded {
 		segs = append(segs, seg(menuHintKeyStyle, "↕", "scroll", dpTargetNone))

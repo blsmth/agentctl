@@ -846,7 +846,7 @@ func TestDispatchPreviewMouse_Targets(t *testing.T) {
 				t.Error("want expanded")
 			}
 		}},
-		{"hint toggle expanded", PreviewKindBash, true, "toggle prompt", func(t *testing.T, m DispatchPreviewModel, _ tea.Cmd) {
+		{"hint toggle expanded", PreviewKindBash, true, "toggle command", func(t *testing.T, m DispatchPreviewModel, _ tea.Cmd) {
 			if m.expanded {
 				t.Error("want collapsed")
 			}

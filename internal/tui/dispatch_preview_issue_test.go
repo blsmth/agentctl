@@ -44,10 +44,10 @@ func TestDispatchPreviewIssue_Row(t *testing.T) {
 		{"no details (older hook)", nil, []string{"Issue        #427"}, []string{"unavailable"}},
 		{"open", &remoteapproval.IssueInfo{Title: "Show the issue", State: "OPEN", Labels: []string{"go", "ux"}},
 			[]string{"Issue        #427 Show the issue · go, ux"}, []string{"closed"}},
-		{"closed", &remoteapproval.IssueInfo{Title: "Old work", State: "CLOSED"},
-			[]string{"#427 Old work · closed"}, nil},
+		{"closed", &remoteapproval.IssueInfo{Title: "Old work", State: "CLOSED", Labels: []string{"go"}},
+			[]string{"#427 closed · Old work · go"}, nil},
 		{"unavailable", &remoteapproval.IssueInfo{Unavailable: "timed out after 3s"},
-			[]string{"#427 (issue details unavailable: timed out after 3s)"}, nil},
+			[]string{"#427 details unavailable: timed out after 3s"}, []string{"(issue details"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -106,9 +106,9 @@ func TestDispatchPreviewIssue_Toggle(t *testing.T) {
 	}{
 		{"issue only", &remoteapproval.IssueInfo{Title: "T", PromptLines: 3}, "View prompt (issue, 3 lines)"},
 		{"with spec", &remoteapproval.IssueInfo{Title: "T", PromptLines: 84, SpecKey: "ticket-427-spec", SpecBytes: 3277},
-			"View prompt (issue + spec, 84 lines)  spec: ticket-427-spec (3.2 KB)"},
+			"View prompt (issue + ticket-427-spec 3.2 KB, 84 lines)"},
 		{"spec only", &remoteapproval.IssueInfo{Unavailable: "offline", PromptLines: 5, SpecKey: "ticket-427-spec", SpecBytes: 10},
-			"View prompt (spec only, 5 lines)"},
+			"View prompt (spec only: ticket-427-spec 10 B, 5 lines)"},
 		{"truncated", &remoteapproval.IssueInfo{Title: "T", PromptLines: 900, Truncated: true}, "(issue, 900 lines)  shown truncated"},
 	}
 	for _, tt := range tests {
@@ -124,10 +124,17 @@ func TestDispatchPreviewIssue_Toggle(t *testing.T) {
 	if got := lipgloss.Width(m.toggleText()); got > 40 {
 		t.Errorf("narrow toggle is %d cells: %q", got, ansi.Strip(m.toggleText()))
 	}
-	// No prompt (fetch failed, no spec): the command is shown, as before.
+	// No prompt (fetch failed, no spec): the command is shown, and the
+	// toggle and its hint say so.
 	m = issueModel(&remoteapproval.IssueInfo{Unavailable: "offline"}, "")
-	if got := ansi.Strip(m.toggleText()); !strings.Contains(got, "(1 lines)") {
+	if got := ansi.Strip(m.toggleText()); got != "▼ View command" {
 		t.Errorf("toggle without prompt = %q", got)
+	}
+	if got := ansi.Strip(m.hintLine()); !strings.Contains(got, "v toggle command") {
+		t.Errorf("hint without prompt = %q", got)
+	}
+	if got := ansi.Strip(issueModel(&remoteapproval.IssueInfo{Title: "T"}, "x").hintLine()); !strings.Contains(got, "v toggle prompt") {
+		t.Errorf("hint with prompt = %q", got)
 	}
 }
 
@@ -143,5 +150,64 @@ func TestDispatchPreviewIssue_RawShowsCommand(t *testing.T) {
 	got := m.currentViewportContent()
 	if !strings.HasPrefix(got, "$ "+issueCmd+"\n\n## Issue #427: T") {
 		t.Errorf("raw view = %q", got)
+	}
+}
+
+// TestDispatchPreviewIssue_NarrowToggle pins the fallbacks: the spec is
+// named once, the short form replaces it, and "shown truncated" outlasts
+// the spec key.
+func TestDispatchPreviewIssue_NarrowToggle(t *testing.T) {
+	info := &remoteapproval.IssueInfo{Title: "T", PromptLines: 84, SpecKey: "ticket-427-spec", SpecBytes: 3277, Truncated: true}
+	tests := []struct {
+		width   int
+		want    string
+		notWant string
+	}{
+		{100, "(issue + ticket-427-spec 3.2 KB, 84 lines)  shown truncated", ""},
+		{70, "(issue + spec, 84 lines)  shown truncated", "ticket-427-spec"},
+		{40, "(issue + spec, 84 lines)", "shown truncated"},
+	}
+	for _, tt := range tests {
+		m := issueModel(info, "x", WithContentWidth(tt.width))
+		got := ansi.Strip(m.toggleText())
+		if !strings.Contains(got, tt.want) || tt.notWant != "" && strings.Contains(got, tt.notWant) {
+			t.Errorf("width %d: toggle = %q, want %q without %q", tt.width, got, tt.want, tt.notWant)
+		}
+		if w := lipgloss.Width(m.toggleText()); w > tt.width {
+			t.Errorf("width %d: toggle is %d cells", tt.width, w)
+		}
+	}
+}
+
+// TestDispatchPreviewIssue_ClosedSurvivesLongTitle pins that "closed" sits
+// ahead of the title, so a long title is cut instead of the marker.
+func TestDispatchPreviewIssue_ClosedSurvivesLongTitle(t *testing.T) {
+	info := &remoteapproval.IssueInfo{Title: strings.Repeat("long title ", 20)[:200], State: "CLOSED", Labels: []string{"go"}}
+	row := lineWith(t, viewLines(issueModel(info, "x", WithContentWidth(60))), "#427")
+	if !strings.Contains(row, "#427 closed · long title") || !strings.Contains(row, "…") {
+		t.Errorf("row = %q", row)
+	}
+}
+
+func TestFitLabels(t *testing.T) {
+	labels := []string{"go", "backend", "ux", "priority:high"}
+	tests := []struct {
+		width int
+		want  string
+	}{
+		{100, "go, backend, ux, priority:high"},
+		{20, "go, backend, ux +1"},
+		{14, "go, backend +2"},
+		{6, "go +3"},
+		{3, "+4"},
+		{1, ""},
+	}
+	for _, tt := range tests {
+		if got := fitLabels(labels, tt.width); got != tt.want {
+			t.Errorf("fitLabels(%d) = %q, want %q", tt.width, got, tt.want)
+		}
+	}
+	if got := fitLabels([]string{"\x1b[31mred"}, 10); got != "red" {
+		t.Errorf("labels not cleaned: %q", got)
 	}
 }
