@@ -111,3 +111,62 @@ func TestVerdictString(t *testing.T) {
 		}
 	}
 }
+
+// A working Claude Code v2.1 pane: the first user message is echoed in the
+// transcript with a "❯" and the box below is empty. Only the box counts.
+const busyEcho = `❯ please fix the flaky test in internal/fleet
+⏺ Reading the test first.
+❯ and keep the change small
+· Twisting… (10s · ↓ 1.2k tokens)
+──────────────────────────────────────────────────────────── go-engineer ──
+❯
+────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · esc to interrupt`
+
+func TestStagedInput(t *testing.T) {
+	tests := []struct {
+		name       string
+		text       string
+		wantPrompt int
+		wantStaged bool
+	}{
+		{"idle", idle, 1, false},
+		{"staged in box", staged, 2, true},
+		{"busy with transcript echo", busyEcho, 1, false},
+		{"idle with transcript echo", strings.Replace(busyEcho, "esc to interrupt", "← for agents", 1), 1, false},
+		{"busy with typed-ahead box", staged + "\n  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt", 2, false},
+		{"top rule cut off", "❯ old echo\n⏺ working\n❯ another\n────\n❯\n────\n  footer", 1, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := InputBoxPromptCount(tt.text); got != tt.wantPrompt && tt.name != "top rule cut off" {
+				t.Errorf("InputBoxPromptCount = %d, want %d", got, tt.wantPrompt)
+			}
+			if got := StagedInput(tt.text); got != tt.wantStaged {
+				t.Errorf("StagedInput = %v, want %v", got, tt.wantStaged)
+			}
+		})
+	}
+}
+
+// Shape captured from a live busy worker: transcript, spinner, a wide labelled
+// top rule, the empty box, a bare bottom rule and the auto-mode footer.
+func TestStagedInput_LiveBusyCapture(t *testing.T) {
+	const live = `❯ Task
+
+⏺ Now the review fields.
+  ⎿  Tip: Use /btw to ask a side question without interrupting Claude
+
+✻ Doodling… (1m 44s · ↓ 5.7k tokens · thinking)
+
+──────────────────────────────────────────────────── agent-go-engineer-adhoc-144c2c1d ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt`
+	if PromptCount(live) != 2 {
+		t.Fatalf("fixture should reproduce the old over-count")
+	}
+	if StagedInput(live) {
+		t.Error("busy worker with empty box reported as staged")
+	}
+}

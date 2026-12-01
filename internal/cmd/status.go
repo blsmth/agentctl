@@ -620,7 +620,8 @@ func RunPeek(window string, lines int, jsonOut bool) error {
 		return fmt.Errorf("capturing pane for %s: %w", sr.row.WindowID, err)
 	}
 	verdict := fleet.ClassifyPaneFor(sr.row.Harness, text)
-	prompts := fleet.PromptCount(text)
+	prompts := fleet.InputBoxPromptCount(text)
+	staged := fleet.StagedInput(text)
 	// Classification above ran on the raw capture; the output drops statusline
 	// padding.
 	text = stripPanePadding(text)
@@ -644,7 +645,7 @@ func RunPeek(window string, lines int, jsonOut bool) error {
 			WindowID: sr.row.WindowID, Handle: sr.handle, Label: sr.label, Agent: sr.row.Name, Session: sr.group.Session,
 			Recorded: sr.row.State, PaneVerdict: verdict.String(),
 			Disagrees:   !verdict.AgreesWith(sr.row.State),
-			PromptCount: prompts, StagedInput: prompts > 1,
+			PromptCount: prompts, StagedInput: staged,
 			PaneContents: text,
 		})
 	}
@@ -656,7 +657,7 @@ func RunPeek(window string, lines int, jsonOut bool) error {
 		fmt.Println(cliRed().Render(
 			"⚠️  pane and recorded state disagree — the pane is authoritative"))
 	}
-	if prompts > 1 {
+	if staged {
 		fmt.Println(cliRed().Render(fmt.Sprintf(
 			"⚠️  %d prompt lines — input is staged but unsubmitted (a send-keys delivery did not go through)", prompts)))
 	}
