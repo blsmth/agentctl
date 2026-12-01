@@ -196,6 +196,22 @@ type Result struct {
 	// account, messaging harness), which is also when the prompt tells the
 	// reviewer to introduce itself. Informational: no caller acts on it.
 	MessagesAuthor bool
+
+	// SessionName is the claude -n name the session shows in ListAgents and
+	// SendMessage: the exact value the launch passed, not re-derived.
+	SessionName string
+	// Mode is the dispatch mode the launch ran in (after the agent's role
+	// adapted it).
+	Mode string
+	// Model is the resolved model; "" when the harness default applies.
+	Model string
+	// SharedCheckout is true when a worktree was requested but could not be
+	// created, so the agent runs in the shared checkout.
+	SharedCheckout bool
+	// ReviewPR is the pull request a ModeReviewPR launch reviews (0 otherwise)
+	// and ReviewAuthorWindow the author's window ("" when none was found).
+	ReviewPR           int
+	ReviewAuthorWindow string
 }
 
 // Launch executes the unified dispatch pipeline:
@@ -386,7 +402,7 @@ func Launch(req Request) (Result, error) {
 
 	logging.Log("dispatch: %s → %s (window %s, dir %s)", modeLogPrefix(req), req.AgentName, wid, workDir)
 
-	return Result{
+	res := Result{
 		WindowID:  wid,
 		AgentName: req.AgentName,
 		SessionID: sessionID,
@@ -396,7 +412,16 @@ func Launch(req Request) (Result, error) {
 		Harness:   h.Name(),
 
 		MessagesAuthor: messagesAuthor,
-	}, nil
+
+		SessionName:    sessionName,
+		Mode:           string(req.Mode),
+		Model:          ac.Model,
+		SharedCheckout: useWorktree && !inWorktree,
+	}
+	if pr := req.ReviewPR; pr != nil {
+		res.ReviewPR, res.ReviewAuthorWindow = pr.Number, pr.Author.WindowID
+	}
+	return res, nil
 }
 
 // launchPlan is what planLaunch resolves for a launch before anything on

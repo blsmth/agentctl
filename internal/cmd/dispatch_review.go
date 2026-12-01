@@ -41,20 +41,25 @@ type prAuthorWindow struct {
 // it and tells the reviewer to introduce itself with SendMessage. opts.Prompt,
 // already resolved from --prompt-key, is extra review instructions.
 func dispatchReviewPR(opts DispatchOptions) (string, string, error) {
-	req, err := reviewRequest(opts)
-	if err != nil {
-		return "", "", err
-	}
-	gate := newReviewerGate(req.AgentName, opts.Detached, opts.Repo, req.WorkDir)
-	if err := gate.check(req.WorkDir); err != nil {
-		return "", "", err
-	}
-	req.VerifyAgent = gate.check
-	res, err := launchReview(req)
+	res, err := dispatchReviewPRResult(opts)
 	if err != nil {
 		return "", "", err
 	}
 	return res.WindowID, res.AgentName, nil
+}
+
+// dispatchReviewPRResult is dispatchReviewPR returning the whole launch result.
+func dispatchReviewPRResult(opts DispatchOptions) (dispatch.Result, error) {
+	req, err := reviewRequest(opts)
+	if err != nil {
+		return dispatch.Result{}, err
+	}
+	gate := newReviewerGate(req.AgentName, opts.Detached, opts.Repo, req.WorkDir)
+	if err := gate.check(req.WorkDir); err != nil {
+		return dispatch.Result{}, err
+	}
+	req.VerifyAgent = gate.check
+	return launchReview(req)
 }
 
 // reviewRequest fetches PR opts.ReviewPR and returns the Request a review
