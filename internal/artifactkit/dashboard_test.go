@@ -115,7 +115,10 @@ func TestNewFieldsOutsideDashboard(t *testing.T) {
 			if _, ok := x["text"]; ok && x["tone"] != nil && x["url"] == nil && parent == "row" {
 				seen["badge tone"] = true
 			}
-			for _, k := range []string{"count", "tab", "relative", "hidden", "row_tone"} {
+			if _, ok := x["url"]; ok && parent == "row" && x["text"] != nil && x["tone"] != nil {
+				seen["badge url"] = true
+			}
+			for _, k := range []string{"count", "tab", "relative", "hidden", "row_tone", "empty", "tone_after"} {
 				if _, ok := x[k]; ok {
 					seen[k] = true
 				}
@@ -155,7 +158,7 @@ func TestNewFieldsOutsideDashboard(t *testing.T) {
 		}
 		walk(v, "")
 	}
-	for _, want := range []string{"list block", "list empty", "list with no items", "kpi tone", "badge tone", "count", "tab", "relative", "hidden", "row_tone", "toggle mode only", "toggle mode include"} {
+	for _, want := range []string{"list block", "list empty", "list with no items", "kpi tone", "badge tone", "count", "tab", "relative", "hidden", "row_tone", "empty", "tone_after", "badge url", "toggle mode only", "toggle mode include"} {
 		if !seen[want] {
 			t.Errorf("no non-dashboard valid fixture or example uses %q", want)
 		}

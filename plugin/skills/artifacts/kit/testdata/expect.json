@@ -127,5 +127,14 @@
   "tab-with-collapsed": {"path": "blocks[0].tab"},
   "tab-with-span-half": {"path": "blocks[0].tab"},
   "tab-empty": {"path": "blocks[0].tab"},
-  "tab-not-string": {"path": "blocks[0].tab"}
+  "tab-not-string": {"path": "blocks[0].tab"},
+  "table-badge-url-bad-scheme": {"path": "blocks[0].rows[0].a[0].url"},
+  "table-badge-url-not-string": {"path": "blocks[0].rows[0].a[0].url"},
+  "table-badge-unknown-field": {"path": "blocks[0].rows[0].a[0].href"},
+  "table-badge-url-in-tags": {"path": "blocks[0].rows[0].a"},
+  "table-tone-after-on-text": {"path": "blocks[0].columns[0].tone_after"},
+  "table-tone-after-negative": {"path": "blocks[0].columns[0].tone_after"},
+  "table-tone-after-not-number": {"path": "blocks[0].columns[0].tone_after"},
+  "table-empty-not-string": {"path": "blocks[0].columns[0].empty"},
+  "table-tone-after-without-date": {"path": "blocks[0].columns[0].tone_after"}
 }

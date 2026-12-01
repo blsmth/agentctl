@@ -1,6 +1,6 @@
 {
   "name": "agentctl",
-  "version": "0.4.16",
+  "version": "0.4.17",
   "description": "agentctl slash commands and artifact skill for Claude Code",
   "author": {
     "name": "Brendan Smith"

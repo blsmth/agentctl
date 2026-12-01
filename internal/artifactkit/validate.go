@@ -381,12 +381,12 @@ func checkRows(val any, path string, errs *Errors) {
 	}
 }
 
-// checkBadge checks the shape of a {text, tone} badges element. Whether the
+// checkBadge checks the shape of a {text, tone?, url?} badges element. Whether the
 // column is a badges column is postTable's concern.
 func checkBadge(c map[string]any, path string, errs *Errors) {
 	for _, k := range sortedKeys(c) {
-		if k != "text" && k != "tone" {
-			*errs = append(*errs, Error{join(path, k), "unknown field (a badge has only text and tone)"})
+		if k != "text" && k != "tone" && k != "url" {
+			*errs = append(*errs, Error{join(path, k), "unknown field (a badge has only text, tone and url)"})
 		}
 	}
 	if t, ok := c["text"].(string); !ok || strings.TrimSpace(t) == "" {
@@ -395,6 +395,13 @@ func checkBadge(c map[string]any, path string, errs *Errors) {
 	if v, has := c["tone"]; has {
 		if s, _ := v.(string); !slices.Contains(badgeTones, s) {
 			*errs = append(*errs, Error{join(path, "tone"), "expected one of " + strings.Join(badgeTones, ", ") + " (got " + quote(v) + ")"})
+		}
+	}
+	if v, has := c["url"]; has {
+		if u, ok := v.(string); !ok {
+			*errs = append(*errs, Error{join(path, "url"), "expected an http(s) URL"})
+		} else if msg := linkURLProblem(u); msg != "" {
+			*errs = append(*errs, Error{join(path, "url"), msg})
 		}
 	}
 }
@@ -561,6 +568,14 @@ func postTable(b map[string]any, errs *Errors) {
 		if cm["relative"] == true && types[key] != "date" && types[key] != "datetime" {
 			*errs = append(*errs, Error{fmt.Sprintf("columns[%d].relative", i), "relative needs a date or datetime column (column " + quote(key) + " is " + typeName(types[key]) + ")"})
 		}
+		if n, has := cm["tone_after"].(float64); has {
+			switch {
+			case types[key] != "date" && types[key] != "datetime":
+				*errs = append(*errs, Error{fmt.Sprintf("columns[%d].tone_after", i), "tone_after needs a date or datetime column (column " + quote(key) + " is " + typeName(types[key]) + ")"})
+			case n < 0:
+				*errs = append(*errs, Error{fmt.Sprintf("columns[%d].tone_after", i), "must not be negative"})
+			}
+		}
 	}
 	for i, r := range rows {
 		row, _ := r.(map[string]any)
@@ -582,7 +597,7 @@ func postTable(b map[string]any, errs *Errors) {
 			case typ != "link" && isObj:
 				*errs = append(*errs, Error{p, "a {text, url} cell needs a column of type link"})
 			case typ == "tags" && slices.ContainsFunc(arr, func(e any) bool { _, o := e.(map[string]any); return o }):
-				*errs = append(*errs, Error{p, "a {text, tone} badge needs a column of type badges"})
+				*errs = append(*errs, Error{p, "a {text, tone, url} badge needs a column of type badges"})
 			case isArr && !listy:
 				*errs = append(*errs, Error{p, "an array needs a badges or tags column"})
 			case listy && row[k] != nil && !isArr:
@@ -709,15 +724,19 @@ func postTableControls(b map[string]any, types map[string]string, hidden map[str
 	}
 }
 
-// checkRelativeNeedsDate flags every relative column when the spec has no
+// checkRelativeNeedsDate flags every relative or tone_after column when the spec has no
 // date: relative ages are measured from it, so the page stays deterministic.
 func checkRelativeNeedsDate(blocks []any, errs *Errors) {
 	for i, b := range blocks {
 		m, _ := b.(map[string]any)
 		cols, _ := m["columns"].([]any)
 		for j, c := range cols {
-			if cm, _ := c.(map[string]any); cm["relative"] == true {
+			cm, _ := c.(map[string]any)
+			if cm["relative"] == true {
 				*errs = append(*errs, Error{fmt.Sprintf("blocks[%d].columns[%d].relative", i, j), "relative needs a top-level date: ages are measured from the spec's date, not the viewer's clock"})
+			}
+			if _, has := cm["tone_after"]; has {
+				*errs = append(*errs, Error{fmt.Sprintf("blocks[%d].columns[%d].tone_after", i, j), "tone_after needs a top-level date: ages are measured from the spec's date, not the viewer's clock"})
 			}
 		}
 	}

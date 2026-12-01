@@ -1,7 +1,8 @@
 // The Artifacts tab and viewer: list, sandboxed iframe, revisions, pin, delete,
 // window chip and the push-click route.
 import { expect, test, type ArtifactSpec } from "./fixtures";
-
+import fs from "node:fs";
+import path from "node:path";
 // A 1x1 PNG.
 const PNG = "base64:iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
@@ -291,4 +292,44 @@ test("swipe-delete hides the row at once, Undo brings it back, and nothing is se
   await page.locator(".toast .btn-text", { hasText: "Undo" }).click();
   await expect(page.locator(".artifact-row", { hasText: "Cart numbers" })).toHaveCount(1);
   expect(deletes).toEqual([]);
+});
+
+// A rendered kit page must not widen the phone viewport: a table scrolls inside
+// its own wrapper, including the screen-reader "(stale)" span a tone_after cell
+// carries (position:absolute, so it needs the wrapper as its containing block).
+test("a kit table with a stale cell and long titles scrolls inside its wrapper at phone width", async ({ page, control }) => {
+  const root = path.resolve(process.cwd(), "../../../plugin/skills/artifacts");
+  const spec = {
+    kind: "dashboard", title: "Stale", date: "2026-12-01",
+    blocks: [
+      {
+        type: "table", title: "Merge requests", count: true,
+        columns: [
+          { key: "mr", label: "MR", type: "link" },
+          { key: "title", label: "Title" },
+          { key: "author", label: "Author" },
+          { key: "labels", label: "Labels", type: "badges" },
+          { key: "updated", label: "Updated", type: "datetime", tone_after: 14 },
+          { key: "seen", label: "Seen", type: "date", tone_after: 14 },
+        ],
+        rows: [
+          { mr: { text: "!377", url: "https://example.com/377" }, title: "Drop the legacy cron wrapper and its three callers", author: "ana", labels: ["review"], updated: "2026-10-01T10:00:00Z", seen: "2026-10-01" },
+          { mr: { text: "!412", url: "https://example.com/412" }, title: "Add retry budget to the worker", author: "sam", labels: [{ text: "ci failing", tone: "bad" }], updated: "2026-11-30T10:00:00Z", seen: "2026-11-30" },
+        ],
+      },
+      { type: "sources", items: [{ label: "Example" }] },
+    ],
+  };
+  const tpl = fs.readFileSync(path.join(root, "templates/dashboard.html"), "utf8");
+  const html = tpl.replace(/(<script type="application\/json" id="spec">)[\s\S]*?(<\/script>)/, (_m, a, b) => a + JSON.stringify(spec).replace(/</g, "\\u003c") + b);
+  const [id] = await control.seedArtifacts([{ title: "Stale kit page", agent: "a", ...shop, window_id: "@17", revisions: [{ files: { "index.html": html }, entry: "index.html" }] }]);
+  await page.goto(`/a/${id}/latest/`);
+  await expect(page.locator("td.stale").first()).toBeVisible();
+  const m = await page.evaluate(() => ({ vw: window.innerWidth, sw: document.documentElement.scrollWidth, wrap: document.querySelector(".table-wrap")!.scrollWidth > document.querySelector(".table-wrap")!.clientWidth,
+    lines: (() => { const td = document.querySelector("tbody tr td:nth-child(2)") as HTMLElement; return Math.round(td.getBoundingClientRect().height / parseFloat(getComputedStyle(td).lineHeight)); })() }));
+  expect(m.vw).toBeLessThanOrEqual(430);
+  expect(m.sw).toBeLessThanOrEqual(m.vw);
+  expect(m.wrap).toBe(true);
+  // a 50-character title wraps to at most 2 lines (plus the cell padding)
+  expect(m.lines).toBeLessThanOrEqual(3);
 });

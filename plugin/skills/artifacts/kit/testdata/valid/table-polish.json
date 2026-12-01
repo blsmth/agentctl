@@ -1,0 +1,12 @@
+{"kind":"report","title":"Table polish","date":"2026-12-01","blocks":[
+{"type":"table","title":"MRs","count":true,"filters":["author"],
+ "columns":[
+  {"key":"mr","label":"MR","type":"link"},
+  {"key":"author","label":"Author","empty":""},
+  {"key":"labels","label":"Labels","type":"badges","empty":"—"},
+  {"key":"updated","label":"Updated","type":"date","relative":true,"tone_after":14},
+  {"key":"seen","label":"Seen","type":"datetime","tone_after":0}],
+ "rows":[
+  {"mr":{"text":"!1","url":"https://gitlab.example.com/mr/1"},"author":"sam","labels":[{"text":"ci failing","tone":"bad","url":"https://gitlab.example.com/mr/1/pipelines"},"ready",{"text":"plain"}],"updated":"2026-11-30","seen":"2026-12-01T08:00:00Z"},
+  {"mr":null,"author":null,"labels":null,"updated":"2026-11-01","seen":"2026-11-20T08:00:00Z"}]},
+{"type":"sources","items":[{"label":"GitLab","url":"https://gitlab.example.com"}]}]}

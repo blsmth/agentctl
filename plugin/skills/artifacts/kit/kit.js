@@ -181,7 +181,7 @@
     table: {
       title: S({ t: "str" }),
       columns: S({ t: "arr", req: 1, of: {
-        key: { t: "str", req: 1 }, label: { t: "str", req: 1 }, type: { t: "enum", v: TYPES }, currency: { t: "cur" }, hidden: { t: "bool" }, relative: { t: "bool" } } }),
+        key: { t: "str", req: 1 }, label: { t: "str", req: 1 }, type: { t: "enum", v: TYPES }, currency: { t: "cur" }, hidden: { t: "bool" }, relative: { t: "bool" }, empty: { t: "str" }, tone_after: { t: "num" } } }),
       rows: S({ t: "rows", req: 1 }),
       totals: S({ t: "strs" }), totals_label: S({ t: "str" }),
       sortable: S({ t: "bool" }), sort_by: S({ t: "str" }), sort_dir: S({ t: "enum", v: ["asc", "desc"] }), note: S({ t: "str" }),
@@ -402,10 +402,14 @@
 
   // shape of a {text, tone} badges element; whether the column is a badges column is the table rule's concern
   function badgeShape(e, path, errs) {
-    Object.keys(e).forEach(function (k) { if (k !== "text" && k !== "tone") errs.push([path + "." + k, "unknown field (a badge has only text and tone)"]); });
+    Object.keys(e).forEach(function (k) { if (k !== "text" && k !== "tone" && k !== "url") errs.push([path + "." + k, "unknown field (a badge has only text, tone and url)"]); });
     if (typeof e.text !== "string" || e.text.trim() === "") errs.push([path + ".text", "required non-empty string"]);
     if (e.tone !== undefined && BADGE_TONES.indexOf(e.tone) < 0)
       errs.push([path + ".tone", "expected one of " + BADGE_TONES.join(", ") + " (got " + JSON.stringify(e.tone) + ")"]);
+    if (e.url !== undefined) {
+      if (typeof e.url !== "string") errs.push([path + ".url", "expected an http(s) URL"]);
+      else if (linkProblem(e.url)) errs.push([path + ".url", linkProblem(e.url)]);
+    }
   }
 
   // cross-field rules that the per-field schema cannot express
@@ -463,6 +467,10 @@
         keys.push(c.key);
         if (c.relative === true && c.type !== "date" && c.type !== "datetime")
           errs.push(["columns[" + i + "].relative", "relative needs a date or datetime column (column " + JSON.stringify(c.key) + " is " + (c.type || "text") + ")"]);
+        if (typeof c.tone_after === "number") {
+          if (c.type !== "date" && c.type !== "datetime") errs.push(["columns[" + i + "].tone_after", "tone_after needs a date or datetime column (column " + JSON.stringify(c.key) + " is " + (c.type || "text") + ")"]);
+          else if (c.tone_after < 0) errs.push(["columns[" + i + "].tone_after", "must not be negative"]);
+        }
       });
       b.rows.forEach(function (r, i) {
         if (isObj(r)) Object.keys(r).forEach(function (k) {
@@ -471,7 +479,7 @@
           var type = b.columns[ci].type, x = r[k], listy = type === "badges" || type === "tags";
           if (type === "link" && x !== null && !isObj(x)) { errs.push(["rows[" + i + "]." + k, "a link column needs {\"text\": ..., \"url\": ...} or null"]); return; }
           if (type !== "link" && isObj(x)) { errs.push(["rows[" + i + "]." + k, "a {text, url} cell needs a column of type link"]); return; }
-          if (type === "tags" && Array.isArray(x) && x.some(isObj)) { errs.push(["rows[" + i + "]." + k, "a {text, tone} badge needs a column of type badges"]); return; }
+          if (type === "tags" && Array.isArray(x) && x.some(isObj)) { errs.push(["rows[" + i + "]." + k, "a {text, tone, url} badge needs a column of type badges"]); return; }
           if (Array.isArray(x) && !listy) { errs.push(["rows[" + i + "]." + k, "an array needs a badges or tags column"]); return; }
           if (listy && x !== null && !Array.isArray(x)) { errs.push(["rows[" + i + "]." + k, "a " + type + " cell is an array of strings or null"]); return; }
           if (type === "boolean" && x !== null && typeof x !== "boolean") { errs.push(["rows[" + i + "]." + k, "a boolean cell is true, false or null"]); return; }
@@ -574,6 +582,8 @@
       if (isObj(b) && Array.isArray(b.columns)) b.columns.forEach(function (c, j) {
         if (isObj(c) && c.relative === true)
           errs.push(["blocks[" + i + "].columns[" + j + "].relative", "relative needs a top-level date: ages are measured from the spec's date, not the viewer's clock"]);
+        if (isObj(c) && c.tone_after !== undefined)
+          errs.push(["blocks[" + i + "].columns[" + j + "].tone_after", "tone_after needs a top-level date: ages are measured from the spec's date, not the viewer's clock"]);
       });
     });
     return errs;
@@ -747,6 +757,14 @@
     Object.keys(attrs || {}).forEach(function (k) { e.setAttribute(k, String(attrs[k])); });
     return e;
   }
+  // "99.9%" and "99.94%" read as "99.90%" and "99.94%": both ends of a range get the same decimals
+  function samePrecision(a, b) {
+    var re = /^(-?\d[\d,]*)(?:\.(\d+))?%$/, ma = re.exec(a), mb = re.exec(b);
+    if (!ma || !mb) return [a, b];
+    var d = Math.max((ma[2] || "").length, (mb[2] || "").length);
+    function pad(m) { var f = m[2] || ""; while (f.length < d) f += "0"; return m[1] + (d ? "." + f : "") + "%"; }
+    return [pad(ma), pad(mb)];
+  }
   function spark(values, trend, type, code) {
     var nums = values.filter(function (v) { return v !== null; });
     if (nums.length < 2) return null;
@@ -773,7 +791,9 @@
     flush();
     svg.append(svgEl("circle", { cx: last[0].toFixed(1), cy: last[1].toFixed(1), r: 2.5, "class": "pt" }));
     var wrap = h("div", "spark-wrap");
-    wrap.append(svg, h("div", "spark-range", fmt.by(type, lo, code) + " to " + fmt.by(type, hi, code)));
+    var ends = [fmt.by(type, lo, code), fmt.by(type, hi, code)];
+    if (type === "percent") ends = samePrecision(ends[0], ends[1]);
+    wrap.append(svg, h("div", "spark-range", ends[0] + " to " + ends[1]));
     return wrap;
   }
 
@@ -887,23 +907,50 @@
     return ahead ? "in " + unit : unit;
   }
 
+  // a null cell shows the column's `empty` text (default "unknown"); totals keep their own "unknown"
+  function emptyCell(c, td) {
+    if (typeof c.empty === "string") { if (c.empty !== "") td.append(h("span", "empty-cell", c.empty)); }
+    else td.append(h("span", "unknown", UNKNOWN));
+  }
+  // milliseconds between a date cell and the spec's date; a date-only cell is compared by calendar day
+  function ageMs(v, now, nowDay) {
+    var t = Date.parse(v);
+    if (isNaN(t) || now === undefined || now === null) return null;
+    return v.length === 10 && nowDay !== undefined && nowDay !== null ? nowDay - t : now - t;
+  }
+  function badgeNode(text, tone, url) {
+    var cls = "badge " + tone;
+    if (!url || !isHttp(url)) return h("span", cls, String(text));
+    var a = h("a", cls + " badge-link", String(text));
+    a.href = url; a.target = "_blank"; a.rel = "noopener noreferrer";
+    return a;
+  }
+
   function buildCell(c, v, td, now, nowDay) {
     if (c.type === "badges" || c.type === "tags") {
-      if (v === null || v === undefined) { td.append(h("span", "unknown", UNKNOWN)); return; }
+      if (v === null || v === undefined) { emptyCell(c, td); return; }
       var box = h("span", c.type === "badges" ? "badges" : "tags");
       v.forEach(function (x) {
         if (c.type !== "badges") box.append(h("span", "chip", String(x)));
-        else if (isObj(x)) box.append(h("span", "badge " + (x.tone || statusTone(x.text)), String(x.text)));
-        else box.append(h("span", "badge " + statusTone(x), String(x)));
+        else if (isObj(x)) box.append(badgeNode(x.text, x.tone || statusTone(x.text), x.url));
+        else box.append(badgeNode(x, statusTone(x)));
       });
       td.append(box);
-    } else if (isNil(v)) td.append(h("span", "unknown", UNKNOWN));
+    } else if (isNil(v)) emptyCell(c, td);
     else if (c.type === "link" && isObj(v)) td.append(linkNode(v.text, v.url));
     else if (c.type === "status") td.append(h("span", "badge " + statusTone(v), String(v)));
     else if (c.relative === true && relativeText(v, now, nowDay) !== null) {
       td.textContent = relativeText(v, now, nowDay);
       td.title = fmt.by(c.type, v, c.currency); // the absolute date, for hover
     } else td.textContent = fmt.by(c.type || "text", v, c.currency);
+    // tone_after: an older date reads in the warn colour, with a word for screen readers
+    if (typeof c.tone_after === "number" && (c.type === "date" || c.type === "datetime") && !isNil(v)) {
+      var age = ageMs(v, now, nowDay);
+      if (age !== null && age > c.tone_after * 86400000) {
+        td.className += " stale";
+        td.append(h("span", "sr", " (stale)"));
+      }
+    }
   }
 
   // opts: sortable, sortBy, sortDir, totals, totalsLabel, onTotals(skipped) and the interactive controls
@@ -924,8 +971,14 @@
     function numeric(c) { return c.type === "number" || c.type === "percent" || c.type === "currency" || c.type === "duration"; }
     // the first visible column is pinned while the table scrolls sideways; a single column has nothing to pin
     function pinned(i) { return i === 0 && vis.length > 1 ? " pin" : ""; }
+    // a text column with long values gets a wider minimum so a phone does not wrap a title to 3-4 lines
+    var longCols = {};
+    columns.forEach(function (c) {
+      if (c.type && c.type !== "text") return;
+      rows.forEach(function (r) { if (typeof r[c.key] === "string" && r[c.key].length >= 20) longCols[c.key] = true; });
+    });
     function cellClass(c, i) {
-      return (numeric(c) ? "num" : c.type === "date" || c.type === "datetime" ? "nowrap" : "") + pinned(i);
+      return (numeric(c) ? "num" : c.type === "date" || c.type === "datetime" ? "nowrap" : longCols[c.key] ? "long" : "") + pinned(i);
     }
     function paint() {
       // printing shows every row: the controls are hidden, so a filtered page would silently drop rows
@@ -955,8 +1008,9 @@
         if (tfoot) table.append(tfoot);
         if (opts.onTotals) opts.onTotals(order.length ? nf.skipped : 0);
       }
-      if (countNote) countNote.textContent = "Showing " + order.length + " of " + rows.length;
-      if (opts.onCount) opts.onCount(order.length);
+      // the note and the title count only speak up when a control narrows the table
+      if (countNote) { countNote.textContent = "Showing " + order.length + " of " + rows.length; countNote.hidden = order.length === rows.length; }
+      if (opts.onCount) opts.onCount(order.length, rows.length);
       ths.forEach(function (t) {
         if (t.c === sort.c) t.th.setAttribute("aria-sort", sort.dir === 1 ? "ascending" : "descending");
         else t.th.removeAttribute("aria-sort");
@@ -985,6 +1039,13 @@
     thead.append(hr);
     table.append(thead, tbody);
     wrap.append(table);
+    // the pinned first column only casts its edge shadow once the table is scrolled sideways
+    // and fades out on the right edge while more columns are hidden there
+    function edges() {
+      wrap.className = "table-wrap" + (wrap.scrollLeft > 0 ? " scrolled" : "") + (wrap.scrollWidth - wrap.clientWidth - wrap.scrollLeft > 1 ? " more" : "");
+    }
+    wrap.addEventListener("scroll", edges);
+    if (typeof global.ResizeObserver === "function") new global.ResizeObserver(edges).observe(wrap);
     if (!hasControls) { paint(); return wrap; }
 
     var box = h("div", "table-block"), bar = h("div", "table-controls");
@@ -1039,7 +1100,7 @@
       sortable: b.sortable, sortBy: b.sort_by, sortDir: b.sort_dir, totals: b.totals, totalsLabel: b.totals_label,
       filters: b.filters, search: b.search, toggles: b.toggles, rowTone: b.row_tone, now: state.now, nowDay: state.nowDay,
       onTotals: function (skipped) { note.hidden = !skipped; },
-      onCount: countEl ? function (n) { countEl.textContent = "(" + n + ")"; } : null
+      onCount: countEl ? function (n, total) { countEl.textContent = n === total ? "(" + n + ")" : "(" + n + " of " + total + ")"; } : null
     });
     s.append(box);
     if (b.totals && b.totals.length) s.append(note);

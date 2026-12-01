@@ -193,4 +193,45 @@ function count(main) { return main.all("p").find((p) => /count-note/.test(p.clas
   eq("relative text edge", ["2026-11-30T11:30:00Z", "2026-11-30T09:00:00Z", "2025-11-30T12:00:00Z", "2026-12-02T12:00:00Z"].map((v) => Kit.relativeText(v, Date.parse("2026-11-30T12:00:00Z"))), ["30 min", "3 h", "1 yr", "in 2 days"]);
 }
 
+// empty text, badge links, tone_after, the count note and the spark range
+{
+  const spec = {
+    kind: "comparison", title: "T", date: "2026-12-01",
+    blocks: [{
+      type: "table", title: "T", count: true, filters: ["team"],
+      columns: [
+        { key: "name", label: "Name" }, { key: "team", label: "Team", empty: "" }, { key: "o", label: "Owner", empty: "-" },
+        { key: "tags", label: "Tags", type: "badges", empty: "none" },
+        { key: "upd", label: "Updated", type: "date", tone_after: 14 }, { key: "seen", label: "Seen", type: "datetime", tone_after: 1 },
+      ],
+      rows: [
+        { name: "a", team: "x", o: null, tags: [{ text: "ci", tone: "bad", url: "https://e.example/p" }, { text: "plain" }], upd: "2026-11-30", seen: "2026-12-01T07:00:00Z" },
+        { name: "b", team: null, o: "me", tags: null, upd: "2026-11-10", seen: "2026-11-29T07:00:00Z" },
+      ],
+    }],
+  };
+  const { main, Kit } = setup(spec, { on: false });
+  Kit.render();
+  eq("polish spec validates", Kit.validate(spec), []);
+  const rows = main.all("tbody")[0].all("tr");
+  eq("empty text per column", [rows[0].children[2].textContent, rows[1].children[1].textContent, rows[1].children[3].textContent], ["-", "", "none"]);
+  eq("default empty stays unknown", Kit.validateBlock({ type: "table", columns: [{ key: "a", label: "A" }], rows: [{ a: null }] }), []);
+  const links = main.all("a");
+  eq("badge url makes one anchor", links.map((a) => [a.className, a.href, a.target, a.rel]), [["badge bad badge-link", "https://e.example/p", "_blank", "noopener noreferrer"]]);
+  eq("tone_after marks only old cells", rows.map((tr) => [tr.children[4].className.includes("stale"), tr.children[5].className.includes("stale")]), [[false, false], [true, true]]);
+  eq("count note hidden while nothing narrows", main.all("p").find((p) => /count-note/.test(p.className)).hidden, true);
+  const sel = main.all("select")[0];
+  sel.value = "x"; sel.fire("change");
+  eq("count note shown when narrowed", main.all("p").find((p) => /count-note/.test(p.className)).hidden, false);
+  eq("title count when narrowed", main.all("span").find((x) => x.className === "count").textContent, "(1 of 2)");
+  sel.value = ""; sel.fire("change");
+  eq("title count back to plain", main.all("span").find((x) => x.className === "count").textContent, "(2)");
+  eq("badge url must be http", Kit.validateBlock({ type: "table", columns: [{ key: "a", label: "A", type: "badges" }], rows: [{ a: [{ text: "x", url: "ftp://a" }] }] }).map((e) => e[0]), ["rows[0].a[0].url"]);
+}
+{
+  const { main, Kit } = setup({ kind: "comparison", title: "T", blocks: [{ type: "kpis", items: [{ label: "SLO", value: 99.94, format: "percent", spark: [99.9, 99.91, 99.94] }] }] }, { on: false });
+  Kit.render();
+  eq("spark range uses one precision", main.all("div").find((d) => d.className === "spark-range").textContent, "99.90% to 99.94%");
+}
+
 process.stdout.write(JSON.stringify(bad));

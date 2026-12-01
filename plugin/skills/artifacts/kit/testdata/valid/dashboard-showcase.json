@@ -1,0 +1,1416 @@
+{
+ "kind": "dashboard",
+ "title": "Acme Platform: engineering status",
+ "summary": "Uptime holds at 99.94%, but INC-412 has ingest down and the error budget is 62% spent with 9 days left.",
+ "date": "2026-12-01T08:00:00Z",
+ "author": "Priya Raman",
+ "scope": "Acme Platform, production",
+ "blocks": [
+  {
+   "type": "summary",
+   "items": [
+    {
+     "tone": "bad",
+     "title": "Ingest is down",
+     "text": "[INC-412](https://example.com/acme/incidents/INC-412) has stalled consumers since 22:05 UTC; the fix is in PR `#2187` but CI is red."
+    },
+    {
+     "tone": "warn",
+     "title": "Error budget",
+     "text": "62% spent with 9 days left; **billing** and **web** are degraded."
+    },
+    {
+     "tone": "good",
+     "title": "Auth fixed",
+     "text": "INC-398 is closed and the token expiry patch has run clean for 6 days."
+    },
+    {
+     "tone": "info",
+     "title": "Freeze",
+     "text": "Change freeze starts **Dec 15**; see the [freeze policy](https://example.com/acme/freeze)."
+    }
+   ]
+  },
+  {
+   "type": "kpis",
+   "items": [
+    {
+     "label": "Uptime, 30d",
+     "value": 99.94,
+     "format": "percent",
+     "tone": "good",
+     "delta": 0.02,
+     "trend": "good",
+     "spark": [
+      99.9,
+      99.92,
+      null,
+      99.91,
+      99.93,
+      99.94
+     ],
+     "note": "SLO 99.9%"
+    },
+    {
+     "label": "Open incidents",
+     "value": 3,
+     "tone": "bad",
+     "delta": "+1",
+     "trend": "bad",
+     "spark": [
+      1,
+      2,
+      1,
+      null,
+      2,
+      3
+     ],
+     "breakdown": [
+      {
+       "label": "SEV1",
+       "value": 1
+      },
+      {
+       "label": "SEV2",
+       "value": 2
+      }
+     ]
+    },
+    {
+     "label": "p95 latency, api",
+     "value": 0.18,
+     "format": "duration",
+     "tone": "warn",
+     "delta": 0.03,
+     "trend": "bad",
+     "spark": [
+      0.14,
+      0.15,
+      0.15,
+      0.16,
+      0.18
+     ],
+     "note": "target 150 ms"
+    },
+    {
+     "label": "Deploys, 7d",
+     "value": 23,
+     "delta": "+4",
+     "trend": "good",
+     "spark": [
+      14,
+      17,
+      19,
+      18,
+      21,
+      19,
+      23
+     ]
+    },
+    {
+     "label": "Cloud cost / mo",
+     "value": 18420,
+     "format": "currency",
+     "delta": -640,
+     "trend": "good",
+     "breakdown": [
+      {
+       "label": "us-east-1",
+       "value": 9800
+      },
+      {
+       "label": "eu-west-1",
+       "value": 5620
+      },
+      {
+       "label": "ap-south-1",
+       "value": 3000
+      }
+     ]
+    },
+    {
+     "label": "MTTR, 30d",
+     "value": 5400,
+     "format": "duration",
+     "delta": "-20 min",
+     "trend": "good",
+     "spark": [
+      7200,
+      6900,
+      6600,
+      6600,
+      6300,
+      5400
+     ],
+     "note": "2 resolved incidents"
+    }
+   ]
+  },
+  {
+   "type": "list",
+   "title": "Needs you",
+   "count": true,
+   "span": "half",
+   "items": [
+    {
+     "text": "Approve fix for **INC-412**: [PR #2187](https://example.com/acme/pull/2187)",
+     "note": "CI red on `ingest-e2e`; blocking recovery",
+     "tone": "bad"
+    },
+    {
+     "text": "Decide on the web checkout rollback",
+     "note": "INC-409, 5xx at 2.1% of requests",
+     "tone": "warn"
+    },
+    {
+     "text": "Sign off Dec 15 freeze exceptions",
+     "note": "3 requests pending",
+     "tone": "info"
+    }
+   ]
+  },
+  {
+   "type": "list",
+   "title": "Open escalations",
+   "count": true,
+   "span": "half",
+   "items": [],
+   "empty": "No customer escalations. Last one closed Nov 21."
+  },
+  {
+   "type": "table",
+   "title": "Services",
+   "count": true,
+   "columns": [
+    {
+     "key": "service",
+     "label": "Service",
+     "type": "link"
+    },
+    {
+     "key": "status",
+     "label": "Status",
+     "type": "status"
+    },
+    {
+     "key": "tier",
+     "label": "Tier"
+    },
+    {
+     "key": "tags",
+     "label": "Stack",
+     "type": "tags"
+    },
+    {
+     "key": "uptime",
+     "label": "Uptime 30d",
+     "type": "percent"
+    },
+    {
+     "key": "p95",
+     "label": "p95",
+     "type": "duration"
+    },
+    {
+     "key": "req",
+     "label": "Requests (k/day)",
+     "type": "number"
+    },
+    {
+     "key": "cost",
+     "label": "Cost / mo",
+     "type": "currency"
+    },
+    {
+     "key": "deployed",
+     "label": "Last deploy",
+     "type": "datetime",
+     "relative": true
+    },
+    {
+     "key": "flags",
+     "label": "Flags",
+     "type": "badges"
+    },
+    {
+     "key": "runbook",
+     "label": "Runbook",
+     "type": "link"
+    },
+    {
+     "key": "deprecated",
+     "label": "Deprecated",
+     "type": "boolean",
+     "hidden": true
+    },
+    {
+     "key": "attention",
+     "label": "Attention",
+     "type": "boolean",
+     "hidden": true
+    },
+    {
+     "key": "tone",
+     "label": "Tone",
+     "hidden": true
+    }
+   ],
+   "rows": [
+    {
+     "service": {
+      "text": "api-gateway",
+      "url": "https://example.com/acme/svc/api-gateway"
+     },
+     "status": "ok",
+     "tier": "Tier 1",
+     "tags": [
+      "edge",
+      "go"
+     ],
+     "uptime": 99.98,
+     "p95": 0.18,
+     "req": 48200,
+     "cost": 4200,
+     "deployed": "2026-12-01T06:10:00Z",
+     "runbook": {
+      "text": "runbook",
+      "url": "https://example.com/acme/runbook/api-gateway"
+     },
+     "flags": [
+      "canary"
+     ],
+     "deprecated": false,
+     "attention": false,
+     "tone": null
+    },
+    {
+     "service": {
+      "text": "auth",
+      "url": "https://example.com/acme/svc/auth"
+     },
+     "status": "ok",
+     "tier": "Tier 1",
+     "tags": [
+      "identity"
+     ],
+     "uptime": 99.99,
+     "p95": 0.09,
+     "req": 12400,
+     "cost": 2100,
+     "deployed": "2026-11-30T15:00:00Z",
+     "runbook": {
+      "text": "runbook",
+      "url": "https://example.com/acme/runbook/auth"
+     },
+     "flags": [],
+     "deprecated": false,
+     "attention": false,
+     "tone": null
+    },
+    {
+     "service": {
+      "text": "billing",
+      "url": "https://example.com/acme/svc/billing"
+     },
+     "status": "degraded",
+     "tier": "Tier 1",
+     "tags": [
+      "payments",
+      "go"
+     ],
+     "uptime": 99.71,
+     "p95": 0.64,
+     "req": 3100,
+     "cost": 3150,
+     "deployed": "2026-11-27T10:30:00Z",
+     "runbook": {
+      "text": "runbook",
+      "url": "https://example.com/acme/runbook/billing"
+     },
+     "flags": [
+      {
+       "text": "INC-405",
+       "tone": "warn"
+      }
+     ],
+     "deprecated": false,
+     "attention": true,
+     "tone": "warn"
+    },
+    {
+     "service": {
+      "text": "search",
+      "url": "https://example.com/acme/svc/search"
+     },
+     "status": "ok",
+     "tier": "Tier 2",
+     "tags": [
+      "java"
+     ],
+     "uptime": 99.93,
+     "p95": 0.31,
+     "req": 9800,
+     "cost": 3900,
+     "deployed": "2026-11-26T09:00:00Z",
+     "runbook": {
+      "text": "runbook",
+      "url": "https://example.com/acme/runbook/search"
+     },
+     "flags": [],
+     "deprecated": false,
+     "attention": false,
+     "tone": null
+    },
+    {
+     "service": {
+      "text": "notifications",
+      "url": "https://example.com/acme/svc/notifications"
+     },
+     "status": "ok",
+     "tier": "Tier 2",
+     "tags": [
+      "queue"
+     ],
+     "uptime": 99.95,
+     "p95": 0.42,
+     "req": 6700,
+     "cost": 1450,
+     "deployed": "2026-11-25T14:20:00Z",
+     "runbook": null,
+     "flags": [
+      "new"
+     ],
+     "deprecated": false,
+     "attention": false,
+     "tone": null
+    },
+    {
+     "service": {
+      "text": "web",
+      "url": "https://example.com/acme/svc/web"
+     },
+     "status": "degraded",
+     "tier": "Tier 1",
+     "tags": [
+      "edge",
+      "ts"
+     ],
+     "uptime": 99.88,
+     "p95": 0.27,
+     "req": 21500,
+     "cost": 2300,
+     "deployed": "2026-12-01T07:35:00Z",
+     "runbook": {
+      "text": "runbook",
+      "url": "https://example.com/acme/runbook/web"
+     },
+     "flags": [
+      {
+       "text": "INC-409",
+       "tone": "warn"
+      }
+     ],
+     "deprecated": false,
+     "attention": true,
+     "tone": "warn"
+    },
+    {
+     "service": {
+      "text": "ingest",
+      "url": "https://example.com/acme/svc/ingest"
+     },
+     "status": "failing",
+     "tier": "Tier 2",
+     "tags": [
+      "queue",
+      "python"
+     ],
+     "uptime": 99.12,
+     "p95": null,
+     "req": 15300,
+     "cost": 1320,
+     "deployed": "2026-11-30T22:05:00Z",
+     "runbook": null,
+     "flags": [
+      {
+       "text": "INC-412",
+       "tone": "bad"
+      }
+     ],
+     "deprecated": false,
+     "attention": true,
+     "tone": "bad"
+    },
+    {
+     "service": {
+      "text": "legacy-reports",
+      "url": "https://example.com/acme/svc/legacy-reports"
+     },
+     "status": "ok",
+     "tier": "Tier 3",
+     "tags": [
+      "php"
+     ],
+     "uptime": 98.5,
+     "p95": 1.9,
+     "req": 400,
+     "cost": 640,
+     "deployed": "2026-09-14T12:00:00Z",
+     "runbook": null,
+     "flags": [
+      "deprecated"
+     ],
+     "deprecated": true,
+     "attention": false,
+     "tone": null
+    }
+   ],
+   "totals": [
+    "req",
+    "cost"
+   ],
+   "totals_label": "Total (shown)",
+   "sort_by": "status",
+   "sort_dir": "desc",
+   "filters": [
+    "status",
+    "tier"
+   ],
+   "search": true,
+   "toggles": [
+    {
+     "label": "Include deprecated",
+     "column": "deprecated",
+     "mode": "include"
+    },
+    {
+     "label": "Needs attention",
+     "column": "attention",
+     "mode": "only"
+    }
+   ],
+   "row_tone": "tone",
+   "note": "Cost and requests sum the rows currently shown."
+  },
+  {
+   "type": "chart",
+   "title": "p95 latency, api-gateway",
+   "span": "half",
+   "chart": "line",
+   "x_axis": "date",
+   "unit": "s",
+   "y_label": "p95",
+   "labels": [
+    "2026-11-18",
+    "2026-11-19",
+    "2026-11-20",
+    "2026-11-21",
+    "2026-11-22",
+    "2026-11-23",
+    "2026-11-24",
+    "2026-11-25",
+    "2026-11-26",
+    "2026-11-27",
+    "2026-11-28",
+    "2026-11-29",
+    "2026-11-30",
+    "2026-12-01"
+   ],
+   "series": [
+    {
+     "name": "p95",
+     "values": [
+      0.14,
+      0.14,
+      0.15,
+      null,
+      0.15,
+      0.15,
+      0.16,
+      0.15,
+      0.16,
+      0.17,
+      0.17,
+      0.17,
+      0.18,
+      0.18
+     ]
+    },
+    {
+     "name": "Target",
+     "values": [
+      0.15,
+      0.15,
+      0.15,
+      0.15,
+      0.15,
+      0.15,
+      0.15,
+      0.15,
+      0.15,
+      0.15,
+      0.15,
+      0.15,
+      0.15,
+      0.15
+     ]
+    }
+   ],
+   "excluded": [
+    "Nov 21: metrics gap during collector upgrade"
+   ]
+  },
+  {
+   "type": "chart",
+   "title": "Requests by region",
+   "span": "half",
+   "chart": "area",
+   "x_axis": "date",
+   "unit": "k req",
+   "y_label": "Requests",
+   "labels": [
+    "2026-11-25",
+    "2026-11-26",
+    "2026-11-27",
+    "2026-11-28",
+    "2026-11-29",
+    "2026-11-30",
+    "2026-12-01"
+   ],
+   "series": [
+    {
+     "name": "us-east-1",
+     "values": [
+      62,
+      64,
+      63,
+      66,
+      61,
+      58,
+      65
+     ]
+    },
+    {
+     "name": "eu-west-1",
+     "values": [
+      36,
+      37,
+      35,
+      38,
+      34,
+      31,
+      37
+     ]
+    },
+    {
+     "name": "ap-south-1",
+     "values": [
+      16,
+      17,
+      16,
+      17,
+      15,
+      14,
+      15
+     ]
+    }
+   ],
+   "note": "Daily totals sum to about 117k per day on weekdays."
+  },
+  {
+   "type": "chart",
+   "title": "Cost by service",
+   "span": "half",
+   "chart": "doughnut",
+   "unit": "USD",
+   "labels": [
+    "api-gateway",
+    "search",
+    "billing",
+    "web",
+    "auth",
+    "notifications",
+    "ingest"
+   ],
+   "series": [
+    {
+     "name": "Cost",
+     "values": [
+      4200,
+      3900,
+      3150,
+      2300,
+      2100,
+      1450,
+      1320
+     ]
+    }
+   ],
+   "note": "Total $18,420 per month, excluding deprecated legacy-reports ($640)."
+  },
+  {
+   "type": "chart",
+   "title": "Incidents by severity",
+   "span": "half",
+   "chart": "stacked_bar",
+   "labels": [
+    "Nov 3",
+    "Nov 10",
+    "Nov 17",
+    "Nov 24",
+    "Dec 1"
+   ],
+   "unit": "incidents",
+   "y_label": "Incidents",
+   "series": [
+    {
+     "name": "SEV1",
+     "values": [
+      0,
+      1,
+      0,
+      0,
+      1
+     ]
+    },
+    {
+     "name": "SEV2",
+     "values": [
+      1,
+      1,
+      2,
+      1,
+      2
+     ]
+    },
+    {
+     "name": "SEV3",
+     "values": [
+      2,
+      1,
+      1,
+      0,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "type": "chart",
+   "title": "Deploy size vs. change failure",
+   "chart": "scatter",
+   "x_label": "Lines changed",
+   "y_label": "Failure rate",
+   "unit": "%",
+   "note": "Each point is a service; large deploys fail more often.",
+   "series": [
+    {
+     "name": "Tier 1",
+     "x": [
+      18,
+      74,
+      96,
+      212,
+      340
+     ],
+     "values": [
+      1,
+      3,
+      4,
+      9,
+      17
+     ]
+    },
+    {
+     "name": "Tier 2",
+     "x": [
+      22,
+      60,
+      130,
+      280
+     ],
+     "values": [
+      2,
+      2,
+      6,
+      12
+     ]
+    }
+   ]
+  },
+  {
+   "type": "table",
+   "title": "Pull requests",
+   "tab": "Pull requests",
+   "count": true,
+   "columns": [
+    {
+     "key": "pr",
+     "label": "PR",
+     "type": "link"
+    },
+    {
+     "key": "title",
+     "label": "Title"
+    },
+    {
+     "key": "author",
+     "label": "Author"
+    },
+    {
+     "key": "labels",
+     "label": "Labels",
+     "type": "badges"
+    },
+    {
+     "key": "size",
+     "label": "Lines",
+     "type": "number"
+    },
+    {
+     "key": "updated",
+     "label": "Updated",
+     "type": "datetime",
+     "relative": true
+    },
+    {
+     "key": "draft",
+     "label": "Draft",
+     "type": "boolean",
+     "hidden": true
+    },
+    {
+     "key": "stale",
+     "label": "Stale",
+     "type": "boolean",
+     "hidden": true
+    },
+    {
+     "key": "tone",
+     "label": "Tone",
+     "hidden": true
+    }
+   ],
+   "rows": [
+    {
+     "pr": {
+      "text": "#2187",
+      "url": "https://example.com/acme/pull/2187"
+     },
+     "title": "Retry budget for ingest consumers",
+     "author": "sam",
+     "labels": [
+      {
+       "text": "ci failing",
+       "tone": "bad"
+      }
+     ],
+     "size": 212,
+     "updated": "2026-11-30T16:00:00Z",
+     "draft": false,
+     "stale": false,
+     "tone": "bad"
+    },
+    {
+     "pr": {
+      "text": "#2181",
+      "url": "https://example.com/acme/pull/2181"
+     },
+     "title": "Rotate auth signing keys",
+     "author": "ana",
+     "labels": [
+      "review"
+     ],
+     "size": 96,
+     "updated": "2026-11-30T09:30:00Z",
+     "draft": false,
+     "stale": false,
+     "tone": null
+    },
+    {
+     "pr": {
+      "text": "#2176",
+      "url": "https://example.com/acme/pull/2176"
+     },
+     "title": "Billing: idempotency keys on refunds",
+     "author": "lee",
+     "labels": [
+      "review",
+      "payments"
+     ],
+     "size": 340,
+     "updated": "2026-11-29T11:00:00Z",
+     "draft": false,
+     "stale": false,
+     "tone": null
+    },
+    {
+     "pr": {
+      "text": "#2160",
+      "url": "https://example.com/acme/pull/2160"
+     },
+     "title": "WIP: new runtime flags",
+     "author": "lee",
+     "labels": [
+      "draft"
+     ],
+     "size": 58,
+     "updated": "2026-11-21T10:00:00Z",
+     "draft": true,
+     "stale": false,
+     "tone": null
+    },
+    {
+     "pr": {
+      "text": "#2132",
+      "url": "https://example.com/acme/pull/2132"
+     },
+     "title": "Bump terraform providers",
+     "author": "sam",
+     "labels": [
+      "infra"
+     ],
+     "size": 14,
+     "updated": "2026-11-10T08:00:00Z",
+     "draft": false,
+     "stale": true,
+     "tone": "warn"
+    },
+    {
+     "pr": {
+      "text": "#2098",
+      "url": "https://example.com/acme/pull/2098"
+     },
+     "title": "Drop legacy cron wrapper",
+     "author": "ana",
+     "labels": [
+      "cleanup"
+     ],
+     "size": -420,
+     "updated": "2026-10-30T08:00:00Z",
+     "draft": false,
+     "stale": true,
+     "tone": "warn"
+    }
+   ],
+   "filters": [
+    "author"
+   ],
+   "search": true,
+   "toggles": [
+    {
+     "label": "Include drafts",
+     "column": "draft",
+     "mode": "include"
+    },
+    {
+     "label": "Stale only",
+     "column": "stale"
+    }
+   ],
+   "row_tone": "tone",
+   "sort_by": "updated",
+   "sort_dir": "desc",
+   "totals": [
+    "size"
+   ],
+   "totals_label": "Net lines"
+  },
+  {
+   "type": "table",
+   "title": "Incidents",
+   "tab": "Incidents",
+   "count": true,
+   "columns": [
+    {
+     "key": "inc",
+     "label": "Incident",
+     "type": "link"
+    },
+    {
+     "key": "title",
+     "label": "Title"
+    },
+    {
+     "key": "status",
+     "label": "Status",
+     "type": "status"
+    },
+    {
+     "key": "sev",
+     "label": "Severity"
+    },
+    {
+     "key": "service",
+     "label": "Service"
+    },
+    {
+     "key": "started",
+     "label": "Started",
+     "type": "datetime",
+     "relative": true
+    },
+    {
+     "key": "ttr",
+     "label": "Time to resolve",
+     "type": "duration"
+    },
+    {
+     "key": "tone",
+     "label": "Tone",
+     "hidden": true
+    }
+   ],
+   "rows": [
+    {
+     "inc": {
+      "text": "INC-412",
+      "url": "https://example.com/acme/incidents/INC-412"
+     },
+     "title": "Ingest consumers stalled",
+     "status": "down",
+     "sev": "SEV1",
+     "service": "ingest",
+     "started": "2026-11-30T22:05:00Z",
+     "ttr": null,
+     "tone": "bad"
+    },
+    {
+     "inc": {
+      "text": "INC-409",
+      "url": "https://example.com/acme/incidents/INC-409"
+     },
+     "title": "Web checkout 5xx spike",
+     "status": "degraded",
+     "sev": "SEV2",
+     "service": "web",
+     "started": "2026-12-01T07:40:00Z",
+     "ttr": null,
+     "tone": "warn"
+    },
+    {
+     "inc": {
+      "text": "INC-405",
+      "url": "https://example.com/acme/incidents/INC-405"
+     },
+     "title": "Billing refunds slow",
+     "status": "degraded",
+     "sev": "SEV2",
+     "service": "billing",
+     "started": "2026-11-28T08:15:00Z",
+     "ttr": null,
+     "tone": "warn"
+    },
+    {
+     "inc": {
+      "text": "INC-398",
+      "url": "https://example.com/acme/incidents/INC-398"
+     },
+     "title": "Auth token expiry bug",
+     "status": "done",
+     "sev": "SEV2",
+     "service": "auth",
+     "started": "2026-11-24T13:00:00Z",
+     "ttr": 5400,
+     "tone": null
+    },
+    {
+     "inc": {
+      "text": "INC-391",
+      "url": "https://example.com/acme/incidents/INC-391"
+     },
+     "title": "Search index lag",
+     "status": "done",
+     "sev": "SEV3",
+     "service": "search",
+     "started": "2026-11-19T04:30:00Z",
+     "ttr": 1800,
+     "tone": null
+    }
+   ],
+   "filters": [
+    "status",
+    "sev"
+   ],
+   "row_tone": "tone",
+   "sort_by": "started",
+   "sort_dir": "desc"
+  },
+  {
+   "type": "chart",
+   "title": "Deploys per day",
+   "tab": "Deploys",
+   "chart": "bar",
+   "x_axis": "date",
+   "unit": "deploys",
+   "y_label": "Deploys",
+   "labels": [
+    "2026-11-25",
+    "2026-11-26",
+    "2026-11-27",
+    "2026-11-28",
+    "2026-11-29",
+    "2026-11-30",
+    "2026-12-01"
+   ],
+   "series": [
+    {
+     "name": "Deploys",
+     "values": [
+      3,
+      4,
+      5,
+      4,
+      3,
+      1,
+      3
+     ]
+    }
+   ],
+   "note": "23 deploys in the last 7 days."
+  },
+  {
+   "type": "table",
+   "title": "Recent deploys",
+   "tab": "Deploys",
+   "columns": [
+    {
+     "key": "svc",
+     "label": "Service"
+    },
+    {
+     "key": "ver",
+     "label": "Version"
+    },
+    {
+     "key": "st",
+     "label": "Result",
+     "type": "status"
+    },
+    {
+     "key": "lines",
+     "label": "Lines",
+     "type": "number"
+    },
+    {
+     "key": "at",
+     "label": "Deployed",
+     "type": "datetime",
+     "relative": true
+    }
+   ],
+   "rows": [
+    {
+     "svc": "web",
+     "ver": "v4.18.2",
+     "st": "ok",
+     "lines": 212,
+     "at": "2026-12-01T07:35:00Z"
+    },
+    {
+     "svc": "api-gateway",
+     "ver": "v2.9.0",
+     "st": "ok",
+     "lines": 96,
+     "at": "2026-12-01T06:10:00Z"
+    },
+    {
+     "svc": "ingest",
+     "ver": "v1.44.1",
+     "st": "failed",
+     "lines": 340,
+     "at": "2026-11-30T22:05:00Z"
+    },
+    {
+     "svc": "auth",
+     "ver": "v3.2.7",
+     "st": "ok",
+     "lines": 18,
+     "at": "2026-11-30T15:00:00Z"
+    },
+    {
+     "svc": "billing",
+     "ver": "v5.0.3",
+     "st": "ok",
+     "lines": 74,
+     "at": "2026-11-27T10:30:00Z"
+    }
+   ],
+   "sort_by": "at",
+   "sort_dir": "desc"
+  },
+  {
+   "type": "progress",
+   "title": "Budgets and goals",
+   "span": "half",
+   "items": [
+    {
+     "label": "Error budget spent",
+     "value": 62,
+     "tone": "warn",
+     "note": "9 days left in the window"
+    },
+    {
+     "label": "Q4 roadmap items",
+     "value": 14,
+     "max": 20,
+     "tone": "good",
+     "note": "70% shipped"
+    },
+    {
+     "label": "Cloud spend vs. budget",
+     "value": 18420,
+     "max": 20000,
+     "format": "currency",
+     "tone": "good",
+     "note": "$1,580 under"
+    },
+    {
+     "label": "On-call load",
+     "value": 31,
+     "max": 28,
+     "tone": "bad",
+     "note": "pages this week; over the 28 target"
+    }
+   ]
+  },
+  {
+   "type": "risks",
+   "title": "Risks",
+   "span": "half",
+   "items": [
+    {
+     "risk": "Ingest backlog loses events",
+     "likelihood": "high",
+     "impact": "high",
+     "owner": "sam",
+     "mitigation": "Replay from the queue once consumers recover.",
+     "status": "open"
+    },
+    {
+     "risk": "Freeze lands before billing fix",
+     "likelihood": "medium",
+     "impact": "high",
+     "owner": "lee",
+     "mitigation": "Ship idempotency keys by Dec 8.",
+     "status": "open"
+    },
+    {
+     "risk": "Single DBA for Postgres 16",
+     "likelihood": "medium",
+     "impact": "medium",
+     "owner": "ana",
+     "status": "blocked"
+    },
+    {
+     "risk": "Expired auth keys",
+     "likelihood": "low",
+     "impact": "high",
+     "owner": "ana",
+     "mitigation": "Rotation done Nov 24.",
+     "status": "mitigated"
+    }
+   ]
+  },
+  {
+   "type": "timeline",
+   "title": "INC-412 timeline",
+   "span": "half",
+   "items": [
+    {
+     "date": "2026-11-30T22:05:00Z",
+     "title": "Consumers stall",
+     "text": "Deploy `v1.44.1` of ingest fails health checks.",
+     "tone": "bad"
+    },
+    {
+     "date": "2026-11-30T22:40:00Z",
+     "title": "Paged",
+     "text": "SEV1 declared; **sam** on point."
+    },
+    {
+     "date": "2026-12-01",
+     "title": "Fix drafted",
+     "text": "[PR #2187](https://example.com/acme/pull/2187) adds a retry budget.",
+     "tone": "warn"
+    },
+    {
+     "date": "2026-12-01T09:00:00Z",
+     "title": "Target recovery",
+     "tone": "good"
+    }
+   ]
+  },
+  {
+   "type": "checklist",
+   "title": "Actions",
+   "span": "half",
+   "count": true,
+   "items": [
+    {
+     "text": "Fix CI on `ingest-e2e`",
+     "status": "blocked",
+     "owner": "sam",
+     "due": "2026-12-01"
+    },
+    {
+     "text": "Replay queued events after recovery",
+     "owner": "sam",
+     "due": "2026-12-02"
+    },
+    {
+     "text": "Roll back web checkout `v4.18.2` if 5xx persists",
+     "owner": "ana",
+     "due": "2026-12-01"
+    },
+    {
+     "text": "Rotate auth signing keys",
+     "status": "done",
+     "owner": "ana",
+     "due": "2026-11-24"
+    },
+    {
+     "text": "Write the INC-398 postmortem",
+     "status": "skipped",
+     "owner": "lee"
+    }
+   ]
+  },
+  {
+   "type": "comparison",
+   "title": "Ingest queue: next step",
+   "options": [
+    {
+     "name": "Keep current queue",
+     "description": "Retry budget plus alarms.",
+     "pros": [
+      "No migration",
+      "Ships this week"
+     ],
+     "cons": [
+      "Same failure mode remains"
+     ],
+     "effort": "2 days"
+    },
+    {
+     "name": "Move to managed streams",
+     "description": "Replace consumers with a managed stream service.",
+     "pros": [
+      "Built-in replay",
+      "Fewer pages"
+     ],
+     "cons": [
+      "Costs about $900 more per month",
+      "6 weeks of work"
+     ],
+     "effort": "6 weeks",
+     "recommended": true
+    }
+   ],
+   "recommendation": "Ship the **retry budget** now, then plan the stream migration for Q1: it removes the class of failure behind INC-412."
+  },
+  {
+   "type": "steps",
+   "title": "Runbook: restart ingest consumers",
+   "span": "half",
+   "items": [
+    {
+     "title": "Pause producers",
+     "text": "Stop new traffic so the backlog stops growing.",
+     "code": "acme ingest pause --env prod",
+     "language": "bash"
+    },
+    {
+     "title": "Roll back the deploy",
+     "text": "Return to the last good version.",
+     "code": "acme deploy rollback ingest --to v1.44.0",
+     "language": "bash"
+    },
+    {
+     "title": "Resume and watch",
+     "text": "Check lag in the [ingest dashboard](https://example.com/acme/dash/ingest) until it is under 30 s."
+    }
+   ]
+  },
+  {
+   "type": "mermaid",
+   "title": "Request path",
+   "span": "half",
+   "source": "flowchart LR\n  C[Client] --> W[web]\n  W --> G[api-gateway]\n  G --> A[auth]\n  G --> B[billing]\n  G --> S[search]\n  B --> Q[(ingest queue)]\n  Q --> I[ingest]",
+   "caption": "Ingest sits behind the queue, so billing events back up when it stalls."
+  },
+  {
+   "type": "quote",
+   "text": "Checkout felt slow all morning, then failed twice before lunch.",
+   "attribution": "Support lead, Dec 1"
+  },
+  {
+   "type": "text",
+   "title": "Notes",
+   "text": "Numbers are production, **UTC**, pulled at 08:00 on Dec 1.\n\n- Uptime is the mean over 30 days across Tier 1 and Tier 2 services.\n- `legacy-reports` is excluded from totals by default; see the [deprecation plan](https://example.com/acme/legacy)."
+  },
+  {
+   "type": "code",
+   "title": "Retry budget patch (excerpt)",
+   "collapsed": true,
+   "language": "diff",
+   "caption": "PR #2187",
+   "code": "--- a/consumer.go\n+++ b/consumer.go\n@@ -41,7 +41,9 @@ func (c *Consumer) handle(m Msg) error {\n-\tfor {\n-\t\tif err := c.process(m); err == nil {\n+\tbudget := newBudget(c.cfg.MaxRetries)\n+\tfor budget.Allow() {\n+\t\tif err := c.process(m); err == nil {\n \t\t\treturn nil\n \t\t}\n \t}\n+\treturn c.deadLetter(m)"
+  },
+  {
+   "type": "facts",
+   "title": "Environment",
+   "collapsed": true,
+   "items": [
+    {
+     "label": "Region",
+     "value": "us-east-1, eu-west-1, ap-south-1"
+    },
+    {
+     "label": "Kubernetes",
+     "value": "1.31"
+    },
+    {
+     "label": "Postgres",
+     "value": 15
+    },
+    {
+     "label": "Gateway port",
+     "value": 8443
+    },
+    {
+     "label": "On call",
+     "value": "sam"
+    },
+    {
+     "label": "Secondary on call",
+     "value": null
+    }
+   ]
+  },
+  {
+   "type": "sources",
+   "items": [
+    {
+     "label": "Metrics dashboard, production",
+     "url": "https://example.com/acme/dash",
+     "note": "uptime, p95, requests; Nov 18 to Dec 1"
+    },
+    {
+     "label": "Incident tracker",
+     "url": "https://example.com/acme/incidents",
+     "note": "INC-391 to INC-412"
+    },
+    {
+     "label": "Source control",
+     "url": "https://example.com/acme/pulls",
+     "note": "open pull requests"
+    },
+    {
+     "label": "Cloud billing export",
+     "note": "November, fictional data"
+    }
+   ]
+  }
+ ]
+}

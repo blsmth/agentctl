@@ -63,7 +63,7 @@ list: items*[text*:~, note:~, tone:info|good|warn|bad], title, empty, count:bool
 kpis: items*[label*, value*:sn?, format:number|percent|currency|duration|text, currency:cur, delta:sn, trend:good|bad|neutral, tone:info|good|warn|bad, note, spark:nums, breakdown[label*, value*:sn?]], title
 progress: items*[label*, value*:num, max:num, format:number|currency|duration, currency:cur, tone:info|good|warn|bad, note], title
 chart: chart*:line|area|bar|stacked_bar|doughnut|scatter, series*[name*, values*:nums, x:nums], title, labels:str[], unit, x_label, y_label, note, excluded:str[], horizontal:bool, x_axis:date
-table: columns*[key*, label*, type:number|percent|currency|duration|date|datetime|text|status|boolean|badges|tags|link, currency:cur, hidden:bool, relative:bool], rows*:rows, title, totals:str[], totals_label, sortable:bool, sort_by, sort_dir:asc|desc, note, filters:str[], search:bool, toggles[label*, column*, default:bool, mode:only|include], row_tone, count:bool
+table: columns*[key*, label*, type:number|percent|currency|duration|date|datetime|text|status|boolean|badges|tags|link, currency:cur, hidden:bool, relative:bool, empty, tone_after:num], rows*:rows, title, totals:str[], totals_label, sortable:bool, sort_by, sort_dir:asc|desc, note, filters:str[], search:bool, toggles[label*, column*, default:bool, mode:only|include], row_tone, count:bool
 text: text*:~, title
 mermaid: source*, title, caption
 comparison: options*[name*, description, pros:str[], cons:str[], effort, recommended:bool], title, recommendation:~
