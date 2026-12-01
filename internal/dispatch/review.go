@@ -161,6 +161,13 @@ func ciState(rollup []json.RawMessage) string {
 	return "green"
 }
 
+// verdictFixedLines are the lines that follow the verdict line. The ledger
+// (internal/verdicts.ParseDetails) reads Head and Follow-ups.
+const verdictFixedLines = "Head: <full head sha reviewed>\n" +
+	"CI: green | red (<failing check names>) | none\n" +
+	"Mergeable: yes | no (conflict) | unknown\n" +
+	"Follow-ups: <semicolon-separated list, or none>"
+
 // verdictLine is the first line of a review verdict for PR n.
 func verdictLine(n int) string {
 	return fmt.Sprintf("REVIEW PR #%d — VERDICT: MERGE | MERGE-WITH-FOLLOWUPS | BLOCKED | NEEDS-BRENDAN", n)
@@ -173,7 +180,7 @@ func reviewPRDirective(req Request) string {
 	if pr == nil {
 		return "Review the pull request described above."
 	}
-	return fmt.Sprintf("Review PR #%d: %s. The deliverable is your verdict, starting with this line:\n\n%s", pr.Number, pr.Title, verdictLine(pr.Number))
+	return fmt.Sprintf("Review PR #%d: %s. The deliverable is your verdict, starting with this line and followed by these lines, then free text:\n\n%s\n%s", pr.Number, pr.Title, verdictLine(pr.Number), verdictFixedLines)
 }
 
 // reviewPRInstructions is ModeReviewPR's system-prompt block: what to
@@ -192,7 +199,10 @@ func reviewPRInstructions(req Request) string {
 	} else {
 		b.WriteString("The deliverable is one verdict message to your orchestrator (SendMessage), starting with this line, with the PR's number for N:\n\n")
 	}
-	b.WriteString("REVIEW PR #N — VERDICT: MERGE | MERGE-WITH-FOLLOWUPS | BLOCKED | NEEDS-BRENDAN\n\n")
+	b.WriteString("REVIEW PR #N — VERDICT: MERGE | MERGE-WITH-FOLLOWUPS | BLOCKED | NEEDS-BRENDAN\n")
+	b.WriteString(verdictFixedLines + "\n\n")
+	b.WriteString("- Before you send the verdict, wait for CI on the PR's current head to finish: `gh pr checks <N> --watch --interval 60` as a background Bash command (`run_in_background`), never a sleep loop. If CI is red, the verdict cannot be MERGE or MERGE-WITH-FOLLOWUPS. If the author pushes after that, re-check the new head before sending.\n")
+	b.WriteString("- The fixed lines let your orchestrator merge without re-running `gh pr checks`: Head is the full 40-character sha you reviewed and CI ran on; CI is `green`, `red (<failing check names>)` or `none`; Mergeable is `yes`, `no (conflict)` or `unknown` (from `gh pr view <N> --json mergeable`); Follow-ups is a semicolon-separated list or `none`. Free text follows.\n")
 	b.WriteString("- Do not commit, push, open a PR, or write to GitHub (no reviews, comments or approvals).\n")
 	b.WriteString("- Work fixes out with the author (see your first message) for at most 3 rounds, then send the verdict.\n")
 	if !req.noMessaging {
