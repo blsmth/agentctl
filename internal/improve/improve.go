@@ -609,7 +609,8 @@ func writePromptFile(agentName string, prompt string) (string, error) {
 	return f.Name(), nil
 }
 
-// improveSessionName names an improvement session <agent>-improve-<project>.
+// improveSessionName names an improvement session
+// <agent>-improve-<project>-<adjective>-<noun>.
 // The project is the project root's basename; workDir is only a fallback when
 // the project root is unknown.
 func improveSessionName(agentName, projectDir, workDir string) string {

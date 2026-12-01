@@ -44,6 +44,12 @@ Or use the TUI: `ctrl+b T` opens the ticket launcher, where you can browse issue
 6. **Autonomous execution** — The agent reads the codebase, implements the change, writes tests, commits with `Closes #N`, pushes, and opens a PR.
 7. **Completion** — Done is derived automatically by the Stop hook: once the agent's turn ends cleanly (git clean, build passes) in an autonomous mode, the hook marks the window done (the window name gets a ✓) and spawns a detached `agentctl dispatch-complete`, which finds the PR, swaps labels, opens it in the browser ([`open_pr_in_browser`](configuration.md#top-level-keys)) and runs `dispatch_complete` hooks. `agentctl signal done` still exists as an optional *early* signal an agent can call if it wants to flag completion before its final turn ends.
 
+## The dispatch-result line
+
+After the human `Dispatched ... (window @N)` line, every successful launch prints one more line, always on (there is no flag): `dispatch-result: {json}`. It is plain text (no OSC-8 link wrapping), so an orchestrator reads what it needs from one line instead of calling ListAgents, ToolSearch or `agentctl status`. `--print-prompt` and failed dispatches print none.
+
+Keys: `window`, `pane` (main pane ID), `handle` (the session handle `status` shows), `session_name` (exactly what Claude Code's ListAgents and SendMessage call the session, taken from the launch itself), `agent`, `mode`, `branch`, `worktree`, `shared_checkout` (true when a requested worktree could not be created and the agent runs in the shared checkout), `model` (empty for the harness default), `account`, `harness`, and for `--review-pr`: `review_pr`, `author_window` (null when none) and `author_found`.
+
 ## Git worktrees
 
 Dispatched agents work in isolated git worktrees by default — no conflicts with your working tree or other agents.

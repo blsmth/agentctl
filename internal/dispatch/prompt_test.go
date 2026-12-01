@@ -93,7 +93,7 @@ func TestPreamble_RoleAware(t *testing.T) {
 	})
 
 	t.Run("orchestrator waits with notify_when_idle", func(t *testing.T) {
-		for _, want := range []string{"Workers report with SendMessage", "`notify_when_idle: true` and no message (a pure subscription)", "matched by `@N`", "`agentctl status list`"} {
+		for _, want := range []string{"Workers report with SendMessage", "`notify_when_idle: true` and no message (a pure subscription)", "`session_name` from the `dispatch-result:` line", "`agentctl status list`"} {
 			if !strings.Contains(OrchestratorPreamble, want) {
 				t.Errorf("OrchestratorPreamble missing %q", want)
 			}

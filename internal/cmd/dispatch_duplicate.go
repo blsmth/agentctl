@@ -1,15 +1,20 @@
 package cmd
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"os/exec"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/blsmth/agentctl/internal/fleet"
 )
+
+// duplicateGHTimeout bounds the gh call so a hung gh cannot stall a dispatch.
+var duplicateGHTimeout = 8 * time.Second
 
 // Seams for tests: the live fleet and the open-PR lookup.
 var (
@@ -17,7 +22,9 @@ var (
 	// duplicateOpenPRs returns `gh pr list --json number,headRefName,url`
 	// output for the repo's open PRs.
 	duplicateOpenPRs = func(repoSlug string) ([]byte, error) {
-		return exec.Command("gh", "pr", "list", "--repo", repoSlug, "--state", "open",
+		ctx, cancel := context.WithTimeout(context.Background(), duplicateGHTimeout)
+		defer cancel()
+		return exec.CommandContext(ctx, "gh", "pr", "list", "--repo", repoSlug, "--state", "open",
 			"--limit", "100", "--json", "number,headRefName,url").Output()
 	}
 )

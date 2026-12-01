@@ -74,6 +74,7 @@ func goldenSystemFile(l launchtest.Launch) string {
 // refactor changed nothing for Claude; regenerate with
 // AGENTCTL_UPDATE_GOLDEN=1 only for an intended change.
 func TestLaunchGolden(t *testing.T) {
+	t.Cleanup(SetRandomWordsForTest(func() string { return "jolly-clarke" }))
 	no := false
 	tests := []struct {
 		name string

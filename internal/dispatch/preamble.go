@@ -109,8 +109,8 @@ const orchDelegateSection = "### Delegate\n" +
 	"- An agent with `role: orchestrator` in its frontmatter never gets finishing steps. Dispatched from your session it runs autonomously; launched by a person (the phone, or a plain shell) it starts as an interactive session with the prompt as its first message\n" +
 	"- Prompts: single-quote them; newlines inside the quotes are preserved and render in the approval popup. For a literal apostrophe, close the quote, add an escaped quote and reopen (`'don'\\''t'`). Never `$(cat file)`\n" +
 	"- After a dispatch, check `agentctl status peek @N` about 10s later: a launch can die after the CLI prints Dispatched. An approval popup left unanswered denies after 9 minutes\n" +
-	"- Output `Dispatched ... (window @N)` gives the window ID used by status/peek"
-const orchDelegateMatchMessaging = " and for matching the worker's ListAgents row\n"
+	"- Output `Dispatched ... (window @N)` gives the window ID used by status/peek. The `dispatch-result: {json}` line after it carries `window`, `pane`, `handle`, `branch`, `worktree`, and for a PR review whether the PR author's window was found (`author_found`, `author_window`)"
+const orchDelegateMatchMessaging = "; its `session_name` is the name to give SendMessage and `notify_when_idle`, so do not call ListAgents or ToolSearch to find the worker\n"
 const orchDelegateMatchNoMessaging = "\n"
 
 const orchWatchSection = "### Watch\n" +
@@ -121,7 +121,7 @@ const orchWatchSection = "### Watch\n" +
 
 const orchWaitMessagingSection = "### Wait\n" +
 	"- Never `sleep` or loop-and-poll. Workers report with SendMessage; end your turn and let the reports arrive\n" +
-	"- Right after a dispatch, `SendMessage` the worker's session (its ListAgents row, matched by `@N`) with `notify_when_idle: true` and no message (a pure subscription) for a one-shot notice when it next goes idle or exits\n" +
+	"- Right after a dispatch, `SendMessage` the worker's session (`session_name` from the `dispatch-result:` line; no ListAgents lookup needed) with `notify_when_idle: true` and no message (a pure subscription) for a one-shot notice when it next goes idle or exits\n" +
 	"- A worker stuck on a permission prompt, or a launch that died, shows in `agentctl status list` and the hub, not as a message\n" +
 	"- CI or any single long command: run it as a background Bash command (`run_in_background`), e.g. `gh pr checks <N> --watch --interval 60`, and act on its exit notice; exit code 8 means checks are pending, not failed\n" +
 	"- A condition with output worth streaming: the Monitor tool (default deadline 5m, max 30m; re-arm if still needed)\n" +

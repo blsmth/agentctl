@@ -136,6 +136,7 @@ func RunDispatch(opts DispatchOptions) {
 		return fmt.Sprintf("%q", textutil.Truncate(promptText, 30, "..."))
 	}
 
+	var res dispatch.Result
 	var wid, resolvedAgent string
 	var err error
 
@@ -143,30 +144,35 @@ func RunDispatch(opts DispatchOptions) {
 	case opts.ReviewPR != 0:
 		ropts := opts
 		ropts.Prompt = promptText
-		wid, resolvedAgent, err = dispatchReviewPR(ropts)
+		res, err = dispatchReviewPRResult(ropts)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 			cliout.Exit(1)
 		}
+		wid, resolvedAgent = res.WindowID, res.AgentName
 		fmt.Printf("Dispatched review of PR #%d → %s (window %s)\n", opts.ReviewPR, resolvedAgent, linkWindow(wid, wid))
 	case issueNumber != 0:
 		warnDuplicateIssue(os.Stderr, issueNumber, duplicateRepoSlug(workDir, repo))
-		wid, resolvedAgent, err = dispatchIssue(issueNumber, agentName, workDir, model, backend, account, harnessName, repo, !noWorktree)
+		res, err = dispatchIssueResult(issueNumber, agentName, workDir, model, backend, account, harnessName, repo, !noWorktree)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 			cliout.Exit(1)
 		}
+		wid, resolvedAgent = res.WindowID, res.AgentName
 		fmt.Printf("Dispatched #%d → %s (window %s)\n", issueNumber, resolvedAgent, linkWindow(wid, wid))
 	default:
 		popts := opts
 		popts.Prompt = promptText
-		wid, resolvedAgent, err = dispatchPromptOptions(popts)
+		res, err = dispatchPromptResult(popts)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 			cliout.Exit(1)
 		}
+		wid, resolvedAgent = res.WindowID, res.AgentName
 		fmt.Printf("Dispatched prompt → %s (window %s)\n", resolvedAgent, linkWindow(wid, wid))
 	}
+
+	printDispatchResult(os.Stdout, res, opts.ReviewPR != 0)
 
 	// The launch succeeded (every failure above exits): record the key's use
 	// for `context prune --used`. The approval preview hook never gets here.
@@ -407,15 +413,20 @@ func adhocRequest(opts DispatchOptions) dispatch.AdhocRequest {
 // tmux launch are all handled by dispatch.Launch().
 // Returns the tmux window ID, the resolved agent name, and an error.
 func dispatchIssue(issueNumber int, agentName, workDir, model, backend, account, harnessName, repo string, useWorktree bool) (string, string, error) {
-	req, err := issueRequest(issueNumber, agentName, workDir, model, backend, account, harnessName, repo, useWorktree)
-	if err != nil {
-		return "", "", err
-	}
-	res, err := launchIssue(req)
+	res, err := dispatchIssueResult(issueNumber, agentName, workDir, model, backend, account, harnessName, repo, useWorktree)
 	if err != nil {
 		return "", "", err
 	}
 	return res.WindowID, res.AgentName, nil
+}
+
+// dispatchIssueResult is dispatchIssue returning the whole launch result.
+func dispatchIssueResult(issueNumber int, agentName, workDir, model, backend, account, harnessName, repo string, useWorktree bool) (dispatch.Result, error) {
+	req, err := issueRequest(issueNumber, agentName, workDir, model, backend, account, harnessName, repo, useWorktree)
+	if err != nil {
+		return dispatch.Result{}, err
+	}
+	return launchIssue(req)
 }
 
 // ghIssue is the part of `gh issue view --json` a dispatch reads.

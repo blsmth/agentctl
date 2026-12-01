@@ -3,8 +3,11 @@ package cmd
 import (
 	"bytes"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/blsmth/agentctl/internal/fleet"
 	"github.com/blsmth/agentctl/internal/state"
@@ -57,5 +60,28 @@ func TestWarnDuplicateIssue(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestDuplicateOpenPRsTimesOut runs the real lookup against a fake gh that
+// hangs, and expects it to give up quickly with an error (so the warning is
+// skipped) instead of blocking.
+func TestDuplicateOpenPRsTimesOut(t *testing.T) {
+	dir := t.TempDir()
+	script := "#!/bin/sh\nexec sleep 30\n"
+	if err := os.WriteFile(filepath.Join(dir, "gh"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	old := duplicateGHTimeout
+	duplicateGHTimeout = 200 * time.Millisecond
+	t.Cleanup(func() { duplicateGHTimeout = old })
+
+	start := time.Now()
+	if _, err := duplicateOpenPRs("o/r"); err == nil {
+		t.Fatal("want an error from the hung gh")
+	}
+	if d := time.Since(start); d > 5*time.Second {
+		t.Errorf("lookup took %v", d)
 	}
 }
