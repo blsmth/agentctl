@@ -425,7 +425,8 @@ type hubViewState struct {
 	Sort string `json:"sort,omitempty"`
 	// Shells shows the plain shell rows (hidden by default).
 	Shells bool `json:"shells,omitempty"`
-	// Closed shows the Closed section (hidden by default).
+	// Closed is read only so old files still load: the Closed view is never
+	// persisted and the hub always opens in Active.
 	Closed bool `json:"closed,omitempty"`
 	// SchedTabs is the projects (resolved project dirs) whose group shows
 	// its Schedules tab; any other group shows Sessions. SchedOtherOpen
@@ -477,7 +478,7 @@ func (m FleetModel) viewState() hubViewState {
 	}
 	slices.Sort(folded)
 	return hubViewState{
-		Folded: folded, Collapsed: m.liveCollapsed(prune), Focus: m.focusMode, Filter: m.filter.key(), Query: m.committedQuery(), Sort: sortKey(m.sortRecent), Shells: m.showShells, Closed: m.showClosed,
+		Folded: folded, Collapsed: m.liveCollapsed(prune), Focus: m.focusMode, Filter: m.filter.key(), Query: m.committedQuery(), Sort: sortKey(m.sortRecent), Shells: m.showShells,
 		SchedTabs: m.liveSchedTabs(prune), ArtTabs: m.liveArtTabs(prune), SchedOtherOpen: m.schedOtherOpen, ActivityPane: m.activity.pane, ActivityWidth: m.activity.userWidth,
 	}
 }
@@ -525,10 +526,7 @@ func (m *FleetModel) applyViewState(s hubViewState) {
 	}
 	m.sortRecent = s.Sort == sortRecentKey
 	m.showShells = s.Shells
-	m.showClosed = s.Closed
-	if !m.showClosed {
-		m.closed = nil
-	}
+	m.closedLimit = fleetClosedPage
 	m.schedTabs = nil
 	for _, key := range s.SchedTabs {
 		m.setSchedTab(key, true)

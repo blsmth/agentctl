@@ -38,6 +38,8 @@ type field struct {
 
 var (
 	tones       = []string{"info", "good", "warn", "bad"}
+	badgeTones  = []string{"good", "warn", "bad", "info", "neutral"}
+	toggleModes = []string{"only", "include"}
 	colTypes    = []string{"number", "percent", "currency", "duration", "date", "datetime", "text", "status", "boolean", "badges", "tags", "link"}
 	imageWidths = []string{"full", "wide", "narrow"}
 	checkStates = []string{"done", "todo", "blocked", "skipped"}
@@ -104,7 +106,7 @@ var blockSchemas = map[string][]field{
 		{name: "title", t: tStr},
 		{name: "columns", t: tArr, req: true, of: []field{
 			{name: "key", t: tStr, req: true}, {name: "label", t: tStr, req: true},
-			{name: "type", t: tEnum, enum: colTypes}, {name: "currency", t: tCur}, {name: "hidden", t: tBool}}},
+			{name: "type", t: tEnum, enum: colTypes}, {name: "currency", t: tCur}, {name: "hidden", t: tBool}, {name: "relative", t: tBool}}},
 		{name: "rows", t: tRows, req: true},
 		{name: "totals", t: tStrs}, {name: "totals_label", t: tStr},
 		{name: "sortable", t: tBool},
@@ -114,7 +116,7 @@ var blockSchemas = map[string][]field{
 		{name: "filters", t: tStrs}, {name: "search", t: tBool},
 		{name: "toggles", t: tArr, of: []field{
 			{name: "label", t: tStr, req: true}, {name: "column", t: tStr, req: true},
-			{name: "default", t: tBool}, {name: "exclude", t: tBool}}},
+			{name: "default", t: tBool}, {name: "mode", t: tEnum, enum: toggleModes}}},
 		{name: "row_tone", t: tStr},
 	},
 	"text": {{name: "title", t: tStr}, {name: "text", t: tStr, req: true, inline: true}},

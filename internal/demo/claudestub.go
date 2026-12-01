@@ -4,8 +4,10 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -126,7 +128,11 @@ func RunClaudeStub(args []string, agentctl string) error {
 	scripted = scripted && stubPrompt(a.prompt) != ""
 	w := Window{Mode: a.mode, State: "idle", Model: "claude-opus-5-5"}
 	if scripted {
-		w.Model, w.Permission = script.Model, script.Permission
+		w.Model, w.Permission, w.Title = script.Model, script.Permission, script.Title
+		if script.PR > 0 {
+			// The script's own `gh pr create` opens this PR.
+			_ = os.Setenv(prEnv, strconv.Itoa(script.PR))
+		}
 	}
 	spec := PaneSpec{Window: w, WorkDir: cwd, SessionID: sid, Agentctl: agentctl,
 		Project: launch.project, Storyboard: sb, LogPath: stubLogPath(cwd, sid)}
@@ -143,6 +149,11 @@ func RunClaudeStub(args []string, agentctl string) error {
 	p.draw()
 	if agentctl != "" {
 		fireSessionStart(agentctl, spec)
+	}
+	if scripted {
+		if id := ownWindow(); id != "" {
+			_ = writeStarted(sb, workerStarted{Key: script.Key, WindowID: id})
+		}
 	}
 	if prompt := stubPrompt(a.prompt); prompt != "" {
 		p.sleep(workerStartPause)
@@ -203,6 +214,20 @@ func (p *pane) startWorking(prompt string) {
 			}
 		})
 	}
+}
+
+// ownWindow is the tmux window ID of this pane (TMUX_PANE), or "" outside
+// tmux.
+func ownWindow() string {
+	pane := os.Getenv("TMUX_PANE")
+	if pane == "" {
+		return ""
+	}
+	out, err := exec.Command("tmux", "display-message", "-p", "-t", pane, "#{window_id}").Output()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
 }
 
 // fireSessionStart feeds the real SessionStart hook, as Claude Code does.

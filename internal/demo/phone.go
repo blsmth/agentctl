@@ -4,7 +4,9 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
+	"time"
 
 	"gopkg.in/yaml.v3"
 )
@@ -17,6 +19,12 @@ type Phone struct {
 	Viewport Viewport    `yaml:"viewport"`
 	Theme    string      `yaml:"theme"` // light (default) or dark
 	Steps    []PhoneStep `yaml:"steps"`
+	// Live plays the steps during `just demo-shot`, at the same time as the
+	// terminal steps, against a real `agentctl serve` on the demo world
+	// (loopback only), so the phone can answer the terminal's approval
+	// popups mid-story. Without it `just demo-phone-shot` plays them on
+	// the dev server's fake fleet.
+	Live bool `yaml:"live"`
 }
 
 // Viewport is the phone's CSS viewport and device pixel ratio. The default is
@@ -30,12 +38,14 @@ type Viewport struct {
 // PhoneStep is one phone action. Exactly one field is set. The scalar form
 // "screenshot" is accepted as shorthand.
 type PhoneStep struct {
-	// Open navigates: fleet, schedules (the Schedules screen, with a few demo jobs), window:<key>, terminal:<key> or approval:<key>.
+	// Open navigates: fleet, schedules (the Schedules screen; the dev server shows a few demo jobs), approvals (the pending approvals), window:<key>, terminal:<key> or approval:<key>.
 	Open string `yaml:"open"`
 	// Tap taps an element: visible text, or "css:<selector>".
 	Tap string `yaml:"tap"`
 	// Wait waits for an element: visible text, or "css:<selector>".
 	Wait string `yaml:"wait"`
+	// Sleep pauses (Go duration, up to 1m).
+	Sleep string `yaml:"sleep"`
 	// Screenshot writes a PNG; the value is an optional file suffix.
 	Screenshot string `yaml:"screenshot"`
 
@@ -81,6 +91,9 @@ func (st PhoneStep) Kind() (kind, arg string) {
 		return "tap", st.Tap
 	case st.Wait != "":
 		return "wait", st.Wait
+	case st.Sleep != "":
+		d, _ := time.ParseDuration(st.Sleep)
+		return "sleep", strconv.FormatInt(d.Milliseconds(), 10)
 	}
 	return "screenshot", st.Screenshot
 }
@@ -127,7 +140,7 @@ func (p *Phone) validate(s *Scene) error {
 	}
 	shots := 0
 	for i, st := range p.Steps {
-		if err := st.validate(s); err != nil {
+		if err := st.validate(s, p.Live); err != nil {
 			add("steps[%d]: %v", i, err)
 		}
 		if st.IsScreenshot() {
@@ -140,37 +153,43 @@ func (p *Phone) validate(s *Scene) error {
 	return errors.Join(errs...)
 }
 
-func (st PhoneStep) validate(s *Scene) error {
+func (st PhoneStep) validate(s *Scene, live bool) error {
 	set := 0
-	for _, b := range []bool{st.Open != "", st.Tap != "", st.Wait != "", st.shot} {
+	for _, b := range []bool{st.Open != "", st.Tap != "", st.Wait != "", st.Sleep != "", st.shot} {
 		if b {
 			set++
 		}
 	}
 	if set != 1 {
-		return fmt.Errorf("exactly one action per step (open, tap, wait, screenshot), got %d", set)
+		return fmt.Errorf("exactly one action per step (open, tap, wait, sleep, screenshot), got %d", set)
 	}
 	switch {
 	case st.Open != "":
-		return validateOpen(s, st.Open)
+		return validateOpen(s, st.Open, live)
+	case st.Sleep != "":
+		if d, err := time.ParseDuration(st.Sleep); err != nil || d <= 0 || d > time.Minute {
+			return fmt.Errorf("sleep: %q is not a duration up to 1m", st.Sleep)
+		}
 	case st.Screenshot != "" && !keyRE.MatchString(st.Screenshot):
 		return fmt.Errorf("screenshot: suffix %q must be letters, digits, - or _", st.Screenshot)
 	}
 	return nil
 }
 
-func validateOpen(s *Scene, target string) error {
-	if target == "fleet" || target == "schedules" {
+func validateOpen(s *Scene, target string, live bool) error {
+	if target == "fleet" || target == "schedules" || target == "approvals" {
 		return nil
 	}
 	kind, key := ParseOpen(target)
 	if !slices.Contains([]string{"window", "terminal", "approval"}, kind) || key == "" {
-		return fmt.Errorf("open: %q is not fleet, schedules, window:<key>, terminal:<key> or approval:<key>", target)
+		return fmt.Errorf("open: %q is not fleet, schedules, approvals, window:<key>, terminal:<key> or approval:<key>", target)
 	}
 	w, ok := s.Window(key)
 	switch {
 	case !ok:
 		return fmt.Errorf("open: no window with key %q", key)
+	case kind == "approval" && live:
+		return fmt.Errorf("open: approval:%s is for the dev server; a live phone opens approvals (the list) and waits for the one the story raises", key)
 	case kind == "approval" && w.Approval == "":
 		return fmt.Errorf("open: approval:%s needs a window with approval: set", key)
 	}

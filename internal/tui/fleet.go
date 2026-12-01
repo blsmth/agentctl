@@ -370,8 +370,9 @@ const (
 	fleetLineRow                              // a selectable agent row
 	fleetLineDivider                          // a non-selectable rule between two groups
 	fleetLineSubheader                        // a non-selectable "dispatched (N)" label
-	fleetLineClosedLabel                      // a non-selectable Closed section or project label
+	fleetLineClosedLabel                      // a non-selectable Closed view message (loading, none)
 	fleetLineClosed                           // a selectable closed (ledger) row; see fleet_closed.go
+	fleetLineClosedMore                       // a selectable "show 10 more" line ending the Closed view
 	fleetLineSchedLabel                       // a non-selectable Schedules label or warning; see fleet_schedules.go
 	fleetLineSchedule                         // a selectable cron job row (or "+ new schedule")
 	fleetLineSchedHead                        // a selectable, collapsible schedules block header; see fleet_schedgroup.go
@@ -407,6 +408,10 @@ type fleetLine struct {
 	kids      fleetSubtreeCounts
 	// closed is the ledger record of a fleetLineClosed row.
 	closed closedlog.Record
+	// closedIdx is the row's position in the Closed view (0 = newest).
+	closedIdx int
+	// projW and prW are the Closed view's project and PR column widths.
+	projW, prW int
 	// sched is the job of a fleetLineSchedule row; schedNew marks the
 	// "+ new schedule" line and schedWarn a warning label.
 	sched     cronedit.Status
@@ -643,12 +648,20 @@ type FleetModel struct {
 	// showShells shows plain shell rows ("$ shell"); hidden by default
 	// (fleetShellsKey).
 	showShells bool
-	// showClosed shows the Closed section (fleetClosedKey, fleet_closed.go);
-	// closed is its last ledger read, closedCache the reader (shared by the
-	// model's copies).
-	showClosed  bool
-	closed      []closedlog.Record
-	closedCache *closedlog.Cache
+	// showClosed is the Closed view (fleetClosedKey, fleet_closed.go) instead
+	// of the Active one; closed is its last ledger read (newest first),
+	// closedLoaded whether one arrived, closedLimit how many rows it lists,
+	// activeSel the Active view's selection while Closed is up, closedCache
+	// the reader (shared by the model's copies).
+	showClosed   bool
+	closed       []closedlog.Record
+	closedLoaded bool
+	closedLimit  int
+	// titleViewAlone and titleNoBadge are transient flags set on a local copy
+	// while laying out a narrow Closed view title (see closedTitle).
+	titleViewAlone, titleNoBadge bool
+	activeSel                    *activeSelection
+	closedCache                  *closedlog.Cache
 	// artifacts is the per-window artifact count behind the ◆N chip
 	// (fleet_artifacts.go), refreshed on the poll tick when the store
 	// directory's mtime (artifactsStamp) changes.
@@ -1448,6 +1461,10 @@ func (m *FleetModel) runKey(key string) (tea.Model, tea.Cmd) {
 		if c := m.selectedClosed(); c != nil {
 			return *m, m.resumeClosed(*c)
 		}
+		if m.selectedClosedMore() {
+			m.closedMore()
+			return *m, nil
+		}
 		if m.selectedRow() == nil {
 			return *m, nil
 		}
@@ -1501,6 +1518,10 @@ func (m *FleetModel) runKey(key string) (tea.Model, tea.Cmd) {
 
 	case fleetClosedKey:
 		return *m, m.toggleClosed()
+
+	case fleetClosedMoreKey:
+		m.closedMore()
+		return *m, nil
 
 	case fleetSchedulesKey:
 		return *m, m.toggleGroupTab()
@@ -1811,6 +1832,8 @@ func (m *FleetModel) syncSelectionFromCursor() {
 	case fleetLineClosed:
 		m.selSession, m.selWindowID, m.selIsHeader = "", "", false
 		m.selClosed = l.closed.Key()
+	case fleetLineClosedMore:
+		m.selSession, m.selWindowID, m.selIsHeader = "", "", false
 	case fleetLineSchedule, fleetLineSchedHead, fleetLineArtifact:
 		m.selSession, m.selWindowID, m.selIsHeader = "", "", false
 		m.selSchedule = schedLineKey(l)
@@ -1860,7 +1883,7 @@ func (m *FleetModel) nextSelectable(cursor, delta int) int {
 		next := idx + delta
 		if next < 0 || next >= len(m.lines) {
 			// Boundary reached: stay put unless the walk ended on a stop
-			// (the Closed section can end in a label line).
+			// (the Closed view can end in a label line).
 			if m.lines[idx].selectable() {
 				return idx
 			}
@@ -1886,6 +1909,10 @@ func (m *FleetModel) resolveSelection() {
 	// rather than waiting for the next View().
 	m.splitPane.SetListContent(m.splitPane.listContent, len(m.lines))
 
+	if m.showClosed {
+		m.resolveClosedSelection()
+		return
+	}
 	if m.selClosed != "" {
 		for i, l := range m.lines {
 			if l.kind == fleetLineClosed && l.closed.Key() == m.selClosed {
@@ -2179,6 +2206,15 @@ func (m *FleetModel) rebuildLines() {
 	artsBy := m.placeArtifacts(place.keys)
 	m.schedHidden = nil
 	m.groupTabs = nil
+	if m.showClosed {
+		lines = m.closedViewLines()
+		if m.searching() && len(lines) == 0 {
+			lines = []fleetLine{{kind: fleetLineSearchEmpty}}
+		}
+		m.lines = lines
+		m.except = computeExceptions(nil, m.display)
+		return
+	}
 	// While a query is active, folds and collapses are ignored for display
 	// (the saved state is untouched) so every match is visible.
 	searching := m.searching()
@@ -2275,12 +2311,6 @@ func (m *FleetModel) rebuildLines() {
 			first = false
 		}
 		lines = append(lines, sched...)
-	}
-	if closed := m.closedLines(); len(closed) > 0 {
-		if len(lines) > 0 {
-			lines = append(lines, fleetLine{kind: fleetLineDivider})
-		}
-		lines = append(lines, closed...)
 	}
 	if sched := m.schedBottomLines(place); len(sched) > 0 {
 		if len(lines) > 0 {
@@ -2426,11 +2456,20 @@ type fleetTitleLayout struct {
 	activity [2]int // the [activity] button
 	sort     [2]int // the "sort: recent|window" tag
 	open     [2]int // the "+ open" button (same as N)
+	// views are the Active and Closed labels of the view selector.
+	views [2][2]int
 	// counts are the state count cells (glyph and number), indexed by
 	// fleetStateFilters order (blocked, working, attention, done, idle);
 	// zero when not shown (blocked and attention are absent at 0, any cell
 	// when the counts are dropped).
 	counts [fleetStateCount][2]int
+}
+
+// titleCandidate is one way to lay out the filter tag and the right-hand
+// state counts of the title row.
+type titleCandidate struct {
+	tag, right string
+	spans      [fleetStateCount][2]int
 }
 
 // fleetStateCount is the number of row states the counts show.
@@ -2493,6 +2532,9 @@ func (m FleetModel) titleLayout(cw int) fleetTitleLayout {
 		if l.open[1] > cw-fleetSidebarRightGutter {
 			l.open = [2]int{}
 		}
+		if l.views[1][1] > cw-fleetSidebarRightGutter {
+			l.views = [2][2]int{}
+		}
 		for i, sp := range l.counts {
 			if sp[1] > cw-fleetSidebarRightGutter {
 				l.counts[i] = [2]int{}
@@ -2502,16 +2544,22 @@ func (m FleetModel) titleLayout(cw int) fleetTitleLayout {
 	}
 	// bare is the title without counts.
 	bare := func() fleetTitleLayout {
-		left, l := m.titleLeft(tags[0], true, true, false)
+		left, l := m.titleLeft(tags[0], true, true, false, false)
 		open := true
 		if lipgloss.Width(left) > cw-fleetSidebarRightGutter {
-			left, l = m.titleLeft(tags[0], true, false, false)
+			left, l = m.titleLeft(tags[0], true, false, false, false)
 			open = false
 		}
 		if open {
-			if lo, ll := m.titleLeft(tags[0], true, true, true); lipgloss.Width(lo) <= cw-fleetSidebarRightGutter {
+			if lo, ll := m.titleLeft(tags[0], true, true, true, false); lipgloss.Width(lo) <= cw-fleetSidebarRightGutter {
 				left, l = lo, ll
 			}
+		}
+		if lv, lvl := m.titleLeft(tags[0], true, open, open, true); lipgloss.Width(lv) <= cw-fleetSidebarRightGutter {
+			left, l = lv, lvl
+		}
+		if m.showClosed {
+			left, l = m.closedBareLeft(tags[0], cw)
 		}
 		return fit(l, left, "", [fleetStateCount][2]int{})
 	}
@@ -2548,14 +2596,16 @@ func (m FleetModel) titleLayout(cw int) fleetTitleLayout {
 	total := working + blocked + attention + done + idle
 	suffix := fleetDimStyle.Render(fmt.Sprintf(" · %d agent%s, %d session%s", total, plural(total), len(m.groups), plural(len(m.groups))))
 
-	type candidate struct {
-		tag, right string
-		spans      [fleetStateCount][2]int
-	}
-	candidates := []candidate{{tags[0], counts + suffix, countSpans}, {tags[0], counts, countSpans}}
+	candidates := []titleCandidate{{tags[0], counts + suffix, countSpans}, {tags[0], counts, countSpans}}
 	if m.filter != fleetFilterAll || search != "" {
 		tight, tightSpans := build(" ")
-		candidates = append(candidates, candidate{tags[0], tight, tightSpans}, candidate{tags[1], tight, tightSpans})
+		candidates = append(candidates, titleCandidate{tags[0], tight, tightSpans}, titleCandidate{tags[1], tight, tightSpans})
+	}
+	if m.showClosed {
+		if l, ok := m.closedTitle(cw, candidates, fit); ok {
+			return l
+		}
+		return bare()
 	}
 	// The [activity] button outranks the counts' suffix but not the counts:
 	// without room for both, the button is dropped (v still toggles the
@@ -2564,12 +2614,19 @@ func (m FleetModel) titleLayout(cw int) fleetTitleLayout {
 	for _, button := range []bool{true, false} {
 		for _, c := range candidates {
 			for _, sortTag := range []bool{true, false} {
-				left, l := m.titleLeft(c.tag, button, sortTag, false)
+				left, l := m.titleLeft(c.tag, button, sortTag, false, false)
 				room := cw - fleetSidebarRightGutter - lipgloss.Width(left) - 1
 				if lipgloss.Width(c.right) <= room {
-					// "+ open" is added last, only when it costs nothing else.
-					if lo, ll := m.titleLeft(c.tag, button, sortTag, true); lipgloss.Width(c.right) <= cw-fleetSidebarRightGutter-lipgloss.Width(lo)-1 {
+					// "+ open" and the view selector are added last, only
+					// when they cost nothing else.
+					fits := func(lo string) bool {
+						return lipgloss.Width(c.right) <= cw-fleetSidebarRightGutter-lipgloss.Width(lo)-1
+					}
+					if lo, ll := m.titleLeft(c.tag, button, sortTag, true, false); fits(lo) {
 						left, l = lo, ll
+					}
+					if lv, lvl := m.titleLeft(c.tag, button, sortTag, l.open[1] > 0, true); fits(lv) {
+						left, l = lv, lvl
 					}
 					return fit(l, left, c.right, c.spans)
 				}
@@ -2579,17 +2636,75 @@ func (m FleetModel) titleLayout(cw int) fleetTitleLayout {
 	return bare()
 }
 
+// closedBareLeft is the Closed view's title without counts: the selector is
+// mandatory, as the pair when it fits, else the Closed label alone.
+func (m FleetModel) closedBareLeft(tag string, cw int) (string, fleetTitleLayout) {
+	left, l := m.titleLeft(tag, false, false, false, true)
+	if lipgloss.Width(left) > cw-fleetSidebarRightGutter {
+		m.titleViewAlone = true
+		left, l = m.titleLeft(tag, false, false, false, true)
+	}
+	return left, l
+}
+
+// closedTitle lays out the Closed view's title row, where the view selector
+// is mandatory and "sort:" and "+ open" do not apply. What gives way, in
+// order: the agent/session totals, [activity], the phone badge; then the
+// pair shrinks to the underlined Closed label. The state counts stay.
+func (m FleetModel) closedTitle(cw int, cands []titleCandidate, fit func(fleetTitleLayout, string, string, [fleetStateCount][2]int) fleetTitleLayout) (fleetTitleLayout, bool) {
+	type state struct {
+		cand          int
+		button, badge bool
+	}
+	states := []state{{0, true, true}, {1, true, true}, {1, false, true}, {1, false, false}}
+	for i := 2; i < len(cands); i++ {
+		states = append(states, state{i, false, false})
+	}
+	for _, alone := range []bool{false, true} {
+		for _, st := range states {
+			mm := m
+			mm.titleViewAlone, mm.titleNoBadge = alone, !st.badge
+			c := cands[st.cand]
+			left, l := mm.titleLeft(c.tag, st.button, false, false, true)
+			if lipgloss.Width(c.right) <= cw-fleetSidebarRightGutter-lipgloss.Width(left)-1 {
+				return fit(l, left, c.right, c.spans), true
+			}
+		}
+	}
+	return fleetTitleLayout{}, false
+}
+
 // titleLeft builds the title row's left part: the title, the filter tag
 // (when tag is not empty), the serve indicator with its columns, the
 // [activity] button with its columns (when button is set), and the sort tag
 // with its columns (when sortTag is set).
-func (m FleetModel) titleLeft(tag string, button, sortTag, open bool) (string, fleetTitleLayout) {
+func (m FleetModel) titleLeft(tag string, button, sortTag, open, view bool) (string, fleetTitleLayout) {
 	var l fleetTitleLayout
 	left := strings.Repeat(" ", fleetSidebarLeftInset) + fleetTitleStyle.Render("agentctl hub")
 	if tag != "" {
 		left += fleetCountStyle.Render(" · " + tag)
 	}
-	if badge := m.serveBadge(); badge != "" {
+	if view && m.titleViewAlone {
+		left += fleetServeGap
+		start := lipgloss.Width(left)
+		left += fleetTitleStyle.Underline(true).Render(fleetViewClosed)
+		l.views[1] = [2]int{start, lipgloss.Width(left)}
+	} else if view {
+		left += fleetServeGap
+		on, off := fleetTitleStyle.Underline(true), fleetDimStyle
+		a, c := off, on
+		if !m.showClosed {
+			a, c = on, off
+		}
+		start := lipgloss.Width(left)
+		left += a.Render(fleetViewActive)
+		l.views[0] = [2]int{start, lipgloss.Width(left)}
+		left += fleetDimStyle.Render(fleetViewSep)
+		start = lipgloss.Width(left)
+		left += c.Render(fleetViewClosed)
+		l.views[1] = [2]int{start, lipgloss.Width(left)}
+	}
+	if badge := m.serveBadge(); badge != "" && !m.titleNoBadge {
 		left += fleetServeGap
 		start := lipgloss.Width(left)
 		left += badge
@@ -2631,6 +2746,20 @@ const (
 // fleetOpenButton is the title row's button that opens the new-session prompt.
 const fleetOpenButton = "+ open"
 
+// titleViewAt reports which view label of the title row's Active | Closed
+// selector is under (x, y): closed is true for the Closed label.
+func (m FleetModel) titleViewAt(x, y int) (closed, ok bool) {
+	if y != 0 {
+		return false, false
+	}
+	for i, sp := range m.titleLayout(m.contentWidth()).views {
+		if sp[1] > 0 && x >= sp[0] && x < sp[1] {
+			return i == 1, true
+		}
+	}
+	return false, false
+}
+
 // onOpenButton reports whether (x, y) hits the title row's "+ open" button.
 func (m FleetModel) onOpenButton(x, y int) bool {
 	if y != 0 {
@@ -2668,6 +2797,8 @@ func (m FleetModel) onSortTag(x, y int) bool {
 // should proceed to render its list/split content instead).
 func (m FleetModel) renderStatusOrEmpty() (string, bool) {
 	switch {
+	case m.showClosed:
+		return "", false // the ledger view needs no live sessions
 	case !m.loaded:
 		return fleetDimStyle.Render("  loading…") + "\n", true
 	case m.loadErr != nil:
@@ -2805,7 +2936,9 @@ func (m FleetModel) renderLine(i int, cw int) string {
 	case fleetLineClosedLabel:
 		return renderClosedLabel(l, cw)
 	case fleetLineClosed:
-		return renderClosedRow(l.closed, selected, cw)
+		return renderClosedRow(l, selected, cw)
+	case fleetLineClosedMore:
+		return renderClosedMore(l, selected, cw)
 	case fleetLineSchedLabel:
 		return renderSchedLabel(l, cw)
 	case fleetLineSchedule:

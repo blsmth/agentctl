@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/blsmth/agentctl/internal/shellquote"
 )
 
 // Cell size of vhs's xterm.js per px of font size (default font, line
@@ -105,6 +107,20 @@ func Tape(s *Scene, m *Manifest, base, scratchGIF string) (string, TapeOutputs, 
 			line("Sleep %dms", d.Milliseconds())
 		case st.Wait != "":
 			line("Wait+Screen /%s/", st.Wait)
+		case st.View != "":
+			if m.Seeder == "" || m.Root == "" {
+				return "", outs, fmt.Errorf("steps[%d].view: the manifest has no seeder (re-run `just demo`)", i)
+			}
+			cmd := fmt.Sprintf("%s view --root %s --label %s --key %s",
+				shellquote.Quote(m.Seeder), shellquote.Quote(m.Root), m.label(), st.View)
+			line("Hide")
+			line("Ctrl+B")
+			line(`Type ":"`)
+			line("Type %s", quoteTape("run-shell -b "+tmuxQuote(cmd)))
+			line("Enter")
+			// The hub follows the viewer on its next poll (once a second).
+			line("Sleep 1.5s")
+			line("Show")
 		case st.Hide:
 			line("Hide")
 		case st.Show:
@@ -125,6 +141,12 @@ func Tape(s *Scene, m *Manifest, base, scratchGIF string) (string, TapeOutputs, 
 		}
 	}
 	return b.String(), outs, nil
+}
+
+// tmuxQuote quotes s as one tmux command argument (double quotes; tmux
+// expands nothing in them but $ and ~ at the start, which s never has).
+func tmuxQuote(s string) string {
+	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(s) + `"`
 }
 
 // quoteTape quotes s for a tape string argument, picking a delimiter that s

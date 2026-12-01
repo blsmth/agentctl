@@ -34,6 +34,7 @@ const (
 	fleetClickTabArts                             // header's Artifacts tab
 	fleetClickOpenArt                             // an artifact row: open it in the browser
 	fleetClickCount                               // a header's count slot: toggle that state filter
+	fleetClickClosedMore                          // the Closed view's "show more" line
 )
 
 // fleetListTop returns the screen row where the list (or sidebar) begins: the
@@ -214,6 +215,8 @@ func (m FleetModel) buttonDecision(x, y int, button tea.MouseButton) (idx int, a
 		return idx, fleetClickSelect
 	case fleetLinePlaceholder, fleetLineClosed:
 		return idx, fleetClickSelect
+	case fleetLineClosedMore:
+		return idx, fleetClickClosedMore
 	case fleetLineArtifact:
 		return idx, fleetClickOpenArt
 	case fleetLineSchedHead:
@@ -294,6 +297,14 @@ func (m FleetModel) handleClickBody(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 			return m, m.toggleStateFilter(f)
 		}
 	}
+	if msg.Button == tea.MouseLeft {
+		if closed, ok := m.titleViewAt(msg.X, msg.Y); ok {
+			m.closeMenu()
+			m.cancelNew()
+			m.cancelSweep()
+			return m, m.setClosedView(closed)
+		}
+	}
 	if msg.Button == tea.MouseLeft && m.onSortTag(msg.X, msg.Y) {
 		m.closeMenu()
 		m.cancelNew()
@@ -368,6 +379,10 @@ func (m FleetModel) handleClickBody(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 			k = tabKindArtifacts
 		}
 		return m, m.switchTab(g, t, k, false)
+	case fleetClickClosedMore:
+		m.closeMenu()
+		m.closedMore()
+		return m, nil
 	case fleetClickOpenArt:
 		m.closeMenu()
 		m.selectLine(idx)

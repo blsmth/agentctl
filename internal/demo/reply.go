@@ -83,6 +83,13 @@ func isDispatch(cmdline string) bool {
 	return len(w) >= 2 && w[0] == "agentctl" && w[1] == "dispatch"
 }
 
+// isGh reports whether a Bash command runs gh, which the demo fakes (see
+// ghstub.go), so a scripted turn runs it for real too.
+func isGh(cmdline string) bool {
+	w := splitWords(cmdline)
+	return len(w) >= 1 && w[0] == "gh"
+}
+
 // replyAgents are the --agent/-a values of the reply's dispatch commands, so
 // the world has agent files for them.
 func replyAgents(r []ReplyEntry) []string {
@@ -452,6 +459,12 @@ func (p *pane) playTool(e Entry) {
 		} else if cmd := toolDetail(e); isDispatch(cmd) {
 			out, err := p.hooks.Run(cmd)
 			result, failed = resultLine(out), err != nil
+		} else if isGh(cmd) {
+			out, err := p.hooks.Run(cmd)
+			failed = err != nil
+			if result == "" {
+				result = strings.TrimSpace(ansi.Strip(out))
+			}
 		}
 	}
 	p.sleep(runningPause)
