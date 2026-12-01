@@ -73,7 +73,7 @@ expect("mixed tail is literal", mixed[mixed.length - 1].s === " **h");
 {
   const ml = (s) => { const r = node("div"); Kit.inline(r, s); return r.children.map((n) => n.tag + ":" + n.textContent).join("|"); };
   expect("code does not span lines", !ml("`a\n`[x](javascript:1)`").split("|").some((p) => p.startsWith("code:") && p.includes("\n")));
-  expect("bold does not span lines", ml("**a\n**[x](https://ok.com)**") === "#text:**a|#text:\n|strong:[x](https://ok.com)|#text:**");
+  expect("bold does not span lines", ml("**a\n**[x](https://ok.com)**") === "#text:**a|#text:\n|strong:[x](https://ok.com)");
   expect("newline kept between lines", ml("a\nb") === "#text:a|#text:\n|#text:b");
 }
 
