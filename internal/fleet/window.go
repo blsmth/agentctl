@@ -91,6 +91,19 @@ type Window struct {
 	// ID, at least 4 characters). Set by `status --json` (and serve); omitted
 	// until the window has a session ID.
 	Handle string `json:"handle,omitempty"`
+
+	// Launch is how far the agent program got: "pending" (no session yet),
+	// "started", "trust-prompt" (stopped on the folder-trust dialog) or
+	// "failed" (it exited before its session started); omitted when
+	// unknown. LaunchError is a failed launch's first error line and
+	// LaunchLog the launch diagnostics log, both only for "failed".
+	Launch      string `json:"launch,omitempty"`
+	LaunchError string `json:"launch_error,omitempty"`
+	LaunchLog   string `json:"launch_log,omitempty"`
+	// LastError is the error type of the last API failure that ended a turn
+	// ("rate_limit", "server_error", "billing_error", ...; Claude Code's
+	// StopFailure); omitted when none since launch.
+	LastError string `json:"last_error,omitempty"`
 }
 
 // ToWindow converts a row and its windowstate metadata to a Window.
@@ -119,6 +132,11 @@ func ToWindow(r Row, m Meta) Window {
 		TurnDone:     r.TurnDone,
 		Label:        RowDisplayName(r),
 		Harness:      r.Harness,
+		Launch:       m.LaunchState(),
+		LastError:    m.APIError,
+	}
+	if w.Launch == windowstate.LaunchFailed {
+		w.LaunchError, w.LaunchLog = m.LaunchError, m.LaunchLog
 	}
 	if NeedsAttention(r.AgentState) {
 		w.Attention, w.AttentionDetail = r.Attention.Reason, r.Attention.Detail

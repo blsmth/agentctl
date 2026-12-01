@@ -253,7 +253,7 @@ func launchResume(name string, sessionID string, workDir string, writeSettings W
 	if err != nil {
 		return "", err
 	}
-	launchwatch.Start(wid, caps)
+	launchwatch.Start(wid)
 	return wid, nil
 }
 

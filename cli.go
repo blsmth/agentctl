@@ -667,7 +667,7 @@ type DispatchCmd struct {
 	Harness    string        `help:"Agent program to run the agent on: claude or pi (default: agent config, then frontmatter, then claude)"`
 	Repo       string        `help:"GitHub repo as owner/name (default: resolved from the working directory)"`
 	NoWorktree bool          `name:"no-worktree" help:"Skip worktree creation"`
-	Wait       bool          `help:"Block until agent completes"`
+	Wait       bool          `help:"Block until agent completes (exit 0 done, 1 window gone, 2 timeout, 3 launch failed)"`
 	Timeout    time.Duration `help:"Timeout duration for --wait (e.g. 5m, 1h)"`
 	// PrintPrompt is read-only: the dispatch_approval hook lets a segment
 	// carrying the bare flag through without a popup (internal/hooks

@@ -93,8 +93,9 @@ func TestLaunch_PiHarness(t *testing.T) {
 	if ws, _ := windowstate.Read("@9001"); ws.Harness != "pi" {
 		t.Errorf("windowstate harness = %q", ws.Harness)
 	}
-	if w := rec.Watches(); len(w) != 0 {
-		t.Errorf("launch watcher started on pi (no trust dialog): %v", w)
+	// pi shows no trust dialog, but its launch can still fail.
+	if w := rec.Watches(); !slices.Equal(w, []string{"@9001"}) {
+		t.Errorf("launch watcher on pi = %v, want [@9001]", w)
 	}
 
 	prompt := argv[slices.Index(argv, "--append-system-prompt")+1]
@@ -178,8 +179,8 @@ func TestRestore_Pi(t *testing.T) {
 	if l.Env[harness.EnvHarness] != "pi" {
 		t.Errorf("env harness = %q", l.Env[harness.EnvHarness])
 	}
-	if w := rec.Watches(); len(w) != 0 {
-		t.Errorf("launch watcher started on pi: %v", w)
+	if w := rec.Watches(); !slices.Equal(w, []string{"@9001"}) {
+		t.Errorf("launch watcher on pi = %v, want [@9001]", w)
 	}
 	if _, err := Restore(RestoreRequest{AgentName: "golden", WorkDir: env.Project, Harness: "gone"}); err == nil {
 		t.Error("want error restoring an unknown harness")

@@ -12,6 +12,8 @@ import (
 	"mvdan.cc/sh/v3/shell"
 	"mvdan.cc/sh/v3/syntax"
 
+	"github.com/blsmth/agentctl/internal/launchwatch"
+	"github.com/blsmth/agentctl/internal/panestate"
 	"github.com/blsmth/agentctl/internal/paths"
 	"github.com/blsmth/agentctl/internal/shellquote"
 )
@@ -106,6 +108,51 @@ func TestBuildLaunchScriptRunsUnderSh(t *testing.T) {
 				t.Error("payload was executed by the shell")
 			}
 		})
+	}
+}
+
+// TestLaunchFailureMarkers runs the real launch script with an agent program
+// that fails at start: the launch watcher's two failure signals (the log's
+// exit-code line read from this launch's offset, and the failure screen the
+// script prints) must both read it, with the program's error line. A program
+// still running reads as no outcome.
+func TestLaunchFailureMarkers(t *testing.T) {
+	dir := t.TempDir()
+	launchLog := filepath.Join(dir, "launch-go-engineer.log")
+	// An earlier launch of the same window name left its own failure.
+	if err := os.WriteFile(launchLog, []byte("old: boom\n[09:00:00] Exit code: 2\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	shellCmd := "echo \"Error: --agent 'go-engineer' not found\" >&2; exit 1"
+	if err := writeLaunchLogHeader(launchLog, dir, shellCmd); err != nil {
+		t.Fatal(err)
+	}
+	fi, err := os.Lstat(launchLog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	offset := fi.Size()
+	if _, ok := launchwatch.ReadOutcome(launchLog, offset); ok {
+		t.Fatal("outcome before the program ran")
+	}
+	scriptPath, _, err := writeLaunchScript(dir, shellCmd, launchLog, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("/bin/sh", scriptPath)
+	cmd.Stdin = strings.NewReader("\n")
+	screen, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("script failed: %v\n%s", err, screen)
+	}
+
+	o, ok := launchwatch.ReadOutcome(launchLog, offset)
+	if !ok || !o.Failed() || o.ExitCode != "1" || o.ErrorLine != "Error: --agent 'go-engineer' not found" {
+		t.Errorf("log outcome = %+v ok=%v", o, ok)
+	}
+	f, dead := panestate.LaunchFailed(string(screen))
+	if !dead || f.ExitCode != "1" || f.ErrorLine != "Error: --agent 'go-engineer' not found" {
+		t.Errorf("screen = %+v dead=%v\n%s", f, dead, screen)
 	}
 }
 

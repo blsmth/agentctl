@@ -22,6 +22,9 @@ const (
 	PaneBusy = PaneVerdict(panestate.Busy)
 	// PaneIdle means the agent finished its turn and is sitting at a prompt.
 	PaneIdle = PaneVerdict(panestate.Idle)
+	// PaneDead means the agent program exited and the window shows the
+	// launch script's "Launch failed" screen.
+	PaneDead = PaneVerdict(panestate.Dead)
 )
 
 // String returns a lowercase, stable name suitable for JSON and table output.
@@ -30,6 +33,9 @@ func (v PaneVerdict) String() string { return panestate.Verdict(v).String() }
 // ClassifyPane derives a verdict from captured pane text. See
 // panestate.Classify.
 func ClassifyPane(text string) PaneVerdict {
+	if _, dead := panestate.LaunchFailed(text); dead {
+		return PaneDead
+	}
 	return PaneVerdict(panestate.Classify(text))
 }
 
@@ -49,6 +55,8 @@ func (v PaneVerdict) AgreesWith(recorded string) bool {
 		return recorded == "working"
 	case PaneIdle:
 		return recorded == "idle" || recorded == ""
+	case PaneDead:
+		return false // no recorded state means "the program is gone"
 	}
 	return true // Unknown never contradicts anything.
 }
@@ -56,6 +64,11 @@ func (v PaneVerdict) AgreesWith(recorded string) bool {
 // ClassifyPaneFor classifies pane text with the reader of the named harness
 // ("" = claude). A harness agentctl cannot read (pi) yields PaneUnknown, so
 // `status --verify` falls back to the recorded state instead of misreading.
+// The launch script's failure screen is agentctl's own text, so PaneDead is
+// read for every harness.
 func ClassifyPaneFor(harnessName, text string) PaneVerdict {
+	if _, dead := panestate.LaunchFailed(text); dead {
+		return PaneDead
+	}
 	return PaneVerdict(harness.For(harnessName).ClassifyPane(text))
 }

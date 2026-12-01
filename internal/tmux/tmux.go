@@ -655,6 +655,12 @@ func LaunchAgent(windowName string, workDir string, shellCmd string, logPath str
 	if err := writeLaunchLogHeader(launchLog, workDir, shellCmd); err != nil {
 		return "", fmt.Errorf("launch log %s: %w", launchLog, err)
 	}
+	// This launch's output starts where its header ends: the launch watcher
+	// and `dispatch --wait` read the exit-code line from there.
+	var launchLogOffset int64
+	if fi, err := os.Lstat(launchLog); err == nil {
+		launchLogOffset = fi.Size()
+	}
 
 	scriptPath, scriptContent, err := writeLaunchScript(scriptDir, shellCmd, launchLog, launchUnsetEnv(extraEnv))
 	if err != nil {
@@ -707,6 +713,7 @@ func LaunchAgent(windowName string, workDir string, shellCmd string, logPath str
 		windowstate.Revive(windowID)
 		windowstate.Update(windowID, func(ws *windowstate.WindowState) { //nolint:errcheck
 			applyLaunchBootstrap(ws, windowName, agentName, logPath, extraEnv)
+			ws.LaunchLog, ws.LaunchLogOffset = launchLog, launchLogOffset
 		})
 	}
 	done()
@@ -749,6 +756,15 @@ func applyLaunchBootstrap(ws *windowstate.WindowState, windowName, agentName, lo
 	// Leaving it would make the next done push announce an old PR.
 	ws.PRNumber = 0
 	ws.PRURL = ""
+	// A previous launch's outcome and API error are not this agent's. The
+	// session can (rarely) start before this bootstrap lands; its
+	// SessionStart already marked the launch started, so keep that.
+	if ws.SessionID == "" {
+		ws.Launch = windowstate.LaunchPending
+	}
+	ws.LaunchError = ""
+	ws.LaunchLog, ws.LaunchLogOffset = "", 0
+	ws.Error = ""
 }
 
 // buildNewWindowArgs returns the tmux new-window argv (without the trailing

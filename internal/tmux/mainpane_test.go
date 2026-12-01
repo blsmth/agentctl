@@ -73,3 +73,35 @@ func TestApplyLaunchBootstrapClearsPreviousAttention(t *testing.T) {
 		t.Errorf("recycled window kept the previous needs-you state: %+v", ws)
 	}
 }
+
+// A new launch starts pending with no previous launch outcome or API error;
+// a session that already started (its SessionStart beat the bootstrap)
+// keeps "started".
+func TestApplyLaunchBootstrapLaunchState(t *testing.T) {
+	tests := []struct {
+		name string
+		ws   windowstate.WindowState
+		want string
+	}{
+		{
+			name: "recycled failed window",
+			ws: windowstate.WindowState{Launch: windowstate.LaunchFailed, LaunchError: "boom",
+				LaunchLog: "/old.log", LaunchLogOffset: 9, Error: "rate_limit"},
+			want: windowstate.LaunchPending,
+		},
+		{
+			name: "session started first",
+			ws:   windowstate.WindowState{SessionID: "sid", Launch: windowstate.LaunchStarted},
+			want: windowstate.LaunchStarted,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ws := tt.ws
+			applyLaunchBootstrap(&ws, "w", "a", "", nil)
+			if ws.Launch != tt.want || ws.LaunchError != "" || ws.LaunchLog != "" || ws.LaunchLogOffset != 0 || ws.Error != "" {
+				t.Errorf("launch=%q error=%q log=%q offset=%d api=%q", ws.Launch, ws.LaunchError, ws.LaunchLog, ws.LaunchLogOffset, ws.Error)
+			}
+		})
+	}
+}

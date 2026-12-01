@@ -49,6 +49,27 @@ type Meta struct {
 	// ScheduledAt when it fired; both empty for every other launch.
 	ScheduledBy string
 	ScheduledAt time.Time
+
+	// Launch, LaunchError and LaunchLog are the windowstate launch outcome
+	// (windowstate.LaunchPending, ...); APIError is the error type of the
+	// last API failure that ended a turn (windowstate Error).
+	Launch      string
+	LaunchError string
+	LaunchLog   string
+	APIError    string
+}
+
+// LaunchState is the window's launch state: the recorded one, else
+// "started" for a window whose session is linked (records from before the
+// field existed), else "".
+func (m Meta) LaunchState() string {
+	if m.Launch != "" {
+		return m.Launch
+	}
+	if m.SessionID != "" {
+		return windowstate.LaunchStarted
+	}
+	return ""
 }
 
 // ParentTrusted reports whether SpawnedBy actually identifies the window that
@@ -132,6 +153,10 @@ func LoadMeta(g Group) map[string]Meta {
 			CostUSD:           ws.CostUSD,
 			ScheduledBy:       ws.ScheduledBy,
 			ScheduledAt:       ws.ScheduledAt,
+			Launch:            ws.Launch,
+			LaunchError:       ws.LaunchError,
+			LaunchLog:         ws.LaunchLog,
+			APIError:          ws.Error,
 		}
 	}
 	return out

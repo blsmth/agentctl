@@ -258,6 +258,8 @@ func apiVerdict(v fleet.PaneVerdict) string {
 		return "working"
 	case fleet.PaneIdle:
 		return "idle"
+	case fleet.PaneDead:
+		return "dead"
 	}
 	return "unknown"
 }

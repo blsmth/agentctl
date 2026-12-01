@@ -17,6 +17,7 @@ import (
 	ctxstore "github.com/blsmth/agentctl/internal/context"
 	"github.com/blsmth/agentctl/internal/dispatch"
 	"github.com/blsmth/agentctl/internal/dispatchplan"
+	"github.com/blsmth/agentctl/internal/launchwatch"
 	"github.com/blsmth/agentctl/internal/logging"
 	"github.com/blsmth/agentctl/internal/prompttemplate"
 	"github.com/blsmth/agentctl/internal/textutil"
@@ -184,6 +185,8 @@ func RunDispatch(opts DispatchOptions) {
 	//   0 — @agentctl_done = "1" received
 	//   1 — window closed/killed before signaling done
 	//   2 — timeout elapsed
+	//   3 — the launch failed: the agent program exited before its session
+	//       started (launchFailure)
 	const pollInterval = 2 * time.Second
 
 	var deadline <-chan time.Time
@@ -218,10 +221,20 @@ func RunDispatch(opts DispatchOptions) {
 			}
 
 			// Check for done signal.
-			if ws, _ := windowstate.Read(wid); ws.Done {
+			ws, _ := windowstate.Read(wid)
+			if ws.Done {
 				fmt.Printf("\rWaiting for %s (%s, window %s)… %s — done\n",
 					subject, resolvedAgent, linkWindow(wid, wid), formatElapsed(elapsed))
 				cliout.Exit(0)
+			}
+			if errLine, failed := launchFailure(ws); failed {
+				fmt.Printf("\rWaiting for %s (%s, window %s)… %s — launch failed\n",
+					subject, resolvedAgent, linkWindow(wid, wid), formatElapsed(elapsed))
+				fmt.Fprintf(os.Stderr, "Error: launch failed: %s\n", errLine)
+				if ws.LaunchLog != "" {
+					fmt.Fprintf(os.Stderr, "Launch log: %s\n", ws.LaunchLog)
+				}
+				cliout.Exit(3)
 			}
 
 			// Still running — update status line in place.
@@ -229,6 +242,23 @@ func RunDispatch(opts DispatchOptions) {
 				subject, resolvedAgent, linkWindow(wid, wid), formatElapsed(elapsed))
 		}
 	}
+}
+
+// launchFailure reports whether a waited-on window's launch failed, with its
+// error line: the launch watcher's record, else (no watcher, or the program
+// exited after the watcher's deadline) the launch log's exit-code line read
+// directly. A window whose session started never counts.
+func launchFailure(ws windowstate.WindowState) (string, bool) {
+	if ws.SessionID != "" {
+		return "", false
+	}
+	if ws.Launch == windowstate.LaunchFailed {
+		return ws.LaunchError, true
+	}
+	if o, ok := launchwatch.ReadOutcome(ws.LaunchLog, ws.LaunchLogOffset); ok && o.Failed() {
+		return o.ErrorLine, true
+	}
+	return "", false
 }
 
 // dispatchUsage is the dispatch command's one-line usage.

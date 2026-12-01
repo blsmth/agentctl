@@ -187,3 +187,22 @@ func TestClassifyPaneForHarness(t *testing.T) {
 		t.Errorf("pi pane = %v, want unknown (no reader for pi)", got)
 	}
 }
+
+// The launch script's failure screen reads as dead for every harness, and
+// disagrees with any recorded state.
+func TestClassifyPaneDead(t *testing.T) {
+	screen := "Error: --agent 'go-engineer' not found\nLaunch failed with exit code 1. Check /l.log for details.\nPress Enter to close...\n"
+	for _, h := range []string{"", "pi"} {
+		if got := ClassifyPaneFor(h, screen); got != PaneDead {
+			t.Errorf("harness %q: verdict = %v, want dead", h, got)
+		}
+	}
+	if got := ClassifyPane(screen); got != PaneDead || got.String() != "dead" {
+		t.Errorf("ClassifyPane = %v", got)
+	}
+	for _, recorded := range []string{"", "idle", "working", "blocked"} {
+		if PaneDead.AgreesWith(recorded) {
+			t.Errorf("dead agrees with %q", recorded)
+		}
+	}
+}

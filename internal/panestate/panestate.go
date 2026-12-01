@@ -24,6 +24,11 @@ const (
 	Busy
 	// Idle means the agent finished its turn and is sitting at a prompt.
 	Idle
+	// Dead means the agent program is gone: the launch script's
+	// "Launch failed with exit code N" screen (LaunchFailed). Classify never
+	// returns it; fleet.ClassifyPaneFor checks for it first, for every
+	// harness.
+	Dead
 )
 
 // String returns a lowercase, stable name suitable for JSON and table output.
@@ -35,6 +40,8 @@ func (v Verdict) String() string {
 		return "busy"
 	case Idle:
 		return "idle"
+	case Dead:
+		return "dead"
 	}
 	return "unknown"
 }

@@ -41,6 +41,37 @@ import (
 // session (SessionStart, or UserPromptSubmit setting working).
 const PendingTrust = "trust"
 
+// Launch states (WindowState.Launch): how far the agent program got.
+const (
+	// LaunchPending: tmux.LaunchAgent created the window and no session has
+	// started yet. A slow start stays pending; it is never turned into
+	// failed without an explicit failure signal.
+	LaunchPending = "pending"
+	// LaunchStarted: SessionStart ran.
+	LaunchStarted = "started"
+	// LaunchTrustPrompt: the launch watcher saw the folder-trust dialog.
+	LaunchTrustPrompt = "trust-prompt"
+	// LaunchFailed: the agent program exited non-zero before its session
+	// started (the launch script's exit-code line, or its "Launch failed"
+	// screen). LaunchError holds the first error line.
+	LaunchFailed = "failed"
+)
+
+// MarkSessionStarted records that the window's session started: Launch
+// becomes LaunchStarted, and a launch failure recorded before (a retry in
+// the same window, or a false read) is cleared with the "errors" attention
+// it raised. It reports whether a launch-failure attention was cleared.
+func MarkSessionStarted(w *WindowState) bool {
+	wasFailed := w.Launch == LaunchFailed
+	w.Launch = LaunchStarted
+	w.LaunchError = ""
+	if wasFailed && w.Attention != nil && w.Attention.Reason == AttentionErrors {
+		ClearAttention(w)
+		return true
+	}
+	return false
+}
+
 // WindowState is the per-window authoritative state written by hooks and read
 // by the monitor. It replaces tmux window options as the IPC mechanism.
 type WindowState struct {
@@ -108,11 +139,27 @@ type WindowState struct {
 	// dispatch time (internal/dispatch.Launch); nothing else writes them.
 	// This is what lets `agentctl cleanup` map a finished window back to the
 	// worktree it left behind.
-	Branch      string    `json:"branch,omitempty"`
-	WorktreeDir string    `json:"worktree_dir,omitempty"`
-	Error       string    `json:"error,omitempty"`
-	LastError   string    `json:"last_error,omitempty"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	Branch      string `json:"branch,omitempty"`
+	WorktreeDir string `json:"worktree_dir,omitempty"`
+	// Error is the error type of the last API failure that ended a turn
+	// (StopFailure: "rate_limit", "server_error", ...). LastError is the
+	// last failed tool call ("Bash: exit 1").
+	Error     string    `json:"error,omitempty"`
+	LastError string    `json:"last_error,omitempty"`
+	UpdatedAt time.Time `json:"updated_at"`
+
+	// Launch is how far the agent program got (LaunchPending,
+	// LaunchStarted, LaunchTrustPrompt, LaunchFailed); empty on records from
+	// before it existed. LaunchError is the first error line of a failed
+	// launch. LaunchLog is the launch diagnostics log and LaunchLogOffset
+	// its size when this launch's header had been written, so this launch's
+	// output is everything after it (the log accumulates every launch of the
+	// window name). Written by tmux.LaunchAgent, the launch watcher and
+	// SessionStart.
+	Launch          string `json:"launch,omitempty"`
+	LaunchError     string `json:"launch_error,omitempty"`
+	LaunchLog       string `json:"launch_log,omitempty"`
+	LaunchLogOffset int64  `json:"launch_log_offset,omitempty"`
 
 	// SpawnedBy and SpawnedBySession record the dispatcher's reply-to address:
 	// the tmux window ID and session UUID of the process that dispatched this

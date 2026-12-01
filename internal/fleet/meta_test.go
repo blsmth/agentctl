@@ -131,7 +131,8 @@ func TestLoadMeta(t *testing.T) {
 		"mode": "adhoc", "spawned_by": "@9", "spawned_by_session": "uuid-9",
 		"branch": "agent/go-engineer/adhoc-1", "ticket": "42",
 	})
-	write("@11.json", map[string]any{"mode": "bare", "spawned_by": "@10"})
+	write("@11.json", map[string]any{"mode": "bare", "spawned_by": "@10",
+		"launch": "failed", "launch_error": "boom", "launch_log": "/l.log", "error": "rate_limit"})
 	// Non-.json siblings and corrupt records must be skipped, not fatal:
 	// the windows dir also holds .lock files written by the flock helper.
 	write("@12.json", nil)
@@ -152,6 +153,9 @@ func TestLoadMeta(t *testing.T) {
 	}
 	if m := got["@11"]; m.Parent() != "" {
 		t.Errorf("@11 (bare) leaked parent %q", m.Parent())
+	}
+	if m := got["@11"]; m.Launch != "failed" || m.LaunchError != "boom" || m.LaunchLog != "/l.log" || m.APIError != "rate_limit" {
+		t.Errorf("@11 launch fields = %+v", m)
 	}
 	if _, ok := got["@10.json"]; ok {
 		t.Error("lock file was parsed as a window record")
