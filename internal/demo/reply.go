@@ -4,12 +4,16 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"os"
 	"os/exec"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/blsmth/agentctl/internal/windowstate"
+	"github.com/blsmth/agentctl/internal/winname"
 )
 
 // ReplyEntry is one step of a window's scripted turn: a say or a tool call
@@ -139,6 +143,9 @@ type turnHooks interface {
 	Validate(payload map[string]any) (bool, string)
 	// Run runs a Bash command and returns its combined output.
 	Run(cmdline string) (string, error)
+	// Record updates the pane's own windowstate record, as agentctl's title
+	// pipeline and PR detection would (worker scripts only).
+	Record(fn func(*windowstate.WindowState))
 }
 
 // execHooks runs the real agentctl from the window's work dir.
@@ -198,12 +205,31 @@ func (h execHooks) Run(cmdline string) (string, error) {
 	return string(out), err
 }
 
-// turnState is a scripted turn in progress or finished.
+// Record resolves the pane's window from TMUX_PANE and updates its record.
+// The process must have run paths.Init and windowstate.Init.
+func (h execHooks) Record(fn func(*windowstate.WindowState)) {
+	pane := os.Getenv("TMUX_PANE")
+	if pane == "" {
+		return
+	}
+	out, err := exec.Command("tmux", "display-message", "-p", "-t", pane, "#{window_id}").Output()
+	id := strings.TrimSpace(string(out))
+	if err != nil || id == "" {
+		return
+	}
+	_ = winname.Update(id, fn)
+}
+
+// turnState is the pane's conversation since its first scripted turn:
+// every turn's prompt (or incoming notice) and entries, and how the latest
+// turn stands.
 type turnState struct {
-	start   time.Time
-	entries []Entry // the prompt, then what the reply has drawn so far
-	done    bool
+	start   time.Time // when the latest turn started
+	entries []Entry   // prompts, notices and what the turns drew, in order
+	done    bool      // the latest turn finished
+	blocked bool      // the latest turn stopped at a permission dialog
 	took    time.Duration
+	logged  int // entries already appended to the JSONL transcript
 }
 
 // hookPayload is the common part of every hook payload of the pane.
@@ -222,8 +248,8 @@ func (p *pane) hookPayload(event string) map[string]any {
 }
 
 // key handles one byte of input: printable text echoes into the input box,
-// Backspace deletes, Enter submits (when the window has a reply), and
-// escape sequences (arrows) are swallowed.
+// Backspace deletes, Enter submits (when the next turn waits for a prompt),
+// and escape sequences (arrows) are swallowed.
 func (p *pane) key(b byte) {
 	p.mu.Lock()
 	switch {
@@ -252,14 +278,17 @@ func (p *pane) key(b byte) {
 		return
 	case b == '\r' || b == '\n':
 		prompt := strings.TrimSpace(string(p.input))
-		if prompt == "" || p.turn != nil || len(p.spec.Window.Reply) == 0 {
+		turns := p.spec.Window.Reply.Turns
+		if prompt == "" || p.next >= len(turns) || !turns[p.next].Trigger.IsPrompt() {
 			p.mu.Unlock()
 			return
 		}
+		i := p.next
+		p.next++
 		p.input, p.partial = nil, nil
-		p.turn = &turnState{start: p.now(), entries: []Entry{{User: prompt}}}
+		p.beginTurnLocked(Entry{User: prompt})
 		p.mu.Unlock()
-		p.start(func() { p.play(prompt) })
+		p.start(func() { p.playFrom(i, prompt) })
 		return
 	case b == 0x7f || b == 0x08:
 		if len(p.partial) > 0 {
@@ -284,32 +313,117 @@ func (p *pane) key(b byte) {
 	p.draw()
 }
 
-// play runs the turn the way Claude Code does: UserPromptSubmit, then each
-// entry after its pause with PreToolUse/PostToolUse around tool calls, then
-// Stop. Bash `agentctl dispatch` calls go through hook-validate-bash and
-// really run; the result line is their first line of output.
-func (p *pane) play(prompt string) {
+// beginTurnLocked starts a turn whose first lines are first (the prompt or
+// the incoming notices); p.mu must be held.
+func (p *pane) beginTurnLocked(first ...Entry) {
+	if p.turn == nil {
+		p.turn = &turnState{}
+	}
+	p.turn.start = p.now()
+	p.turn.entries = append(p.turn.entries, first...)
+	p.turn.done, p.turn.blocked, p.turn.took = false, false, 0
+}
+
+// playFrom plays turn i (already begun with its prompt), then every
+// following turn triggered by workers ending: each waits for its workers'
+// ended records, draws one notice line per worker and plays. It returns at
+// the end of the script or at a turn that waits for a typed prompt.
+func (p *pane) playFrom(i int, prompt string) {
+	turns := p.spec.Window.Reply.Turns
+	p.submit(prompt)
+	p.playEntries(turns[i].Entries)
+	p.finishTurn()
+	for {
+		p.mu.Lock()
+		j := p.next
+		p.mu.Unlock()
+		if j >= len(turns) || turns[j].Trigger.IsPrompt() {
+			return
+		}
+		ended := p.waitEnded(turns[j].Trigger.After)
+		notices := make([]Entry, 0, len(ended))
+		texts := make([]string, 0, len(ended))
+		for _, e := range ended {
+			notices = append(notices, Entry{Notice: e.notice()})
+			texts = append(texts, e.notice())
+		}
+		p.mu.Lock()
+		p.next = j + 1
+		p.beginTurnLocked(notices...)
+		p.mu.Unlock()
+		p.submit(strings.Join(texts, "\n"))
+		p.playEntries(turns[j].Entries)
+		p.finishTurn()
+	}
+}
+
+// endedPoll is how often a waiting turn checks for its workers' records.
+const endedPoll = 250 * time.Millisecond
+
+// waitEnded blocks until every worker script in keys has ended and returns
+// their records in order. The pane process lives until tmux kills it, so a
+// worker that never ends only leaves this turn waiting.
+func (p *pane) waitEnded(keys []string) []workerEnded {
+	for {
+		if ended, ok := readEnded(p.spec.Storyboard, keys); ok {
+			return ended
+		}
+		p.sleep(endedPoll)
+	}
+}
+
+// submit fires UserPromptSubmit for the turn that has just begun.
+func (p *pane) submit(prompt string) {
 	pay := p.hookPayload("UserPromptSubmit")
 	pay["prompt"] = prompt
 	p.draw()
+	p.persist()
 	p.hooks.Fire("hook-user-prompt", pay)
-	for i, e := range p.spec.Window.Reply {
+}
+
+// playEntries draws each entry after its pause, with PreToolUse/PostToolUse
+// around tool calls. Bash `agentctl dispatch` calls go through
+// hook-validate-bash and really run; the result line is their first line of
+// output.
+func (p *pane) playEntries(entries []ReplyEntry) {
+	for i, e := range entries {
 		p.sleep(e.delay(i))
 		if e.Tool == "" {
 			p.appendEntry(e.Entry)
 			continue
 		}
-		p.playTool(i, e.Entry)
+		p.playTool(e.Entry)
 	}
+}
+
+// finishTurn ends the turn as Claude Code does: Stop fires while the
+// spinner is still up, then the footer replaces it, so the hub (which polls
+// the window's record) is never a whole hook run behind the pane.
+func (p *pane) finishTurn() {
 	p.sleep(finishDelay)
 	p.mu.Lock()
-	p.turn.done = true
-	p.turn.took = p.now().Sub(p.turn.start)
+	took := p.now().Sub(p.turn.start)
+	last := lastText(p.turn.entries)
 	p.mu.Unlock()
-	p.draw()
 	stop := p.hookPayload("Stop")
 	stop["stop_hook_active"] = false
+	stop["last_assistant_message"] = last
 	p.hooks.Fire("hook-check-done", stop)
+	p.mu.Lock()
+	p.turn.done, p.turn.took = true, took
+	p.mu.Unlock()
+	p.draw()
+	p.persist()
+}
+
+// lastText is the last assistant text of entries.
+func lastText(es []Entry) string {
+	for i := len(es) - 1; i >= 0; i-- {
+		if es[i].Say != "" {
+			return es[i].Say
+		}
+	}
+	return ""
 }
 
 func (p *pane) appendEntry(e Entry) int {
@@ -318,15 +432,16 @@ func (p *pane) appendEntry(e Entry) int {
 	n := len(p.turn.entries) - 1
 	p.mu.Unlock()
 	p.draw()
+	p.persist()
 	return n
 }
 
-func (p *pane) playTool(i int, e Entry) {
+func (p *pane) playTool(e Entry) {
 	shown := e
 	shown.Running, shown.Result, shown.Error = true, "", false
 	idx := p.appendEntry(shown)
 
-	id := fmt.Sprintf("toolu_demo_reply%02d", i)
+	id := fmt.Sprintf("toolu_demo_reply%02d", idx)
 	pre := p.hookPayload("PreToolUse")
 	pre["tool_name"], pre["tool_input"], pre["tool_use_id"] = e.Tool, nonNil(e.Input), id
 	p.hooks.Fire("hook-pre-tool", pre)
@@ -345,6 +460,7 @@ func (p *pane) playTool(i int, e Entry) {
 	p.turn.entries[idx] = shown
 	p.mu.Unlock()
 	p.draw()
+	p.persist()
 	if denied {
 		return // a PreToolUse deny means the tool never ran
 	}
@@ -357,6 +473,49 @@ func (p *pane) playTool(i int, e Entry) {
 		sub = "hook-post-tool-failure"
 	}
 	p.hooks.Fire(sub, post)
+}
+
+// persist appends the turn entries that are final (not running) and not yet
+// written to the session's JSONL transcript, as Claude Code appends to its
+// log, so the hub's recap, HUD and cost read the turns. Append-only: a
+// reader tailing the file never sees a line change.
+func (p *pane) persist() {
+	if p.appendLog == nil || p.spec.LogPath == "" || len(p.spec.SessionID) < 8 {
+		return
+	}
+	p.mu.Lock()
+	if p.turn == nil {
+		p.mu.Unlock()
+		return
+	}
+	from := p.turn.logged
+	to := from
+	for to < len(p.turn.entries) && !p.turn.entries[to].Running {
+		to++
+	}
+	fresh := append([]Entry(nil), p.turn.entries[from:to]...)
+	p.turn.logged = to
+	p.mu.Unlock()
+	if len(fresh) == 0 {
+		return
+	}
+	data, err := (&Transcript{Entries: fresh}).JSONL(p.logMeta(len(p.spec.Transcript.Entries) + from))
+	if err == nil {
+		p.appendLog(p.spec.LogPath, data)
+	}
+}
+
+// logMeta is the JSONL metadata of lines appended now; seq offsets their
+// IDs past the lines already written.
+func (p *pane) logMeta(seq int) TranscriptMeta {
+	model := p.spec.Window.Model
+	if model == "" {
+		model = "claude-opus-5-5"
+	}
+	return TranscriptMeta{
+		SessionID: p.spec.SessionID, Cwd: p.spec.WorkDir, Branch: p.spec.Branch,
+		Model: model, Project: p.spec.Project, End: p.now(), Seq: seq, Appended: true,
+	}
 }
 
 // resultLine is the line a dispatch's result shows: its "Dispatched ..."

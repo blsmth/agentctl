@@ -5,23 +5,31 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/blsmth/agentctl/internal/claude"
+	"github.com/blsmth/agentctl/internal/paths"
+	"github.com/blsmth/agentctl/internal/windowstate"
 )
 
 // claudeShim is the demo's `claude` on PATH: it hands every argument to the
 // seed binary's hidden claude-stub subcommand, so a window launched from the
 // hub (or by dispatch) shows a live Claude Code start screen and never runs,
-// or reaches, the real claude.
-func claudeShim(self string) string {
-	return fmt.Sprintf("#!/bin/sh\nexec '%s' claude-stub \"$@\"\n", strings.ReplaceAll(self, "'", `'\''`))
+// or reaches, the real claude. It points the stub at the storyboard dir,
+// where the scene's worker scripts are.
+func claudeShim(self, storyboard string) string {
+	q := func(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
+	return fmt.Sprintf("#!/bin/sh\n%s=%s exec %s claude-stub \"$@\"\n", storyboardEnv, q(storyboard), q(self))
 }
 
 // stubArgs is what the stub reads from claude's command line.
 type stubArgs struct {
 	mode      string // bare, or auto for any --permission-mode but default
 	sessionID string // --session-id
+	agent     string // --agent
 	prompt    string // the positional prompt a worker dispatch passes
 }
 
@@ -60,15 +68,27 @@ func parseStubArgs(args []string) stubArgs {
 			}
 		case "--session-id":
 			a.sessionID = val
+		case "--agent":
+			a.agent = val
 		}
 	}
 	return a
 }
 
 // stubPrompt is the prompt as the stub's transcript shows it: its first
-// paragraph, at most 240 characters (a dispatch prompt runs on for pages).
+// paragraph that is not a markdown heading or agentctl's launch-facts line
+// (a dispatch's first message opens with "## Task"), at most 240 characters
+// (a dispatch prompt runs on for pages).
 func stubPrompt(prompt string) string {
-	p, _, _ := strings.Cut(strings.TrimSpace(prompt), "\n\n")
+	var p string
+	for _, para := range strings.Split(strings.TrimSpace(prompt), "\n\n") {
+		para = strings.TrimSpace(para)
+		if para == "" || strings.HasPrefix(para, "#") || strings.HasPrefix(para, "[agentctl launch facts") {
+			continue
+		}
+		p = para
+		break
+	}
 	p = strings.Join(strings.Fields(p), " ")
 	if r := []rune(p); len(r) > 240 {
 		p = string(r[:239]) + "…"
@@ -79,10 +99,12 @@ func stubPrompt(prompt string) string {
 // RunClaudeStub draws a fresh Claude Code start screen (banner, empty
 // prompt, footer) for the current directory and blocks until killed. It
 // fires the SessionStart hook so the window's row is idle rather than
-// unknown. Started with a prompt (a worker dispatch) it also shows the
-// prompt, fires UserPromptSubmit and stays working, its spinner counting
-// up, so the row shows ●. It makes no network call and starts no program
-// but agentctl's hooks.
+// unknown. Started with a prompt (a worker dispatch) it shows the prompt and
+// fires UserPromptSubmit; then, when a scene worker script matches the
+// dispatch (agent, prompt, project), it plays the script and ends in the
+// script's end state, else it stays working, its spinner counting up, under
+// a short title cut from the prompt. It makes no network call and starts no
+// program but agentctl's hooks and tmux.
 func RunClaudeStub(args []string, agentctl string) error {
 	a := parseStubArgs(args)
 	cwd, err := os.Getwd()
@@ -93,7 +115,27 @@ func RunClaudeStub(args []string, agentctl string) error {
 	if sid == "" {
 		sid = SessionID("stub/" + cwd + "/" + os.Getenv("TMUX_PANE"))
 	}
-	spec := PaneSpec{Window: Window{Mode: a.mode, State: "idle"}, WorkDir: cwd, SessionID: sid, Agentctl: agentctl}
+	home, _ := os.UserHomeDir()
+	launch := workerLaunch{agent: a.agent, project: projectOf(home, cwd), prompt: a.prompt}
+	sb := os.Getenv(storyboardEnv)
+	scripts, err := readWorkers(sb)
+	if err != nil {
+		return err
+	}
+	script, scripted := matchWorker(scripts, launch)
+	scripted = scripted && stubPrompt(a.prompt) != ""
+	w := Window{Mode: a.mode, State: "idle", Model: "claude-opus-5-5"}
+	if scripted {
+		w.Model, w.Permission = script.Model, script.Permission
+	}
+	spec := PaneSpec{Window: w, WorkDir: cwd, SessionID: sid, Agentctl: agentctl,
+		Project: launch.project, Storyboard: sb, LogPath: stubLogPath(cwd, sid)}
+	if agentctl != "" {
+		// The worker's own record (title, PR) is written like the hooks
+		// write it: through the runtime dir dispatch pinned in the env.
+		paths.Init(cwd)
+		windowstate.Init()
+	}
 	p := newPane(spec)
 	restore := quietTerminal(int(os.Stdin.Fd()))
 	defer restore()
@@ -103,8 +145,12 @@ func RunClaudeStub(args []string, agentctl string) error {
 		fireSessionStart(agentctl, spec)
 	}
 	if prompt := stubPrompt(a.prompt); prompt != "" {
-		p.sleep(700 * time.Millisecond)
-		p.startWorking(prompt)
+		p.sleep(workerStartPause)
+		if scripted {
+			go p.playWorker(script, a.prompt)
+		} else {
+			p.startWorking(prompt)
+		}
 	}
 	winch := make(chan os.Signal, 1)
 	signal.Notify(winch, syscall.SIGWINCH)
@@ -123,19 +169,40 @@ func RunClaudeStub(args []string, agentctl string) error {
 	}
 }
 
-// startWorking shows prompt as submitted and fires UserPromptSubmit; the
-// turn never finishes.
+// stubLogPath is where Claude Code would write the session's transcript:
+// under CLAUDE_CONFIG_DIR (the demo account), else ~/.claude.
+func stubLogPath(cwd, sid string) string {
+	dir := os.Getenv("CLAUDE_CONFIG_DIR")
+	if dir == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return ""
+		}
+		dir = filepath.Join(home, ".claude")
+	}
+	return claude.LogPathIn(dir, cwd, sid)
+}
+
+// startWorking shows prompt as submitted, fires UserPromptSubmit and gives
+// the window a short title cut from the prompt (titles are off in the demo,
+// and the raw dispatch prompt makes a poor hub row); the turn never
+// finishes.
 func (p *pane) startWorking(prompt string) {
 	p.mu.Lock()
-	p.turn = &turnState{start: p.now(), entries: []Entry{{User: prompt}}}
+	p.beginTurnLocked(Entry{User: prompt})
 	p.mu.Unlock()
 	p.draw()
 	if p.spec.Agentctl == "" {
 		return
 	}
-	pay := p.hookPayload("UserPromptSubmit")
-	pay["prompt"] = prompt
-	p.hooks.Fire("hook-user-prompt", pay)
+	p.submit(prompt)
+	if title := fallbackTitle(prompt); title != "" {
+		p.hooks.Record(func(ws *windowstate.WindowState) {
+			if ws.ShortTitle.Title == "" {
+				ws.ShortTitle = windowstate.ShortTitle{Title: title, At: p.now(), Final: true}
+			}
+		})
+	}
 }
 
 // fireSessionStart feeds the real SessionStart hook, as Claude Code does.

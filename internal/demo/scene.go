@@ -40,7 +40,10 @@ type Scene struct {
 	// Schedules are `agentctl cron` jobs written to schedules.json, with
 	// their run history, for the hub's Schedules section.
 	Schedules []Schedule `yaml:"schedules"`
-	Steps     []Step     `yaml:"steps"`
+	// Workers are scripts that dispatched workers play out (see
+	// storyboard.go): matched by agent, they finish instead of spinning.
+	Workers []WorkerScript `yaml:"workers"`
+	Steps   []Step         `yaml:"steps"`
 	// Phone, when set, drives the phone web app over the same fleet.
 	Phone *Phone `yaml:"phone"`
 	// Output is "png" (default: one file per screenshot step) or "gif" (the
@@ -155,10 +158,12 @@ type Window struct {
 	// command when Enter is pressed in it, which opens agentctl's dispatch
 	// approval popup the way Claude Code's PreToolUse hook would.
 	Approval string `yaml:"approval"`
-	// Reply is a scripted turn: the pane echoes what is typed into its
-	// input box, and Enter submits it and plays these entries with the real
-	// hooks firing (an `agentctl dispatch` Bash call really runs).
-	Reply []ReplyEntry `yaml:"reply"`
+	// Reply is the window's scripted turns: the pane echoes what is typed
+	// into its input box, and Enter submits it and plays the first turn's
+	// entries with the real hooks firing (an `agentctl dispatch` Bash call
+	// really runs). Later turns start on the next Enter or when the worker
+	// scripts their trigger names end.
+	Reply Reply `yaml:"reply"`
 	// ScheduledBy names the scene schedule that launched the window (it
 	// then shows ⏲ <job> and counts as that job's running window).
 	ScheduledBy string `yaml:"scheduled_by"`
@@ -327,6 +332,7 @@ func (s *Scene) applyDefaults() {
 	if s.Phone != nil {
 		s.Phone.applyDefaults()
 	}
+	s.applyWorkerDefaults()
 	for i := range s.Projects {
 		if s.Projects[i].Branch == "" {
 			s.Projects[i].Branch = "main"
@@ -536,14 +542,14 @@ func (s *Scene) Validate() error {
 				add("%s.transcript: %v", f, err)
 			}
 		}
-		if len(w.Reply) > 0 {
+		if !w.Reply.IsZero() {
 			if w.State != "idle" {
 				add("%s.reply: only valid with state idle (the prompt is typed into an idle pane)", f)
 			}
 			if w.Approval != "" {
 				add("%s.reply: approval and reply both use Enter; set one", f)
 			}
-			if err := validateReply(w.Reply); err != nil {
+			if err := w.Reply.validateTurns(); err != nil {
 				add("%s.reply: %v", f, err)
 			}
 		}
@@ -597,6 +603,7 @@ func (s *Scene) Validate() error {
 		}
 	}
 	errs = append(errs, s.validateSchedules(projects)...)
+	errs = append(errs, s.validateWorkers(projects)...)
 	return errors.Join(errs...)
 }
 
@@ -752,8 +759,15 @@ func (s *Scene) Agents() []string {
 		}
 	}
 	for _, w := range s.Windows {
-		for _, a := range replyAgents(w.Reply) {
+		for _, a := range replyAgents(w.Reply.entries()) {
 			if !slices.Contains(out, a) {
+				out = append(out, a)
+			}
+		}
+	}
+	for _, w := range s.Workers {
+		for _, a := range append([]string{w.Agent}, replyAgents(w.Entries)...) {
+			if a != "" && !slices.Contains(out, a) {
 				out = append(out, a)
 			}
 		}

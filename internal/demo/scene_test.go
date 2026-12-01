@@ -176,7 +176,8 @@ func TestReplySceneAgents(t *testing.T) {
 		t.Errorf("Agents() = %q, want the reply's dispatch agent too", got)
 	}
 	w, _ := s.Window("orch")
-	if len(w.Reply) != 2 || w.Reply[1].Tool != "Bash" || w.Reply[1].delay(1) != 500*time.Millisecond || w.Reply[0].delay(0) != firstDelay {
+	r := w.Reply.entries()
+	if len(w.Reply.Turns) != 1 || len(r) != 2 || r[1].Tool != "Bash" || r[1].delay(1) != 500*time.Millisecond || r[0].delay(0) != firstDelay {
 		t.Errorf("reply = %+v", w.Reply)
 	}
 }

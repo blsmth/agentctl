@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/blsmth/agentctl/internal/windowstate"
 )
 
 // fakeHooks records every hook and Bash call of a turn, in order.
@@ -21,6 +23,7 @@ type fakeHooks struct {
 	deny     string // non-empty: Validate denies with this reason
 	runOut   string
 	runErr   error
+	records  []windowstate.WindowState // what each Record call left on an empty record
 }
 
 func (f *fakeHooks) Fire(cmd string, payload map[string]any) {
@@ -32,6 +35,14 @@ func (f *fakeHooks) Validate(payload map[string]any) (bool, string) {
 	f.calls = append(f.calls, "hook-validate-bash")
 	f.payloads = append(f.payloads, payload)
 	return f.deny == "", f.deny
+}
+
+func (f *fakeHooks) Record(fn func(*windowstate.WindowState)) {
+	f.calls = append(f.calls, "record")
+	var ws windowstate.WindowState
+	fn(&ws)
+	f.payloads = append(f.payloads, nil)
+	f.records = append(f.records, ws)
 }
 
 func (f *fakeHooks) Run(cmdline string) (string, error) {
@@ -86,12 +97,12 @@ func lastScreen(out *bytes.Buffer) string {
 }
 
 func replyWindow() Window {
-	return Window{Mode: "bare", State: "idle", Reply: []ReplyEntry{
+	return Window{Mode: "bare", State: "idle", Reply: Reply{Turns: []Turn{{Entries: []ReplyEntry{
 		{Entry: Entry{Say: "Splitting this in two."}},
 		{Entry: Entry{Tool: "Bash", Input: map[string]any{"command": `agentctl dispatch --agent go-engineer --prompt "Add a limiter"`}}},
 		{Entry: Entry{Tool: "Read", Input: map[string]any{"file_path": "router.go"}, Result: "Read 40 lines"}, Delay: "2s"},
 		{Entry: Entry{Say: "Both are running."}},
-	}}
+	}}}}}
 }
 
 func TestPaneTyping(t *testing.T) {
@@ -236,8 +247,11 @@ func TestStartWorking(t *testing.T) {
 	p.startWorking("Add a limiter")
 	c.sleep(65 * time.Second)
 	p.draw()
-	if !reflect.DeepEqual(h.calls, []string{"hook-user-prompt"}) || h.payloads[0]["prompt"] != "Add a limiter" {
+	if !reflect.DeepEqual(h.calls, []string{"hook-user-prompt", "record"}) || h.payloads[0]["prompt"] != "Add a limiter" {
 		t.Errorf("calls = %q %v", h.calls, h.payloads)
+	}
+	if got := h.records[0].ShortTitle; got.Title != "Add a Limiter" || !got.Final {
+		t.Errorf("fallback title = %+v", got)
 	}
 	if !p.playing() {
 		t.Error("a stub turn finished")
@@ -256,8 +270,8 @@ func TestParseStubArgs(t *testing.T) {
 		args []string
 		want stubArgs
 	}{
-		{"hub launch", []string{"--agent", "go", "-n", "go-acme-1", "--session-id", "S", "--settings", "/s.json"}, stubArgs{mode: "bare", sessionID: "S"}},
-		{"worker dispatch", []string{"--agent", "go", "--session-id", "S", "--permission-mode", "auto", "--append-system-prompt-file", "/p", "Do the thing"}, stubArgs{mode: "auto", sessionID: "S", prompt: "Do the thing"}},
+		{"hub launch", []string{"--agent", "go", "-n", "go-acme-1", "--session-id", "S", "--settings", "/s.json"}, stubArgs{mode: "bare", sessionID: "S", agent: "go"}},
+		{"worker dispatch", []string{"--agent", "go", "--session-id", "S", "--permission-mode", "auto", "--append-system-prompt-file", "/p", "Do the thing"}, stubArgs{mode: "auto", sessionID: "S", agent: "go", prompt: "Do the thing"}},
 		{"default mode", []string{"--permission-mode", "default"}, stubArgs{mode: "bare"}},
 		{"bool flag before prompt", []string{"--fork-session", "hello"}, stubArgs{mode: "bare", prompt: "hello"}},
 		{"double dash", []string{"--model", "opus", "--", "-starts with dash"}, stubArgs{mode: "bare", prompt: "-starts with dash"}},

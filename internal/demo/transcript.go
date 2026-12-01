@@ -27,6 +27,9 @@ type Transcript struct {
 type Entry struct {
 	User string `yaml:"user"`
 	Say  string `yaml:"say"`
+	// Notice is a message from another session that started a turn (a
+	// worker's end, drawn as one line); never set from YAML.
+	Notice string `yaml:"-" json:"notice,omitempty"`
 
 	Tool    string         `yaml:"tool"`
 	Input   map[string]any `yaml:"input"`
@@ -155,30 +158,43 @@ type TranscriptMeta struct {
 	Model     string
 	Project   string // for the pr-link URL
 	End       time.Time
+	// Seq offsets line and message IDs past lines already in the file.
+	Seq int
+	// Appended stamps every line at End (lines added to a live log)
+	// instead of spacing them out before it.
+	Appended bool
 }
 
 // JSONL renders t as Claude Code transcript lines, the last one at m.End.
 func (t *Transcript) JSONL(m TranscriptMeta) ([]byte, error) {
 	var lines []any
 	step := 20 * time.Second
+	if m.Appended {
+		step = 0
+	}
 	ts := m.End.Add(-time.Duration(len(t.Entries)+1) * step)
 	base := func(typ string) map[string]any {
 		ts = ts.Add(step)
+		seed := fmt.Sprintf("%s-%d", m.SessionID, len(lines))
+		if m.Seq > 0 {
+			seed = fmt.Sprintf("%s-s%d-%d", m.SessionID, m.Seq, len(lines))
+		}
 		return map[string]any{
 			"type": typ, "sessionId": m.SessionID, "cwd": m.Cwd, "gitBranch": m.Branch,
-			"version": "2.4.1", "uuid": SessionID(fmt.Sprintf("%s-%d", m.SessionID, len(lines))),
+			"version": "2.4.1", "uuid": SessionID(seed),
 			"timestamp": ts.UTC().Format(time.RFC3339Nano), "userType": "external",
 		}
 	}
 	if t.Title != "" {
 		lines = append(lines, map[string]any{"type": "ai-title", "aiTitle": t.Title, "sessionId": m.SessionID})
 	}
-	ctx := 18000
-	for i, e := range t.Entries {
+	ctx := 18000 + 2000*m.Seq
+	for j, e := range t.Entries {
+		i := m.Seq + j
 		switch {
-		case e.User != "":
+		case e.User != "" || e.Notice != "":
 			r := base("user")
-			r["message"] = map[string]any{"role": "user", "content": e.User}
+			r["message"] = map[string]any{"role": "user", "content": e.User + e.Notice}
 			lines = append(lines, r)
 		case e.Say != "":
 			ctx += 900 + 37*len(e.Say)
