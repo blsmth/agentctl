@@ -39,6 +39,20 @@ type SweepFacts struct {
 
 	Activity string // last activity line, for "waiting for input"
 
+	// Attention is the record's raised "needs you" reason (windowstate
+	// Attention.Reason: question, errors, message, approval, timeout), ""
+	// when none; AttentionDetail is its detail. A window with one is never
+	// closed.
+	Attention       string
+	AttentionDetail string
+
+	// LastMsgAsk is set by the caller's last-message check of a bare close
+	// candidate: a short summary of what the final assistant message asks the
+	// human. LastMsgErr is why the check could not run ("transcript
+	// unreadable", "LLM timed out"); the window is then kept.
+	LastMsgAsk string
+	LastMsgErr string
+
 	// TurnCount is windowstate.TurnCount: completed turns, bumped by the
 	// Stop hook. A bare window with zero was never used, so IncludeBare does
 	// not treat it as finished.
@@ -121,6 +135,10 @@ func ClassifyWindow(f SweepFacts) SweepVerdict {
 		return SweepVerdict{Kind: SweepAction, Reason: "blocked", Action: action}
 	}
 
+	if f.Attention != "" {
+		return SweepVerdict{Kind: SweepAction, Reason: "idle", Action: attentionAction(f.Attention, f.AttentionDetail)}
+	}
+
 	if f.Mode == "bare" {
 		return classifyBare(f)
 	}
@@ -153,7 +171,35 @@ func classifyBare(f SweepFacts) SweepVerdict {
 	case f.LiveChildren > 0:
 		return SweepVerdict{Kind: SweepAction, Reason: "idle", Action: fmt.Sprintf("%d live child session(s)", f.LiveChildren)}
 	}
+	switch {
+	case f.LastMsgAsk != "":
+		return SweepVerdict{Kind: SweepAction, Reason: "idle", Action: "asked: " + f.LastMsgAsk}
+	case f.LastMsgErr != "":
+		return SweepVerdict{Kind: SweepAction, Reason: "idle", Action: "could not check last message: " + f.LastMsgErr}
+	}
 	return classifyDone(f)
+}
+
+// attentionAction is the action text for a window whose record raised an
+// attention: "asked: <detail>" for a question, else the reason and detail.
+func attentionAction(reason, detail string) string {
+	label := reason
+	switch reason {
+	case "question":
+		label = "asked"
+	case "errors":
+		label = "stuck"
+	case "message":
+		label = "message"
+	case "approval":
+		label = "missed approval"
+	case "timeout":
+		label = "timed out"
+	}
+	if detail == "" {
+		return label
+	}
+	return label + ": " + detail
 }
 
 // classifyImprove handles an idle improve window. It has no worktree, branch

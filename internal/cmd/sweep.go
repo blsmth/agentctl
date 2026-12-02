@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -84,6 +85,13 @@ type sweepDeps struct {
 	// LiveChildren counts live windows (any state) dispatched by the
 	// window with this ID and session ID (any tmux session).
 	LiveChildren func(id, sessionID string) int
+	// LastMsg, when non-nil, checks a bare close candidate's final message
+	// for a question (see checkLastMessages). Nil skips the check.
+	LastMsg lastMsgDeps
+	// CheckLastMsg enables the check; HeuristicOnly is called once when it ran
+	// without an LLM.
+	CheckLastMsg  bool
+	HeuristicOnly func()
 }
 
 func paneVerdict(text string) string {
@@ -103,6 +111,13 @@ func (d sweepDeps) applyDynamic(f *cleanup.SweepFacts, ws windowstate.WindowStat
 	f.State, f.Done, f.Mode = ws.State, ws.Done, ws.Mode
 	f.PendingTool, f.PendingToolDetail = ws.PendingTool, ws.PendingToolDetail
 	f.TurnCount = ws.TurnCount
+	f.Attention, f.AttentionDetail = "", ""
+	if ws.Attention != nil {
+		f.Attention, f.AttentionDetail = ws.Attention.Reason, ws.Attention.Detail
+		if f.Attention == "" {
+			f.Attention = "attention"
+		}
+	}
 }
 
 func (d sweepDeps) refresh(f *cleanup.SweepFacts, id string) bool {
@@ -118,6 +133,46 @@ func (d sweepDeps) refresh(f *cleanup.SweepFacts, id string) bool {
 	return true
 }
 
+// sweepItem is one window after fact gathering and first classification.
+type sweepItem struct {
+	w       tmux.WindowInfo
+	ws      windowstate.WindowState
+	row     sweepRow
+	f       cleanup.SweepFacts
+	repoDir string
+	v       cleanup.SweepVerdict
+}
+
+// checkBareCandidates runs the last-message check on every bare window that
+// would otherwise close and reclassifies it with the result, so a dry run
+// plans what a real run does. A real run's re-check keeps the same facts.
+func (d sweepDeps) checkBareCandidates(items []sweepItem, opts SweepOptions) {
+	if !d.CheckLastMsg || !opts.IncludeBare {
+		return
+	}
+	paths := map[string]string{}
+	for _, it := range items {
+		if it.v.Kind == cleanup.SweepClose && it.ws.Mode == "bare" {
+			paths[it.w.ID] = it.ws.LogPath
+		}
+	}
+	if len(paths) == 0 {
+		return
+	}
+	if d.LastMsg.LLM == nil && d.HeuristicOnly != nil {
+		d.HeuristicOnly()
+	}
+	res := checkLastMessages(context.Background(), d.LastMsg, paths)
+	for i := range items {
+		c, ok := res[items[i].w.ID]
+		if !ok {
+			continue
+		}
+		items[i].f.LastMsgAsk, items[i].f.LastMsgErr = c.Ask, c.Err
+		items[i].v = cleanup.ClassifyWindow(items[i].f)
+	}
+}
+
 // runSweep walks windows, classifies each, and (unless dryRun) closes the
 // ones that are finished. selfID is excluded unconditionally.
 func runSweep(d sweepDeps, session, selfID string, opts SweepOptions) sweepReport {
@@ -125,6 +180,7 @@ func runSweep(d sweepDeps, session, selfID string, opts SweepOptions) sweepRepor
 		Closed: []sweepRow{}, Attention: []sweepRow{}, InProgress: []sweepRow{}, Skipped: []sweepRow{}}
 	states := d.States()
 
+	var items []sweepItem
 	for _, w := range d.Windows() {
 		ws, tracked := states[w.ID]
 		agentName, activity := d.Agent(w.ID)
@@ -145,7 +201,6 @@ func runSweep(d sweepDeps, session, selfID string, opts SweepOptions) sweepRepor
 			d.refresh(&f, w.ID)
 		}
 		var repoDir string
-		var candidate cleanup.Candidate
 		if tracked && !f.IsSelf && !f.NonAgent && (ws.Done || (opts.IncludeBare && ws.Mode == "bare")) {
 			// Only gather git/gh facts for windows that could actually close.
 			if ws.WorktreeDir != "" && d.DirExists(ws.WorktreeDir) {
@@ -156,7 +211,15 @@ func runSweep(d sweepDeps, session, selfID string, opts SweepOptions) sweepRepor
 			}
 		}
 
-		v := cleanup.ClassifyWindow(f)
+		items = append(items, sweepItem{w: w, ws: ws, row: row, f: f, repoDir: repoDir, v: cleanup.ClassifyWindow(f)})
+	}
+
+	d.checkBareCandidates(items, opts)
+
+	for _, it := range items {
+		w, ws, row, f, repoDir := it.w, it.ws, it.row, it.f, it.repoDir
+		v := it.v
+		var candidate cleanup.Candidate
 		row.Status = v.Reason
 		switch v.Kind {
 		case cleanup.SweepSkip:
@@ -304,8 +367,16 @@ func RunSweep(opts SweepOptions) error {
 		},
 	}
 
+	heuristicOnly := false
+	d.CheckLastMsg = true
+	d.LastMsg = lastMsgDeps{Text: readLastText, LLM: sweepCompleter()}
+	d.HeuristicOnly = func() { heuristicOnly = true }
+
 	rep := runSweep(d, session, selfID, opts)
 	printSweepReport(rep, opts.JSON)
+	if heuristicOnly && !opts.JSON {
+		fmt.Println(cliMuted().Render(heuristicOnlyNote))
+	}
 	return nil
 }
 

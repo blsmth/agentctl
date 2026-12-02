@@ -116,15 +116,15 @@ func isHumanPrompt(prompt string) bool {
 	return true
 }
 
-// transcriptTailBytes is how much of a transcript lastAssistantText reads.
+// transcriptTailBytes is how much of a transcript LastAssistantText reads.
 const transcriptTailBytes = 256 << 10
 
-// lastAssistantText returns the text of the last assistant entry of the
+// LastAssistantText returns the text of the last assistant entry of the
 // transcript at path that has any, read through logstream (which normalizes
 // other harnesses' records), stopping at the last human prompt. It is the
 // fallback when a Stop payload carries no last_assistant_message; "" when
 // unknown.
-func lastAssistantText(path string) string {
+func LastAssistantText(path string) string {
 	if path == "" {
 		return ""
 	}
