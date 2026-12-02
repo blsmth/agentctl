@@ -117,33 +117,41 @@ func sessionIDArgs(name string) []string {
 
 // StartSession creates the agentctl tmux session with a shell as window 0,
 // configures the status bar and keybindings, then attaches.
-func StartSession(defaultAgent string) error {
-	if err := StartSessionDetached(defaultAgent); err != nil {
+func StartSession(defaultAgent, dir string) error {
+	if err := StartSessionDetached(defaultAgent, dir); err != nil {
 		return err
 	}
 	logging.Log("attaching session")
 	return AttachSession()
 }
 
-// StartSessionDetached is StartSession without the attach: it creates and
-// configures the session and returns. `agentctl cron tick` uses it to
-// dispatch into a project whose session is not running.
-func StartSessionDetached(defaultAgent string) error {
-	done := logging.Timing("tmux new-session")
+// newSessionArgs is the `tmux new-session` argv for the project session in
+// dir. -c pins session_path; without it tmux uses the caller's cwd.
+func newSessionArgs(dir, instance string) []string {
 	args := []string{
 		"new-session",
 		"-d",
 		"-s", SessionName,
 		"-n", "shell",
+		"-c", dir,
 		"-e", "AGENTCTL=1",
 	}
 	// Propagate instance name into the tmux environment so that keybinding-
 	// spawned subcommands (monitor, popups, etc.) automatically inherit it.
-	instance := instanceName()
 	if instance != "" {
 		args = append(args, "-e", "AGENTCTL_INSTANCE="+instance)
 	}
-	cmd := exec.Command("tmux", args...)
+	return args
+}
+
+// StartSessionDetached is StartSession without the attach: it creates and
+// configures the session and returns. `agentctl cron tick` uses it to
+// dispatch into a project whose session is not running. dir is the project
+// directory: it becomes the session_path and window 0's cwd, whatever the
+// caller's own cwd is.
+func StartSessionDetached(defaultAgent, dir string) error {
+	done := logging.Timing("tmux new-session")
+	cmd := exec.Command("tmux", newSessionArgs(dir, instanceName())...)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("creating session: %s: %w", string(out), err)
 	}

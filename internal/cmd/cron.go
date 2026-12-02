@@ -736,11 +736,8 @@ func cronLaunch(req cron.LaunchRequest) (cron.LaunchResult, error) {
 		if err := validateAgentName(opts.Agent, job.Dir); err != nil {
 			return err
 		}
-		if !tmux.SessionExists() {
-			logging.Log("cron: %s: starting session %s detached", job.Name, p.session)
-			if err := tmux.StartSessionDetached(config.Load().DefaultAgent); err != nil {
-				return fmt.Errorf("%w: starting session %s: %v", cron.ErrTmuxUnavailable, p.session, err)
-			}
+		if err := ensureCronSession(job.Name, p); err != nil {
+			return err
 		}
 		dres, err := dispatchPromptResult(opts)
 		if err != nil {
@@ -756,14 +753,13 @@ func cronLaunch(req cron.LaunchRequest) (cron.LaunchResult, error) {
 var (
 	validateCronAgent = validateAgentName
 	ensureCronSession = func(job string, p cronProject) error {
-		if tmux.SessionExists() {
+		logging.Log("cron: %s: ensuring session %s in %s", job, p.session, p.root)
+		return ensureSessionAt(p.session, p.root, tmux.SessionExists, tmuxSessionPath, func(dir string) error {
+			if err := tmux.StartSessionDetached(config.Load().DefaultAgent, dir); err != nil {
+				return fmt.Errorf("%w: %v", cron.ErrTmuxUnavailable, err)
+			}
 			return nil
-		}
-		logging.Log("cron: %s: starting session %s detached", job, p.session)
-		if err := tmux.StartSessionDetached(config.Load().DefaultAgent); err != nil {
-			return fmt.Errorf("%w: starting session %s: %v", cron.ErrTmuxUnavailable, p.session, err)
-		}
-		return nil
+		})
 	}
 )
 
