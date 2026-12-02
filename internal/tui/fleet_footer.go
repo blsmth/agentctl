@@ -178,7 +178,7 @@ func (m FleetModel) footerHints() []fleetHint {
 		hints = append(append(append([]fleetHint(nil), hints[:len(hints)-2]...), fleetHint{fleetSchedulesKey, label}), hints[len(hints)-2:]...)
 	}
 	if m.emptyState() {
-		hints = fleetEmptyHints // nothing to search either
+		hints = m.emptyHints() // nothing to search either
 	} else {
 		hints = m.searchHints(hints)
 	}

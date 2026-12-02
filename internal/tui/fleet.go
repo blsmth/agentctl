@@ -2594,8 +2594,13 @@ func (m FleetModel) titleLayout(cw int) fleetTitleLayout {
 		}
 		return fit(l, left, "", [fleetStateCount][2]int{})
 	}
-	if !m.loaded || m.loadErr != nil || m.emptyState() {
-		return bare() // nothing to count yet
+	if m.emptyState() {
+		// Just the title: nothing to open, count, sort or watch yet.
+		left, l := m.titleLeft("", false, false, false)
+		return fit(l, left, "", [fleetStateCount][2]int{})
+	}
+	if !m.loaded || m.loadErr != nil {
+		return bare()
 	}
 	blocked, working, attention, done, idle := m.fleetCounts()
 	nums := [fleetStateCount]int{blocked, working, attention, done, idle}

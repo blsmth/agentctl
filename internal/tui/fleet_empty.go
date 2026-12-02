@@ -35,13 +35,13 @@ func (m FleetModel) emptyEntries() []string {
 	return m.emptyDirs[:min(len(m.emptyDirs), fleetRecentMax)]
 }
 
-// fleetEmptyHints are the footer hints with nothing to list: only keys that
-// work. "? more" stays last, the one hint a narrow footer never drops.
-var fleetEmptyHints = []fleetHint{
-	{fleetNewSessionKey, "new session"},
-	{"⏎", "open"},
-	{"q", "leave"},
-	{"?", "more"},
+// emptyHints are the footer hints with nothing to list: only keys that work.
+// "? more" stays last, the one hint a narrow footer never drops.
+func (m FleetModel) emptyHints() []fleetHint {
+	if len(m.emptyEntries()) == 0 {
+		return []fleetHint{{fleetNewSessionKey, "new session"}, {"q", "leave"}, {"?", "more"}}
+	}
+	return []fleetHint{{"j/k", "move"}, {"⏎", "start"}, {"q", "leave"}, {"?", "more"}}
 }
 
 // fleetEmptyHelpItems is the "?" reference with nothing to list.
@@ -50,9 +50,9 @@ func fleetEmptyHelpItems() []fleetHelpItem {
 		{fleetNewSessionKey, "new session", fleetNewSessionKey},
 		{"j/k", "move", "j"},
 		{"⏎", "open selected", "enter"},
-		{"1-9", "open recent project", ""},
+		{"1-8", "open recent project", ""},
 		{"r", "refresh", "r"},
-		{"c", "chrome", "c"},
+		{"c", "status bar", "c"},
 		{fleetServeKey, "phone on/off", fleetServeKey},
 		{"q", "leave", "q"},
 		{"esc", "close help", "?"},
@@ -84,10 +84,14 @@ func (m FleetModel) emptyPanel(cw, h int) (rows []emptyRow, top, left, bw int) {
 	home, _ := fleetUserHome()
 	entries := m.emptyEntries()
 	title := "no agentctl sessions running"
-	action := fleetNewSessionKey + "  new session in another directory"
+	actionLabel := "start a session in a directory…"
+	if len(entries) > 0 {
+		actionLabel = "other directory…"
+	}
+	const heading = "start a session in"
 
 	// Block width: the widest line, capped to the pane.
-	bw = max(lipgloss.Width(title), lipgloss.Width(action))
+	bw = max(lipgloss.Width(title), 3+lipgloss.Width(actionLabel))
 	paths := make([]string, len(entries))
 	for i, d := range entries {
 		paths[i] = tildePath(d, home)
@@ -99,47 +103,68 @@ func (m FleetModel) emptyPanel(cw, h int) (rows []emptyRow, top, left, bw int) {
 	bw = min(bw, max(cw-4, 10))
 
 	titleRow := emptyRow{fleetDimStyle.Render(truncateToWidth(title, bw)), -1}
-	actionRow := emptyRow{menuHintKeyStyle.Render(fleetNewSessionKey) + menuHintLabelStyle.Render(truncateToWidth(action[len(fleetNewSessionKey):], bw-1)), emptyActionIdx}
+	actionRow := emptyRow{menuHintKeyStyle.Render(fleetNewSessionKey) + "  " + menuHintLabelStyle.Render(truncateToWidth(actionLabel, bw-3)), emptyActionIdx}
+	headRow := emptyRow{fleetDimStyle.Render(heading), -1}
 	blank := emptyRow{"", -1}
 
-	var list []emptyRow
-	switch {
-	case !m.emptyLoaded:
-		list = []emptyRow{{fleetDimStyle.Render("loading recent projects…"), -1}}
-	case len(entries) > 0:
-		list = append(list, emptyRow{fleetCountStyle.Render("recent projects"), -1})
-		for i, p := range paths {
-			text := fmt.Sprintf("%d  %s", i+1, leftTruncate(p, bw-3))
-			st := fleetDimStyle
-			if i == m.emptyHl {
-				st = fleetBlockedStyle.Reverse(true)
-			}
-			list = append(list, emptyRow{st.Render(padToWidth(text, bw)), i})
+	entryRows := make([]emptyRow, len(paths))
+	for i, p := range paths {
+		hover := m.hasPointer && m.emptyAt(m.hoverX, m.hoverY) == i
+		text := menuHintKeyStyle.Render(fmt.Sprint(i+1)) + "  " + leftTruncate(p, bw-3)
+		if pad := bw - lipgloss.Width(text); pad > 0 {
+			text += strings.Repeat(" ", pad)
 		}
+		switch {
+		case i == m.emptyHl:
+			text = fleetSelectedStyle.Render(text)
+		case hover:
+			text = fleetHoverStyle.Render(text)
+		}
+		entryRows[i] = emptyRow{text, i}
+	}
+	var loading []emptyRow
+	if !m.emptyLoaded {
+		loading = []emptyRow{{fleetDimStyle.Render("loading recent projects…"), -1}}
 	}
 
-	// Fit: shrink the list one entry at a time, then drop it, then the title.
-	build := func(list []emptyRow, withTitle bool) []emptyRow {
+	// build assembles the panel from the parts that are kept.
+	build := func(blanks, withTitle, withHead bool, n int) []emptyRow {
 		var out []emptyRow
+		sep := func() {
+			if blanks && len(out) > 0 {
+				out = append(out, blank)
+			}
+		}
 		if withTitle {
-			out = append(out, titleRow, blank)
+			out = append(out, titleRow)
 		}
-		if len(list) > 0 {
-			out = append(out, list...)
-			out = append(out, blank)
+		if len(loading) > 0 {
+			sep()
+			out = append(out, loading...)
 		}
+		if n > 0 {
+			sep()
+			if withHead {
+				out = append(out, headRow)
+			}
+			out = append(out, entryRows[:n]...)
+		}
+		sep()
 		return append(out, actionRow)
 	}
-	rows = build(list, true)
-	for len(rows) > h && len(list) > 0 {
-		list = list[:len(list)-1]
-		if len(list) == 1 { // only the heading left
-			list = nil
+	// Short panes drop the blank lines, then the title, then the heading,
+	// then entries from the bottom up. The N action always stays.
+	n := len(entryRows)
+	rows = build(true, true, true, n)
+	for _, c := range [][3]bool{{false, true, true}, {false, false, true}, {false, false, false}} {
+		if len(rows) <= h {
+			break
 		}
-		rows = build(list, true)
+		rows = build(c[0], c[1], c[2], n)
 	}
-	if len(rows) > h {
-		rows = build(nil, false)
+	for len(rows) > h && n > 0 {
+		n--
+		rows = build(false, false, false, n)
 	}
 	top = max((h-len(rows))/2, 0)
 	left = max((cw-bw)/2, 0)

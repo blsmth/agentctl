@@ -38,7 +38,7 @@ func TestEmptyRenderWithRecent(t *testing.T) {
 	ds := mkdirs(t, "alpha", "beta")
 	m := emptyModel(t, 200, 30, ds...)
 	out := emptyPlain(m)
-	for _, want := range []string{"no agentctl sessions running", "recent projects", "1  " + ds[0], "2  " + ds[1], "N  new session in another directory"} {
+	for _, want := range []string{"no agentctl sessions running", "start a session in", "1  " + ds[0], "2  " + ds[1], "N  other directory…"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q in:\n%s", want, out)
 		}
@@ -53,12 +53,12 @@ func TestEmptyRenderWithRecent(t *testing.T) {
 
 func TestEmptyRenderLoadingAndNoCandidates(t *testing.T) {
 	m := emptyModel(t, 100, 30)
-	if out := emptyPlain(m); !strings.Contains(out, "loading recent projects") || !strings.Contains(out, "N  new session") {
+	if out := emptyPlain(m); !strings.Contains(out, "loading recent projects") || !strings.Contains(out, "N  start a session in a directory…") {
 		t.Errorf("loading view:\n%s", out)
 	}
 	m.storeEmptyDirs(nil)
 	out := emptyPlain(m)
-	if strings.Contains(out, "recent projects") || !strings.Contains(out, "N  new session in another directory") {
+	if strings.Contains(out, "start a session in\n") || !strings.Contains(out, "N  start a session in a directory…") {
 		t.Errorf("no-candidate view:\n%s", out)
 	}
 }
@@ -84,7 +84,7 @@ func TestEmptyRenderShortHeightKeepsAction(t *testing.T) {
 	for _, h := range []int{20, 14, 10} {
 		m := emptyModel(t, 80, h, ds...)
 		out := emptyPlain(m)
-		if !strings.Contains(out, "N  new session in another directory") {
+		if !strings.Contains(out, "N  other directory…") {
 			t.Errorf("h=%d lost the N action:\n%s", h, out)
 		}
 		if n := strings.Count(m.render(), "\n") + 1; n > h {
@@ -92,21 +92,21 @@ func TestEmptyRenderShortHeightKeepsAction(t *testing.T) {
 		}
 	}
 	tall := emptyPlain(emptyModel(t, 200, 40, ds...))
-	short := emptyPlain(emptyModel(t, 200, 10, ds...))
+	short := emptyPlain(emptyModel(t, 200, 8, ds...))
 	if !strings.Contains(tall, ds[2]) || strings.Contains(short, ds[2]) {
-		t.Errorf("recent list should shrink before the action")
+		t.Errorf("recent list should shrink from the bottom before the action")
 	}
 }
 
 func TestEmptyFooterAndHelpTrimmed(t *testing.T) {
 	m := emptyModel(t, 100, 30)
 	foot := ansi.Strip(m.footerBody(m.contentWidth()))
-	for _, gone := range []string{"j/k", "blocked", "sweep", "close"} {
+	for _, gone := range []string{"j/k", "blocked", "sweep", "close", "⏎"} {
 		if strings.Contains(foot, gone) {
 			t.Errorf("footer still offers %q: %s", gone, foot)
 		}
 	}
-	for _, want := range []string{"N new session", "⏎ open", "? more", "q leave"} {
+	for _, want := range []string{"N new session", "q leave", "? more"} {
 		if !strings.Contains(foot, want) {
 			t.Errorf("footer missing %q: %s", want, foot)
 		}
@@ -123,7 +123,7 @@ func TestEmptyFooterAndHelpTrimmed(t *testing.T) {
 
 func TestEmptyCountsHidden(t *testing.T) {
 	m := emptyModel(t, 100, 30)
-	if got := ansi.Strip(m.renderTitle(m.contentWidth())); strings.Contains(got, "●") || strings.Contains(got, "✓") {
+	if got := ansi.Strip(m.renderTitle(m.contentWidth())); strings.TrimSpace(got) != "agentctl hub" {
 		t.Errorf("title shows counts: %q", got)
 	}
 }
@@ -256,8 +256,32 @@ func TestEmptyDump(t *testing.T) {
 		t.Skip("set EMPTY_DUMP=1 to print the empty hub")
 	}
 	stubNewSession(t, "", "/Users/me")
-	for _, w := range []int{100, 44} {
-		m := emptyModel(t, w, 20, "/Users/me/code/agentctl", "/Users/me/code/blog", "/Users/me/work/client-site/some/deep/dir")
+	for _, wh := range [][2]int{{100, 20}, {44, 20}, {44, 9}} {
+		w := wh[0]
+		m := emptyModel(t, w, wh[1], "/Users/me/code/agentctl", "/Users/me/code/blog", "/Users/me/work/client-site/some/deep/dir")
 		t.Logf("width %d:\n%s", w, emptyPlain(m))
+	}
+}
+
+func TestEmptyShortPaneKeepsEntriesBeforeHeading(t *testing.T) {
+	stubNewSession(t, "", "/h")
+	m := emptyModel(t, 200, 9, "/h/a", "/h/b", "/h/c", "/h/d", "/h/e")
+	out := emptyPlain(m)
+	if !strings.Contains(out, "1  ~") && !strings.Contains(out, "/h/a") {
+		t.Fatalf("no entries:\n%s", out)
+	}
+	if !strings.Contains(out, "N  other directory…") || strings.Contains(out, "no agentctl sessions running") {
+		t.Errorf("title should go before entries and N stay:\n%s", out)
+	}
+}
+
+func TestEmptyFooterWithRecent(t *testing.T) {
+	stubNewSession(t, "", "/h")
+	m := emptyModel(t, 100, 30, "/h/a")
+	foot := ansi.Strip(m.footerBody(m.contentWidth()))
+	for _, want := range []string{"j/k move", "⏎ start", "q leave", "? more"} {
+		if !strings.Contains(foot, want) {
+			t.Errorf("footer missing %q: %s", want, foot)
+		}
 	}
 }
