@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -45,7 +46,10 @@ func TestSweepBareLastMessage(t *testing.T) {
 	}
 	for _, tt := range tests {
 		for _, dry := range []bool{true, false} {
-			t.Run(tt.name, func(t *testing.T) {
+			t.Run(fmt.Sprintf("%s/dry=%v", tt.name, dry), func(t *testing.T) {
+				if tt.llm != nil {
+					tt.llm.calls = 0
+				}
 				states := map[string]windowstate.WindowState{
 					"@1": {State: "idle", Mode: "bare", TurnCount: 2, SessionID: "S", LogPath: "/x.jsonl"},
 				}
@@ -84,8 +88,8 @@ func TestSweepBareLastMessage(t *testing.T) {
 						t.Errorf("attention = %+v, want prefix %q", rep.Attention, tt.wantAction)
 					}
 				}
-				if tt.useLLM && tt.llm.calls < 0 {
-					t.Fail()
+				if tt.useLLM && tt.llm.calls != tt.wantCalls {
+					t.Errorf("LLM calls = %d, want %d", tt.llm.calls, tt.wantCalls)
 				}
 				if heur != tt.wantHeur {
 					t.Errorf("heuristicOnly = %v, want %v", heur, tt.wantHeur)
@@ -145,5 +149,34 @@ func TestLastMsgPromptTail(t *testing.T) {
 	p := lastMsgPrompt(strings.Repeat("a", 5000) + "END")
 	if strings.Count(p, "a") > lastMsgTailRunes+50 || !strings.Contains(p, "END") {
 		t.Errorf("prompt not tailed: %d a's", strings.Count(p, "a"))
+	}
+}
+
+func TestSweepBareNewTurnDuringChecks(t *testing.T) {
+	reads := 0
+	d := sweepDeps{
+		Windows: func() []tmux.WindowInfo { return []tmux.WindowInfo{{ID: "@1", Name: "a"}} },
+		States: func() map[string]windowstate.WindowState {
+			return map[string]windowstate.WindowState{"@1": {State: "idle", Mode: "bare", TurnCount: 2, SessionID: "S"}}
+		},
+		ReadState: func(string) (windowstate.WindowState, bool) {
+			reads++
+			tc := 2
+			if reads > 1 { // the recheck sees a newer turn
+				tc = 3
+			}
+			return windowstate.WindowState{State: "idle", Mode: "bare", TurnCount: tc, SessionID: "S"}, true
+		},
+		Capture:      func(string) string { return "" },
+		Agent:        func(string) (string, string) { return "", "" },
+		DirExists:    func(string) bool { return false },
+		CloseWindow:  func(string) error { t.Fatal("must not close"); return nil },
+		Reclaim:      func(*cleanup.Candidate) { t.Fatal("must not reclaim") },
+		CheckLastMsg: true,
+		LastMsg:      lastMsgDeps{Text: func(string) (string, error) { return "All done.", nil }},
+	}
+	rep := runSweep(d, "s", "@9", SweepOptions{IncludeBare: true})
+	if len(rep.Closed) != 0 || len(rep.Attention) != 1 || !strings.Contains(rep.Attention[0].Detail, "new turn during sweep") {
+		t.Errorf("closed %+v attention %+v", rep.Closed, rep.Attention)
 	}
 }

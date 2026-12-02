@@ -236,8 +236,16 @@ func runSweep(d sweepDeps, session, selfID string, opts SweepOptions) sweepRepor
 				continue
 			}
 			// Re-check right before killing: state may have flipped.
+			checkedTurns := f.TurnCount
 			if !d.refresh(&f, w.ID) {
 				row.Status, row.Detail = "unknown", "window state disappeared before close"
+				rep.Attention = append(rep.Attention, row)
+				continue
+			}
+			if d.CheckLastMsg && ws.Mode == "bare" && f.TurnCount != checkedTurns {
+				// A new turn finished while the checks ran: its final message
+				// was never read, so keep the window.
+				row.Status, row.Detail = "idle", "could not check last message: new turn during sweep"
 				rep.Attention = append(rep.Attention, row)
 				continue
 			}

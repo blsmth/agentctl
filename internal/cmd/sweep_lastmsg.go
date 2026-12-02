@@ -45,7 +45,8 @@ type lastMsgDeps struct {
 }
 
 // readLastText reads the last assistant text of the transcript at path through
-// hooks.LastAssistantText (the helper the Stop hook uses).
+// hooks.LastAssistantText (the helper the Stop hook uses). A file that exists
+// but cannot be read yields "" there and so counts as a turn with no text.
 func readLastText(path string) (string, error) {
 	if path == "" {
 		return "", errors.New("no transcript recorded")
