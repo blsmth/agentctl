@@ -456,6 +456,13 @@ type FleetModel struct {
 	termWidth  int
 	termHeight int
 
+	// The empty hub panel (fleet_empty.go): the recent dirs, whether they
+	// have loaded and the highlighted entry. Nothing here survives a hot
+	// reload; Init loads again.
+	emptyDirs   []string
+	emptyLoaded bool
+	emptyHl     int
+
 	groups []fleet.Group
 	lines  []fleetLine
 
@@ -896,7 +903,7 @@ func newFleetModel() FleetModel {
 
 // Init kicks off the first load and starts the poll loop.
 func (m FleetModel) Init() tea.Cmd {
-	return tea.Batch(fleetLoadCmd(), fleetTickCmd(), fleetZoomSyncCmd(m.hubChrome), fleetServeProbeOnce(), m.closedLoadCmd(), m.schedLoadCmd())
+	return tea.Batch(fleetLoadCmd(), fleetTickCmd(), fleetZoomSyncCmd(m.hubChrome), fleetServeProbeOnce(), m.closedLoadCmd(), m.schedLoadCmd(), fleetEmptyLoadCmd())
 }
 
 // fleetServeProbeOnce is the first serve probe. Init has a value receiver,
@@ -1090,6 +1097,7 @@ func (m FleetModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case fleetRecentDirsMsg:
+		m.storeEmptyDirs(msg.dirs)
 		m.applyRecentDirs(msg)
 		return m, nil
 
@@ -1214,6 +1222,7 @@ func (m FleetModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case fleetLoadedMsg:
 		justApplied := false
+		wasEmpty := m.emptyState()
 		m.loaded = true
 		m.loadErr = msg.err
 		if msg.err == nil {
@@ -1242,6 +1251,15 @@ func (m FleetModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			m.clampScroll()
 		}
+		var reload tea.Cmd
+		if now := m.emptyState(); now != wasEmpty {
+			m.emptyReset()
+			if now {
+				// The last session just closed: its dir is a new candidate.
+				m.emptyLoaded = false
+				reload = fleetEmptyLoadCmd()
+			}
+		}
 		show := m.maybeShowCmd()
 		var focus tea.Cmd
 		if show == nil && justApplied && m.focusOnShow == m.selSession+"|"+m.selWindowID && m.liveShown == m.focusOnShow && m.liveFailed != m.focusOnShow {
@@ -1249,7 +1267,7 @@ func (m FleetModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.focusOnShow = ""
 			focus = focusViewerCmd()
 		}
-		return m, tea.Batch(show, focus, m.flushView())
+		return m, tea.Batch(show, focus, m.flushView(), reload)
 
 	case tea.MouseClickMsg:
 		m.hideCard()
@@ -1426,6 +1444,9 @@ func (m *FleetModel) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 // runKey runs the hub binding for key (as tea.KeyPressMsg.String() spells
 // it). Shared by the keyboard and the clickable "?" key reference.
 func (m *FleetModel) runKey(key string) (tea.Model, tea.Cmd) {
+	if cmd, handled := m.emptyKey(key); handled {
+		return *m, cmd
+	}
 	if cmd, handled := m.artifactLineKey(key); handled {
 		return *m, cmd
 	}
@@ -2573,6 +2594,11 @@ func (m FleetModel) titleLayout(cw int) fleetTitleLayout {
 		}
 		return fit(l, left, "", [fleetStateCount][2]int{})
 	}
+	if m.emptyState() {
+		// Just the title: nothing to open, count, sort or watch yet.
+		left, l := m.titleLeft("", false, false, false)
+		return fit(l, left, "", [fleetStateCount][2]int{})
+	}
 	if !m.loaded || m.loadErr != nil {
 		return bare()
 	}
@@ -2727,7 +2753,7 @@ func (m FleetModel) renderStatusOrEmpty() (string, bool) {
 	case m.loadErr != nil:
 		return fleetErrStyle.Render(fmt.Sprintf("  error loading sessions: %v", m.loadErr)) + "\n", true
 	case len(m.groups) == 0 && len(m.sched.ov.Jobs) == 0 && !m.searching():
-		return fleetDimStyle.Render("  no agentctl sessions running") + "\n", true
+		return m.renderEmpty(m.contentWidth()), true
 	}
 	return "", false
 }
