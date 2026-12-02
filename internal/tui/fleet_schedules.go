@@ -988,10 +988,11 @@ func clampLines(s string, n int) []string {
 
 // ── Layout ───────────────────────────────────────────────────────────────────
 
-// The card and the form are a drawer: a right-anchored block drawn over the
+// The card and the form are a drawer: a left-anchored block drawn over the
 // hub list pane (contentWidth), under the header and above the footer, with
-// a left border. The live viewer pane is never touched. It slides in from the
-// right edge when it opens (schedDrawerTick); closing is instant.
+// a border on its right (the edge facing the live viewer pane). The live
+// viewer pane is never touched. It slides in from the left edge when it opens
+// (schedDrawerTick); closing is instant.
 
 const (
 	// fleetSchedDrawerPct is the drawer's share of the pane width.
@@ -1027,7 +1028,7 @@ func (m FleetModel) schedPaneWidth() int {
 	return max(m.schedDrawerWidth()-3, 1)
 }
 
-// schedDrawerOffset is how many columns the drawer is still off the right
+// schedDrawerOffset is how many columns the drawer is still off the left
 // edge (0 once settled).
 func (m FleetModel) schedDrawerOffset() int {
 	if !m.schedAnimOn {
@@ -1088,9 +1089,11 @@ func (m FleetModel) schedDrawerRows(total int) (top, h int) {
 	return top, total - 1 - top
 }
 
-// schedDrawerX is the screen column of the settled drawer's left border.
+// schedDrawerX is the screen column of the drawer's left edge: always the
+// list pane's first column. Its border is on the right, at
+// schedDrawerX()+schedDrawerWidth()-1 once settled.
 func (m FleetModel) schedDrawerX() int {
-	return m.contentWidth() - m.schedDrawerWidth()
+	return 0
 }
 
 // schedDrawerCovers reports whether screen cell (x, y) is under the settled
@@ -1101,7 +1104,7 @@ func (m FleetModel) schedDrawerCovers(x, y int) bool {
 	}
 	total := len(strings.Split(m.renderList(), "\n"))
 	top, h := m.schedDrawerRows(total)
-	return y >= top && y < top+h && x >= m.schedDrawerX()+m.schedDrawerOffset()
+	return y >= top && y < top+h && x >= m.schedDrawerX() && x < m.schedDrawerX()+m.schedDrawerWidth()-m.schedDrawerOffset()
 }
 
 // withSchedPane draws the card or form as a drawer over the rendered list.
@@ -1129,10 +1132,17 @@ func (m FleetModel) withSchedPane(list string) string {
 	border := fleetDimStyle.Render("│")
 	rows := make([]string, len(pane))
 	for i, l := range pane {
-		rows[i] = ansi.Truncate(border+l, vis, "")
+		// The drawer emerges from the left edge: show its rightmost vis
+		// columns at x=0.
+		rows[i] = ansi.TruncateLeft(padToWidth(l, dw-1)+border, dw-vis, "")
 	}
-	cw := m.contentWidth()
-	return compositeOverlayAt(list, strings.Join(rows, "\n"), cw-vis, top, cw, total)
+	out := strings.Split(compositeOverlayAt(list, strings.Join(rows, "\n"), m.schedDrawerX(), top, m.contentWidth(), total), "\n")
+	// The list rows beside the drawer can be shorter than the pane; pad them
+	// so a later draw never leaves cells of an earlier, wider frame.
+	for i := range rows {
+		out[top+i] = padToWidth(out[top+i], m.contentWidth())
+	}
+	return strings.Join(out, "\n")
 }
 
 // padToWidth pads s with spaces to w columns, so a shorter line erases the

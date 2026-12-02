@@ -172,9 +172,9 @@ func TestDrawerOriginHitTestingAndListClicks(t *testing.T) {
 	m := showSchedules(t, f.model(t))
 	m = selectSched(t, m, "nightly")
 	top := m.fleetListTop()
-	dx := m.schedDrawerX()
-	if m.schedDrawerCovers(dx-1, top) || !m.schedDrawerCovers(dx, top) {
-		t.Error("the drawer starts at its left border")
+	dx, dw := m.schedDrawerX(), m.schedDrawerWidth()
+	if !m.schedDrawerCovers(dx, top) || !m.schedDrawerCovers(dx+dw-1, top) || m.schedDrawerCovers(dx+dw, top) {
+		t.Error("the drawer spans from the pane's left edge to its right border")
 	}
 	// A click on the list to the left of the card still selects that row.
 	for i, l := range m.lines {
@@ -183,19 +183,19 @@ func TestDrawerOriginHitTestingAndListClicks(t *testing.T) {
 			for j := m.scrollOffset; j < i; j++ {
 				y += m.lineHeight(j, m.contentWidth())
 			}
-			m = schedClickAt(t, m, 4, y)
+			m = schedClickAt(t, m, dx+dw+1, y)
 			if m.selWindowID != "@1" {
 				t.Errorf("list click beside the card: selected %q", m.selWindowID)
 			}
 			break
 		}
 	}
-	// With the form open, the form's origin is the drawer's border + 2.
+	// With the form open, the form's origin is the drawer's left edge + 1.
 	m = selectSched(t, m, "nightly")
 	m = schedPress(t, m, "e")
 	x0, _, _, _, _, ok := m.schedFormArea()
-	if !ok || x0 != m.schedDrawerX()+2 {
-		t.Errorf("form area x0 %d (ok %v), want %d", x0, ok, m.schedDrawerX()+2)
+	if !ok || x0 != m.schedDrawerX()+1 {
+		t.Errorf("form area x0 %d (ok %v), want %d", x0, ok, m.schedDrawerX()+1)
 	}
 	x, y := schedFind(t, m, "Schedule", "Hourly")
 	if x < x0 {
@@ -205,4 +205,44 @@ func TestDrawerOriginHitTestingAndListClicks(t *testing.T) {
 	if formOf(t, m).kind != schedKindHourly {
 		t.Error("click at the control did not hit it")
 	}
+}
+
+func TestDrawerMidSlideShowsRightmostColumnsAtLeftEdge(t *testing.T) {
+	f := newSchedFixture(t)
+	f.seedFour(t)
+	advance := drawerClock(t)
+	m := showSchedules(t, f.model(t))
+	m, _ = selectSchedRaw(t, m, "nightly")
+	advance(60 * time.Millisecond)
+	next, _ := m.Update(schedDrawerTickMsg{gen: m.schedAnimGen})
+	m = next.(FleetModel)
+	dw, off := m.schedDrawerWidth(), m.schedDrawerOffset()
+	vis := dw - off
+	if off <= 0 || vis <= 1 {
+		t.Fatalf("not mid-slide: offset %d of %d", off, dw)
+	}
+	top := m.fleetListTop()
+	lines := strings.Split(ansi.Strip(m.render()), "\n")
+	row := []rune(lines[top+1])
+	if row[vis-1] != '│' {
+		t.Errorf("border not at the visible edge x=%d: %q", vis-1, string(row))
+	}
+	if !m.schedDrawerCovers(0, top) || !m.schedDrawerCovers(vis-1, top) || m.schedDrawerCovers(vis, top) {
+		t.Errorf("hit test does not span x=0..%d", vis-1)
+	}
+	// A click right of the visible part reaches the list.
+	for i, l := range m.lines {
+		if l.kind == fleetLineSchedule && schedLineKey(l) == "upcoming" {
+			y := top
+			for j := m.scrollOffset; j < i; j++ {
+				y += m.lineHeight(j, m.contentWidth())
+			}
+			m = schedClickAt(t, m, vis+1, y)
+			if m.sched.detail == nil || m.sched.detail.Name != "upcoming" {
+				t.Errorf("click beside the sliding drawer did not reach the list")
+			}
+			return
+		}
+	}
+	t.Fatal("no upcoming row")
 }
