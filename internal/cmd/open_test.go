@@ -173,7 +173,7 @@ func TestOpenEnsureRefusesSameNamedSessionOfOtherDir(t *testing.T) {
 		sessionName:   func() string { return "agentctl-proj" },
 		sessionExists: func() bool { return true },
 		sessionPath:   func(string) string { return "/somewhere/else/proj" },
-		startSession:  func() error { t.Error("started a session"); return nil },
+		startSession:  func(string) error { t.Error("started a session"); return nil },
 		launch:        func() { t.Error("launched an agent") },
 	}
 	if err := os.MkdirAll(filepath.Join(dir, ".claude", "agents"), 0o755); err != nil {

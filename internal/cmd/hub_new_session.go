@@ -17,7 +17,7 @@ type hubNewSessionDeps struct {
 	sessionName   func() string
 	sessionExists func() bool
 	sessionPath   func(name string) string
-	startSession  func() error
+	startSession  func(dir string) error
 	launch        func()
 }
 
@@ -28,7 +28,7 @@ var hubNewSessionLive = hubNewSessionDeps{
 	// would find a live agentctl-foobar.
 	sessionExists: func() bool { return tmux.HasSessionNamed(tmux.SessionName) },
 	sessionPath:   tmuxSessionPath,
-	startSession:  func() error { return tmux.StartSessionDetached(config.Load().DefaultAgent) },
+	startSession:  func(dir string) error { return tmux.StartSessionDetached(config.Load().DefaultAgent, dir) },
 	launch: func() {
 		// Same as the hub's per-group "+ new" agent: `agentctl launch
 		// --background --permission-mode auto`, which prints the window ID.
@@ -82,21 +82,26 @@ func ensureHubSession(dir string, d hubNewSessionDeps) error {
 		}
 		logging.Log("hub-new-session: initialized %s", dir)
 	}
-	name := d.sessionName()
-	if d.sessionExists() {
-		// Two projects with the same basename share a session name; never
-		// launch into the other one.
-		switch p := d.sessionPath(name); {
+	return ensureSessionAt(d.sessionName(), dir, d.sessionExists, d.sessionPath, d.startSession)
+}
+
+// ensureSessionAt starts the session name in dir detached when it is not
+// running. A running one must already belong to dir: two projects with the
+// same basename share a session name, and launching into the other one's
+// session would mix their agents.
+func ensureSessionAt(name, dir string, exists func() bool, sessionPath func(string) string, start func(dir string) error) error {
+	if exists() {
+		switch p := sessionPath(name); {
 		case p == "":
 			return fmt.Errorf("tmux session %s exists but its directory is unknown", name)
 		case !tmux.SamePath(p, dir):
 			return fmt.Errorf("tmux session %s already belongs to %s", name, p)
 		}
-	} else {
-		logging.Log("hub-new-session: starting session %s detached in %s", name, dir)
-		if err := d.startSession(); err != nil {
-			return fmt.Errorf("starting session %s: %w", name, err)
-		}
+		return nil
+	}
+	logging.Log("starting session %s detached in %s", name, dir)
+	if err := start(dir); err != nil {
+		return fmt.Errorf("starting session %s: %w", name, err)
 	}
 	return nil
 }

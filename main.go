@@ -296,7 +296,8 @@ func runDefaultSession() {
 
 	logging.Log("no session, calling StartSession")
 	cfg := config.Load()
-	if err := tmux.StartSession(cfg.DefaultAgent); err != nil {
+	startDir, _ := os.Getwd()
+	if err := tmux.StartSession(cfg.DefaultAgent, startDir); err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		os.Exit(1)
 	}

@@ -83,7 +83,7 @@ func (f *fakeHubNewSession) deps(runtimeDir string) hubNewSessionDeps {
 		sessionName:   func() string { return "agentctl-proj" },
 		sessionExists: func() bool { return f.exists },
 		sessionPath:   func(string) string { return f.path },
-		startSession:  func() error { f.started++; return f.startErr },
+		startSession:  func(string) error { f.started++; return f.startErr },
 		launch:        func() { f.launched++ },
 	}
 }
