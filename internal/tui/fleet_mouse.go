@@ -294,6 +294,11 @@ func (m FleetModel) handleClickBody(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 		m.cancelNew()
 		return m, m.openNewSession()
 	}
+	if msg.Button == tea.MouseLeft && !m.menuOpen {
+		if cmd, ok := m.emptyClick(msg.X, msg.Y); ok {
+			return m, cmd
+		}
+	}
 	if msg.Button == tea.MouseLeft && m.onActivityButton(msg.X, msg.Y) {
 		m.closeMenu()
 		m.cancelNew()

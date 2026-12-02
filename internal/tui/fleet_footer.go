@@ -139,7 +139,7 @@ func (m FleetModel) footerBody(cw int) string {
 	case m.newSessionOpen():
 		// The dropdown holds the prompt and its errors; the hints are below.
 	case m.menuOpen && m.menuHelp:
-		lines, _ := fleetHelpLayout(fleetHelpItems(), cw)
+		lines, _ := fleetHelpLayout(m.helpItems(), cw)
 		b.WriteString(strings.Join(lines, "\n"))
 	case m.menuOpen:
 		text, _ := menuItemSpans(m.fleetMenuItems(m.menuLine))
@@ -177,7 +177,11 @@ func (m FleetModel) footerHints() []fleetHint {
 		label := [...]string{"sessions", "schedules", "artifacts", "closed"}[t.next()]
 		hints = append(append(append([]fleetHint(nil), hints[:len(hints)-2]...), fleetHint{fleetSchedulesKey, label}), hints[len(hints)-2:]...)
 	}
-	hints = m.searchHints(hints)
+	if m.emptyState() {
+		hints = fleetEmptyHints // nothing to search either
+	} else {
+		hints = m.searchHints(hints)
+	}
 	switch {
 	case m.searchEditing():
 		hints = fleetSearchHints
@@ -332,7 +336,7 @@ func (m FleetModel) helpLineAt(y int) (int, bool) {
 	if !m.menuOpen || !m.menuHelp {
 		return 0, false
 	}
-	lines, _ := fleetHelpLayout(fleetHelpItems(), m.contentWidth())
+	lines, _ := fleetHelpLayout(m.helpItems(), m.contentWidth())
 	line := y - m.footerMessageY()
 	return line, line >= 0 && line < len(lines)
 }
@@ -340,7 +344,7 @@ func (m FleetModel) helpLineAt(y int) (int, bool) {
 // clickHelp runs the key-reference entry under (x, line), closing the
 // reference either way.
 func (m FleetModel) clickHelp(x, line int) (tea.Model, tea.Cmd) {
-	items := fleetHelpItems()
+	items := m.helpItems()
 	_, spans := fleetHelpLayout(items, m.contentWidth())
 	m.closeMenu()
 	m.ensureCursorVisible()
