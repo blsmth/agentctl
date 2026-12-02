@@ -86,9 +86,9 @@ func (l schedLayout) at(x, y int) (schedHit, bool) {
 
 // schedFormArea is where the open form is drawn: the screen cell of its first
 // line (x0, y0), the width and height it is rendered at, and how many of its
-// lines fit. It mirrors withSchedPane: the drawer's origin, fitPane's blank
-// line and indent (the border is on the right). ok is false while the drawer is still
-// sliding in, so a click cannot land on a control that is moving.
+// lines fit. It mirrors withSchedPane: the drawer's origin, its border, then
+// fitPane's blank line and indent. ok is false while the drawer is still
+// unfolding, so a click cannot land on a control that is moving.
 func (m FleetModel) schedFormArea() (x0, y0, w, h, rows int, ok bool) {
 	if m.schedForm == nil || !m.schedPaneActive() || m.schedAnimOn {
 		return 0, 0, 0, 0, 0, false
@@ -98,7 +98,7 @@ func (m FleetModel) schedFormArea() (x0, y0, w, h, rows int, ok bool) {
 	if dh < 3 {
 		return 0, 0, 0, 0, 0, false
 	}
-	return m.schedDrawerX() + 1, top + 1, m.schedPaneWidth(), dh - 2, dh - 1, true
+	return m.schedDrawerX() + 2, top + 1, m.schedPaneWidth(), dh - 2, dh - 1, true
 }
 
 // schedFormHitAt is the form target under screen cell (x, y).

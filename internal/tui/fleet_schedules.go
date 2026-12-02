@@ -28,8 +28,8 @@ import (
 // the bottom for projects with no session; see fleet_schedgroup.go), read
 // through the shared editing core (internal/cronedit) on hub start and on
 // the poll tick. Selecting
-// a job shows its card as a drawer sliding in from the right edge of the
-// list pane; the editing form (see fleet_schedform.go) is the same drawer, so
+// a job shows its card as a drawer unfolding leftward from the seam at the
+// right edge of the list pane; the editing form (see fleet_schedform.go) is the same drawer, so
 // the list stays visible to its left. The live viewer pane is never touched.
 //
 // Keys on a schedule row are context-sensitive (scheduleKey): ⏎ card, e
@@ -988,11 +988,13 @@ func clampLines(s string, n int) []string {
 
 // ── Layout ───────────────────────────────────────────────────────────────────
 
-// The card and the form are a drawer: a left-anchored block drawn over the
+// The card and the form are a drawer: a right-anchored block drawn over the
 // hub list pane (contentWidth), under the header and above the footer, with
-// a border on its right (the edge facing the live viewer pane). The live
-// viewer pane is never touched. It slides in from the left edge when it opens
-// (schedDrawerTick); closing is instant.
+// a left border (the edge facing the list). The live viewer pane is never
+// touched. When it opens it unfolds leftward from the seam between the list
+// and the viewer pane: the content stays pinned where it settles and is
+// revealed from the right, the border riding the moving leading edge like a
+// fold line (schedDrawerTick); closing is instant.
 
 const (
 	// fleetSchedDrawerPct is the drawer's share of the pane width.
@@ -1000,13 +1002,13 @@ const (
 	// fleetSchedDrawerSliver is the least list the drawer leaves visible;
 	// with less than that the drawer takes the full width.
 	fleetSchedDrawerSliver = 8
-	// fleetSchedSlideDur is the slide-in duration; fleetSchedSlideEvery the
+	// fleetSchedSlideDur is the unfold duration; fleetSchedSlideEvery the
 	// frame interval.
 	fleetSchedSlideDur   = 180 * time.Millisecond
 	fleetSchedSlideEvery = 16 * time.Millisecond
 )
 
-// schedDrawerTickMsg is one frame of the slide-in. gen guards against ticks
+// schedDrawerTickMsg is one frame of the unfold. gen guards against ticks
 // of an earlier open.
 type schedDrawerTickMsg struct{ gen int }
 
@@ -1028,8 +1030,8 @@ func (m FleetModel) schedPaneWidth() int {
 	return max(m.schedDrawerWidth()-3, 1)
 }
 
-// schedDrawerOffset is how many columns the drawer is still off the left
-// edge (0 once settled).
+// schedDrawerOffset is how many columns of the drawer are still unrevealed
+// (0 once settled).
 func (m FleetModel) schedDrawerOffset() int {
 	if !m.schedAnimOn {
 		return 0
@@ -1037,7 +1039,7 @@ func (m FleetModel) schedDrawerOffset() int {
 	return int(math.Round(float64(m.schedDrawerWidth()) * (1 - m.schedAnimP)))
 }
 
-// syncSchedDrawer starts the slide-in when the card or form becomes active
+// syncSchedDrawer starts the unfold when the card or form becomes active
 // and drops the animation when it goes away. Only open and close count:
 // moving between schedule rows leaves the drawer as it is. Called after
 // every Update.
@@ -1059,13 +1061,13 @@ func (m *FleetModel) syncSchedDrawer() tea.Cmd {
 	return nil
 }
 
-// schedDrawerTick schedules the next slide frame. A variable so tests can
+// schedDrawerTick schedules the next unfold frame. A variable so tests can
 // answer at once instead of racing a real timer.
 var schedDrawerTick = func(gen int) tea.Cmd {
 	return tea.Tick(fleetSchedSlideEvery, func(time.Time) tea.Msg { return schedDrawerTickMsg{gen: gen} })
 }
 
-// applySchedDrawerTick advances the slide-in (ease-out) and schedules the
+// applySchedDrawerTick advances the unfold (ease-out) and schedules the
 // next frame, or stops ticking once it has settled.
 func (m *FleetModel) applySchedDrawerTick(msg schedDrawerTickMsg) tea.Cmd {
 	if msg.gen != m.schedAnimGen || !m.schedAnimOn {
@@ -1089,22 +1091,20 @@ func (m FleetModel) schedDrawerRows(total int) (top, h int) {
 	return top, total - 1 - top
 }
 
-// schedDrawerX is the screen column of the drawer's left edge: always the
-// list pane's first column. Its border is on the right, at
-// schedDrawerX()+schedDrawerWidth()-1 once settled.
+// schedDrawerX is the screen column of the settled drawer's left border.
 func (m FleetModel) schedDrawerX() int {
-	return 0
+	return m.contentWidth() - m.schedDrawerWidth()
 }
 
 // schedDrawerCovers reports whether screen cell (x, y) is under the settled
-// or sliding drawer, so a click there is not a click on the list below it.
+// or unfolding drawer, so a click there is not a click on the list below it.
 func (m FleetModel) schedDrawerCovers(x, y int) bool {
 	if !m.schedPaneActive() {
 		return false
 	}
 	total := len(strings.Split(m.renderList(), "\n"))
 	top, h := m.schedDrawerRows(total)
-	return y >= top && y < top+h && x >= m.schedDrawerX() && x < m.schedDrawerX()+m.schedDrawerWidth()-m.schedDrawerOffset()
+	return y >= top && y < top+h && x >= m.schedDrawerX()+m.schedDrawerOffset()
 }
 
 // withSchedPane draws the card or form as a drawer over the rendered list.
@@ -1132,15 +1132,16 @@ func (m FleetModel) withSchedPane(list string) string {
 	border := fleetDimStyle.Render("│")
 	rows := make([]string, len(pane))
 	for i, l := range pane {
-		// The drawer emerges from the left edge: show its rightmost vis
-		// columns at x=0.
-		rows[i] = ansi.TruncateLeft(padToWidth(l, dw-1)+border, dw-vis, "")
+		// Unfold: the content stays pinned; the border sits at the moving
+		// leading edge and only the rightmost vis-1 content columns show.
+		rows[i] = border + ansi.TruncateLeft(padToWidth(l, dw-1), dw-vis, "")
 	}
-	out := strings.Split(compositeOverlayAt(list, strings.Join(rows, "\n"), m.schedDrawerX(), top, m.contentWidth(), total), "\n")
+	cw := m.contentWidth()
+	out := strings.Split(compositeOverlayAt(list, strings.Join(rows, "\n"), cw-vis, top, cw, total), "\n")
 	// The list rows beside the drawer can be shorter than the pane; pad them
 	// so a later draw never leaves cells of an earlier, wider frame.
 	for i := range rows {
-		out[top+i] = padToWidth(out[top+i], m.contentWidth())
+		out[top+i] = padToWidth(out[top+i], cw)
 	}
 	return strings.Join(out, "\n")
 }

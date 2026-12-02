@@ -19,7 +19,7 @@ func drawerClock(t *testing.T) func(time.Duration) {
 }
 
 // selectSchedRaw selects a job line and runs the post-update sync without
-// driving any command, so the slide-in is left in flight.
+// driving any command, so the unfold is left in flight.
 func selectSchedRaw(t *testing.T, m FleetModel, name string) (FleetModel, bool) {
 	t.Helper()
 	for i, l := range m.lines {
@@ -33,7 +33,7 @@ func selectSchedRaw(t *testing.T, m FleetModel, name string) (FleetModel, bool) 
 	return m, false
 }
 
-func TestDrawerSlidesInAndStopsTicking(t *testing.T) {
+func TestDrawerUnfoldsAndStopsTicking(t *testing.T) {
 	f := newSchedFixture(t)
 	f.seedFour(t)
 	advance := drawerClock(t)
@@ -48,10 +48,10 @@ func TestDrawerSlidesInAndStopsTicking(t *testing.T) {
 	next, cmd := m.Update(schedDrawerTickMsg{gen: gen})
 	m = next.(FleetModel)
 	if cmd == nil || !m.schedAnimOn {
-		t.Fatal("mid-slide: the next frame should be scheduled")
+		t.Fatal("mid-unfold: the next frame should be scheduled")
 	}
 	if off := m.schedDrawerOffset(); off <= 0 || off >= m.schedDrawerWidth() {
-		t.Errorf("mid-slide offset %d of %d", off, m.schedDrawerWidth())
+		t.Errorf("mid-unfold offset %d of %d", off, m.schedDrawerWidth())
 	}
 	// Ease-out: a third of the time covers more than a third of the way.
 	if m.schedAnimP <= 1.0/3 {
@@ -59,7 +59,7 @@ func TestDrawerSlidesInAndStopsTicking(t *testing.T) {
 	}
 	for _, l := range strings.Split(m.render(), "\n") {
 		if w := ansi.StringWidth(l); w > m.contentWidth() {
-			t.Errorf("sliding frame line is %d wide: %q", w, ansi.Strip(l))
+			t.Errorf("unfolding frame line is %d wide: %q", w, ansi.Strip(l))
 		}
 	}
 
@@ -172,9 +172,9 @@ func TestDrawerOriginHitTestingAndListClicks(t *testing.T) {
 	m := showSchedules(t, f.model(t))
 	m = selectSched(t, m, "nightly")
 	top := m.fleetListTop()
-	dx, dw := m.schedDrawerX(), m.schedDrawerWidth()
-	if !m.schedDrawerCovers(dx, top) || !m.schedDrawerCovers(dx+dw-1, top) || m.schedDrawerCovers(dx+dw, top) {
-		t.Error("the drawer spans from the pane's left edge to its right border")
+	dx := m.schedDrawerX()
+	if m.schedDrawerCovers(dx-1, top) || !m.schedDrawerCovers(dx, top) {
+		t.Error("the drawer starts at its left border")
 	}
 	// A click on the list to the left of the card still selects that row.
 	for i, l := range m.lines {
@@ -183,19 +183,19 @@ func TestDrawerOriginHitTestingAndListClicks(t *testing.T) {
 			for j := m.scrollOffset; j < i; j++ {
 				y += m.lineHeight(j, m.contentWidth())
 			}
-			m = schedClickAt(t, m, dx+dw+1, y)
+			m = schedClickAt(t, m, 4, y)
 			if m.selWindowID != "@1" {
 				t.Errorf("list click beside the card: selected %q", m.selWindowID)
 			}
 			break
 		}
 	}
-	// With the form open, the form's origin is the drawer's left edge + 1.
+	// With the form open, the form's origin is the drawer's border + 2.
 	m = selectSched(t, m, "nightly")
 	m = schedPress(t, m, "e")
 	x0, _, _, _, _, ok := m.schedFormArea()
-	if !ok || x0 != m.schedDrawerX()+1 {
-		t.Errorf("form area x0 %d (ok %v), want %d", x0, ok, m.schedDrawerX()+1)
+	if !ok || x0 != m.schedDrawerX()+2 {
+		t.Errorf("form area x0 %d (ok %v), want %d", x0, ok, m.schedDrawerX()+2)
 	}
 	x, y := schedFind(t, m, "Schedule", "Hourly")
 	if x < x0 {
@@ -207,39 +207,49 @@ func TestDrawerOriginHitTestingAndListClicks(t *testing.T) {
 	}
 }
 
-func TestDrawerMidSlideShowsRightmostColumnsAtLeftEdge(t *testing.T) {
+func TestDrawerMidUnfoldRevealsFromTheSeam(t *testing.T) {
 	f := newSchedFixture(t)
 	f.seedFour(t)
 	advance := drawerClock(t)
 	m := showSchedules(t, f.model(t))
 	m, _ = selectSchedRaw(t, m, "nightly")
+	settled := m
+	settled.schedAnimOn = false
 	advance(60 * time.Millisecond)
 	next, _ := m.Update(schedDrawerTickMsg{gen: m.schedAnimGen})
 	m = next.(FleetModel)
-	dw, off := m.schedDrawerWidth(), m.schedDrawerOffset()
+	dw, off, cw := m.schedDrawerWidth(), m.schedDrawerOffset(), m.contentWidth()
 	vis := dw - off
-	if off <= 0 || vis <= 1 {
-		t.Fatalf("not mid-slide: offset %d of %d", off, dw)
+	if off <= 0 || vis <= 2 {
+		t.Fatalf("not mid-unfold: offset %d of %d", off, dw)
 	}
 	top := m.fleetListTop()
 	lines := strings.Split(ansi.Strip(m.render()), "\n")
-	row := []rune(lines[top+1])
-	if row[vis-1] != '│' {
-		t.Errorf("border not at the visible edge x=%d: %q", vis-1, string(row))
+	full := strings.Split(ansi.Strip(settled.render()), "\n")
+	row, srow := []rune(lines[top+1]), []rune(full[top+1])
+	if row[cw-vis] != '│' {
+		t.Errorf("border not at the leading edge x=%d: %q", cw-vis, string(row))
 	}
-	if !m.schedDrawerCovers(0, top) || !m.schedDrawerCovers(vis-1, top) || m.schedDrawerCovers(vis, top) {
-		t.Errorf("hit test does not span x=0..%d", vis-1)
+	// The content is pinned: each column right of the border shows what the
+	// settled frame has in that same column.
+	for x := cw - vis + 1; x < cw; x++ {
+		if row[x] != srow[x] {
+			t.Errorf("column %d shows %q, settled frame has %q", x, row[x], srow[x])
+		}
 	}
-	// A click right of the visible part reaches the list.
+	if m.schedDrawerCovers(cw-vis-1, top) || !m.schedDrawerCovers(cw-vis, top) || !m.schedDrawerCovers(cw-1, top) {
+		t.Errorf("hit test does not span x=%d..%d", cw-vis, cw-1)
+	}
+	// A click left of the leading edge reaches the list.
 	for i, l := range m.lines {
 		if l.kind == fleetLineSchedule && schedLineKey(l) == "upcoming" {
 			y := top
 			for j := m.scrollOffset; j < i; j++ {
 				y += m.lineHeight(j, m.contentWidth())
 			}
-			m = schedClickAt(t, m, vis+1, y)
+			m = schedClickAt(t, m, cw-vis-1, y)
 			if m.sched.detail == nil || m.sched.detail.Name != "upcoming" {
-				t.Errorf("click beside the sliding drawer did not reach the list")
+				t.Errorf("click beside the unfolding drawer did not reach the list")
 			}
 			return
 		}

@@ -797,7 +797,7 @@ func TestScheduleCardDrawerLeavesViewerAlone(t *testing.T) {
 			t.Errorf("line is %d wide (terminal %d): %q", w, m.termWidth, ansi.Strip(l))
 		}
 	}
-	if !strings.Contains(out, "in 20h30m") || !strings.Contains(out, "│") {
+	if !strings.Contains(out, "go-engineer") || !strings.Contains(out, "│") {
 		t.Errorf("the list should stay visible beside the card:\n%s", out)
 	}
 	if got, want := strings.Count(m.render(), "\n"), strings.Count(m.renderList(), "\n"); got != want {

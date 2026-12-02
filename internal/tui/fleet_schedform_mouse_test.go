@@ -18,7 +18,7 @@ import (
 // what is actually drawn.
 func schedFind(t *testing.T, m FleetModel, within, text string) (x, y int) {
 	t.Helper()
-	minX := m.schedDrawerX() + 1
+	minX := m.schedDrawerX() + 2
 	for row, l := range strings.Split(ansi.Strip(m.render()), "\n") {
 		from := 0
 		for {
@@ -205,7 +205,7 @@ func TestSchedFormClickWhenDrawerIsFullWidth(t *testing.T) {
 	}
 }
 
-func TestSchedFormClickIgnoredWhileSliding(t *testing.T) {
+func TestSchedFormClickIgnoredWhileUnfolding(t *testing.T) {
 	f := newSchedFixture(t)
 	withSchedEnv(t, testSchedEnv())
 	m := openNewForm(t, f)
@@ -214,7 +214,7 @@ func TestSchedFormClickIgnoredWhileSliding(t *testing.T) {
 	before := formOf(t, m).kind
 	m = schedClickAt(t, m, x, y)
 	if formOf(t, m).kind != before {
-		t.Error("a click landed on a control while the drawer was sliding")
+		t.Error("a click landed on a control while the drawer was unfolding")
 	}
 }
 
