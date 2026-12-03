@@ -138,10 +138,10 @@ func TestLastAssistantTextStopsAtPrompt(t *testing.T) {
 	if err := os.WriteFile(tr, []byte(strings.Join(lines, "\n")), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got := lastAssistantText(tr); got != "" {
-		t.Errorf("lastAssistantText = %q, want \"\" (no text since the prompt)", got)
+	if got := LastAssistantText(tr); got != "" {
+		t.Errorf("LastAssistantText = %q, want \"\" (no text since the prompt)", got)
 	}
-	if got := lastAssistantText(filepath.Join(t.TempDir(), "missing")); got != "" {
+	if got := LastAssistantText(filepath.Join(t.TempDir(), "missing")); got != "" {
 		t.Errorf("missing transcript = %q", got)
 	}
 }

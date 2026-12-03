@@ -68,7 +68,7 @@ func CheckDone() {
 		// else the transcript's last assistant entry (read outside the lock).
 		finalText := input.LastAssistantMessage
 		if strings.TrimSpace(finalText) == "" {
-			finalText = lastAssistantText(input.TranscriptPath)
+			finalText = LastAssistantText(input.TranscriptPath)
 		}
 		now := time.Now()
 		var prevAttention *windowstate.Attention

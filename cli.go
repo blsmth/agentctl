@@ -410,7 +410,7 @@ func (c *CleanupCmd) Run() error {
 type SweepCmd struct {
 	Session     string `help:"tmux session to sweep (required outside tmux; default: the session this command runs in)"`
 	DryRun      bool   `name:"dry-run" help:"Print the plan without closing anything"`
-	IncludeBare bool   `name:"include-bare" help:"Also close finished bare (interactive) windows: idle after at least one completed turn, with no live child sessions; worktree/branch/open-PR safety still applies"`
+	IncludeBare bool   `name:"include-bare" help:"Also close finished bare (interactive) windows: idle after at least one completed turn, with no live child sessions; worktree/branch/open-PR safety still applies; a window whose last message asks you something, or cannot be checked, stays open"`
 	JSON        bool   `help:"Output as JSON"`
 }
 
