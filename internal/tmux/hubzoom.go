@@ -129,9 +129,12 @@ func planHubZoom(wins []zoomWindow, viewed string, hide bool) zoomPlan {
 // pickZoomPane returns the main pane from hubZoomPanesArgs output: the first
 // pane that is neither the chrome bar nor the HUD. It returns "" for a
 // window with no chrome bar (config chrome_bar off): there is nothing to
-// hide, and zooming would only hide the HUD.
+// hide, and zooming would only hide the HUD. It also returns "" for a window
+// with a pane split off the agent (the right-click pane menu): zooming the
+// agent would hide the shell the user opened next to it, so the hub shows
+// such a window whole, chrome bar included.
 func pickZoomPane(out string) string {
-	main, hasBar := "", false
+	main, hasBar, split := "", false, false
 	for _, line := range strings.Split(out, "\n") {
 		id, cmd, _ := strings.Cut(strings.TrimSpace(line), "\t")
 		switch {
@@ -141,9 +144,11 @@ func pickZoomPane(out string) string {
 		case strings.Contains(cmd, " hud "):
 		case main == "":
 			main = id
+		default:
+			split = true
 		}
 	}
-	if !hasBar {
+	if !hasBar || split {
 		return ""
 	}
 	return main

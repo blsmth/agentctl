@@ -18,13 +18,13 @@ const paneMenuKey = "MouseDown3Pane"
 const paneMousePassthroughCond = `#{||:#{mouse_any_flag},#{&&:#{pane_in_mode},#{?#{m/r:(copy|view)-mode,#{pane_mode}},0,1}}}`
 
 // paneMenuSessionCond selects the agentctl menu: a pane in an agentctl project
-// session. The hub session, its viewer sessions and the phone's viewer
-// sessions are left out. Splitting
-// the hub's list window would break the hub layout, and a split made through
-// a viewer session lands in the shared agent window while the hub may be
-// holding it zoomed (hubzoom.go), so both keep tmux's stock menu.
+// session or in one of the hub's viewer sessions. A viewer session is grouped
+// with the project session, so its windows are the agent windows themselves:
+// a split made there lands in the agent's own window and shows inside the
+// hub's live pane. The hub session (its list window holds the hub layout)
+// and the phone's viewer sessions are left out and keep tmux's stock menu.
 const paneMenuSessionCond = `#{&&:#{m:agentctl-*,#{session_name}},#{&&:#{!=:#{session_name},` + HubSessionName +
-	`},#{?#{||:#{m:` + ViewerSessionPrefix + `*,#{session_name}},#{m:` + MobileViewerSessionPrefix + `*,#{session_name}}},0,1}}}`
+	`},#{?#{m:` + MobileViewerSessionPrefix + `*,#{session_name}},0,1}}}`
 
 // paneMenuStockMenu is tmux's stock right-click pane menu (the else branch of
 // the stock MouseDown3Pane binding, tmux 3.6a), shown everywhere outside
@@ -86,8 +86,8 @@ const agentPaneOption = "@agentctl_agent_pane"
 // pass-through would forward every right-click to it: this test runs first
 // and shows the agentctl menu there instead. A pane in a mode (copy/view mode,
 // or another mode that takes the mouse) falls through to the stock handling.
-// The session test still applies: the hub's viewer sessions share the agent
-// window, and with it the marked pane.
+// The session test still applies: the phone's viewer sessions share the
+// agent window, and with it the marked pane.
 const paneMenuAgentPaneCond = `#{&&:` + paneMenuSessionCond + `,#{&&:#{` + agentPaneOption + `},#{?pane_in_mode,0,1}}}`
 
 // paneMenuCommand is the MouseDown3Pane command string, in tmux config syntax

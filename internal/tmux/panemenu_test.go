@@ -85,11 +85,10 @@ func TestAgentPanesToMark(t *testing.T) {
 	}
 }
 
-func TestPaneMenuSessionCondExcludesHub(t *testing.T) {
+func TestPaneMenuSessionCondExcludesHubAndPhone(t *testing.T) {
 	for _, want := range []string{
 		"#{m:agentctl-*,#{session_name}}",
 		"#{!=:#{session_name}," + HubSessionName + "}",
-		"#{m:" + ViewerSessionPrefix + "*,#{session_name}}",
 		"#{m:" + MobileViewerSessionPrefix + "*,#{session_name}}",
 	} {
 		if !strings.Contains(paneMenuSessionCond, want) {
@@ -130,8 +129,8 @@ func TestPaneMenuBindingOnTmux(t *testing.T) {
 		{"agentctl-proj", "1"},
 		{"agentctl-hubble", "1"},
 		{HubSessionName, "0"},
-		{ViewerSessionName, "0"},
-		{ViewerSessionName + "-2", "0"},
+		{ViewerSessionName, "1"},
+		{ViewerSessionName + "-2", "1"},
 		{MobileViewerSessionPrefix + "0a1b", "0"},
 		{"work", "0"},
 	} {
@@ -149,8 +148,9 @@ const mouseAppCmd = `printf '\033[?1000h'; sleep 60`
 // TestPaneMenuBranchesOnTmux runs the bound command on a private tmux server
 // with each branch's body swapped for a marker, against real panes: the
 // harness pane with mouse tracking on, a mouse-grabbing chrome-bar stand-in, a
-// plain split shell, the same agent pane through a hub viewer session, the
-// agent pane in copy mode, and panes outside agentctl.
+// plain split shell, the same panes through a hub viewer session and a phone
+// viewer session, the agent pane in copy mode, the hub's own panes, and panes
+// outside agentctl.
 func TestPaneMenuBranchesOnTmux(t *testing.T) {
 	p := newPrivateTmux(t)
 	cmd := paneMenuCommand()
@@ -166,9 +166,12 @@ func TestPaneMenuBranchesOnTmux(t *testing.T) {
 	p.run(agentPaneMarkArgs(agent)...)
 	shell := p.run("split-window", "-d", "-P", "-F", "#{pane_id}", "-t", agent, "sleep 60")
 	chrome := p.run("split-window", "-d", "-f", "-P", "-F", "#{pane_id}", "-t", shell, mouseAppCmd)
+	hubList := p.run("new-session", "-d", "-P", "-F", "#{pane_id}", "-s", HubSessionName, mouseAppCmd)
+	hubPlain := p.run("split-window", "-d", "-P", "-F", "#{pane_id}", "-t", hubList, "sleep 60")
 	other := p.run("new-session", "-d", "-P", "-F", "#{pane_id}", "-s", "work", mouseAppCmd)
 	otherPlain := p.run("split-window", "-d", "-P", "-F", "#{pane_id}", "-t", other, "sleep 60")
 	p.run("new-session", "-d", "-t", "=agentctl-proj", "-s", ViewerSessionName)
+	p.run("new-session", "-d", "-t", "=agentctl-proj", "-s", MobileViewerSessionPrefix+"0a1b")
 
 	if v := p.run("display-message", "-p", "-t", agent, "#{mouse_any_flag}"); v != "1" {
 		t.Fatalf("mouse tracking not on in the agent pane (mouse_any_flag=%q)", v)
@@ -198,7 +201,12 @@ func TestPaneMenuBranchesOnTmux(t *testing.T) {
 		{"agent pane with mouse tracking", at("agentctl-proj", agent), "agent"},
 		{"chrome bar takes its click", at("agentctl-proj", chrome), "pass"},
 		{"split shell", at("agentctl-proj", shell), "session"},
-		{"agent pane through hub viewer", at(ViewerSessionName, agent), "pass"},
+		{"agent pane through hub viewer", at(ViewerSessionName, agent), "agent"},
+		{"split shell through hub viewer", at(ViewerSessionName, shell), "session"},
+		{"chrome bar through hub viewer", at(ViewerSessionName, chrome), "pass"},
+		{"agent pane through phone viewer", at(MobileViewerSessionPrefix+"0a1b", agent), "pass"},
+		{"hub list takes its click", at(HubSessionName, hubList), "pass"},
+		{"plain pane in the hub", at(HubSessionName, hubPlain), "stock"},
 		{"mouse app outside agentctl", at("work", other), "pass"},
 		{"plain pane outside agentctl", at("work", otherPlain), "stock"},
 	}
