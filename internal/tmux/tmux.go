@@ -712,6 +712,9 @@ func LaunchAgent(windowName string, workDir string, shellCmd string, logPath str
 	idTarget := sessionWindowTarget(SessionName, windowID)
 	_, _ = launchTmux("set-option", "-w", "-t", idTarget, "monitor-silence", "2")
 	_, _ = launchTmux("set-option", "-w", "-t", idTarget, "monitor-activity", "off")
+	// The window's only pane runs the harness: mark it so the right-click
+	// pane menu shows on it although the harness grabs the mouse.
+	_, _ = launchTmux(agentPaneMarkArgs(idTarget)...)
 
 	// Never publish the window ID through the session environment: tmux
 	// has no window-scoped environment, so a session value is inherited by
@@ -1834,6 +1837,7 @@ func applyStylingAndKeybindings(exe string) {
 	// like every bind-key; outside agentctl sessions it falls back to tmux's
 	// stock menu (see paneMenuCommand).
 	_ = exec.Command("tmux", paneMenuBindArgs()...).Run() // args built internally, not user input
+	MarkAgentPanes()
 	done()
 }
 
