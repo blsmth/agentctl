@@ -101,6 +101,10 @@ func TestPickZoomPane(t *testing.T) {
 		{"only chrome", "%2\t/bin/agentctl chrome-bar @3", ""},
 		{"no chrome bar: nothing to hide", "%1\tclaude\n%4\t'/bin/agentctl' hud @3", ""},
 		{"empty", "", ""},
+		// A shell split off the agent (pane menu, split-window with no
+		// command: the start command is empty) must stay visible in the hub.
+		{"split shell: no zoom", "%1\tclaude\n%5\t\n%2\t'/bin/agentctl' chrome-bar @3", ""},
+		{"split below and right: no zoom", "%1\tclaude\n%5\t\n%6\t\n%2\t'/bin/agentctl' chrome-bar @3", ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
