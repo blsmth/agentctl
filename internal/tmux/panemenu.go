@@ -13,12 +13,13 @@ const paneMenuKey = "MouseDown3Pane"
 const paneMousePassthroughCond = `#{||:#{mouse_any_flag},#{&&:#{pane_in_mode},#{?#{m/r:(copy|view)-mode,#{pane_mode}},0,1}}}`
 
 // paneMenuSessionCond selects the agentctl menu: a pane in an agentctl project
-// session. The hub session and its viewer sessions are left out. Splitting
+// session. The hub session, its viewer sessions and the phone's viewer
+// sessions are left out. Splitting
 // the hub's list window would break the hub layout, and a split made through
 // a viewer session lands in the shared agent window while the hub may be
 // holding it zoomed (hubzoom.go), so both keep tmux's stock menu.
 const paneMenuSessionCond = `#{&&:#{m:agentctl-*,#{session_name}},#{&&:#{!=:#{session_name},` + HubSessionName +
-	`},#{?#{m:` + ViewerSessionPrefix + `*,#{session_name}},0,1}}}`
+	`},#{?#{||:#{m:` + ViewerSessionPrefix + `*,#{session_name}},#{m:` + MobileViewerSessionPrefix + `*,#{session_name}}},0,1}}}`
 
 // paneMenuStockMenu is tmux's stock right-click pane menu (the else branch of
 // the stock MouseDown3Pane binding, tmux 3.6a), shown everywhere outside
@@ -57,10 +58,12 @@ const paneMenuStockMenu = `display-menu -T "#[align=centre]#{pane_index} (#{pane
 // agent belongs to prefix+x, which also cleans up its state).
 //
 // Menu commands run against the menu's target (-t =, the clicked pane), so
-// split-window needs no -t; its -c is format-expanded when the item runs.
+// split-window needs no -t. display-menu format-expands each item's command
+// before parsing it, so the path goes through #{q:...} (as the stock menu
+// does for mouse_word): a cwd containing ", $ or \ would otherwise misparse.
 const paneMenuAgentctlMenu = `display-menu -T "#[align=centre]agentctl" -t = -x M -y M ` +
-	`"Split right" | { split-window -h -c "#{pane_current_path}" } ` +
-	`"Split below" - { split-window -v -c "#{pane_current_path}" } ` +
+	`"Split right" | { split-window -h -c "#{q:pane_current_path}" } ` +
+	`"Split below" - { split-window -v -c "#{q:pane_current_path}" } ` +
 	`'' ` +
 	`"#{?#{>:#{window_panes},1},,-}#{?window_zoomed_flag,Unzoom pane,Zoom pane}" z { resize-pane -Z } ` +
 	`"#{?#{==:#{pane_index},#{pane-base-index}},,Close pane}" X { kill-pane }`

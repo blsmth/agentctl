@@ -35,8 +35,8 @@ func TestPaneMenuBindArgs(t *testing.T) {
 	// Menu order: Split right, Split below, separator, Zoom, Close.
 	menu := cmd[agentctlAt:stockAt]
 	items := []string{
-		`"Split right" | { split-window -h -c "#{pane_current_path}" }`,
-		`"Split below" - { split-window -v -c "#{pane_current_path}" }`,
+		`"Split right" | { split-window -h -c "#{q:pane_current_path}" }`,
+		`"Split below" - { split-window -v -c "#{q:pane_current_path}" }`,
 		`''`,
 		`Zoom pane}" z { resize-pane -Z }`,
 		`"#{?#{==:#{pane_index},#{pane-base-index}},,Close pane}" X { kill-pane }`,
@@ -65,6 +65,7 @@ func TestPaneMenuSessionCondExcludesHub(t *testing.T) {
 		"#{m:agentctl-*,#{session_name}}",
 		"#{!=:#{session_name}," + HubSessionName + "}",
 		"#{m:" + ViewerSessionPrefix + "*,#{session_name}}",
+		"#{m:" + MobileViewerSessionPrefix + "*,#{session_name}}",
 	} {
 		if !strings.Contains(paneMenuSessionCond, want) {
 			t.Errorf("session test %q missing %q", paneMenuSessionCond, want)
@@ -105,6 +106,7 @@ func TestPaneMenuBindingOnTmux(t *testing.T) {
 		{HubSessionName, "0"},
 		{ViewerSessionName, "0"},
 		{ViewerSessionName + "-2", "0"},
+		{MobileViewerSessionPrefix + "0a1b", "0"},
 		{"work", "0"},
 	} {
 		p.run("new-session", "-d", "-s", tc.session, "sleep 60")
