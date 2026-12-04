@@ -1,6 +1,11 @@
 package tmux
 
-import "strings"
+import (
+	"os/exec"
+	"strings"
+
+	"github.com/blsmth/agentctl/internal/windowstate"
+)
 
 // paneMenuKey is the root-table mouse key the pane context menu is bound to.
 const paneMenuKey = "MouseDown3Pane"
@@ -54,8 +59,9 @@ const paneMenuStockMenu = `display-menu -T "#[align=centre]#{pane_index} (#{pane
 // dispatched worker). Splits never use -b, so the new pane always comes after
 // the clicked one in pane order and the agent pane stays the window's first
 // pane, the one findMainPane and mainPaneTarget resolve. For the same reason
-// Close is hidden on the first pane: that is the agent itself (closing the
-// agent belongs to prefix+x, which also cleans up its state).
+// Close is hidden on the marked agent pane and on the first pane: that is the
+// agent itself (closing the agent belongs to prefix+x, which also cleans up
+// its state).
 //
 // Menu commands run against the menu's target (-t =, the clicked pane), so
 // split-window needs no -t. display-menu format-expands each item's command
@@ -66,22 +72,82 @@ const paneMenuAgentctlMenu = `display-menu -T "#[align=centre]agentctl" -t = -x 
 	`"Split below" - { split-window -v -c "#{q:pane_current_path}" } ` +
 	`'' ` +
 	`"#{?#{>:#{window_panes},1},,-}#{?window_zoomed_flag,Unzoom pane,Zoom pane}" z { resize-pane -Z } ` +
-	`"#{?#{==:#{pane_index},#{pane-base-index}},,Close pane}" X { kill-pane }`
+	`"#{?#{||:#{` + agentPaneOption + `},#{==:#{pane_index},#{pane-base-index}}},,Close pane}" X { kill-pane }`
+
+// agentPaneOption is a pane user option LaunchAgent sets on the pane running
+// the harness (Claude Code or pi), and MarkAgentPanes backfills on agent
+// windows launched before it existed. It marks the pane the right-click menu
+// claims even though the harness grabbed the mouse.
+const agentPaneOption = "@agentctl_agent_pane"
+
+// paneMenuAgentPaneCond is true on an agent's harness pane in an agentctl
+// project session, outside any pane mode. Claude Code turns on mouse
+// tracking, so on its pane #{mouse_any_flag} is always 1 and the stock
+// pass-through would forward every right-click to it: this test runs first
+// and shows the agentctl menu there instead. A pane in a mode (copy/view mode,
+// or another mode that takes the mouse) falls through to the stock handling.
+// The session test still applies: the hub's viewer sessions share the agent
+// window, and with it the marked pane.
+const paneMenuAgentPaneCond = `#{&&:` + paneMenuSessionCond + `,#{&&:#{` + agentPaneOption + `},#{?pane_in_mode,0,1}}}`
 
 // paneMenuCommand is the MouseDown3Pane command string, in tmux config syntax
 // (braces for nested command lists). bind-key parses it once at bind time and
 // does not format-expand it, so every #{...} is evaluated at click time
 // against the clicked pane.
+//
+// Order: the agent's harness pane gets the agentctl menu; otherwise the stock
+// pass-through forwards the click to an app that grabbed the mouse (the chrome
+// bar, the HUD, the hub, an editor in a split shell); otherwise panes in
+// agentctl sessions get the agentctl menu and everything else tmux's stock
+// menu.
 func paneMenuCommand() string {
 	var b strings.Builder
-	b.WriteString(`if-shell -F -t = "` + paneMousePassthroughCond + `" { select-pane -t = ; send-keys -M } {`)
+	b.WriteString(`if-shell -F -t = "` + paneMenuAgentPaneCond + `" { ` + paneMenuAgentctlMenu + ` } {`)
+	b.WriteString(` if-shell -F -t = "` + paneMousePassthroughCond + `" { select-pane -t = ; send-keys -M } {`)
 	b.WriteString(` if-shell -F -t = "` + paneMenuSessionCond + `" { ` + paneMenuAgentctlMenu + ` } { ` + paneMenuStockMenu + ` }`)
-	b.WriteString(` }`)
+	b.WriteString(` } }`)
 	return b.String()
+}
+
+// agentPaneMarkArgs marks the active pane of target (a just-created agent
+// window, whose only pane runs the harness) as the agent pane.
+func agentPaneMarkArgs(target string) []string {
+	return []string{"set-option", "-p", "-t", target, agentPaneOption, "1"}
 }
 
 // paneMenuBindArgs returns the tmux argv that installs the right-click pane
 // menu in the root table.
 func paneMenuBindArgs() []string {
 	return []string{"bind-key", "-n", paneMenuKey, paneMenuCommand()}
+}
+
+// MarkAgentPanes sets agentPaneOption on the harness pane of every agent
+// window in the session, so agent windows launched before LaunchAgent set it
+// get the right-click menu after an apply-config. Best-effort.
+func MarkAgentPanes() {
+	out, err := exec.Command("tmux", "list-panes", "-s", "-t", ExactSessionTarget(SessionName),
+		"-F", "#{window_id}\t#{pane_id}").Output()
+	if err != nil {
+		return
+	}
+	isAgent := func(windowID string) bool {
+		ws, err := windowstate.Read(windowID)
+		return err == nil && (ws.AgentName != "" || ws.Instance != "")
+	}
+	for _, pane := range agentPanesToMark(string(out), isAgent) {
+		_ = exec.Command("tmux", agentPaneMarkArgs(pane)...).Run()
+	}
+}
+
+// agentPanesToMark returns the first (main) pane of each agent window in
+// `list-panes -s -F "#{window_id}\t#{pane_id}"` output.
+func agentPanesToMark(listPanes string, isAgent func(windowID string) bool) []string {
+	var panes []string
+	for _, line := range firstPanePerWindow(listPanes) {
+		windowID, pane, _ := strings.Cut(line, "\t")
+		if IsPaneID(pane) && isAgent(windowID) {
+			panes = append(panes, pane)
+		}
+	}
+	return panes
 }

@@ -28,7 +28,7 @@ agentctl binds only the keys below; tmux's defaults (`n` next window, `0`–`9` 
 
 ## Mouse
 
-Right-click a pane in an agentctl session for a small menu: `Split right` (`|`) and `Split below` (`-`) open your shell in the pane's current directory (the agent's worktree for a dispatched worker), then `Zoom pane` (`z`) and `Close pane` (`X`, not offered on the agent's own pane). A program that takes the mouse (the hub, the chrome bar, an editor) still gets the click, and the hub and every non-agentctl session keep tmux's stock right-click menu.
+Right-click a pane in an agentctl session for a small menu: `Split right` (`|`) and `Split below` (`-`) open your shell in the pane's current directory (the agent's worktree for a dispatched worker), then `Zoom pane` (`z`) and `Close pane` (`X`, not offered on the agent's own pane). The menu shows on the agent's own pane (Claude Code or pi) even though the agent takes the mouse; any other program that takes the mouse (the chrome bar, the hub, an editor in a split) still gets the click, and the hub and every non-agentctl session keep tmux's stock right-click menu. Agents launched before this menu existed get it after `agentctl apply-config`.
 
 ## Session & logs
 
