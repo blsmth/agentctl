@@ -166,15 +166,15 @@ func SwitchClientToSessionWindow(client, session, windowID string) error {
 	return nil
 }
 
-// CapturePane returns the last `lines` lines of a tmux pane's content via
-// `tmux capture-pane -p -t <session>:<windowID>`, trimmed of trailing blank
+// CapturePane returns the last `lines` lines of a window's main pane (see
+// mainPaneTarget) via `tmux capture-pane -p`, trimmed of trailing blank
 // lines. Plain text only: sweep, status and pane classification pattern-match
 // on it. Read-only and non-destructive.
 //
 // Returns an error if the pane is gone (e.g. the window closed between
 // polls) — callers must render a placeholder, never propagate a crash.
 func CapturePane(session, windowID string, lines int) (string, error) {
-	target := sessionWindowTarget(session, windowID)
+	target := mainPaneTarget(session, windowID)
 	args := capturePaneArgs(target, lines)
 	out, err := exec.Command("tmux", args...).Output()
 	if err != nil {
@@ -183,13 +183,13 @@ func CapturePane(session, windowID string, lines int) (string, error) {
 	return trimTrailingBlankLines(string(out)), nil
 }
 
-// SendKeyToWindow sends one tmux key name (e.g. "1", "Escape") to
-// <session>:<windowID>, the same target CapturePane and CapturePaneANSI
-// read, so a caller that classified the captured pane types into exactly the
+// SendKeyToWindow sends one tmux key name (e.g. "1", "Escape") to the main
+// pane of <session>:<windowID>, the same target CapturePane and
+// CapturePaneANSI read, so a caller that classified the captured pane types into exactly the
 // pane it checked. The key is passed without -l, so tmux interprets key names;
 // callers must allowlist key before calling.
 func SendKeyToWindow(session, windowID, key string) error {
-	return sendKeyFn(sessionWindowTarget(session, windowID), key)
+	return sendKeyFn(mainPaneTarget(session, windowID), key)
 }
 
 // SendKeyToPane sends one tmux key name to a pane by ID ("%12"), the pane
@@ -248,7 +248,7 @@ func sendKeyArgs(target, key string) []string {
 // sequences are kept so a client can render the pane faithfully, and lines
 // tmux wrapped itself are joined. Classify it only after panestate.StripANSI.
 func CapturePaneANSI(session, windowID string, lines int) (string, error) {
-	target := sessionWindowTarget(session, windowID)
+	target := mainPaneTarget(session, windowID)
 	args := capturePaneANSIArgs(target, lines)
 	out, err := exec.Command("tmux", args...).Output()
 	if err != nil {
