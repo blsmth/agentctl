@@ -26,6 +26,10 @@ agentctl binds only the keys below; tmux's defaults (`n` next window, `0`–`9` 
 | `Alt+Left` / `Alt+Right` | Previous / next window, no prefix (Cmd+`[`/`]` in terminals that send these sequences, e.g. Ghostty) |
 | `Alt+Up` / `Alt+Down` | Select the pane to the left / right, no prefix |
 
+## Mouse
+
+Right-click a pane in an agentctl session for a small menu: `Split right` (`|`) and `Split below` (`-`) open your shell in the pane's current directory (the agent's worktree for a dispatched worker), then `Zoom pane` (`z`) and `Close pane` (`X`, not offered on the agent's own pane). A program that takes the mouse (the hub, the chrome bar, an editor) still gets the click, and the hub and every non-agentctl session keep tmux's stock right-click menu.
+
 ## Session & logs
 
 | Key | Action |

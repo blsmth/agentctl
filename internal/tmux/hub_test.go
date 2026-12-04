@@ -221,11 +221,17 @@ func TestSendKeyToWindow(t *testing.T) {
 	t.Cleanup(func() { sendKeyFn = old })
 	var gotTarget, gotKey string
 	sendKeyFn = func(target, key string) error { gotTarget, gotKey = target, key; return nil }
+	oldTarget := mainPaneTarget
+	t.Cleanup(func() { mainPaneTarget = oldTarget })
+	var gotSession, gotWindow string
+	mainPaneTarget = func(session, windowID string) string { gotSession, gotWindow = session, windowID; return "%7" }
 
 	if err := SendKeyToWindow("agentctl-proj", "@523", "Escape"); err != nil {
 		t.Fatal(err)
 	}
-	if gotTarget != "=agentctl-proj:@523" || gotKey != "Escape" {
+	// The key goes to the window's main pane, never the window target, which
+	// tmux resolves to the active pane (a split shell, once one is focused).
+	if gotSession != "agentctl-proj" || gotWindow != "@523" || gotTarget != "%7" || gotKey != "Escape" {
 		t.Errorf("sent %q to %q", gotKey, gotTarget)
 	}
 	want := []string{"send-keys", "-t", "s:@1", "--", "-X"}

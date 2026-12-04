@@ -935,15 +935,16 @@ type restoreOpts struct {
 }
 
 // listRestoreWindows lists the session's windows with their real tmux
-// #{window_index}. A var so tests can stub tmux.
+// #{window_index} and their main pane's path (see firstPanePerWindow). A var
+// so tests can stub tmux.
 var listRestoreWindows = func(session string) (map[string]state.LiveWindow, error) {
-	out, err := exec.Command("tmux", "list-windows", "-t", ExactSession(session),
+	out, err := exec.Command("tmux", "list-panes", "-s", "-t", ExactSessionTarget(session),
 		"-F", "#{window_id}\t#{window_index}\t#{pane_current_path}").Output()
 	if err != nil {
-		return nil, fmt.Errorf("tmux list-windows -t %s: %w", session, err)
+		return nil, fmt.Errorf("tmux list-panes -s -t %s: %w", session, err)
 	}
 	live := map[string]state.LiveWindow{}
-	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+	for _, line := range firstPanePerWindow(string(out)) {
 		parts := strings.SplitN(line, "\t", 3)
 		if len(parts) != 3 || parts[0] == "" {
 			continue
@@ -1125,9 +1126,9 @@ func StripAgentPrefix(name string) string {
 type WindowInfo struct {
 	ID   string
 	Name string
-	// Path is the active pane's #{pane_current_path} at the time of the
-	// list-windows call. For a window with multiple panes, tmux resolves
-	// this to the *active* pane's cwd.
+	// Path is the #{pane_current_path} of the window's first pane, its main
+	// pane (see firstPanePerWindow), not the active one: a shell split next
+	// to an agent can be focused and cd'd anywhere.
 	Path string
 }
 
@@ -1154,14 +1155,14 @@ func ListWindowsInErr(session string) ([]WindowInfo, error) {
 	// (e.g. spinner-prefixed names, or a path under "My Projects"), so a
 	// space delimiter would corrupt both fields. Neither field can contain a
 	// literal tab.
-	cmd := exec.Command("tmux", "list-windows", "-t", ExactSession(session),
+	cmd := exec.Command("tmux", "list-panes", "-s", "-t", ExactSessionTarget(session),
 		"-F", "#{window_id}\t#{pane_current_path}\t#{window_name}")
 	out, err := cmd.Output()
 	if err != nil {
-		return nil, fmt.Errorf("tmux list-windows -t %s: %w", session, err)
+		return nil, fmt.Errorf("tmux list-panes -s -t %s: %w", session, err)
 	}
 	var windows []WindowInfo
-	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+	for _, line := range firstPanePerWindow(string(out)) {
 		parts := strings.SplitN(line, "\t", 3)
 		if len(parts) != 3 || parts[0] == "" {
 			continue
@@ -1305,9 +1306,10 @@ func NewTempWindow(name string, shellCmd string) {
 	_ = exec.Command("tmux", "new-window", "-t", ExactSessionTarget(SessionName), "-n", FormatEscape(name), shellCmd).Run()
 }
 
-// PaneWorkDir returns the current working directory of the pane in the given window.
+// PaneWorkDir returns the current working directory of the given window's
+// main pane.
 func PaneWorkDir(windowID string) string {
-	target := sessionWindowTarget(SessionName, windowID)
+	target := mainPaneTarget(SessionName, windowID)
 	cmd := exec.Command("tmux", "display-message", "-p", "-t", target, "#{pane_current_path}")
 	out, err := cmd.Output()
 	if err != nil {
@@ -1810,7 +1812,7 @@ func applyStylingAndKeybindings(exe string) {
 	done()
 
 	// Keybindings: prefix (ctrl-b) then key
-	done = logging.Timing("applyConfig: keybindings (6 calls)")
+	done = logging.Timing("applyConfig: keybindings")
 	for _, kb := range agentctlKeybindings(exe) {
 		bind(kb.key, kb.command)
 	}
@@ -1827,6 +1829,11 @@ func applyStylingAndKeybindings(exe string) {
 	// Main pane is left, HUD pane is right.
 	bindRoot("M-Up", "select-pane -L")
 	bindRoot("M-Down", "select-pane -R")
+
+	// Right-click pane menu (split a shell next to the agent). Server-global
+	// like every bind-key; outside agentctl sessions it falls back to tmux's
+	// stock menu (see paneMenuCommand).
+	_ = exec.Command("tmux", paneMenuBindArgs()...).Run() // args built internally, not user input
 	done()
 }
 
@@ -2132,6 +2139,18 @@ func EnforceMainPaneSize(windowID string) {
 		return // nothing to enforce
 	}
 
+	// A shell split next to the agent (the right-click pane menu) shares the
+	// space above the bar: growing the main pane to the full height would
+	// squash a split below it to one row. Pin the bar itself instead; the
+	// ping-pong described above needs two chrome panes, and there is one.
+	if panes, err := exec.Command("tmux", "list-panes", "-t", target, "-F", "#{pane_id}").Output(); err == nil &&
+		hasExtraPanes(string(panes), mainPane, wsLayout.ChromeBarPane, wsLayout.HudPane) {
+		if err := ResizePaneHeight(wsLayout.ChromeBarPane, ChromeBarRows); err != nil {
+			logging.Log("tmux: EnforceMainPaneSize: resize chrome bar %s: %v", wsLayout.ChromeBarPane, err)
+		}
+		return
+	}
+
 	// Account for HUD pane if present — read its current height and preserve it.
 	hudPaneHeight := 0
 	hudPaneBorder := 0
@@ -2152,6 +2171,17 @@ func EnforceMainPaneSize(windowID string) {
 	if err := ResizePaneHeight(mainPane, targetHeight); err != nil {
 		logging.Log("tmux: EnforceMainPaneSize: resize main pane %s to %d: %v", mainPane, targetHeight, err)
 	}
+}
+
+// hasExtraPanes reports whether list-panes output names a pane other than the
+// main, chrome bar and HUD panes: a pane the user split off.
+func hasExtraPanes(listPanes, mainPane, chromeBarPane, hudPane string) bool {
+	for _, id := range strings.Fields(listPanes) {
+		if id != mainPane && id != chromeBarPane && id != hudPane {
+			return true
+		}
+	}
+	return false
 }
 
 // ResizePaneHeight sets the absolute height of a tmux pane.
