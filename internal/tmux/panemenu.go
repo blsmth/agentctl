@@ -95,18 +95,70 @@ const paneMenuAgentPaneCond = `#{&&:` + paneMenuSessionCond + `,#{&&:#{` + agent
 // does not format-expand it, so every #{...} is evaluated at click time
 // against the clicked pane.
 //
-// Order: the agent's harness pane gets the agentctl menu; otherwise the stock
+// Order: the hub's live viewer pane gets the agentctl menu for the window it
+// shows (paneMenuViewerCommand); the agent's harness pane gets the agentctl
+// menu; otherwise the stock
 // pass-through forwards the click to an app that grabbed the mouse (the chrome
 // bar, the HUD, the hub, an editor in a split shell); otherwise panes in
 // agentctl sessions get the agentctl menu and everything else tmux's stock
 // menu.
 func paneMenuCommand() string {
 	var b strings.Builder
-	b.WriteString(`if-shell -F -t = "` + paneMenuAgentPaneCond + `" { ` + paneMenuAgentctlMenu + ` } {`)
+	b.WriteString(`if-shell -F -t = "` + hubViewerPaneCond + `" { ` + paneMenuViewerCommand() + ` } {`)
+	b.WriteString(` if-shell -F -t = "` + paneMenuAgentPaneCond + `" { ` + paneMenuAgentctlMenu + ` } {`)
 	b.WriteString(` if-shell -F -t = "` + paneMousePassthroughCond + `" { select-pane -t = ; send-keys -M } {`)
 	b.WriteString(` if-shell -F -t = "` + paneMenuSessionCond + `" { ` + paneMenuAgentctlMenu + ` } { ` + paneMenuStockMenu + ` }`)
-	b.WriteString(` } }`)
+	b.WriteString(` } } }`)
 	return b.String()
+}
+
+// The hub's live viewer pane runs a nested tmux client attached to a viewer
+// session. A right-click there is not reliably delivered to that inner client
+// as a mouse key (it never fires the inner binding when the viewer session
+// has mouse off, which is how older hubs create it), so the OUTER binding
+// handles it: it opens the agentctl menu itself, on the clicking client, and
+// points it at the window the viewer shows. Same server, no nesting.
+
+// hubViewerPaneCond is true on the hub's live viewer pane outside any mode.
+const hubViewerPaneCond = `#{&&:#{==:#{session_name},` + HubSessionName + `},#{&&:#{` + viewerPaneOption +
+	`},#{?pane_in_mode,0,1}}}`
+
+// hubViewerSessionFmt expands, in any context, to the attached hub viewer
+// session (destroy-unattached removes the others; two attached ones exist
+// only for the moment the hub switches its client across).
+const hubViewerSessionFmt = `#{S:#{?#{&&:#{m:` + ViewerSessionPrefix + `*,#{session_name}},#{session_attached}},#{session_name},}}`
+
+// viewerAgentPaneFmt and viewerAgentPathFmt expand, against a pane, to the
+// marked agent pane of its window and that pane's quoted cwd, or to the pane
+// itself when the window has no marked pane.
+const (
+	viewerAgentIDLoop   = `#{P:#{?#{` + agentPaneOption + `},#{pane_id},}}`
+	viewerAgentPathLoop = `#{P:#{?#{` + agentPaneOption + `},#{q:pane_current_path},}}`
+	viewerAgentPaneFmt  = `#{?` + viewerAgentIDLoop + `,` + viewerAgentIDLoop + `,#{pane_id}}`
+	viewerAgentPathFmt  = `#{?` + viewerAgentIDLoop + `,` + viewerAgentPathLoop + `,#{q:pane_current_path}}`
+)
+
+// paneMenuViewerItems are the agentctl menu items for the viewed window,
+// expanded against its active pane (the menu's target): the splits open next
+// to the agent pane in its cwd, Zoom and Close act on the active pane. They
+// use no single quote, since paneMenuViewerCommand single-quotes them.
+const paneMenuViewerItems = `"Split right" | { split-window -h -t "` + viewerAgentPaneFmt + `" -c "` + viewerAgentPathFmt + `" } ` +
+	`"Split below" - { split-window -v -t "` + viewerAgentPaneFmt + `" -c "` + viewerAgentPathFmt + `" } ` +
+	`"" ` +
+	`"#{?#{>:#{window_panes},1},,-}#{?window_zoomed_flag,Unzoom pane,Zoom pane}" z { resize-pane -Z } ` +
+	`"#{?#{||:#{` + agentPaneOption + `},#{==:#{pane_index},#{pane-base-index}}},,Close pane}" X { kill-pane }`
+
+// paneMenuViewerCommand opens the agentctl menu for the hub viewer's window.
+// display-menu does not format-expand -t, so the command goes through
+// run-shell -C, which expands it once (resolving the viewer session) and runs
+// it as a tmux command with the click's mouse state, so -x M -y M still
+// works. The items are format-escaped (##) to survive that expansion and be
+// expanded by display-menu against the viewed pane instead; the title's
+// #[...] style is left alone, since expansion keeps it as is.
+func paneMenuViewerCommand() string {
+	menu := `display-menu -T "#[align=centre]agentctl" -t "=` + hubViewerSessionFmt + `:" -x M -y M ` +
+		FormatEscape(paneMenuViewerItems)
+	return `run-shell -C '` + menu + `'`
 }
 
 // agentPaneMarkArgs marks the active pane of target (a just-created agent

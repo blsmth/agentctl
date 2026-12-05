@@ -17,11 +17,16 @@ func TestPaneMenuBindArgs(t *testing.T) {
 	}
 	cmd := args[3]
 
-	// The agent pane test comes first: the harness grabs the mouse, so the
-	// pass-through would otherwise forward every right-click to it.
-	first := `if-shell -F -t = "` + paneMenuAgentPaneCond + `" { ` + paneMenuAgentctlMenu + ` }`
+	// The hub viewer test comes first (a click there must not reach the
+	// nested client), then the agent pane test: the harness grabs the mouse,
+	// so the pass-through would otherwise forward every right-click to it.
+	viewer := `if-shell -F -t = "` + hubViewerPaneCond + `" { ` + paneMenuViewerCommand() + ` } {`
+	if !strings.HasPrefix(cmd, viewer) {
+		t.Errorf("command does not start with the hub viewer menu:\n%s", cmd)
+	}
+	first := viewer + ` if-shell -F -t = "` + paneMenuAgentPaneCond + `" { ` + paneMenuAgentctlMenu + ` }`
 	if !strings.HasPrefix(cmd, first) {
-		t.Errorf("command does not start with the agent pane menu:\n%s", cmd)
+		t.Errorf("hub viewer menu is not followed by the agent pane menu:\n%s", cmd)
 	}
 	pass := `if-shell -F -t = "` + paneMousePassthroughCond + `" { select-pane -t = ; send-keys -M }`
 	sess := `if-shell -F -t = "` + paneMenuSessionCond + `" { ` + paneMenuAgentctlMenu + ` } { ` + paneMenuStockMenu + ` }`
@@ -54,6 +59,33 @@ func TestPaneMenuBindArgs(t *testing.T) {
 	// pane, which findMainPane and mainPaneTarget rely on.
 	if strings.Contains(paneMenuAgentctlMenu, " -b ") {
 		t.Errorf("agentctl menu splits with -b:\n%s", paneMenuAgentctlMenu)
+	}
+}
+
+func TestPaneMenuViewerCommand(t *testing.T) {
+	cmd := paneMenuViewerCommand()
+	// run-shell -C single-quotes the menu: the menu must hold no single quote.
+	inner, ok := strings.CutPrefix(cmd, "run-shell -C '")
+	if !ok || !strings.HasSuffix(inner, "'") || strings.Contains(strings.TrimSuffix(inner, "'"), "'") {
+		t.Fatalf("viewer command is not one single-quoted run-shell -C argument:\n%s", cmd)
+	}
+	// Only the target is expanded by run-shell; every item is escaped.
+	if !strings.Contains(cmd, `-t "=`+hubViewerSessionFmt+`:"`) {
+		t.Errorf("viewer menu does not target the attached viewer session:\n%s", cmd)
+	}
+	if !strings.Contains(cmd, FormatEscape(paneMenuViewerItems)) {
+		t.Errorf("viewer menu items are not format-escaped:\n%s", cmd)
+	}
+	// Splits go next to the agent pane, in its cwd.
+	for _, want := range []string{
+		`"Split right" | { split-window -h -t "` + viewerAgentPaneFmt + `" -c "` + viewerAgentPathFmt + `" }`,
+		`"Split below" - { split-window -v -t "` + viewerAgentPaneFmt + `" -c "` + viewerAgentPathFmt + `" }`,
+		`Zoom pane}" z { resize-pane -Z }`,
+		`Close pane}" X { kill-pane }`,
+	} {
+		if !strings.Contains(paneMenuViewerItems, want) {
+			t.Errorf("viewer menu items missing %s", want)
+		}
 	}
 }
 
@@ -154,6 +186,7 @@ const mouseAppCmd = `printf '\033[?1000h'; sleep 60`
 func TestPaneMenuBranchesOnTmux(t *testing.T) {
 	p := newPrivateTmux(t)
 	cmd := paneMenuCommand()
+	cmd = strings.Replace(cmd, `{ `+paneMenuViewerCommand()+` } {`, `{ set-option -g @hit viewer } {`, 1)
 	cmd = strings.Replace(cmd, `{ `+paneMenuAgentctlMenu+` } {`, `{ set-option -g @hit agent } {`, 1)
 	cmd = strings.Replace(cmd, `{ select-pane -t = ; send-keys -M }`, `{ set-option -g @hit pass }`, 1)
 	cmd = strings.Replace(cmd, `{ `+paneMenuAgentctlMenu+` }`, `{ set-option -g @hit session }`, 1)
@@ -168,6 +201,8 @@ func TestPaneMenuBranchesOnTmux(t *testing.T) {
 	chrome := p.run("split-window", "-d", "-f", "-P", "-F", "#{pane_id}", "-t", shell, mouseAppCmd)
 	hubList := p.run("new-session", "-d", "-P", "-F", "#{pane_id}", "-s", HubSessionName, mouseAppCmd)
 	hubPlain := p.run("split-window", "-d", "-P", "-F", "#{pane_id}", "-t", hubList, "sleep 60")
+	hubViewer := p.run("split-window", "-d", "-P", "-F", "#{pane_id}", "-t", hubList, mouseAppCmd)
+	p.run("set-option", "-p", "-t", hubViewer, viewerPaneOption, "1")
 	other := p.run("new-session", "-d", "-P", "-F", "#{pane_id}", "-s", "work", mouseAppCmd)
 	otherPlain := p.run("split-window", "-d", "-P", "-F", "#{pane_id}", "-t", other, "sleep 60")
 	p.run("new-session", "-d", "-t", "=agentctl-proj", "-s", ViewerSessionName)
@@ -206,6 +241,7 @@ func TestPaneMenuBranchesOnTmux(t *testing.T) {
 		{"chrome bar through hub viewer", at(ViewerSessionName, chrome), "pass"},
 		{"agent pane through phone viewer", at(MobileViewerSessionPrefix+"0a1b", agent), "pass"},
 		{"hub list takes its click", at(HubSessionName, hubList), "pass"},
+		{"hub viewer pane opens the viewed window's menu", at(HubSessionName, hubViewer), "viewer"},
 		{"plain pane in the hub", at(HubSessionName, hubPlain), "stock"},
 		{"mouse app outside agentctl", at("work", other), "pass"},
 		{"plain pane outside agentctl", at("work", otherPlain), "stock"},
@@ -227,4 +263,34 @@ func TestPaneMenuBranchesOnTmux(t *testing.T) {
 			t.Errorf("branch = %q, want pass", got)
 		}
 	})
+}
+
+// TestPaneMenuViewerFormatsOnTmux checks the viewer menu's formats against a
+// private tmux server: the escaped items expand back to themselves once (the
+// run-shell -C pass), and the split target and cwd resolve to the marked
+// agent pane whichever pane of the window is active, or to the active pane
+// in a window with no marked pane.
+func TestPaneMenuViewerFormatsOnTmux(t *testing.T) {
+	p := newPrivateTmux(t)
+	dir := t.TempDir()
+	agent := p.run("new-session", "-d", "-P", "-F", "#{pane_id}", "-s", "agentctl-proj", "-c", dir, "sleep 60")
+	p.run(agentPaneMarkArgs(agent)...)
+	shell := p.run("split-window", "-P", "-F", "#{pane_id}", "-t", agent, "-c", "/", "sleep 60")
+	p.run("select-pane", "-t", shell)
+
+	if got := p.run("display-message", "-p", "-t", shell, FormatEscape(paneMenuViewerItems)); got != paneMenuViewerItems {
+		t.Errorf("escaped items expand to\n%s\nwant\n%s", got, paneMenuViewerItems)
+	}
+	if got := p.run("display-message", "-p", "-t", shell, viewerAgentPaneFmt); got != agent {
+		t.Errorf("split target = %q, want agent pane %q", got, agent)
+	}
+	wantDir := p.run("display-message", "-p", "-t", agent, "#{q:pane_current_path}")
+	if got := p.run("display-message", "-p", "-t", shell, viewerAgentPathFmt); got != wantDir {
+		t.Errorf("split cwd = %q, want agent cwd %q", got, wantDir)
+	}
+
+	plain := p.run("new-window", "-d", "-P", "-F", "#{pane_id}", "-t", "=agentctl-proj:", "sleep 60")
+	if got := p.run("display-message", "-p", "-t", plain, viewerAgentPaneFmt); got != plain {
+		t.Errorf("split target without a marked pane = %q, want the pane itself %q", got, plain)
+	}
 }
