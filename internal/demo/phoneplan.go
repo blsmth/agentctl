@@ -61,18 +61,12 @@ type PhonePlanStep struct {
 }
 
 // BuildPhonePlan resolves the scene's phone block against base, the output
-// path without extension (demo/out/<scene>). A lone unnamed screenshot is
-// <base>-phone.png; otherwise each is <base>-phone-<suffix>.png, or
-// <base>-phone-<n>.png (n counts all screenshots from 1) when it has no suffix.
+// path without extension (demo/out/<scene>). A named screenshot is
+// <base>-phone-<suffix>.png. Unnamed ones are counted among themselves: the
+// first is <base>-phone.png, later ones <base>-phone-2.png, -3 ...
 func BuildPhonePlan(s *Scene, base string) (*PhonePlan, []string, error) {
 	if s.Phone == nil {
 		return nil, nil, fmt.Errorf("scene %s has no phone block", s.Name)
-	}
-	shots := 0
-	for _, st := range s.Phone.Steps {
-		if st.IsScreenshot() {
-			shots++
-		}
 	}
 	plan := &PhonePlan{Viewport: s.Phone.Viewport, Theme: s.Phone.Theme}
 	var outs []string
@@ -81,13 +75,14 @@ func BuildPhonePlan(s *Scene, base string) (*PhonePlan, []string, error) {
 		kind, arg := st.Kind()
 		step := PhonePlanStep{Kind: kind}
 		if kind == "screenshot" {
-			n++
 			name := base + "-phone"
-			switch {
-			case arg != "":
+			if arg != "" {
 				name += "-" + arg
-			case shots > 1:
-				name += fmt.Sprintf("-%d", n)
+			} else {
+				n++
+				if n > 1 {
+					name += fmt.Sprintf("-%d", n)
+				}
 			}
 			step.Path = name + ".png"
 			outs = append(outs, step.Path)

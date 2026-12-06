@@ -194,7 +194,7 @@ A PR a worker script declares (`pr:` on the script) stays invisible to gh until 
 
 ## Phone
 
-An optional `phone:` block drives the phone web app over the same fleet. `just demo-phone-shot <scene-or-path> [out]` serves the scene on the dev server (`devserver -scene`: loopback, free port, no tmux or real state), plays the steps with Playwright (WebKit, the `just web-test` install) and writes `demo/out/<scene>-phone.png`. A lone unnamed screenshot is `<scene>-phone.png`; several are `<scene>-phone-<suffix>.png`, or `<scene>-phone-<n>.png` when unnamed. Strict like the rest of the schema.
+An optional `phone:` block drives the phone web app over the same fleet. `just demo-phone-shot <scene-or-path> [out]` serves the scene on the dev server (`devserver -scene`: loopback, free port, no tmux or real state), plays the steps with Playwright (WebKit, the `just web-test` install) and writes `demo/out/<scene>-phone.png`. The first unnamed screenshot is `<scene>-phone.png`, later unnamed ones `<scene>-phone-2.png` ...; named ones are `<scene>-phone-<suffix>.png` and are not counted. Strict like the rest of the schema.
 
 ```yaml
 phone:

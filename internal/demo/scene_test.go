@@ -218,7 +218,7 @@ phone:
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(outs) != 2 || outs[0] != "/out/x-phone-1.png" || outs[1] != "/out/x-phone-detail.png" {
+	if len(outs) != 2 || outs[0] != "/out/x-phone.png" || outs[1] != "/out/x-phone-detail.png" {
 		t.Errorf("outs = %v", outs)
 	}
 	if len(plan.Steps) != 6 || plan.Steps[0].Kind != "open" || plan.Steps[0].Arg != "fleet" {
@@ -248,5 +248,30 @@ phone:
 				t.Error("want an error")
 			}
 		})
+	}
+}
+
+func TestScreenshotNumberingCountsUnnamedOnly(t *testing.T) {
+	s, err := ParseScene([]byte("terminal:\n  framerate: 15\n" + minimalScene + "  - screenshot: tabs\n  - screenshot: form\n  - screenshot\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, outs, err := Tape(s, &Manifest{Windows: map[string]WindowPlace{"orch": {}, "worker": {}}}, "/out/s", "/tmp/x.gif")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"/out/s.png", "/out/s-tabs.png", "/out/s-form.png", "/out/s-2.png"}
+	if !slices.Equal(outs.Shots, want) {
+		t.Errorf("terminal shots = %v, want %v", outs.Shots, want)
+	}
+
+	s, err = ParseScene([]byte(minimalScene + "phone:\n  steps:\n    - screenshot: a\n    - screenshot\n    - screenshot\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, pouts, _ := BuildPhonePlan(s, "/out/s")
+	pwant := []string{"/out/s-phone-a.png", "/out/s-phone.png", "/out/s-phone-2.png"}
+	if !slices.Equal(pouts, pwant) {
+		t.Errorf("phone shots = %v, want %v", pouts, pwant)
 	}
 }
