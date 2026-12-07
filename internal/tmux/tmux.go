@@ -1835,9 +1835,8 @@ func applyStylingAndKeybindings(exe string) {
 
 	// Right-click pane menu (split a shell next to the agent). Server-global
 	// like every bind-key; outside agentctl sessions it falls back to tmux's
-	// stock menu (see paneMenuCommand).
-	_ = exec.Command("tmux", paneMenuBindArgs()...).Run() // args built internally, not user input
-	MarkAgentPanes()
+	// stock menu (see paneMenuCommand). Config pane_menu: false skips it.
+	installPaneMenu(paneMenuEnabled())
 	done()
 }
 

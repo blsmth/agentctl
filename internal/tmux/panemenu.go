@@ -1,9 +1,11 @@
 package tmux
 
 import (
-	"os/exec"
+	"slices"
 	"strings"
 
+	"github.com/blsmth/agentctl/internal/config"
+	"github.com/blsmth/agentctl/internal/paths"
 	"github.com/blsmth/agentctl/internal/windowstate"
 )
 
@@ -67,7 +69,11 @@ const paneMenuStockMenu = `display-menu -T "#[align=centre]#{pane_index} (#{pane
 // split-window needs no -t. display-menu format-expands each item's command
 // before parsing it, so the path goes through #{q:...} (as the stock menu
 // does for mouse_word): a cwd containing ", $ or \ would otherwise misparse.
-const paneMenuAgentctlMenu = `display-menu -T "#[align=centre]agentctl" -t = -x M -y M ` +
+//
+// -O keeps the menu open when the button is released without choosing an
+// item, so a quick right-click (press and release in one spot) leaves it up.
+// The stock menu keeps tmux's own behaviour.
+const paneMenuAgentctlMenu = `display-menu -O -T "#[align=centre]agentctl" -t = -x M -y M ` +
 	`"Split right" | { split-window -h -c "#{q:pane_current_path}" } ` +
 	`"Split below" - { split-window -v -c "#{q:pane_current_path}" } ` +
 	`'' ` +
@@ -156,7 +162,7 @@ const paneMenuViewerItems = `"Split right" | { split-window -h -t "` + viewerAge
 // expanded by display-menu against the viewed pane instead; the title's
 // #[...] style is left alone, since expansion keeps it as is.
 func paneMenuViewerCommand() string {
-	menu := `display-menu -T "#[align=centre]agentctl" -t "=` + hubViewerSessionFmt + `:" -x M -y M ` +
+	menu := `display-menu -O -T "#[align=centre]agentctl" -t "=` + hubViewerSessionFmt + `:" -x M -y M ` +
 		FormatEscape(paneMenuViewerItems)
 	return `run-shell -C '` + menu + `'`
 }
@@ -173,31 +179,111 @@ func paneMenuBindArgs() []string {
 	return []string{"bind-key", "-n", paneMenuKey, paneMenuCommand()}
 }
 
-// MarkAgentPanes sets agentPaneOption on the harness pane of every agent
-// window in the session, so agent windows launched before LaunchAgent set it
-// get the right-click menu after an apply-config. Best-effort.
-func MarkAgentPanes() {
-	out, err := exec.Command("tmux", "list-panes", "-s", "-t", ExactSessionTarget(SessionName),
-		"-F", "#{window_id}\t#{pane_id}").Output()
-	if err != nil {
+// paneMenuStockBindArgs returns the tmux argv that puts back tmux's stock
+// MouseDown3Pane binding (tmux 3.6a): the pass-through, else the stock menu.
+func paneMenuStockBindArgs() []string {
+	return []string{"bind-key", "-n", paneMenuKey,
+		`if-shell -F -t = "` + paneMousePassthroughCond + `" { select-pane -t = ; send-keys -M } { ` + paneMenuStockMenu + ` }`}
+}
+
+// paneMenuMarker is text only agentctl's MouseDown3Pane binding contains (its
+// menu title), used to tell it apart from the stock or a user's binding in
+// list-keys output.
+const paneMenuMarker = `#[align=centre]agentctl`
+
+// paneMenuEnabled reports the global pane_menu switch. A seam so tests
+// decide it without a config file.
+var paneMenuEnabled = func() bool { return config.Load().PaneMenuEnabled() }
+
+// paneMenuRun runs the pane menu's tmux commands (bind, list-keys,
+// list-panes, show-environment, set-option); a seam so tests can point them
+// at a private server.
+var paneMenuRun = tmuxRun
+
+// installPaneMenu binds the right-click pane menu and marks the agent panes
+// of every project session. With the menu switched off it leaves
+// MouseDown3Pane alone, unless the current binding is agentctl's (bound before
+// the switch was flipped), which it replaces with tmux's stock binding. A
+// user's own binding is never touched. Best-effort.
+func installPaneMenu(enabled bool) {
+	if enabled {
+		_, _ = paneMenuRun(paneMenuBindArgs()...)
+		MarkAgentPanes()
 		return
 	}
-	isAgent := func(windowID string) bool {
-		ws, err := windowstate.Read(windowID)
-		return err == nil && (ws.AgentName != "" || ws.Instance != "")
-	}
-	for _, pane := range agentPanesToMark(string(out), isAgent) {
-		_ = exec.Command("tmux", agentPaneMarkArgs(pane)...).Run()
+	cur, err := paneMenuRun("list-keys", "-T", "root", paneMenuKey)
+	if err == nil && strings.Contains(cur, paneMenuMarker) {
+		_, _ = paneMenuRun(paneMenuStockBindArgs()...)
 	}
 }
 
-// agentPanesToMark returns the first (main) pane of each agent window in
-// `list-panes -s -F "#{window_id}\t#{pane_id}"` output.
-func agentPanesToMark(listPanes string, isAgent func(windowID string) bool) []string {
+// MarkAgentPanes sets agentPaneOption on the harness pane of every agent
+// window in every agentctl project session on the server, so agent windows
+// launched before LaunchAgent set it get the right-click menu after an
+// apply-config run from any one project. Each session's windows are checked
+// against its own project's window state (the session's
+// AGENTCTL_RUNTIME_DIR). The hub and viewer sessions are skipped: their
+// windows are linked from, or grouped with, a project session and get marked
+// there. Setting the option again is a no-op, so this is idempotent.
+// Best-effort.
+func MarkAgentPanes() {
+	out, err := paneMenuRun("list-panes", "-a", "-F", "#{session_name}\t#{window_id}\t#{pane_id}")
+	if err != nil {
+		return
+	}
+	dirs := map[string]string{}
+	runtimeDirOf := func(session string) string {
+		if rd, ok := dirs[session]; ok {
+			return rd
+		}
+		env, _ := paneMenuRun("show-environment", "-t", ExactSession(session), "AGENTCTL_RUNTIME_DIR")
+		rd := parseEnvValue("AGENTCTL_RUNTIME_DIR", env)
+		if rd == "" && session == SessionName {
+			rd = paths.RuntimeDir()
+		}
+		dirs[session] = rd
+		return rd
+	}
+	isAgent := func(runtimeDir, windowID string) bool {
+		ws, err := windowstate.ReadIn(runtimeDir, windowID)
+		return err == nil && (ws.AgentName != "" || ws.Instance != "")
+	}
+	for _, pane := range agentPanesToMark(out, runtimeDirOf, isAgent) {
+		_, _ = paneMenuRun(agentPaneMarkArgs(pane)...)
+	}
+}
+
+// isPaneMenuProjectSession reports whether session is an agentctl project
+// session, as opposed to the hub, a hub viewer, a phone viewer or a session
+// agentctl does not own.
+func isPaneMenuProjectSession(session string) bool {
+	return strings.HasPrefix(session, "agentctl-") && session != HubSessionName && !IsAnyViewerSession(session)
+}
+
+// agentPanesToMark returns the first (main) pane of each agent window of the
+// project sessions in `list-panes -a -F
+// "#{session_name}\t#{window_id}\t#{pane_id}"` output. runtimeDirOf maps a
+// session to its project's runtime dir ("" skips the session), and isAgent
+// says whether a window in that runtime dir runs an agent.
+func agentPanesToMark(listPanes string, runtimeDirOf func(session string) string, isAgent func(runtimeDir, windowID string) bool) []string {
 	var panes []string
-	for _, line := range firstPanePerWindow(listPanes) {
-		windowID, pane, _ := strings.Cut(line, "\t")
-		if IsPaneID(pane) && isAgent(windowID) {
+	seen := map[string]bool{}
+	for _, line := range strings.Split(strings.TrimSpace(listPanes), "\n") {
+		session, rest, ok := strings.Cut(strings.TrimSpace(line), "\t")
+		if !ok || !isPaneMenuProjectSession(session) {
+			continue
+		}
+		windowID, pane, _ := strings.Cut(rest, "\t")
+		key := session + "\t" + windowID
+		if seen[key] {
+			continue // only the window's first pane is the agent
+		}
+		seen[key] = true
+		if !IsPaneID(pane) {
+			continue
+		}
+		rd := runtimeDirOf(session)
+		if rd != "" && isAgent(rd, windowID) && !slices.Contains(panes, pane) {
 			panes = append(panes, pane)
 		}
 	}

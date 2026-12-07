@@ -1,6 +1,7 @@
 package tmux
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -109,11 +110,134 @@ func TestAgentPaneMarkArgs(t *testing.T) {
 }
 
 func TestAgentPanesToMark(t *testing.T) {
-	agents := map[string]bool{"@1": true, "@3": true}
-	out := "@1\t%1\n@1\t%4\n@1\t%2\n@2\t%5\n@3\t%7\n@3\t%8\n@4\tbad\n"
-	got := agentPanesToMark(out, func(w string) bool { return agents[w] || w == "@4" })
-	if strings.Join(got, ",") != "%1,%7" {
-		t.Errorf("agentPanesToMark = %q, want first pane of each agent window [%%1 %%7]", got)
+	dirs := map[string]string{"agentctl-a": "/a/.agentctl", "agentctl-b": "/b/.agentctl", "agentctl-c": ""}
+	agents := map[string]bool{"/a/.agentctl@1": true, "/a/.agentctl@3": true, "/b/.agentctl@9": true, "/a/.agentctl@4": true}
+	var asked []string
+	runtimeDirOf := func(session string) string {
+		asked = append(asked, session)
+		return dirs[session]
+	}
+	isAgent := func(rd, w string) bool { return agents[rd+w] }
+	out := strings.Join([]string{
+		"agentctl-a\t@1\t%1", // agent: first pane
+		"agentctl-a\t@1\t%4", // split shell
+		"agentctl-a\t@2\t%5", // not an agent
+		"agentctl-a\t@3\t%7",
+		"agentctl-a\t@3\t%8",
+		"agentctl-a\t@4\tbad",
+		"agentctl-b\t@9\t%9",           // another project, its own runtime dir
+		"agentctl-b\t@1\t%1",           // @1 in b's dir is not an agent
+		"agentctl-c\t@5\t%11",          // no runtime dir: skipped
+		HubSessionName + "\t@1\t%1",    // hub: skipped
+		ViewerSessionName + "\t@9\t%9", // hub viewer: skipped
+		MobileViewerSessionPrefix + "x\t@9\t%9",
+		"work\t@6\t%12",
+		"",
+	}, "\n")
+	got := agentPanesToMark(out, runtimeDirOf, isAgent)
+	if strings.Join(got, ",") != "%1,%7,%9" {
+		t.Errorf("agentPanesToMark = %q, want first pane of each agent window [%%1 %%7 %%9]", got)
+	}
+	for _, s := range asked {
+		if !isPaneMenuProjectSession(s) {
+			t.Errorf("looked up the runtime dir of non-project session %q", s)
+		}
+	}
+}
+
+func TestIsPaneMenuProjectSession(t *testing.T) {
+	for _, tc := range []struct {
+		session string
+		want    bool
+	}{
+		{"agentctl-proj", true},
+		{"agentctl-hubble", true},
+		{HubSessionName, false},
+		{ViewerSessionName, false},
+		{ViewerSessionName + "-2", false},
+		{MobileViewerSessionPrefix + "0a1b", false},
+		{"work", false},
+		{"", false},
+	} {
+		if got := isPaneMenuProjectSession(tc.session); got != tc.want {
+			t.Errorf("isPaneMenuProjectSession(%q) = %v, want %v", tc.session, got, tc.want)
+		}
+	}
+}
+
+// TestPaneMenuAgentctlMenusKeepOpen checks that every agentctl menu uses -O,
+// so a quick press and release leaves it open, and the stock menu does not.
+func TestPaneMenuAgentctlMenusKeepOpen(t *testing.T) {
+	for name, cmd := range map[string]string{
+		"agent and session menu": paneMenuAgentctlMenu,
+		"hub viewer menu":        paneMenuViewerCommand(),
+	} {
+		if n := strings.Count(cmd, "display-menu"); n != 1 || !strings.Contains(cmd, "display-menu -O ") {
+			t.Errorf("%s: want one display-menu -O, got:\n%s", name, cmd)
+		}
+	}
+	if strings.Contains(paneMenuStockMenu, "-O") {
+		t.Errorf("stock menu changed: %s", paneMenuStockMenu)
+	}
+	if n := strings.Count(paneMenuCommand(), "display-menu -O "); n != 3 {
+		t.Errorf("bound command has %d display-menu -O, want 3 (viewer, agent pane, session)", n)
+	}
+}
+
+// fakePaneMenuRun records paneMenuRun calls and answers list-keys with
+// binding.
+func fakePaneMenuRun(t *testing.T, binding string, listKeysErr error) *[][]string {
+	t.Helper()
+	var calls [][]string
+	orig := paneMenuRun
+	t.Cleanup(func() { paneMenuRun = orig })
+	paneMenuRun = func(args ...string) (string, error) {
+		calls = append(calls, args)
+		switch args[0] {
+		case "list-keys":
+			return binding, listKeysErr
+		case "list-panes":
+			return "", nil
+		}
+		return "", nil
+	}
+	return &calls
+}
+
+func TestInstallPaneMenu(t *testing.T) {
+	ours := "bind-key -T root MouseDown3Pane " + paneMenuCommand()
+	stock := "bind-key -T root MouseDown3Pane " + paneMenuStockBindArgs()[3]
+	user := "bind-key -T root MouseDown3Pane select-pane -t ="
+	for _, tc := range []struct {
+		name    string
+		enabled bool
+		current string
+		listErr error
+		want    []string // first word of each call after list-keys, in order
+		wantArg string   // the bound command, when there is a bind-key
+	}{
+		{"on binds the menu and marks panes", true, stock, nil, []string{"bind-key", "list-panes"}, paneMenuCommand()},
+		{"off restores stock over agentctl's binding", false, ours, nil, []string{"list-keys", "bind-key"}, paneMenuStockBindArgs()[3]},
+		{"off leaves the stock binding alone", false, stock, nil, []string{"list-keys"}, ""},
+		{"off leaves a user binding alone", false, user, nil, []string{"list-keys"}, ""},
+		{"off with list-keys failing does nothing", false, "", errors.New("no server"), []string{"list-keys"}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := fakePaneMenuRun(t, tc.current, tc.listErr)
+			installPaneMenu(tc.enabled)
+			var got []string
+			for _, c := range *calls {
+				got = append(got, c[0])
+				if c[0] == "bind-key" {
+					if c[1] != "-n" || c[2] != paneMenuKey || c[3] != tc.wantArg {
+						t.Errorf("bind-key args = %q", c[:3])
+					}
+				}
+			}
+			if strings.Join(got, " ") != strings.Join(tc.want, " ") {
+				t.Errorf("calls = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
 
@@ -292,5 +416,126 @@ func TestPaneMenuViewerFormatsOnTmux(t *testing.T) {
 	plain := p.run("new-window", "-d", "-P", "-F", "#{pane_id}", "-t", "=agentctl-proj:", "sleep 60")
 	if got := p.run("display-message", "-p", "-t", plain, viewerAgentPaneFmt); got != plain {
 		t.Errorf("split target without a marked pane = %q, want the pane itself %q", got, plain)
+	}
+}
+
+// usePrivatePaneMenuRun points paneMenuRun at the private server p.
+func usePrivatePaneMenuRun(t *testing.T, p *privateTmux) {
+	t.Helper()
+	orig := paneMenuRun
+	t.Cleanup(func() { paneMenuRun = orig })
+	paneMenuRun = func(args ...string) (string, error) {
+		out, err := p.cmd(args...).CombinedOutput()
+		return strings.TrimSpace(string(out)), err
+	}
+}
+
+// TestPaneMenuOptOutOnTmux switches the menu off on a private server: an
+// agentctl binding goes back to exactly tmux's stock binding, and a user's
+// own binding is left as it is.
+func TestPaneMenuOptOutOnTmux(t *testing.T) {
+	p := newPrivateTmux(t)
+	usePrivatePaneMenuRun(t, p)
+	stock := p.run("list-keys", "-T", "root", paneMenuKey)
+
+	installPaneMenu(true)
+	if got := p.run("list-keys", "-T", "root", paneMenuKey); !strings.Contains(got, paneMenuMarker) {
+		t.Fatalf("menu not bound:\n%s", got)
+	}
+	installPaneMenu(false)
+	if got := p.run("list-keys", "-T", "root", paneMenuKey); got != stock {
+		t.Errorf("switching off did not restore the stock binding.\nstock: %s\ngot:   %s", stock, got)
+	}
+	installPaneMenu(false) // idempotent
+	if got := p.run("list-keys", "-T", "root", paneMenuKey); got != stock {
+		t.Errorf("second switch-off changed the binding:\n%s", got)
+	}
+
+	p.run("bind-key", "-n", paneMenuKey, "select-pane", "-t", "=")
+	user := p.run("list-keys", "-T", "root", paneMenuKey)
+	installPaneMenu(false)
+	if got := p.run("list-keys", "-T", "root", paneMenuKey); got != user {
+		t.Errorf("switching off replaced a user binding.\nwant: %s\ngot:  %s", user, got)
+	}
+}
+
+// writeAgentState writes a minimal agent window state record for windowID
+// under runtimeDir.
+func writeAgentState(t *testing.T, runtimeDir, windowID string) {
+	t.Helper()
+	dir := filepath.Join(runtimeDir, "windows")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, windowID+".json"), []byte(`{"agent_name":"go-engineer"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestMarkAgentPanesOnTmux runs MarkAgentPanes against a private server with
+// two project sessions (each with its own runtime dir), a hub viewer grouped
+// with one, the hub and a non-agentctl session: the agent pane of each
+// project's agent windows is marked, and nothing else.
+func TestMarkAgentPanesOnTmux(t *testing.T) {
+	p := newPrivateTmux(t)
+	usePrivatePaneMenuRun(t, p)
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	rdA, rdB := filepath.Join(base, "a", ".agentctl"), filepath.Join(base, "b", ".agentctl")
+
+	newSession := func(name, rd string) (window, pane string) {
+		t.Helper()
+		out := p.run("new-session", "-d", "-P", "-F", "#{window_id} #{pane_id}", "-s", name, "sleep 60")
+		if rd != "" {
+			p.run("set-environment", "-t", ExactSession(name), "AGENTCTL_RUNTIME_DIR", rd)
+		}
+		window, pane, _ = strings.Cut(out, " ")
+		return window, pane
+	}
+	newWindow := func(session string) (window, pane string) {
+		t.Helper()
+		out := p.run("new-window", "-d", "-P", "-F", "#{window_id} #{pane_id}", "-t", ExactSessionTarget(session), "sleep 60")
+		window, pane, _ = strings.Cut(out, " ")
+		return window, pane
+	}
+
+	_, shellAPane := newSession("agentctl-a", rdA)
+	agentA, agentAPane := newWindow("agentctl-a")
+	split := p.run("split-window", "-d", "-P", "-F", "#{pane_id}", "-t", agentAPane, "sleep 60")
+	_, agentBPane := newSession("agentctl-b", rdB)
+	agentB := p.run("display-message", "-p", "-t", agentBPane, "#{window_id}")
+	_, workPane := newSession("work", "")
+	writeAgentState(t, rdA, agentA)
+	writeAgentState(t, rdB, agentB)
+	// A window ID that is an agent in a's dir but lives in the work session.
+	work := p.run("display-message", "-p", "-t", workPane, "#{window_id}")
+	writeAgentState(t, rdA, work)
+	_, hubPane := newSession(HubSessionName, rdA)
+	writeAgentState(t, rdA, p.run("display-message", "-p", "-t", hubPane, "#{window_id}"))
+	p.run("new-session", "-d", "-t", "=agentctl-a", "-s", ViewerSessionName)
+
+	for range 2 { // idempotent
+		MarkAgentPanes()
+		marked := map[string]bool{}
+		for _, line := range strings.Split(p.run("list-panes", "-a", "-F", "#{pane_id} #{"+agentPaneOption+"}"), "\n") {
+			pane, v, _ := strings.Cut(line, " ")
+			if v == "1" {
+				marked[pane] = true
+			}
+		}
+		want := map[string]bool{agentAPane: true, agentBPane: true}
+		for pane := range marked {
+			if !want[pane] {
+				t.Errorf("pane %s marked, want only %s and %s (shell %s, split %s, work %s, hub %s)",
+					pane, agentAPane, agentBPane, shellAPane, split, workPane, hubPane)
+			}
+		}
+		for pane := range want {
+			if !marked[pane] {
+				t.Errorf("agent pane %s not marked", pane)
+			}
+		}
 	}
 }

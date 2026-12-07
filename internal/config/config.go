@@ -624,6 +624,13 @@ type Config struct {
 	// `agentctl apply-config` switches existing windows. Global config only.
 	// Use ChromeBarEnabled() to read the effective value.
 	ChromeBar *bool `json:"chrome_bar,omitempty"`
+	// PaneMenu binds the right-click pane menu (Split right/below, Zoom,
+	// Close) in the root key table. nil (unset) and true mean on; false
+	// leaves MouseDown3Pane alone, and `agentctl apply-config` puts back
+	// tmux's stock binding where agentctl bound its menu earlier. bind-key is
+	// server-global, so this is global config only. Use PaneMenuEnabled() to
+	// read the effective value.
+	PaneMenu *bool `json:"pane_menu,omitempty"`
 	// StatuslineFormat controls what `agentctl statusline` renders
 	// (internal/statusline): "rich" (default -- a colored 2-line
 	// status line covering account rate limits on line 1 and
@@ -781,6 +788,12 @@ func (c Config) CloseChildrenEnabled() bool {
 // bar, defaulting to false when unset.
 func (c Config) ChromeBarEnabled() bool {
 	return c.ChromeBar != nil && *c.ChromeBar
+}
+
+// PaneMenuEnabled reports whether agentctl binds its right-click pane menu,
+// defaulting to true when unset.
+func (c Config) PaneMenuEnabled() bool {
+	return c.PaneMenu == nil || *c.PaneMenu
 }
 
 // EffectiveWorkJournal returns true if journaling is enabled for the given agent.
@@ -1451,6 +1464,7 @@ func containsAll(have, want []string) bool {
 //   - auto_poll (autopilot dispatches every "ready" issue unattended)
 //   - hub_chrome (the hub belongs to no project)
 //   - chrome_bar (the bar is per session layout, not per repo)
+//   - pane_menu (bind-key is server-global, shared by every project)
 //   - close_children (closing a window may close windows in other projects)
 //   - bash_preview / agents.*.bash_preview set to false when the global layer
 //     enables it (a project may tighten the guard, never loosen it)
@@ -1495,6 +1509,10 @@ func sanitizeProjectConfig(project, global *Config) {
 	if project.ChromeBar != nil {
 		warn("chrome_bar", globalOnly)
 		project.ChromeBar = nil
+	}
+	if project.PaneMenu != nil {
+		warn("pane_menu", globalOnly)
+		project.PaneMenu = nil
 	}
 	if project.AutoPoll && !global.AutoPoll {
 		warn("auto_poll", globalOnly)
