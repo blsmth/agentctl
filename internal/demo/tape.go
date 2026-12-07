@@ -126,13 +126,15 @@ func Tape(s *Scene, m *Manifest, base, scratchGIF string) (string, TapeOutputs, 
 		case st.Show:
 			line("Show")
 		case st.IsScreenshot():
-			shot++
 			path := base
-			switch {
-			case st.Screenshot != "":
+			if st.Screenshot != "" {
 				path += "-" + st.Screenshot
-			case shot > 1:
-				path += fmt.Sprintf("-%d", shot)
+			} else {
+				// Only unnamed shots count: the first is <base>.png.
+				shot++
+				if shot > 1 {
+					path += fmt.Sprintf("-%d", shot)
+				}
 			}
 			path += ".png"
 			outs.Shots = append(outs.Shots, path)
