@@ -2602,6 +2602,35 @@ func TestChromeBarEnabled(t *testing.T) {
 	}
 }
 
+// TestPaneMenuEnabled covers the pane menu switch: absent means true, only
+// the global layer can change it, and a project value is warned about.
+func TestPaneMenuEnabled(t *testing.T) {
+	tests := []struct {
+		name     string
+		global   string
+		project  string
+		want     bool
+		wantWarn bool
+	}{
+		{"absent everywhere defaults to true", `{}`, `{}`, true, false},
+		{"global true", `{"pane_menu": true}`, `{}`, true, false},
+		{"global false", `{"pane_menu": false}`, `{}`, false, false},
+		{"project false is ignored", `{}`, `{"pane_menu": false}`, true, true},
+		{"project true cannot switch on a global false", `{"pane_menu": false}`, `{"pane_menu": true}`, false, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := loadWith(t, tt.global, tt.project)
+			if got := cfg.PaneMenuEnabled(); got != tt.want {
+				t.Errorf("PaneMenuEnabled() = %v, want %v", got, tt.want)
+			}
+			if got := warnedContaining(`"pane_menu"`); got != tt.wantWarn {
+				t.Errorf("pane_menu warning = %v, want %v", got, tt.wantWarn)
+			}
+		})
+	}
+}
+
 func TestEffectiveStatuslineMobileFormat(t *testing.T) {
 	tests := []struct{ name, val, want string }{
 		{"unset defaults to mobile", "", "mobile"},
