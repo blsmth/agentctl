@@ -431,6 +431,22 @@ func TestArtifactFlagsParse(t *testing.T) {
 	if p := cli8.Artifact.PDF; p.ID != "abcdefghij" || p.Rev != 2 || p.Out != "-" || !p.Force {
 		t.Errorf("pdf parsed = %+v", p)
 	}
+	var cli9 CLI
+	k9, _ := kong.New(&cli9, kong.Name("agentctl"))
+	if _, err := k9.Parse([]string{"artifact", "rm", "abcdefghij", "bcdefghijk", "-y"}); err != nil {
+		t.Fatal(err)
+	}
+	if r := cli9.Artifact.Rm; len(r.IDs) != 2 || r.IDs[1] != "bcdefghijk" || !r.Yes {
+		t.Errorf("rm parsed = %+v", r)
+	}
+	var cli10 CLI
+	k10, _ := kong.New(&cli10, kong.Name("agentctl"))
+	if _, err := k10.Parse([]string{"artifact", "edit", "abcdefghij", "--description", ""}); err != nil {
+		t.Fatal(err)
+	}
+	if e := cli10.Artifact.Edit; e.ID != "abcdefghij" || e.Title != nil || e.Description == nil || *e.Description != "" {
+		t.Errorf("edit parsed = %+v", e)
+	}
 	var cli7 CLI
 	k7, _ := kong.New(&cli7, kong.Name("agentctl"))
 	if _, err := k7.Parse([]string{"artifact", "render", "-", "--out", "page.html"}); err != nil || cli7.Artifact.Render.Spec != "-" || cli7.Artifact.Render.Out != "page.html" {

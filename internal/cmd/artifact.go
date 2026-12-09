@@ -115,8 +115,16 @@ func RunArtifactPin(w io.Writer, id string, pin bool) error {
 	return defaultArtifactEnv.pin(w, id, pin)
 }
 
-// RunArtifactRm deletes an artifact.
-func RunArtifactRm(w io.Writer, id string, yes bool) error { return defaultArtifactEnv.rm(w, id, yes) }
+// RunArtifactRm deletes one or more artifacts.
+func RunArtifactRm(w io.Writer, ids []string, yes bool) error {
+	return defaultArtifactEnv.rm(w, ids, yes)
+}
+
+// RunArtifactEdit renames an artifact and/or replaces its description; a nil
+// field is left unchanged.
+func RunArtifactEdit(w io.Writer, id string, title, description *string) error {
+	return defaultArtifactEnv.edit(w, id, title, description)
+}
 
 // RunArtifactPrune deletes old unpinned artifacts.
 func RunArtifactPrune(w io.Writer, olderThan string, dryRun bool) error {
@@ -453,25 +461,85 @@ func (e artifactEnv) pin(w io.Writer, id string, pin bool) error {
 	return nil
 }
 
-func (e artifactEnv) rm(w io.Writer, id string, yes bool) error {
-	m, err := e.store().Get(id)
-	if err != nil {
-		return err
+// rm deletes each of ids (duplicates once). An id that cannot be read or
+// removed is reported on errw and the rest still go; any failure makes the
+// command fail. Without yes it asks once, on a terminal only, for all of
+// them.
+func (e artifactEnv) rm(w io.Writer, ids []string, yes bool) error {
+	if len(ids) == 0 {
+		return errors.New("give at least one artifact id")
 	}
-	if !yes {
-		if !e.interactive() {
-			return fmt.Errorf("refusing to remove %s (%q) without --yes: not a terminal", id, m.Title)
+	store := e.store()
+	var (
+		found []artifacts.Meta
+		errs  []error
+		seen  = make(map[string]bool, len(ids))
+	)
+	fail := func(err error) {
+		errs = append(errs, err)
+		if len(ids) > 1 {
+			fmt.Fprintf(e.errw, "error: %v\n", err)
 		}
-		fmt.Fprintf(e.errw, "Remove artifact %s (%q, %d revisions)? [y/N] ", id, m.Title, len(m.Revs))
+	}
+	for _, id := range ids {
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		m, err := store.Get(id)
+		if err != nil {
+			fail(err)
+			continue
+		}
+		found = append(found, m)
+	}
+	if len(found) > 0 && !yes {
+		if !e.interactive() {
+			if len(found) == 1 {
+				return fmt.Errorf("refusing to remove %s (%q) without --yes: not a terminal", found[0].ID, found[0].Title)
+			}
+			return fmt.Errorf("refusing to remove %d artifacts without --yes: not a terminal", len(found))
+		}
+		if len(found) == 1 {
+			m := found[0]
+			fmt.Fprintf(e.errw, "Remove artifact %s (%q, %d revisions)? [y/N] ", m.ID, m.Title, len(m.Revs))
+		} else {
+			for _, m := range found {
+				fmt.Fprintf(e.errw, "  %s  %s\n", m.ID, m.Title)
+			}
+			fmt.Fprintf(e.errw, "Remove these %d artifacts? [y/N] ", len(found))
+		}
 		line, _ := bufio.NewReader(e.stdin).ReadString('\n')
 		if a := strings.ToLower(strings.TrimSpace(line)); a != "y" && a != "yes" {
 			return errors.New("aborted")
 		}
 	}
-	if _, err := e.store().Remove(id); err != nil {
+	for _, m := range found {
+		if _, err := store.Remove(m.ID); err != nil {
+			fail(err)
+			continue
+		}
+		fmt.Fprintf(w, "Removed %s (%s)\n", m.ID, m.Title)
+	}
+	switch {
+	case len(errs) == 0:
+		return nil
+	case len(ids) == 1:
+		return errs[0]
+	}
+	return fmt.Errorf("%d of %d artifacts not removed", len(errs), len(seen))
+}
+
+// edit renames an artifact and/or replaces its description.
+func (e artifactEnv) edit(w io.Writer, id string, title, description *string) error {
+	if title == nil && description == nil {
+		return errors.New("give --title, --description or both")
+	}
+	m, err := e.store().Edit(id, title, description)
+	if err != nil {
 		return err
 	}
-	fmt.Fprintf(w, "Removed %s (%s)\n", id, m.Title)
+	fmt.Fprintf(w, "Edited %s (%s)\n", m.ID, m.Title)
 	return nil
 }
 
