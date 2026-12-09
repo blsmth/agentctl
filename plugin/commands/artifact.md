@@ -14,7 +14,8 @@ Mapping:
 - `open <id>` → `agentctl artifact open <id>` (opens the laptop browser)
 - `pdf <id>` → `agentctl artifact pdf <id>` (writes `./<slug>.pdf`; optionally `--rev N`, `--out path`, `--force`; needs Chrome, Chromium or Edge)
 - `pin <id>` / `unpin <id>` → `agentctl artifact pin|unpin <id>`
-- `rm <id>` → confirm with the user first (it deletes every revision), then `agentctl artifact rm <id> --yes` (the prompt cannot be answered from Bash)
+- `edit <id> --title T` / `--description D` → `agentctl artifact edit <id> [--title T] [--description D]` (rename; no new revision)
+- `rm <id>...` → confirm with the user first (it deletes every revision), then `agentctl artifact rm <id>... --yes` (the prompt cannot be answered from Bash)
 - `prune` → `agentctl artifact prune --dry-run` first, then without `--dry-run` only if the user confirms
 - A bare id → `agentctl artifact show <id>`
 

@@ -174,6 +174,20 @@ func TestArtifactWatcherScan(t *testing.T) {
 	if got := log.take(); strings.Join(got, ",") != "update:"+pre.ID {
 		t.Errorf("pin = %v", got)
 	}
+	if _, err := s.Edit(pre.ID, nil, new("now described")); err != nil {
+		t.Fatal(err)
+	}
+	aw.scan()
+	if got := log.take(); strings.Join(got, ",") != "update:"+pre.ID {
+		t.Errorf("description edit = %v", got)
+	}
+	if _, err := s.Edit(pre.ID, new("Renamed"), nil); err != nil {
+		t.Fatal(err)
+	}
+	aw.scan()
+	if got := log.take(); strings.Join(got, ",") != "update:"+pre.ID {
+		t.Errorf("rename = %v", got)
+	}
 	if _, err := s.Remove(pre.ID); err != nil {
 		t.Fatal(err)
 	}

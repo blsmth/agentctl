@@ -139,7 +139,7 @@ type CLI struct {
 	Ctl        CtlCmd        `cmd:"" help:"Send operator control command"`
 	Models     ModelsCmd     `cmd:"" help:"Inspect the model registry (context window, pricing, resolution)"`
 	Race       RaceCmd       `cmd:"" help:"Replay a session as a race against a human typing and reading the same work"`
-	Artifact   ArtifactCmd   `cmd:"" help:"Publish reports, mockups and charts as artifacts and get a URL to open them (add, update, render, blocks, list, show, url, open, pdf, pin, rm, prune)"`
+	Artifact   ArtifactCmd   `cmd:"" help:"Publish reports, mockups and charts as artifacts and get a URL to open them (add, update, edit, render, blocks, list, show, url, open, pdf, pin, rm, prune)"`
 
 	// Setup
 	Init             InitCmd             `cmd:"" help:"Initialize agentctl in current project"`
@@ -1851,6 +1851,7 @@ func (c *TemplateRmCmd) Run() error { return cmd.RunTemplateRm(os.Stdout, c.Name
 type ArtifactCmd struct {
 	Add      ArtifactAddCmd      `cmd:"" help:"Publish a file, a directory (with index.html) or stdin (-) as an artifact"`
 	Update   ArtifactUpdateCmd   `cmd:"" help:"Add a revision to an artifact (the latest is the default view)"`
+	Edit     ArtifactEditCmd     `cmd:"" help:"Rename an artifact or change its description (no new revision; retention unchanged)"`
 	Render   ArtifactRenderCmd   `cmd:"" help:"Validate a kit spec (.json), build its page and publish it (--update <id> adds a revision, --key <key> creates or revises by key; --out only writes the file)"`
 	List     ArtifactListCmd     `cmd:"" help:"List artifacts (this project; --all for every project)"`
 	Show     ArtifactShowCmd     `cmd:"" help:"Show an artifact's metadata, revisions and URL"`
@@ -1861,7 +1862,7 @@ type ArtifactCmd struct {
 	Brand    ArtifactBrandCmd    `cmd:"" help:"List and check brand profiles for client-ready pages (<config dir>/brands/<name>/)"`
 	Pin      ArtifactPinCmd      `cmd:"" help:"Pin an artifact so retention never prunes it"`
 	Unpin    ArtifactUnpinCmd    `cmd:"" help:"Unpin an artifact"`
-	Rm       ArtifactRmCmd       `cmd:"" help:"Delete an artifact and all its revisions"`
+	Rm       ArtifactRmCmd       `cmd:"" help:"Delete one or more artifacts and all their revisions"`
 	Prune    ArtifactPruneCmd    `cmd:"" help:"Delete unpinned artifacts not updated recently"`
 	Blocks   ArtifactBlocksCmd   `cmd:"" help:"Print the render spec's block reference (all blocks, or one type in detail)"`
 }
@@ -2007,11 +2008,23 @@ type ArtifactUnpinCmd struct {
 func (c *ArtifactUnpinCmd) Run() error { return cmd.RunArtifactPin(os.Stdout, c.ID, false) }
 
 type ArtifactRmCmd struct {
-	ID  string `arg:"" help:"Artifact id"`
-	Yes bool   `short:"y" help:"Do not ask for confirmation"`
+	IDs []string `arg:"" name:"id" help:"Artifact ids"`
+	Yes bool     `short:"y" help:"Do not ask for confirmation"`
 }
 
-func (c *ArtifactRmCmd) Run() error { return cmd.RunArtifactRm(os.Stdout, c.ID, c.Yes) }
+func (c *ArtifactRmCmd) Run() error { return cmd.RunArtifactRm(os.Stdout, c.IDs, c.Yes) }
+
+// ArtifactEditCmd renames an artifact or changes its description without
+// adding a revision.
+type ArtifactEditCmd struct {
+	ID          string  `arg:"" help:"Artifact id"`
+	Title       *string `help:"New title"`
+	Description *string `help:"New description (empty clears it)"`
+}
+
+func (c *ArtifactEditCmd) Run() error {
+	return cmd.RunArtifactEdit(os.Stdout, c.ID, c.Title, c.Description)
+}
 
 type ArtifactPruneCmd struct {
 	OlderThan string `name:"older-than" default:"30d" help:"Prune unpinned artifacts not updated for this long (e.g. 30d, 12h)"`

@@ -534,8 +534,8 @@ func (s *Store) sweepTmp(root string) {
 const changesDirName = ".changes"
 
 // ChangesDir returns <store root>/.changes, creating it (and the root) 0700.
-// Every successful Add, Update, Pin, Remove and Prune rewrites a file in it;
-// watch it and rescan with List to see what changed.
+// Every successful write (Add, Update, Edit, Pin, Remove, Prune, comments)
+// rewrites a file in it; watch it and rescan with List to see what changed.
 func (s *Store) ChangesDir() (string, error) {
 	root, err := s.root(true)
 	if err != nil {

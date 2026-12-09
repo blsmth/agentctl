@@ -2,6 +2,7 @@ package serve
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -15,10 +16,10 @@ import (
 )
 
 // The artifacts API: list and read the agent-published artifacts of
-// internal/artifacts, pin or delete them, and serve their content under
-// /a/<id>/<rev>/<path> in a sandboxed, opaque origin (artifact_content.go).
-// `agentctl artifact` is the only writer of content; the phone can only pin
-// and delete.
+// internal/artifacts, pin, rename or delete them (one or many), and serve
+// their content under /a/<id>/<rev>/<path> in a sandboxed, opaque origin
+// (artifact_content.go). `agentctl artifact` is the only writer of content;
+// the phone can only pin, edit the title and description, and delete.
 
 // artifactRevView is one revision with the URL of its content.
 type artifactRevView struct {
@@ -39,6 +40,10 @@ type artifactView struct {
 	RawURL   string            `json:"raw_url"`
 	// CommentCount is len(Comments); the list omits the comments themselves.
 	CommentCount int `json:"comment_count"`
+	// Size is the bytes stored across every revision; LatestSize is the
+	// latest revision's alone.
+	Size       int64 `json:"size"`
+	LatestSize int64 `json:"latest_size"`
 }
 
 // artifactViewerURL is the web app route of an artifact.
@@ -64,8 +69,10 @@ func (s *Server) viewOfArtifact(m artifacts.Meta, device string) artifactView {
 	for _, r := range m.Revs {
 		u := s.artifactRawURL(m.ID, r.N, device)
 		v.Revs = append(v.Revs, artifactRevView{Revision: r, RawURL: u})
+		v.Size += r.Size
 		if r.N == v.Latest {
 			v.RawURL = u
+			v.LatestSize = r.Size
 		}
 	}
 	return v
@@ -78,11 +85,17 @@ func (s *Server) registerArtifacts(rt *Router) {
 	// Device, never Public: a render launches a headless browser, so a bare
 	// capability link must not be able to trigger one.
 	rt.Device("GET /v1/artifacts/{id}/pdf", pdfDeadline(s.handleArtifactPDF))
-	rt.Write("DELETE /v1/artifacts/{id}", writeRoute(s, "artifact-delete", s.handleArtifactDelete))
+	// Literal segments ("delete", "order") are more specific than {id}, and
+	// neither is a valid artifact id, so the patterns never overlap.
+	rt.Write("POST /v1/artifacts/delete", writeRoute(s, "artifact-delete", s.handleArtifactBulkDelete))
 	rt.Write("POST /v1/artifacts/order", writeRoute(s, "artifact-order", s.handleArtifactOrder))
+	rt.Write("DELETE /v1/artifacts/{id}", writeRoute(s, "artifact-delete", s.handleArtifactDelete))
+	rt.Write("PATCH /v1/artifacts/{id}", writeRoute(s, "artifact-edit", s.handleArtifactEdit))
 	rt.Write("POST /v1/artifacts/{id}/pin", writeRoute(s, "artifact-pin", s.handleArtifactPin))
 	if rt.allowWrite {
 		rt.Feature("artifact-comments")
+		rt.Feature("artifact-edit")
+		rt.Feature("artifact-bulk-delete")
 	}
 	rt.Write("POST /v1/artifacts/{id}/comments", writeRoute(s, "artifact-comment", s.handleArtifactComment))
 	// Public: a capability id is its own credential and is served here with
@@ -99,7 +112,8 @@ func (s *Server) registerArtifacts(rt *Router) {
 }
 
 // artifactActionFor names an artifact write route by path, for auditing
-// requests rejected before routing.
+// requests rejected before routing. /v1/artifacts/{id} is "artifact-delete"
+// here; artifactMethodAction tells a PATCH (an edit) apart.
 func artifactActionFor(path string) (string, bool) {
 	p := strings.Split(strings.TrimPrefix(path, "/"), "/")
 	if len(p) < 3 || p[0] != "v1" || p[1] != "artifacts" {
@@ -108,7 +122,7 @@ func artifactActionFor(path string) (string, bool) {
 	switch {
 	case len(p) == 3 && p[2] == "order":
 		return "artifact-order", true
-	case len(p) == 3:
+	case len(p) == 3: // DELETE /v1/artifacts/{id} and POST /v1/artifacts/delete
 		return "artifact-delete", true
 	case len(p) == 4 && p[3] == "pin":
 		return "artifact-pin", true
@@ -116,6 +130,22 @@ func artifactActionFor(path string) (string, bool) {
 		return "artifact-comment", true
 	}
 	return "", false
+}
+
+// artifactMethodAction corrects a path-derived action for the method: a
+// PATCH of /v1/artifacts/{id} is an edit, not a delete.
+func artifactMethodAction(method, path, action string) string {
+	if method == http.MethodPatch && action == "artifact-delete" && !isArtifactCollectionVerb(path) {
+		return "artifact-edit"
+	}
+	return action
+}
+
+// isArtifactCollectionVerb reports a /v1/artifacts/<verb> path whose last
+// segment names an action on many artifacts ("order", "delete"), not an id.
+func isArtifactCollectionVerb(path string) bool {
+	p := strings.Split(strings.TrimPrefix(path, "/"), "/")
+	return len(p) == 3 && (p[2] == "order" || p[2] == "delete")
 }
 
 // parseSinceParam accepts an RFC 3339 time or a duration back from now
@@ -182,6 +212,9 @@ func artifactErr(err error) (int, string, string) {
 		return http.StatusNotFound, codeNotFound, "no such artifact"
 	case errors.Is(err, artifacts.ErrBadPath):
 		return http.StatusBadRequest, codeBadRequest, "invalid artifact path"
+	case errors.Is(err, artifacts.ErrInvalid):
+		// The store's message names the field and the rule, never an id.
+		return http.StatusBadRequest, codeBadRequest, strings.TrimPrefix(err.Error(), artifacts.ErrInvalid.Error()+": ")
 	}
 	logging.Warn("serve: artifact: %s", redactArtifactIDs(err.Error()))
 	return http.StatusInternalServerError, codeInternal, "reading the artifact failed"
@@ -233,6 +266,114 @@ func (s *Server) handleArtifactDelete(r *http.Request, _ emptyIn, a *auditEntry)
 	}
 	s.artifactWatch.Kick()
 	return success(okBody)
+}
+
+// artifactEditIn is the body of PATCH /v1/artifacts/{id}; an absent field
+// is left unchanged.
+type artifactEditIn struct {
+	Title       *string `json:"title"`
+	Description *string `json:"description"`
+}
+
+// handleArtifactEdit renames an artifact or changes its description. It
+// answers with the artifact as one /v1/artifacts list item.
+func (s *Server) handleArtifactEdit(r *http.Request, in artifactEditIn, a *auditEntry) outcome {
+	id := r.PathValue("id")
+	a.Artifact = clip(id)
+	if in.Title == nil && in.Description == nil {
+		return failure(http.StatusBadRequest, codeBadRequest, `body must set "title" or "description"`)
+	}
+	m, err := s.artifacts.Get(id)
+	if err != nil {
+		status, code, msg := artifactErr(err)
+		return failure(status, code, msg)
+	}
+	a.Project = clip(m.Project)
+	a.Agent = clip(m.Agent)
+	s.auditAttempt(*a)
+	m, err = s.artifacts.Edit(id, in.Title, in.Description)
+	if err != nil {
+		status, code, msg := artifactErr(err)
+		return failure(status, code, msg)
+	}
+	s.artifactWatch.Kick()
+	d, _ := DeviceFrom(r.Context())
+	v := s.viewOfArtifact(m, d.ID)
+	v.Comments = nil
+	return success(v)
+}
+
+// maxArtifactDeleteIDs caps the ids in one bulk delete.
+const maxArtifactDeleteIDs = 500
+
+// artifactBulkDeleteIn is the body of POST /v1/artifacts/delete.
+type artifactBulkDeleteIn struct {
+	IDs []string `json:"ids"`
+}
+
+// artifactDeleteFailure is one id a bulk delete could not delete.
+type artifactDeleteFailure struct {
+	ID    string `json:"id"`
+	Error string `json:"error"`
+}
+
+// artifactBulkDeleteOut is the bulk delete result: every requested id lands
+// in exactly one list.
+type artifactBulkDeleteOut struct {
+	Deleted []string                `json:"deleted"`
+	Missing []string                `json:"missing"`
+	Failed  []artifactDeleteFailure `json:"failed"`
+}
+
+// handleArtifactBulkDelete deletes many artifacts, pinned or not (the client
+// confirms). A bad, unknown or failing id is reported, not fatal, so the
+// answer is 200 even when some ids were not deleted. Each id gets the audit
+// lines a single delete writes (attempt, then its result) with its origin;
+// the request's own line follows. The watcher rescans once for the batch.
+func (s *Server) handleArtifactBulkDelete(_ *http.Request, in artifactBulkDeleteIn, a *auditEntry) outcome {
+	if in.IDs == nil {
+		return failure(http.StatusBadRequest, codeBadRequest, `body must be {"ids": [...]}`)
+	}
+	if len(in.IDs) > maxArtifactDeleteIDs {
+		return failure(http.StatusBadRequest, codeBadRequest, fmt.Sprintf("too many ids (at most %d)", maxArtifactDeleteIDs))
+	}
+	out := artifactBulkDeleteOut{Deleted: []string{}, Missing: []string{}, Failed: []artifactDeleteFailure{}}
+	seen := make(map[string]bool, len(in.IDs))
+	for _, id := range in.IDs {
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		if !artifacts.ValidID(id) {
+			out.Failed = append(out.Failed, artifactDeleteFailure{ID: clip(id), Error: "invalid artifact id"})
+			continue
+		}
+		e := *a
+		e.Artifact = id
+		m, err := s.artifacts.Get(id)
+		if err == nil {
+			e.Project, e.Agent = clip(m.Project), clip(m.Agent)
+			s.auditAttempt(e)
+			_, err = s.artifacts.Remove(id)
+		}
+		switch {
+		case err == nil:
+			e.Result = "ok"
+			out.Deleted = append(out.Deleted, id)
+		case errors.Is(err, artifacts.ErrNotFound):
+			e.Result = codeNotFound
+			out.Missing = append(out.Missing, id)
+		default:
+			logging.Warn("serve: deleting artifact %s: %s", artifacts.ShortID(id), redactArtifactIDs(err.Error()))
+			e.Result = codeInternal
+			out.Failed = append(out.Failed, artifactDeleteFailure{ID: id, Error: "deleting the artifact failed"})
+		}
+		s.recordAudit(e)
+	}
+	if len(out.Deleted) > 0 {
+		s.artifactWatch.Kick()
+	}
+	return success(out)
 }
 
 const (

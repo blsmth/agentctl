@@ -26,10 +26,11 @@ type artifactStamp struct {
 	updated time.Time
 	pinned  bool
 	title   string
+	desc    string
 }
 
 func stampOf(m artifacts.Meta) artifactStamp {
-	return artifactStamp{latest: m.Latest(), updated: m.Updated, pinned: m.Pinned, title: m.Title}
+	return artifactStamp{latest: m.Latest(), updated: m.Updated, pinned: m.Pinned, title: m.Title, desc: m.Description}
 }
 
 // artifactWatcher turns artifact store changes into KindArtifact bus events

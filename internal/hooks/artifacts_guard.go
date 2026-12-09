@@ -15,7 +15,7 @@ import (
 // artifact store directly.
 const artifactsTamperReason = "\U0001F6D1 BLOCKED: this writes agentctl's artifact store directly. " +
 	"`agentctl artifact` is the only writer (it enforces size limits and keeps the metadata consistent): " +
-	"use `agentctl artifact add|update|pin|rm`, and `agentctl artifact list|show|url` to read them."
+	"use `agentctl artifact add|update|edit|pin|rm`, and `agentctl artifact list|show|url` to read them."
 
 // artifactsTargetPattern matches a reference to the artifact store under the
 // default and XDG state dirs. The resolved dir is matched literally on top,
@@ -88,6 +88,6 @@ func artifactsEditTarget(toolName string, rawInput json.RawMessage) string {
 // artifact store directly.
 func artifactsEditDenyReason(path string) string {
 	return fmt.Sprintf("\U0001F6D1 BLOCKED: %s is agentctl's artifact store. "+
-		"`agentctl artifact` is the only writer: use `agentctl artifact add|update|pin|rm`, "+
+		"`agentctl artifact` is the only writer: use `agentctl artifact add|update|edit|pin|rm`, "+
 		"and `agentctl artifact list|show|url` to read them.", path)
 }

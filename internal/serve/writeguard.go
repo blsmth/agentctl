@@ -221,7 +221,7 @@ func (s *Server) auditFor(r *http.Request, d Device, action string) auditEntry {
 		Session:    clip(session),
 		Window:     clip(window),
 	}
-	if action, ok := artifactActionFor(r.URL.Path); ok && action != "artifact-order" {
+	if _, ok := artifactActionFor(r.URL.Path); ok && !isArtifactCollectionVerb(r.URL.Path) {
 		e.Artifact = clip(strings.Split(strings.TrimPrefix(r.URL.Path, "/"), "/")[2])
 	}
 	return e
@@ -252,6 +252,7 @@ func (s *Server) auditRejected(r *http.Request, code string) {
 	if !ok {
 		return
 	}
+	action = artifactMethodAction(r.Method, r.URL.Path, action)
 	d, found := DeviceFrom(r.Context())
 	if !found {
 		c, err := r.Cookie(DeviceCookie)

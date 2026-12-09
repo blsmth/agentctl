@@ -248,29 +248,98 @@ func TestArtifactPinRm(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Non-interactive without --yes refuses.
-	if err := h.env.rm(&out, v.ID, false); err == nil || !strings.Contains(err.Error(), "--yes") {
+	if err := h.env.rm(&out, []string{v.ID}, false); err == nil || !strings.Contains(err.Error(), "--yes") {
 		t.Errorf("rm without yes: %v", err)
 	}
 	// Interactive: n aborts, y removes.
 	h.tty = true
 	e := h.env
 	e.stdin = strings.NewReader("n\n")
-	if err := e.rm(&out, v.ID, false); err == nil || !strings.Contains(err.Error(), "aborted") {
+	if err := e.rm(&out, []string{v.ID}, false); err == nil || !strings.Contains(err.Error(), "aborted") {
 		t.Errorf("rm n: %v", err)
 	}
 	e.stdin = strings.NewReader("y\n")
-	if err := e.rm(&out, v.ID, false); err != nil {
+	if err := e.rm(&out, []string{v.ID}, false); err != nil {
 		t.Fatal(err)
 	}
 	// Missing id is a clear error, with and without --yes.
 	for _, yes := range []bool{true, false} {
-		err := h.env.rm(&out, v.ID, yes)
+		err := h.env.rm(&out, []string{v.ID}, yes)
 		if !errors.Is(err, artifacts.ErrNotFound) || !strings.Contains(err.Error(), v.ID) {
 			t.Errorf("rm missing (yes=%v): %v", yes, err)
 		}
 	}
 	if err := h.env.pin(&out, "aaaaaaaaaa", true); !errors.Is(err, artifacts.ErrNotFound) {
 		t.Errorf("pin missing: %v", err)
+	}
+}
+
+func TestArtifactRmMany(t *testing.T) {
+	h := newArtifactHarness(t)
+	a, b := addOne(t, h), addOne(t, h)
+	var out bytes.Buffer
+	// Non-interactive without --yes refuses all of them, deleting nothing.
+	if err := h.env.rm(&out, []string{a.ID, b.ID}, false); err == nil || !strings.Contains(err.Error(), "2 artifacts without --yes") {
+		t.Errorf("rm many without yes: %v", err)
+	}
+	if _, err := h.env.store().Get(a.ID); err != nil {
+		t.Fatal("refused rm deleted")
+	}
+	// Interactive: one prompt for all of them.
+	h.tty = true
+	e := h.env
+	e.stdin = strings.NewReader("y\n")
+	if err := e.rm(&out, []string{a.ID, b.ID, a.ID}, false); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Count(h.errBuf.String(), "[y/N]"); got != 1 || !strings.Contains(h.errBuf.String(), "Remove these 2 artifacts?") {
+		t.Errorf("prompt = %q", h.errBuf.String())
+	}
+	if !strings.Contains(out.String(), "Removed "+a.ID) || !strings.Contains(out.String(), "Removed "+b.ID) {
+		t.Errorf("out = %q", out.String())
+	}
+
+	// A missing id is reported; the others are still removed; the command fails.
+	c := addOne(t, h)
+	h.errBuf.Reset()
+	out.Reset()
+	err := h.env.rm(&out, []string{a.ID, c.ID, "../x"}, true)
+	if err == nil || err.Error() != "2 of 3 artifacts not removed" {
+		t.Errorf("rm partial = %v", err)
+	}
+	if _, err := h.env.store().Get(c.ID); err == nil {
+		t.Error("present id not removed alongside a missing one")
+	}
+	if got := h.errBuf.String(); strings.Count(got, "error: ") != 2 || !strings.Contains(got, a.ID) {
+		t.Errorf("failures reported = %q", got)
+	}
+	if err := h.env.rm(&out, nil, true); err == nil {
+		t.Error("rm with no ids succeeded")
+	}
+}
+
+func TestArtifactEdit(t *testing.T) {
+	h := newArtifactHarness(t)
+	v := addOne(t, h)
+	var out bytes.Buffer
+	if err := h.env.edit(&out, v.ID, nil, nil); err == nil || !strings.Contains(err.Error(), "--title") {
+		t.Errorf("edit with no flags: %v", err)
+	}
+	if err := h.env.edit(&out, v.ID, new("Q3 numbers"), new("for the board")); err != nil {
+		t.Fatal(err)
+	}
+	if got := out.String(); got != "Edited "+v.ID+" (Q3 numbers)\n" {
+		t.Errorf("out = %q", got)
+	}
+	m, _ := h.env.store().Get(v.ID)
+	if m.Title != "Q3 numbers" || m.Description != "for the board" {
+		t.Errorf("stored = %+v", m)
+	}
+	if err := h.env.edit(&out, v.ID, new(" "), nil); !errors.Is(err, artifacts.ErrInvalid) {
+		t.Errorf("empty title: %v", err)
+	}
+	if err := h.env.edit(&out, "aaaaaaaaaa", new("x"), nil); !errors.Is(err, artifacts.ErrNotFound) {
+		t.Errorf("missing: %v", err)
 	}
 }
 
