@@ -302,10 +302,10 @@ thead th>span{font-weight:650;min-height:var(--tap)}
 .show-all{width:100%;min-height:var(--tap);background:none;border:1px solid var(--line);border-radius:var(--r-sm);color:var(--accent);font:inherit;font-weight:600;cursor:pointer}
 /* phone cards: one per row, first column bold with the primary value at the right, then label and value lines */
 .cards{border-bottom:1px solid var(--line)}
-.mark-wrap{position:absolute;left:0;top:calc(8px + .8em - 3px);line-height:0}
-.rc-title .mark-wrap{top:.8em}
+.mark-wrap{position:absolute;left:10px;top:calc(8px + .8em - 3px);line-height:0}
+table:has(td.marked) td:first-child,table:has(td.marked) th:first-child{padding-left:22px}
+.rc-title .mark-wrap{position:static;display:inline-block;vertical-align:middle;margin-right:8px;line-height:0}
 td.marked,.rc-title.marked{position:relative}
-.rowcard .mark-wrap{left:-12px}
 .mark{display:block;box-sizing:border-box;width:6px;height:6px;border-radius:50%;background:var(--accent)}
 .mk{color:var(--accent);font-size:.85em}
 .mark.changed{background:none;border:1.5px solid var(--accent)}
@@ -507,7 +507,7 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
 ul.items{list-style:none;margin:0;padding:0}
 ul.items li{padding:6px 0;max-width:var(--measure);border-bottom:1px solid var(--line)}
 ul.items li[class*=tone-]{padding-left:12px;border-left:3px solid transparent}
-ul.items:has(>li[class*=tone-])>li:not([class*=tone-]){padding-left:12px;border-left:3px solid transparent}
+.block:has(ul.items>li[class*=tone-]) ul.items>li:not([class*=tone-]){padding-left:12px;border-left:3px solid transparent}
 ul.items li:last-child{border-bottom:0}
 ul.items li.tone-info{border-left-color:var(--info)}
 ul.items li.tone-good{border-left-color:var(--good)}
