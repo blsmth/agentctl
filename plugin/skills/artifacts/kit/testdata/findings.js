@@ -89,4 +89,16 @@ const mk = (blk) => ({ kind: "report", title: "T", date: "2026-12-09", blocks: [
   const one = setup(mk({ items, limit: 6 }));
   eq("one more", byClass(one.main, "finding-more")[0].textContent, "Show 1 more finding");
 }
+{
+  const st = (v) => it("s", "low", { status: v });
+  const { main } = setup(mk({ items: [st("open"), st("In Progress"), st("fixed"), st("whatever")] }));
+  eq("finding status badges", byClass(main, "badge").map((b) => b.className), ["badge warn", "badge warn", "badge ", "badge good"]);
+}
+{
+  const spec = { kind: "report", title: "T", date: "2026-12-09", blocks: [
+    { type: "table", columns: [{ key: "n", label: "N" }, { key: "s", label: "S", type: "status" }], rows: [{ n: "a", s: "In Progress" }, { n: "b", s: "open" }] },
+    { type: "sources", items: [{ label: "log" }] }] };
+  const { main } = setup(spec);
+  eq("table status stays neutral", byClass(main, "badge").map((b) => b.className.trim()).filter((c, i, a) => a.length > 0).slice(0, 2), ["badge", "badge"]);
+}
 console.log(JSON.stringify(bad));

@@ -873,7 +873,7 @@ main.dashboard{max-width:1160px;padding:12px}
 
   var STATUS_TONES = {
     good: ["fixed", "resolved", "closed", "mitigated", "ok", "pass", "passed", "passing", "healthy", "good", "done", "success", "succeeded", "green", "up"],
-    warn: ["open", "in progress", "warn", "warning", "degraded", "pending", "slow", "partial", "yellow", "running"],
+    warn: ["warn", "warning", "degraded", "pending", "slow", "partial", "yellow", "running"],
     bad: ["fail", "failed", "failing", "error", "down", "blocked", "bad", "red", "critical"]
   };
   function statusTone(v) {
@@ -2391,6 +2391,7 @@ main.dashboard{max-width:1160px;padding:12px}
   }
   function cap(w) { return w.charAt(0).toUpperCase() + w.slice(1); }
   // findings: worst first (stable), a chip per severity present, "Show M more" past limit
+  var FINDING_OPEN = /^(open|in progress)$/i;
   var FINDING_DONE = /^(fixed|resolved|closed|mitigated|accepted)$/i;
   var SEV_TONE = { critical: "bad", high: "bad", medium: "warn", low: "", info: "" };
   function findingDone(it) { return !!it.status && FINDING_DONE.test(it.status); }
@@ -2427,7 +2428,7 @@ main.dashboard{max-width:1160px;padding:12px}
       if (it.ref || it.status) {
         var meta = h("div", "finding-meta");
         if (it.ref) meta.append(inl(h("span", "finding-ref"), it.ref));
-        if (it.status) meta.append(h("span", "badge " + statusTone(it.status), it.status));
+        if (it.status) meta.append(h("span", "badge " + (FINDING_OPEN.test(it.status) ? "warn" : statusTone(it.status)), it.status));
         body.append(meta);
       }
       f.append(body);
