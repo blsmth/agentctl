@@ -3,6 +3,8 @@
   "title": "Checkout latency regressed after the 14 Nov deploy",
   "summary": "p95 checkout latency rose from 310 ms to 480 ms; the new tax-service call is the cause and a cache fixes most of it.",
   "date": "2026-11-24",
+  "label": "Performance report",
+  "status": {"text": "Fix ready to roll out", "tone": "warn"},
   "author": "agent",
   "scope": "checkout-api, 1-23 Nov",
   "blocks": [

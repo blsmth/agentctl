@@ -3,6 +3,7 @@ package artifactkit
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -69,6 +70,9 @@ func orderFields(fs []field) []field {
 func fieldList(fs []field, skip []field) string {
 	var parts []string
 	for _, f := range orderFields(fs) {
+		if f.hide {
+			continue
+		}
 		if slices.ContainsFunc(skip, func(s field) bool { return s.name == f.name }) {
 			continue
 		}
@@ -92,8 +96,13 @@ func short(f field) string {
 		if f.inline {
 			s += ":~"
 		}
+		if f.max > 0 {
+			s += ":str<=" + strconv.Itoa(f.max)
+		}
 	case tArr:
 		return s + "[" + fieldList(f.of, nil) + "]"
+	case tObj:
+		return s + "{" + fieldList(f.of, nil) + "}"
 	default:
 		s += ":" + typeDesc(f)
 	}
@@ -132,6 +141,16 @@ func typeDesc(f field) string {
 		s = "date"
 	case tImgSrc:
 		s = "img"
+	case tObj:
+		s = "object"
+	case tMap:
+		s = "object of objects"
+	case tPosInt:
+		s = "int"
+	case tDateTime:
+		s = "datetime"
+	case tStale:
+		s = "36h|7d"
 	}
 	if f.nul {
 		s += "?"

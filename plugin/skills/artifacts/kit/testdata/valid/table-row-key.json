@@ -1,0 +1,35 @@
+{
+ "kind": "report",
+ "title": "Security review",
+ "blocks": [
+  {
+   "type": "table",
+   "columns": [
+    {
+     "key": "id",
+     "label": "Id",
+     "hidden": true
+    },
+    {
+     "key": "t",
+     "label": "Title"
+    }
+   ],
+   "rows": [
+    {
+     "id": "1",
+     "t": "a"
+    }
+   ],
+   "row_key": "id"
+  },
+  {
+   "type": "sources",
+   "items": [
+    {
+     "label": "Run log"
+    }
+   ]
+  }
+ ]
+}

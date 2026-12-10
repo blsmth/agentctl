@@ -1,0 +1,47 @@
+{
+ "kind": "report",
+ "title": "Security review",
+ "blocks": [
+  {
+   "type": "kpis",
+   "items": [
+    {
+     "label": "p95",
+     "value": 480,
+     "better": "lower"
+    }
+   ]
+  },
+  {
+   "type": "sources",
+   "items": [
+    {
+     "label": "Run log"
+    }
+   ]
+  }
+ ],
+ "date": "2026-12-09T14:07:31Z",
+ "compare": "previous",
+ "_meta": {
+  "rev": 5,
+  "note": "measured the baseline",
+  "published": "2026-12-09T19:07:31Z",
+  "compare": {
+   "rev": 4,
+   "date": "2026-12-08T12:32:00Z"
+  },
+  "sparks": [
+   "0.1"
+  ],
+  "tables": {
+   "1": {
+    "new": [
+     "#2704"
+    ],
+    "changed": [],
+    "gone": 2
+   }
+  }
+ }
+}

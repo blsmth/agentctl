@@ -158,7 +158,7 @@
       items: S({ t: "arr", req: 1, of: {
         label: { t: "str", req: 1 }, value: { t: "strnum", req: 1, nul: 1 },
         format: { t: "enum", v: ["number", "percent", "currency", "duration", "text"] }, currency: { t: "cur" },
-        delta: { t: "strnum" }, trend: { t: "enum", v: ["good", "bad", "neutral"] }, tone: { t: "enum", v: TONES }, note: { t: "str" },
+        delta: { t: "strnum" }, trend: { t: "enum", v: ["good", "bad", "neutral"] }, better: { t: "enum", v: ["lower", "higher"] }, tone: { t: "enum", v: TONES }, note: { t: "str" },
         spark: { t: "nums" },
         breakdown: { t: "arr", of: { label: { t: "str", req: 1 }, value: { t: "strnum", req: 1, nul: 1 } } } } })
     },
@@ -187,7 +187,7 @@
       sortable: S({ t: "bool" }), sort_by: S({ t: "str" }), sort_dir: S({ t: "enum", v: ["asc", "desc"] }), note: S({ t: "str" }),
       filters: S({ t: "strs" }), search: S({ t: "bool" }),
       toggles: S({ t: "arr", of: { label: { t: "str", req: 1 }, column: { t: "str", req: 1 }, "default": { t: "bool" }, mode: { t: "enum", v: ["only", "include"] } } }),
-      row_tone: S({ t: "str" })
+      row_tone: S({ t: "str" }), row_key: S({ t: "str" })
     },
     text: { title: S({ t: "str" }), text: S({ t: "str", req: 1, inl: 1 }) },
     mermaid: { title: S({ t: "str" }), source: S({ t: "str", req: 1 }), caption: S({ t: "str" }) },
@@ -251,9 +251,20 @@
     kind: { t: "enum", req: 1, v: ["report", "dashboard", "comparison", "diagram"] },
     title: { t: "str", req: 1 }, summary: { t: "str" }, date: { t: "isodate" }, author: { t: "str" }, scope: { t: "str" },
     brand: { t: "str" }, client: { t: "str" },
+    label: { t: "str", max: 40 },
+    status: { t: "obj", of: { text: { t: "str", req: 1, max: 40 }, tone: { t: "enum", v: BADGE_TONES } } },
+    stale_after: { t: "stale" },
+    compare: { t: "enum", v: ["previous"] },
+    // reserved: only `agentctl artifact render` writes it
+    _meta: { t: "obj", of: {
+      rev: { t: "posint" }, note: { t: "str" }, published: { t: "datetime" },
+      compare: { t: "obj", of: { rev: { t: "posint" }, date: { t: "isodate" } } },
+      sparks: { t: "strs" },
+      tables: { t: "map", of: { "new": { t: "strs" }, changed: { t: "strs" }, gone: { t: "num" } } } } },
     blocks: { t: "arr", req: 1 }
   };
 
+  var STALE_RE = /^[1-9]\d*(h|d)$/;
   function isObj(v) { return v !== null && typeof v === "object" && !Array.isArray(v); }
 
   // ISO calendar date "YYYY-MM-DD" (a real day) or an RFC 3339 timestamp with seconds and an offset
@@ -340,6 +351,7 @@
       case "str":
         if (typeof val !== "string") errs.push([path, "expected a string"]);
         else if (s.req && val.trim() === "") errs.push([path, "must not be empty"]);
+        else if (s.max && Array.from(val).length > s.max) errs.push([path, "must be at most " + s.max + " characters (got " + Array.from(val).length + ")"]);
         else if (s.inl) { var ip0 = inlineProblem(val); if (ip0) errs.push([path, ip0]); }
         break;
       case "num": if (!isNum(val)) errs.push([path, "expected a number"]); break;
@@ -351,6 +363,14 @@
       case "isodate":
         if (typeof val !== "string") errs.push([path, "expected a string"]);
         else if (!isDateOnly(val) && !isDateTime(val)) errs.push([path, "expected an ISO date YYYY-MM-DD or an RFC 3339 datetime (got " + JSON.stringify(val) + ")"]);
+        break;
+      case "datetime": if (typeof val !== "string" || !isDateTime(val)) errs.push([path, "expected an RFC 3339 datetime such as 2026-11-24T09:30:00Z"]); break;
+      case "posint": if (!isNum(val) || val < 1 || Math.floor(val) !== val) errs.push([path, "expected a positive integer"]); break;
+      case "stale": if (typeof val !== "string" || !STALE_RE.test(val)) errs.push([path, "expected a number of hours or days such as 36h or 7d"]); break;
+      case "obj": checkObj(val, s.of, path, errs); break;
+      case "map":
+        if (!isObj(val)) { errs.push([path, "expected an object"]); break; }
+        Object.keys(val).sort().forEach(function (k) { checkObj(val[k], s.of, path + "." + k, errs); });
         break;
       case "cur": if (typeof val !== "string" || !/^[A-Z]{3}$/.test(val)) errs.push([path, "expected a 3-letter ISO currency code such as USD"]); break;
       case "url": if (typeof val !== "string" || !/^https?:\/\//.test(val)) errs.push([path, "expected an http(s) URL"]); break;
@@ -460,6 +480,8 @@
     },
     table: function (b, errs) {
       if (!Array.isArray(b.columns) || !Array.isArray(b.rows)) return;
+      if (typeof b.row_key === "string" && !b.columns.some(function (c) { return isObj(c) && c.key === b.row_key; }))
+        errs.push(["row_key", "no column with this key"]);
       var keys = [];
       b.columns.forEach(function (c, i) {
         if (!isObj(c) || typeof c.key !== "string") return;
@@ -575,6 +597,8 @@
     if (!isObj(spec)) return [["spec", "must be a JSON object"]];
     Object.keys(spec).forEach(function (k) { if (!TOP[k]) errs.push([k, "unknown field"]); });
     Object.keys(TOP).forEach(function (k) { check(spec[k], TOP[k], k, errs); });
+    if (typeof spec.stale_after === "string" && STALE_RE.test(spec.stale_after) && !(typeof spec.date === "string" && isDateTime(spec.date)))
+      errs.push(["stale_after", "needs a top-level date that is a datetime: staleness is measured from it (date-only has no time of day)"]);
     if (Array.isArray(spec.blocks)) tabRuns(spec.blocks).forEach(function (r) {
       if (r.labels.length < 2) errs.push(["blocks[" + r.start + "].tab", "a run of tabbed blocks needs at least 2 distinct tab labels (give the neighbouring blocks another tab, or drop tab)"]);
     });
@@ -1596,13 +1620,78 @@
   };
 
   // ---- page ----
-  function header(spec) {
-    var hd = h("header", "page-head");
+  // How old a snapshot is at `now` (ms): the age text for the meta line and, when stale_after is set and the
+  // age is past it, the banner text. Pure so a test can inject the clock; render passes Date.now(), the one
+  // place the viewer's clock is used. Only a datetime date has an age.
+  function freshness(spec, now) {
+    var out = { age: null, stale: null };
+    if (!isObj(spec) || typeof spec.date !== "string" || !isDateTime(spec.date) || typeof now !== "number") return out;
+    var ms = now - Date.parse(spec.date), a = relativeText(spec.date, now);
+    if (ms < 0 || a === null) return out;
+    out.age = a === "just now" ? a : a + " ago";
+    var m = typeof spec.stale_after === "string" ? STALE_RE.exec(spec.stale_after) : null;
+    if (m && ms > parseInt(spec.stale_after, 10) * (m[1] === "h" ? 3600000 : 86400000))
+      out.stale = "This snapshot is " + a + " old. It is expected every " + spec.stale_after + ".";
+    return out;
+  }
+
+  // A timestamp as "Dec 9, 2026, 07:33" (long) or "Dec 9, 07:33" in the viewer's zone; UTC when asked.
+  // A date-only value has no time of day and keeps the date format.
+  function stamp(iso, long, utc) {
+    if (!isDateTime(iso)) return fmt.date(iso);
+    var o = { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
+    if (long) o.year = "numeric";
+    if (utc) o.timeZone = "UTC";
+    return new Intl.DateTimeFormat("en-US", o).format(new Date(Date.parse(iso)));
+  }
+  // The same instant twice: a local span for the screen and a UTC span for print (kit.css swaps them), so a PDF
+  // reads the same wherever it is made. ?print=1 renders the UTC span only.
+  function when(parent, iso, long) {
+    if (!isDateTime(iso)) { parent.append(doc.createTextNode(stamp(iso, long))); return; }
+    var pr = isPrint();
+    if (!pr) parent.append(h("span", "t-local", stamp(iso, long)));
+    parent.append(h("span", pr ? "t-utc show" : "t-utc", stamp(iso, long, true) + " UTC"));
+  }
+
+  function header(spec, now) {
+    var hd = h("header", "page-head"), fr = freshness(spec, now), pr = isPrint(), meta0 = isObj(spec._meta) ? spec._meta : {};
+    if (fr.stale && !pr) {
+      var st = h("div", "stale", fr.stale);
+      st.setAttribute("role", "status");
+      hd.append(st);
+    }
+    var hasLabel = typeof spec.label === "string" && spec.label !== "", hasStatus = isObj(spec.status) && typeof spec.status.text === "string" && spec.status.text !== "";
+    if (hasLabel || hasStatus) {
+      var eb = h("div", "eyebrow");
+      if (hasLabel) eb.append(h("span", "label", spec.label));
+      if (hasStatus) {
+        var chip = h("span", "status " + (BADGE_TONES.indexOf(spec.status.tone) >= 0 ? spec.status.tone : "neutral"));
+        chip.append(h("span", "dot"), doc.createTextNode(spec.status.text));
+        eb.append(chip);
+      }
+      hd.append(eb);
+    }
     hd.append(h("h1", "", spec.title));
     if (spec.summary) hd.append(h("p", "lede", spec.summary));
     if (spec.client) hd.append(h("p", "prepared", "Prepared for " + spec.client));
-    var meta = [spec.date ? fmt.date(spec.date) : "", spec.author || "", spec.scope || ""].filter(Boolean).join(" · ");
-    if (meta) hd.append(h("p", "meta", meta));
+    var parts = [], metaEl = h("p", "meta");
+    function sep() { if (parts.length) metaEl.append(doc.createTextNode(" · ")); parts.push(1); }
+    if (spec.date) { sep(); when(metaEl, spec.date, true); }
+    if (spec.author) { sep(); metaEl.append(doc.createTextNode(spec.author)); }
+    if (spec.scope) { sep(); metaEl.append(doc.createTextNode(spec.scope)); }
+    if (fr.age && !pr) { metaEl.append(doc.createTextNode(" · "), h("span", "age", fr.age)); }
+    if (isObj(meta0.compare) && typeof meta0.compare.date === "string") {
+      sep(); metaEl.append(doc.createTextNode("compared with "));
+      when(metaEl, meta0.compare.date, false);
+    }
+    if (parts.length) hd.append(metaEl);
+    if (typeof meta0.rev === "number" && (meta0.rev >= 2 || meta0.note)) {
+      var rv = h("p", "rev"), rn = h("span", "rev-n", "Rev " + meta0.rev);
+      rv.append(rn);
+      if (typeof meta0.published === "string") { rv.append(doc.createTextNode(" · ")); when(rv, meta0.published, false); }
+      if (meta0.note) rv.append(doc.createTextNode(" · \u201c" + meta0.note + "\u201d"));
+      hd.append(rv);
+    }
     return hd;
   }
 
@@ -1694,7 +1783,7 @@
     if (spec.kind === "dashboard") main.className = "dashboard"; // CSS only: denser cards; no schema or structure change
     // relative columns measure from the spec's own date, never the viewer's clock
     if (typeof spec.date === "string" && !isNaN(Date.parse(spec.date))) { state.now = Date.parse(spec.date); state.nowDay = Date.parse(spec.date.slice(0, 10)); }
-    main.append(header(spec));
+    main.append(header(spec, Date.now()));
 
     var blocks = Array.isArray(spec.blocks) ? spec.blocks : [];
     var hasSources = false;
@@ -1746,7 +1835,7 @@
     return Promise.all(state.work);
   }
 
-  var Kit = { version: 1, render: render, validate: validateSpec, validateBlock: validateBlock, fmt: fmt, visibleRows: visibleRows, relativeText: relativeText, sortRows: sortRows, isDark: isDark, inline: inl, inlineTokens: inlineTokens, inlineProblem: inlineProblem, blockTypes: Object.keys(SCHEMA) };
+  var Kit = { version: 1, render: render, validate: validateSpec, validateBlock: validateBlock, fmt: fmt, visibleRows: visibleRows, relativeText: relativeText, sortRows: sortRows, isDark: isDark, freshness: freshness, inline: inl, inlineTokens: inlineTokens, inlineProblem: inlineProblem, blockTypes: Object.keys(SCHEMA) };
   global.Kit = Kit;
 
   if (global.matchMedia) {

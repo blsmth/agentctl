@@ -3,6 +3,8 @@
  "title": "Platform status",
  "summary": "CI is green except web; two merge requests have gone stale.",
  "date": "2026-12-01T08:00:00Z",
+ "stale_after": "36h",
+ "compare": "previous",
  "author": "status script",
  "scope": "acme/platform",
  "blocks": [
