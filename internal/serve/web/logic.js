@@ -2724,6 +2724,7 @@ export function parseArtifactsRoute(parts, query = "") {
     const session = q.get("session") ?? "";
     return windowId && session ? { name: "artifacts", view: "list", filter: { session, windowId } } : { name: "artifacts", view: "list", filter: null };
   }
+  if (parts[0] === "manage" && parts.length === 1) return { name: "artifacts", view: "manage", state: parseManageQuery(query) };
   const id = dec(parts[0]);
   if (!id) return { name: "artifacts", view: "list", filter: null };
   const rev = parts[1] && /^\d+$/.test(parts[1]) ? Number(parts[1]) : null;
@@ -3282,4 +3283,211 @@ export function filterRecentProjects(dirs, query, max = OPEN_RECENT_MAX) {
 export function openProjectToast(res) {
   const name = res?.session || tildePath(res?.dir) || "the project";
   return res?.running ? `${name} is already running` : `Started ${name}`;
+}
+
+// ---- artifact manage view ----
+
+/** MANAGE_SORTS are the sort keys of the manage view; the first is the default. */
+export const MANAGE_SORTS = ["updated", "title", "size", "project"];
+/** MANAGE_KINDS are the kind chips. */
+export const MANAGE_KINDS = ["html", "markdown", "image", "text"];
+/** MANAGE_AGES are the "older than" choices in days; 0 is any age. */
+export const MANAGE_AGES = [0, 1, 7, 30];
+/** MANAGE_OTHER is the project select value of the artifacts with no project. */
+export const MANAGE_OTHER = "~other";
+/** BULK_DELETE_MAX is the most ids one POST /v1/artifacts/delete takes. */
+export const BULK_DELETE_MAX = 500;
+/** BULK_PIN_CONCURRENCY is how many pin requests run at once. */
+export const BULK_PIN_CONCURRENCY = 4;
+
+/** manageDefaults is the filter state with nothing set. */
+export function manageDefaults() {
+  return { q: "", project: "", kinds: [], age: 0, pinned: "", sort: "updated" };
+}
+
+/** parseManageQuery reads the hash query of #/artifacts/manage; anything unusable falls back to the default. */
+export function parseManageQuery(query = "") {
+  const p = new URLSearchParams(query);
+  const s = manageDefaults();
+  s.q = (p.get("q") ?? "").slice(0, 200);
+  s.project = p.get("project") ?? "";
+  s.kinds = (p.get("kind") ?? "").split(",").filter((k) => MANAGE_KINDS.includes(k));
+  const age = Number(p.get("age"));
+  s.age = MANAGE_AGES.includes(age) ? age : 0;
+  const pinned = p.get("pinned");
+  s.pinned = pinned === "pinned" || pinned === "unpinned" ? pinned : "";
+  const sort = p.get("sort");
+  s.sort = MANAGE_SORTS.includes(sort) ? sort : "updated";
+  return s;
+}
+
+/** serializeManageQuery is the query string (no "?") of state; defaults are left out. */
+export function serializeManageQuery(state) {
+  const p = new URLSearchParams();
+  if (state.q) p.set("q", state.q);
+  if (state.project) p.set("project", state.project);
+  if (state.kinds?.length) p.set("kind", MANAGE_KINDS.filter((k) => state.kinds.includes(k)).join(","));
+  if (state.age) p.set("age", String(state.age));
+  if (state.pinned) p.set("pinned", state.pinned);
+  if (state.sort && state.sort !== "updated") p.set("sort", state.sort);
+  return p.toString();
+}
+
+/** manageHash is the route of the manage view for state. */
+export function manageHash(state = manageDefaults()) {
+  const q = serializeManageQuery(state);
+  return `#/artifacts/manage${q ? `?${q}` : ""}`;
+}
+
+/** manageFiltered reports whether any filter (not the sort) is set. */
+export function manageFiltered(state) {
+  return Boolean(state.q || state.project || state.kinds?.length || state.age || state.pinned);
+}
+
+/** manageProjects lists the project choices of list: {value, name}, in group order. */
+export function manageProjects(list, fleetGroups = []) {
+  return groupArtifacts(list, fleetGroups).map((g) => ({ value: g.key === "" ? MANAGE_OTHER : g.key, name: g.name }));
+}
+
+/** filterArtifactsManage applies the manage filters to list. */
+export function filterArtifactsManage(list, state, now = Date.now()) {
+  const q = (state.q ?? "").trim().toLowerCase();
+  const cutoff = state.age ? now - state.age * 86400000 : 0;
+  return (list ?? []).filter((a) => {
+    if (q && ![a.title, a.description, a.agent, a.project].some((f) => (f ?? "").toLowerCase().includes(q))) return false;
+    if (state.project && artifactGroupKey(a) !== (state.project === MANAGE_OTHER ? "" : state.project)) return false;
+    if (state.kinds?.length && !state.kinds.includes(a.kind)) return false;
+    if (cutoff && !(new Date(a.updated).getTime() < cutoff)) return false;
+    if (state.pinned === "pinned" && !a.pinned) return false;
+    if (state.pinned === "unpinned" && a.pinned) return false;
+    return true;
+  });
+}
+
+/** sortArtifactsManage returns a sorted copy: updated newest first, title A-Z, size largest first, project (A-Z, then newest). */
+export function sortArtifactsManage(list, sort = "updated") {
+  const time = (a) => new Date(a.updated).getTime() || 0;
+  const byTime = (a, b) => time(b) - time(a);
+  const by = {
+    updated: byTime,
+    title: (a, b) => (a.title ?? "").localeCompare(b.title ?? "") || byTime(a, b),
+    size: (a, b) => (b.size ?? 0) - (a.size ?? 0) || byTime(a, b),
+    project: (a, b) => (a.project ?? "").localeCompare(b.project ?? "") || byTime(a, b),
+  };
+  return [...(list ?? [])].sort(by[sort] ?? byTime);
+}
+
+/**
+ * manageGroups groups the (already filtered) list by project with each
+ * group's size and sorted items. Group order is the Artifacts tab's, except
+ * sort=project, which orders groups by name ("Other" last).
+ */
+export function manageGroups(list, state, fleetGroups = []) {
+  let groups = groupArtifacts(sortArtifactsManage(list, state.sort), state.sort === "project" ? [] : fleetGroups);
+  groups = groups.map((g) => ({ ...g, size: g.items.reduce((n, a) => n + (a.size ?? 0), 0) }));
+  return groups;
+}
+
+/** formatSize is bytes as "340 B", "12 KB" or "1.2 MB" (powers of 1024, one decimal under 10). */
+export function formatSize(n) {
+  if (!Number.isFinite(n) || n < 0) return "";
+  if (n < 1024) return `${Math.round(n)} B`;
+  const units = ["KB", "MB", "GB", "TB"];
+  let v = n / 1024;
+  let i = 0;
+  while (v >= 1024 && i < units.length - 1) {
+    v /= 1024;
+    i++;
+  }
+  const r = v < 10 ? Math.round(v * 10) / 10 : Math.round(v);
+  return `${r} ${units[i]}`;
+}
+
+/** pruneSelection keeps the selected ids that are in visible (the artifacts on screen). */
+export function pruneSelection(selected, visible) {
+  const ids = new Set(visible.map((a) => a.id));
+  return new Set([...selected].filter((id) => ids.has(id)));
+}
+
+/** selectionState is "none", "some" or "all" for items against the selected ids; no items is "none". */
+export function selectionState(items, selected) {
+  const n = items.filter((a) => selected.has(a.id)).length;
+  if (n === 0) return "none";
+  return n === items.length ? "all" : "some";
+}
+
+/** toggleAll selects every item (any not selected yet) or, when all are selected, deselects them; returns a new Set. */
+export function toggleAll(items, selected) {
+  const next = new Set(selected);
+  const all = items.length > 0 && items.every((a) => next.has(a.id));
+  for (const a of items) {
+    if (all) next.delete(a.id);
+    else next.add(a.id);
+  }
+  return next;
+}
+
+/** bulkDeleteConfirm is the confirm sheet text for deleting items: {title, lines}. */
+export function bulkDeleteConfirm(items) {
+  const n = items.length;
+  const pinned = items.filter((a) => a.pinned).length;
+  const lines = [];
+  if (pinned) lines.push(`${pinned} ${pinned === 1 ? "is" : "are"} pinned.`);
+  const shown = items.slice(0, 5).map((a) => `• ${a.title}`);
+  if (n > shown.length) shown.push(`… and ${n - shown.length} more`);
+  lines.push(shown.join("\n"));
+  lines.push("Deleting removes them and all their revisions from this machine. This cannot be undone.");
+  return { title: `Delete ${n} artifact${n === 1 ? "" : "s"}?`, lines };
+}
+
+/** chunkIds splits ids into runs of at most size, for the 500-id route limit. */
+export function chunkIds(ids, size = BULK_DELETE_MAX) {
+  const out = [];
+  for (let i = 0; i < ids.length; i += size) out.push(ids.slice(i, i + size));
+  return out;
+}
+
+/** mergeBulkResults adds up the {deleted, missing, failed} answers of several delete calls. */
+export function mergeBulkResults(results) {
+  const out = { deleted: [], missing: [], failed: [] };
+  for (const r of results) {
+    out.deleted.push(...(r?.deleted ?? []));
+    out.missing.push(...(r?.missing ?? []));
+    out.failed.push(...(r?.failed ?? []));
+  }
+  return out;
+}
+
+/** bulkDeleteToast is the toast of a bulk delete result: [text, kind]. Ids already gone count as deleted. */
+export function bulkDeleteToast(res) {
+  const gone = res.deleted.length + res.missing.length;
+  const failed = res.failed.length;
+  if (!failed) return [`Deleted ${gone}`, "info"];
+  return [`Deleted ${gone}, ${failed} failed`, "error"];
+}
+
+/** runPool runs fn over items with at most limit in flight; resolves to [{item, error}] for the failures. */
+export async function runPool(items, limit, fn) {
+  const failures = [];
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const item = items[next++];
+      try {
+        await fn(item);
+      } catch (error) {
+        failures.push({ item, error });
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return failures;
+}
+
+/** renameBody is the PATCH body for a rename: only the fields that changed. */
+export function renameBody(a, title, description) {
+  const body = {};
+  if (title.trim() !== a.title) body.title = title.trim();
+  if (description !== (a.description ?? "")) body.description = description;
+  return body;
 }
