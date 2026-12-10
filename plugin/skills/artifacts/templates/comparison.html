@@ -228,6 +228,7 @@ thead th>span{font-weight:650;min-height:var(--tap)}
 .count-note{margin:0}
 .table-block [hidden]{display:none!important}
 .table-controls .sortctl select,.table-controls .dirbtn{min-height:44px}
+@media(max-width:600px){.table-controls select,.table-controls input[type=search]{min-height:44px}}
 .table-controls .dirbtn{font:inherit;font-size:13px;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:var(--r-sm);padding:6px 12px;cursor:pointer}
 .table-controls .dirbtn:disabled{color:var(--muted);cursor:default}
 .table-controls .dirbtn:focus-visible,.show-all:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
@@ -245,11 +246,13 @@ thead th>span{font-weight:650;min-height:var(--tap)}
 .rc-line.long .rc-val{display:block;text-align:left;color:var(--ink2)}
 .rc-total{font-weight:650}
 .rc-empty{margin:0;padding:10px 0;color:var(--muted);font-style:italic;text-align:center}
+.cards.toned .rowcard{padding-left:12px;padding-right:8px}
+.rc-plabel{font-size:var(--fs-small);font-weight:400;color:var(--muted);margin-right:6px}
 .rowcard .stale{color:var(--warn);font-weight:600}
-.rowcard.tone-good{background:color-mix(in srgb,var(--good) 10%,var(--bg));box-shadow:inset 3px 0 0 var(--good);padding-left:12px;padding-right:8px}
-.rowcard.tone-warn{background:color-mix(in srgb,var(--warn) 12%,var(--bg));box-shadow:inset 3px 0 0 var(--warn);padding-left:12px;padding-right:8px}
-.rowcard.tone-bad{background:color-mix(in srgb,var(--bad) 10%,var(--bg));box-shadow:inset 3px 0 0 var(--bad);padding-left:12px;padding-right:8px}
-.rowcard.tone-info{background:color-mix(in srgb,var(--info) 9%,var(--bg));box-shadow:inset 3px 0 0 var(--info);padding-left:12px;padding-right:8px}
+.rowcard.tone-good{background:color-mix(in srgb,var(--good) 10%,var(--bg));box-shadow:inset 3px 0 0 var(--good)}
+.rowcard.tone-warn{background:color-mix(in srgb,var(--warn) 12%,var(--bg));box-shadow:inset 3px 0 0 var(--warn)}
+.rowcard.tone-bad{background:color-mix(in srgb,var(--bad) 10%,var(--bg));box-shadow:inset 3px 0 0 var(--bad)}
+.rowcard.tone-info{background:color-mix(in srgb,var(--info) 9%,var(--bg));box-shadow:inset 3px 0 0 var(--info)}
 tr.empty td{color:var(--muted);text-align:center;font-style:italic}
 .badges,.tags{display:inline-flex;flex-wrap:wrap;gap:4px}
 .chip{display:inline-block;font-size:var(--fs-micro);line-height:1.5;padding:0 6px;border-radius:var(--r-sm);background:var(--card);border:1px solid var(--line);color:var(--muted);white-space:nowrap}
@@ -1698,8 +1701,9 @@ main.dashboard{max-width:1160px;padding:12px}
       buildCell(vis[0], r[vis[0].key], t, opts.now, opts.nowDay);
       head.append(t);
       if (primary) {
-        var pv = h("span", "rc-primary");
-        buildCell(primary, r[primary.key], pv, opts.now, opts.nowDay);
+        var pv = h("span", "rc-primary"), pval = h("span", "rc-pval");
+        buildCell(primary, r[primary.key], pval, opts.now, opts.nowDay);
+        pv.append(h("span", "rc-plabel", primary.label), pval);
         head.append(pv);
       }
       card.append(head);
@@ -1719,8 +1723,9 @@ main.dashboard{max-width:1160px;padding:12px}
       card.skipped = 0;
       head.append(h("span", "rc-title", opts.totalsLabel || "Total"));
       if (primary && totals.indexOf(primary.key) >= 0) {
-        var pv = h("span", "rc-primary");
-        card.skipped += fillTotal(primary, rowsIn, pv);
+        var pv = h("span", "rc-primary"), pval = h("span", "rc-pval");
+        card.skipped += fillTotal(primary, rowsIn, pval);
+        pv.append(h("span", "rc-plabel", primary.label), pval);
         head.append(pv);
       }
       card.append(head);
@@ -1746,6 +1751,8 @@ main.dashboard{max-width:1160px;padding:12px}
       if (sortLabel) { sortLabel.hidden = !cards; dirBtn.hidden = !cards; }
       tbody.replaceChildren();
       cardsEl.replaceChildren();
+      // one left inset for every card when any shown row carries a tone bar, so the titles line up
+      cardsEl.className = "cards" + (opts.rowTone && order.slice(0, upTo).some(function (r) { return TONES.indexOf(r[opts.rowTone]) >= 0; }) ? " toned" : "");
       if (cards) {
         order.slice(0, upTo).forEach(function (r) { cardsEl.append(cardNode(r)); });
         if (!order.length) cardsEl.append(h("p", "rc-empty", "No rows match the current filters."));

@@ -1103,8 +1103,9 @@
       buildCell(vis[0], r[vis[0].key], t, opts.now, opts.nowDay);
       head.append(t);
       if (primary) {
-        var pv = h("span", "rc-primary");
-        buildCell(primary, r[primary.key], pv, opts.now, opts.nowDay);
+        var pv = h("span", "rc-primary"), pval = h("span", "rc-pval");
+        buildCell(primary, r[primary.key], pval, opts.now, opts.nowDay);
+        pv.append(h("span", "rc-plabel", primary.label), pval);
         head.append(pv);
       }
       card.append(head);
@@ -1124,8 +1125,9 @@
       card.skipped = 0;
       head.append(h("span", "rc-title", opts.totalsLabel || "Total"));
       if (primary && totals.indexOf(primary.key) >= 0) {
-        var pv = h("span", "rc-primary");
-        card.skipped += fillTotal(primary, rowsIn, pv);
+        var pv = h("span", "rc-primary"), pval = h("span", "rc-pval");
+        card.skipped += fillTotal(primary, rowsIn, pval);
+        pv.append(h("span", "rc-plabel", primary.label), pval);
         head.append(pv);
       }
       card.append(head);
@@ -1151,6 +1153,8 @@
       if (sortLabel) { sortLabel.hidden = !cards; dirBtn.hidden = !cards; }
       tbody.replaceChildren();
       cardsEl.replaceChildren();
+      // one left inset for every card when any shown row carries a tone bar, so the titles line up
+      cardsEl.className = "cards" + (opts.rowTone && order.slice(0, upTo).some(function (r) { return TONES.indexOf(r[opts.rowTone]) >= 0; }) ? " toned" : "");
       if (cards) {
         order.slice(0, upTo).forEach(function (r) { cardsEl.append(cardNode(r)); });
         if (!order.length) cardsEl.append(h("p", "rc-empty", "No rows match the current filters."));

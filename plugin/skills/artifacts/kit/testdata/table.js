@@ -267,12 +267,13 @@ function count(main) { return main.all("p").find((p) => /count-note/.test(p.clas
   narrow.on = true;
   r = setup(mk({ totals: ["n"], totals_label: "Sum", row_tone: "tone", filters: ["team"] }, 12), { on: false }); r.Kit.render();
   eq("cards capped at 8", cards(r.main).length, 8 + 1);
-  eq("wrap hidden, cards shown", [r.main.all("div").find((d) => d.className === "table-wrap").hidden, r.main.all("div").find((d) => d.className === "cards").hidden], [true, false]);
+  eq("wrap hidden, cards shown", [r.main.all("div").find((d) => d.className === "table-wrap").hidden, r.main.all("div").find((d) => /^cards/.test(d.className)).hidden], [true, false]);
   const c0 = cards(r.main)[0];
-  eq("card head: title then primary", [c0.children[0].children[0].textContent, c0.children[0].children[1].textContent], ["r0", "0"]);
+  eq("card head: title then primary", [c0.children[0].children[0].textContent, c0.children[0].children[1].textContent], ["r0", "N0"]);
   eq("card lines skip title and primary", c0.children.slice(1).map((l) => l.children[0].textContent), ["Team", "Cost"]);
+  eq("toned cards get the shared inset class", r.main.all("div").find((d) => /^cards/.test(d.className)).className, "cards toned");
   eq("row tone class on card", cards(r.main)[1].className, "rowcard tone-warn");
-  eq("total card last, with label", [cards(r.main).at(-1).className, cards(r.main).at(-1).children[0].children[0].textContent, cards(r.main).at(-1).children[0].children[1].textContent], ["rowcard rc-total", "Sum", "66"]);
+  eq("total card last, with label", [cards(r.main).at(-1).className, cards(r.main).at(-1).children[0].children[0].textContent, cards(r.main).at(-1).children[0].children[1].textContent], ["rowcard rc-total", "Sum", "N66"]);
   eq("button counts rows", btn().textContent, "Show all 12 rows");
   btn().fire("click");
   eq("expanded cards", cards(r.main).length, 12 + 1);
@@ -292,6 +293,7 @@ function count(main) { return main.all("p").find((p) => /count-note/.test(p.clas
   // edge cases: one visible column, hidden primary-candidates, null cells, empty text, long text, links
   narrow.on = true;
   r = setup({ kind: "comparison", title: "T", blocks: [{ type: "table", layout: "cards", columns: [{ key: "a", label: "A" }], rows: [{ a: "x" }, { a: null }] }] }, { on: false }); r.Kit.render();
+  eq("primary value carries its label", [c0.children[0].children[1].children[0].className, c0.children[0].children[1].children[0].textContent], ["rc-plabel", "N"]);
   eq("one column card", cards(r.main).map((c) => c.children.length), [1, 1]);
   const long = "x".repeat(30);
   r = setup({ kind: "comparison", title: "T", blocks: [{ type: "table", columns: [{ key: "a", label: "A" }, { key: "t", label: "T" }, { key: "o", label: "O", empty: "" }, { key: "p", label: "P", empty: "-" }, { key: "l", label: "L", type: "link" }],
