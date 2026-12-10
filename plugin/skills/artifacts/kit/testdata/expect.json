@@ -150,5 +150,11 @@
   "table-layout-bad": {"path": "blocks[0].layout"},
   "table-two-primary": {"path": "blocks[0].columns[2].primary"},
   "table-primary-first": {"path": "blocks[0].columns[0].primary"},
-  "table-primary-hidden": {"path": "blocks[0].columns[1].primary"}
+  "table-primary-hidden": {"path": "blocks[0].columns[1].primary"},
+  "decisions-recommended-unknown": {"path": "blocks[0].items[0].recommended"},
+  "decisions-one-option": {"path": "blocks[0].items[0].options"},
+  "decisions-decided-without-answer": {"path": "blocks[0].items[0].answer"},
+  "decisions-answer-while-open": {"path": "blocks[0].items[0].answer"},
+  "decisions-two-blocks": {"path": "blocks[2].type"},
+  "decisions-collapsed": {"path": "blocks[0].collapsed"}
 }

@@ -49,7 +49,7 @@ Every block has `type` (required) and `title` (optional string, shown as the sec
 
 ### Inline formatting
 
-These fields are "inline": `text` in a `text` block (per line, bullets included), the `text` of `summary`, `steps`, `checklist` and `timeline` items, and a `comparison`'s `recommendation`. Exactly three constructs, scanned left to right one line at a time:
+These fields are "inline": `text` in a `text` block (per line, bullets included), the `text` of `summary`, `decisions`, `steps`, `checklist` and `timeline` items (and a decision's `detail`), and a `comparison`'s `recommendation`. Exactly three constructs, scanned left to right one line at a time:
 
 - `**bold**` (non-empty);
 - `` `code` `` (non-empty, content literal);
@@ -72,6 +72,26 @@ Callouts: no fill and no left bar, each item has a small tone dot, a bold title 
 ```
 
 `text` supports inline links, so an item can point at a PR or dashboard: `{"tone": "warn", "text": "CI is red on [PR 42](https://github.com/org/repo/pull/42)."}`.
+
+### `decisions`
+
+The ask, always first: the block is drawn directly under the page header wherever it sits in `blocks`, in print too. At most one per spec (an error at the second block's `type`), and it takes no `span`, `collapsed` or `tab` (an error at that field). Fields: `title` (default "Decisions needed") and `items` (required, non-empty), each `{text, detail?, owner?, due?, options?, recommended?, status?, answer?}`:
+
+- `text` required, inline; `detail` inline; `owner` string; `due` an ISO date or datetime.
+- `options`: 2 to 4 unique non-empty strings of at most 24 characters. `recommended` must equal one of them (an error at `recommended`).
+- `status` is `open` (default) or `decided`. `answer` is required when `decided` and an error when `open`.
+
+The box has a warn tint and the heading `DECISIONS NEEDED · N` (N = open items). With no open item the heading is "Decisions" and there is no tint. Open items come first in spec order, numbered; decided items follow with a check and their answer. A line joins `detail`, `Owner: <owner>` and `by <due>`; a `due` before the spec `date` is warn and says "(overdue)". It is the only tinted box on a page.
+
+Each option is a button (40 px, 44 px at 600 px and narrower; the recommended one is filled and announced "(recommended)"). Tapping one posts the viewer a feedback message, which opens its feedback sheet prefilled; the person reviews it and taps Send, and it reaches the publishing agent as a comment. The text is `Decision <n> "<item text>": <option>`, `n` the item's number among the open items and the text plain (bold, code and link markers removed, a link reduced to its label). Nothing is stored on the page. Where nothing can receive the message (the page opened outside the viewer, a branded page, print and PDF) a plain line `Options: Approve (recommended) · Discuss` replaces the buttons.
+
+When the spec has no `status` and at least one item is open, the header chip reads `N decisions needed` (warn).
+
+```json
+{"type": "decisions", "items": [
+  {"text": "Reduce reports-db backups from 35 days to 7", "detail": "Saves $1,000 a month.", "owner": "client", "due": "2026-12-12", "options": ["Approve", "Discuss"], "recommended": "Approve"},
+  {"text": "Offsite copies: keep 7", "status": "decided", "answer": "Approved by Sam, 2026-12-02"}]}
+```
 
 ### `list`
 

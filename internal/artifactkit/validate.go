@@ -75,6 +75,15 @@ func parse(data []byte) (map[string]any, Errors) {
 		validateBlock(b, p, &errs)
 	}
 	checkTabRuns(blocks, &errs)
+	seenDecisions := false
+	for i, b := range blocks {
+		if m, ok := b.(map[string]any); ok && m["type"] == "decisions" {
+			if seenDecisions {
+				errs = append(errs, Error{"blocks[" + strconv.Itoa(i) + "].type", "only one decisions block per spec"})
+			}
+			seenDecisions = true
+		}
+	}
 	if sa, _ := spec["stale_after"].(string); staleRE.MatchString(sa) {
 		if d, _ := spec["date"].(string); !isDateTime(d) {
 			errs = append(errs, Error{"stale_after", "needs a top-level date that is a datetime: staleness is measured from it (date-only has no time of day)"})
@@ -483,6 +492,8 @@ func postBlock(typ string, b map[string]any, errs *Errors) {
 		postImage(b, errs)
 	case "progress":
 		postProgress(b, errs)
+	case "decisions":
+		postDecisions(b, errs)
 	case "comparison":
 		opts, _ := b["options"].([]any)
 		if len(opts) < 2 {
@@ -496,6 +507,63 @@ func postBlock(typ string, b map[string]any, errs *Errors) {
 		}
 		if rec > 1 {
 			*errs = append(*errs, Error{"options", "at most one option may be recommended"})
+		}
+	}
+}
+
+// Decision option limits: a button label must fit a phone row.
+const (
+	maxDecisionOptions   = 4
+	maxDecisionOptionLen = 24
+)
+
+// postDecisions checks each decision item: options are 2 to 4 short unique
+// strings, recommended is one of them, and answer goes with status decided.
+func postDecisions(b map[string]any, errs *Errors) {
+	items, _ := b["items"].([]any)
+	for i, it := range items {
+		m, _ := it.(map[string]any)
+		p := idx("items", i)
+		add := func(k, msg string) { *errs = append(*errs, Error{p + "." + k, msg}) }
+		opts, _ := m["options"].([]any)
+		if has(m, "options") {
+			seen := map[string]bool{}
+			if len(opts) < 2 || len(opts) > maxDecisionOptions {
+				add("options", fmt.Sprintf("needs 2 to %d options (got %d)", maxDecisionOptions, len(opts)))
+			}
+			for j, o := range opts {
+				s, _ := o.(string)
+				switch {
+				case strings.TrimSpace(s) == "":
+					*errs = append(*errs, Error{idx(p+".options", j), "must not be empty"})
+				case utf8.RuneCountInString(s) > maxDecisionOptionLen:
+					*errs = append(*errs, Error{idx(p+".options", j), fmt.Sprintf("must be at most %d characters (got %d)", maxDecisionOptionLen, utf8.RuneCountInString(s))})
+				case seen[s]:
+					*errs = append(*errs, Error{idx(p+".options", j), "duplicate option " + quote(s)})
+				}
+				seen[s] = true
+			}
+		}
+		if rec, ok := m["recommended"].(string); ok {
+			found := false
+			for _, o := range opts {
+				if o == rec {
+					found = true
+				}
+			}
+			if !found {
+				add("recommended", "must be one of options")
+			}
+		}
+		decided := m["status"] == "decided"
+		ans, hasAns := m["answer"].(string)
+		switch {
+		case decided && strings.TrimSpace(ans) == "":
+			add("answer", "required when status is decided")
+		case !decided && has(m, "answer"):
+			add("answer", "only a decided item has an answer (set status: decided)")
+		case hasAns && strings.TrimSpace(ans) == "":
+			add("answer", "must not be empty")
 		}
 	}
 }
