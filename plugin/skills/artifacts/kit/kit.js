@@ -7,7 +7,7 @@
   var BADGE_TONES = ["good", "warn", "bad", "info", "neutral"];
   var TYPES = ["number", "percent", "currency", "duration", "date", "datetime", "text", "status", "link", "boolean", "badges", "tags"];
   var UNKNOWN = "unknown";
-  var CHECK_STATUSES = ["done", "todo", "blocked", "skipped"];
+  var CHECK_STATUSES = ["done", "todo", "blocked", "skipped", "decided"];
   var CHARTS = ["line", "area", "bar", "stacked_bar", "doughnut", "scatter"];
   var STACK_NULL = "a stacked area cannot contain null (unknown values would misstate the stack)";
   var LEVELS = ["low", "medium", "high"];
@@ -169,7 +169,8 @@
     },
     list: {
       title: S({ t: "str" }),
-      items: S({ t: "arr", req: 1, empty: 1, of: { text: { t: "str", req: 1, inl: 1 }, note: { t: "str", inl: 1 }, tone: { t: "enum", v: TONES } } }),
+      limit: S({ t: "posint" }),
+      items: S({ t: "arr", req: 1, empty: 1, of: { text: { t: "str", req: 1, inl: 1 }, note: { t: "str", inl: 1 }, tone: { t: "enum", v: TONES }, group: { t: "str" } } }),
       empty: S({ t: "str" })
     },
     kpis: {
@@ -210,6 +211,7 @@
       row_tone: S({ t: "str" }), row_key: S({ t: "str" })
     },
     text: { title: S({ t: "str" }), text: S({ t: "str", req: 1, inl: 1 }) },
+    note: { title: S({ t: "str" }), text: S({ t: "str", req: 1, inl: 1 }), tone: S({ t: "enum", v: TONES }) },
     mermaid: { title: S({ t: "str" }), source: S({ t: "str", req: 1 }), caption: S({ t: "str" }) },
     comparison: {
       title: S({ t: "str" }),
@@ -251,6 +253,7 @@
     },
     risks: {
       title: S({ t: "str" }),
+      sort: S({ t: "enum", v: ["severity", "none"] }),
       items: S({ t: "arr", req: 1, of: {
         risk: { t: "str", req: 1 }, likelihood: { t: "enum", req: 1, v: LEVELS }, impact: { t: "enum", req: 1, v: LEVELS },
         owner: { t: "str" }, mitigation: { t: "str" }, status: { t: "str" } } })
@@ -775,15 +778,54 @@
     var s = section(b, "list");
     titleCount(s, b, b.items.length);
     if (!b.items.length) { s.append(h("p", "muted list-empty", b.empty || "Nothing here.")); return s; }
-    var ul = h("ul", "items");
-    b.items.forEach(function (it) {
+    // consecutive items sharing a group form one run under a sub-heading; the same name later starts a new run
+    var runs = [], limit = b.limit || b.items.length, extra = [];
+    b.items.forEach(function (it, i) {
+      var g = typeof it.group === "string" && it.group !== "" ? it.group : "", run = runs[runs.length - 1];
+      if (!run || run.group !== g) {
+        run = { group: g, ul: h("ul", "items"), head: g ? h("h4", "list-group", g) : null, lis: [] };
+        runs.push(run);
+      }
       var li = h("li", it.tone ? "tone-" + it.tone : "");
       li.append(inl(h("div", "text"), it.text));
       if (it.tone && it.tone !== "info") li.append(h("span", "sr", " (" + it.tone + ")"));
       if (it.note) li.append(inl(h("div", "note"), it.note));
-      ul.append(li);
+      if (i >= limit) { li.hidden = true; extra.push(li); }
+      run.lis.push(li);
+      run.ul.append(li);
     });
-    s.append(ul);
+    runs.forEach(function (run) { if (run.head) s.append(run.head); s.append(run.ul); });
+    // a run with nothing visible hides its heading too
+    function sync() {
+      runs.forEach(function (run) {
+        var none = run.lis.every(function (li) { return li.hidden; });
+        run.ul.hidden = none;
+        if (run.head) run.head.hidden = none;
+      });
+    }
+    sync();
+    if (extra.length) {
+      var btn = h("button", "show-all list-more", "Show " + extra.length + " more");
+      btn.type = "button";
+      btn.setAttribute("aria-expanded", "false");
+      btn.addEventListener("click", function () {
+        var open = btn.getAttribute("aria-expanded") !== "true";
+        extra.forEach(function (li) { li.hidden = !open; });
+        sync();
+        btn.setAttribute("aria-expanded", open ? "true" : "false");
+        btn.textContent = open ? "Show fewer" : "Show " + extra.length + " more";
+      });
+      s.append(btn);
+    }
+    return s;
+  };
+
+  // note: one quiet line or paragraph with a rule in the tone colour
+  R.note = function (b) {
+    var s = section(b, "note"), tone = b.tone || "info", p = h("p", "note-body note-" + tone);
+    inl(p, b.text);
+    if (tone !== "info") p.append(h("span", "sr", " (" + tone + ")"));
+    s.append(p);
     return s;
   };
 
@@ -1016,9 +1058,10 @@
     flush();
     svg.append(svgEl("circle", { cx: last[0].toFixed(1), cy: last[1].toFixed(1), r: 2.5, "class": "pt" }));
     var wrap = h("div", "spark-wrap");
-    var ends = [fmt.by(type, lo, code, whole), fmt.by(type, hi, code, whole)];
+    var ends = [fmt.by(type, nums[0], code, whole), fmt.by(type, nums[nums.length - 1], code, whole)]; // first to last, the direction the line runs
     if (type === "percent") ends = samePrecision(ends[0], ends[1]);
-    wrap.append(svg, h("div", "spark-range", ends[0] + " to " + ends[1]));
+    wrap.append(svg);
+    if (ends[0] !== ends[1]) wrap.append(h("div", "spark-range", ends[0] + " to " + ends[1])); // a flat line has no range to name
     return wrap;
   }
 
@@ -1094,9 +1137,27 @@
     if (marks.nNew) parts.push(marks.nNew + " new");
     if (marks.nChanged) parts.push(marks.nChanged + " changed");
     if (marks.gone) parts.push(marks.gone + " gone");
-    var since = isObj(cmp) && typeof cmp.date === "string" && cmp.date.length >= 10 && isDateOnly(cmp.date.slice(0, 10)) ? fmt.date(cmp.date.slice(0, 10))
+    return parts.length ? parts.join(", ") + " since " + compareSince(cmp) : "No changes since " + compareSince(cmp);
+  }
+  function compareSince(cmp) {
+    return isObj(cmp) && typeof cmp.date === "string" && cmp.date.length >= 10 && isDateOnly(cmp.date.slice(0, 10)) ? fmt.date(cmp.date.slice(0, 10))
       : isObj(cmp) && typeof cmp.rev === "number" ? "rev " + cmp.rev : "the previous revision";
-    return parts.length ? parts.join(", ") + " since " + since : "No changes since " + since;
+  }
+  // the same sentence as a paragraph, with the row dots (● new, ○ changed) written in front of their counts so the marks are explained
+  function compareNoteEl(marks, cmp) {
+    var p = h("p", "chart-note compare-note"), first = true;
+    function part(n, word, glyph) {
+      if (!n) return;
+      if (!first) p.append(doc.createTextNode(", "));
+      first = false;
+      if (glyph) { var g = h("span", "mk " + word, glyph); g.setAttribute("aria-hidden", "true"); p.append(g, doc.createTextNode(" ")); }
+      p.append(doc.createTextNode(n + " " + word));
+    }
+    part(marks.nNew, "new", "●");
+    part(marks.nChanged, "changed", "○");
+    part(marks.gone, "gone", "");
+    p.append(doc.createTextNode((first ? "No changes since " : " since ") + compareSince(cmp)));
+    return p;
   }
   function markDot(kind) {
     var f = h("span", "mark-wrap");
@@ -1281,7 +1342,10 @@
     var visLong = vis.some(function (c) { return longCols[c.key]; });
     // the controls bar also carries the sort select in card mode, so a table that can become cards needs it
     var cardable = opts.layout === "cards" || (opts.layout !== "table" && (vis.length > 3 || visLong));
-    var primary = primaryColumn(vis);
+    // a numeric primary is the card's right-aligned value; a text primary (a title, a description) is the card heading
+    // itself and the first column drops to an ordinary label/value line
+    var primary = primaryColumn(vis), headCol = vis[0];
+    if (primary && NUMERIC.indexOf(primary.type) < 0) { headCol = primary; primary = null; }
     // whole amounts: a currency column with only whole values shows no decimals, in the body and the totals
     columns.forEach(function (c) {
       if (c.type === "currency") WHOLE.set(c, fmt.allWhole(rows.map(function (r) { return r[c.key]; })));
@@ -1296,8 +1360,8 @@
     function cardNode(r) {
       var tone = opts.rowTone && TONES.indexOf(r[opts.rowTone]) >= 0 ? r[opts.rowTone] : "";
       var card = h("div", "rowcard" + (tone ? " tone-" + tone : "")), head = h("div", "rc-head"), t = h("span", "rc-title");
-      buildCell(vis[0], r[vis[0].key], t, opts.now, opts.nowDay);
-      if (opts.mark && opts.mark(r)) t.prepend(markDot(opts.mark(r))); // after the cell: a text cell sets textContent
+      buildCell(headCol, r[headCol.key], t, opts.now, opts.nowDay);
+      if (opts.mark && opts.mark(r)) { t.prepend(markDot(opts.mark(r))); t.className += " marked"; } // after the cell: a text cell sets textContent
       head.append(t);
       if (primary) {
         var pv = h("span", "rc-primary"), pval = h("span", "rc-pval");
@@ -1306,8 +1370,8 @@
         head.append(pv);
       }
       card.append(head);
-      vis.forEach(function (c, ci) {
-        if (ci === 0 || c === primary) return;
+      vis.forEach(function (c) {
+        if (c === headCol || c === primary) return;
         if (isNil(r[c.key]) && c.empty === "") return;
         var line = h("div", "rc-line" + (longCols[c.key] ? " long" : "")), v = h("span", "rc-val");
         buildCell(c, r[c.key], v, opts.now, opts.nowDay);
@@ -1362,7 +1426,7 @@
           vis.forEach(function (c, ci) {
             var td = h("td", cellClass(c, ci));
             buildCell(c, r[c.key], td, opts.now, opts.nowDay);
-            if (ci === 0 && opts.mark && opts.mark(r)) td.prepend(markDot(opts.mark(r)));
+            if (ci === 0 && opts.mark && opts.mark(r)) { td.prepend(markDot(opts.mark(r))); td.className += " marked"; }
             tr.append(td);
           });
           tbody.append(tr);
@@ -1526,22 +1590,27 @@
     });
     s.append(box);
     if (b.totals && b.totals.length) s.append(note);
-    if (marks) s.append(h("p", "chart-note compare-note", compareNote(marks, state.meta && state.meta.compare)));
+    if (marks) s.append(compareNoteEl(marks, state.meta && state.meta.compare));
     if (b.note) s.append(h("p", "chart-note", b.note));
     return s;
   };
 
   R.text = function (b) {
     var s = section(b, "text"), box = h("div", "text");
-    var list = null, para = null;
+    var list = null, listTag = "", para = null, m;
     function flush() { list = null; para = null; }
     b.text.split("\n").forEach(function (line) {
       var l = line.trim();
       if (l === "") { flush(); return; }
-      if (/^[-*] /.test(l)) {
+      // "1. " or "2) " (1 to 3 digits, so "2026. was a year" stays a paragraph) opens an ordered list; the digits are ignored
+      if ((m = /^\d{1,3}[.)] +(\S.*)$/.exec(l)) || /^[-*] /.test(l)) {
+        var tag = m ? "ol" : "ul";
         para = null;
-        if (!list) { list = h("ul"); box.append(list); }
-        list.append(inl(h("li"), l.slice(2).trim()));
+        if (!list || listTag !== tag) { list = h(tag); listTag = tag; box.append(list); }
+        list.append(inl(h("li"), m ? m[1] : l.slice(2).trim()));
+      } else if (/^### +\S/.test(l)) {
+        flush();
+        box.append(inl(h("h4"), l.replace(/^### +/, "")));
       } else {
         list = null;
         if (!para) { para = h("p"); box.append(para); } else para.append(doc.createTextNode(" "));
@@ -1594,8 +1663,8 @@
     return s;
   };
 
-  var CHECK_GLYPHS = { done: "✓", todo: "○", blocked: "✕", skipped: "–" };
-  var CHECK_TONES = { done: "good", todo: "", blocked: "bad", skipped: "muted" };
+  var CHECK_GLYPHS = { done: "✓", todo: "○", blocked: "✕", skipped: "–", decided: "✓" };
+  var CHECK_TONES = { done: "good", todo: "", blocked: "bad", skipped: "muted", decided: "good" };
   R.checklist = function (b) {
     var s = section(b, "checklist"), ul = h("ul", "checklist");
     titleCount(s, b, b.items.length);
@@ -1724,7 +1793,11 @@
 
   R.risks = function (b) {
     var s = section(b, "risks"), ul = h("ul", "risks");
-    b.items.forEach(function (it) {
+    var rank = { bad: 0, warn: 1, "": 2 };
+    var items = b.sort === "none" ? b.items : b.items.map(function (it, i) { return [it, i]; }).sort(function (x, y) {
+      return rank[severity(x[0].likelihood, x[0].impact)] - rank[severity(y[0].likelihood, y[0].impact)] || x[1] - y[1];
+    }).map(function (p) { return p[0]; });
+    items.forEach(function (it) {
       var sev = severity(it.likelihood, it.impact);
       var li = h("li", "card risk " + (sev || "neutral") + (it.status && /^(mitigated|closed)$/i.test(it.status) ? " resolved" : ""));
       var head = h("div", "head");

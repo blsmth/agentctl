@@ -94,3 +94,34 @@ func TestPostRulesNewBlocks(t *testing.T) {
 		})
 	}
 }
+
+// TestInlineChecksAfterTextMarkers: the list marker and the ### marker do not
+// hide a link from the check, and a good link after them passes.
+func TestInlineChecksAfterTextMarkers(t *testing.T) {
+	for _, tc := range []struct {
+		text string
+		bad  bool
+	}{
+		{"1. [a](javascript:alert(1))", true},
+		{"2) [a](ftp://x)", true},
+		{"### [a](javascript:1)", true},
+		{"ok\n\n### **b** [a](data:text/html,x)", true},
+		{"1. [a](https://example.com)\n### [b](http://example.com)", false},
+		{"### **[a](javascript:1)**", false}, // inside bold a link is literal text
+	} {
+		spec := `{"kind":"comparison","title":"T","blocks":[{"type":"text","text":` + mustJSON(t, tc.text) + `}]}`
+		errs := Validate([]byte(spec))
+		if tc.bad != (len(errs) == 1 && errs[0].Path == "blocks[0].text") || (!tc.bad && errs != nil) {
+			t.Errorf("%q: errs = %v, want bad=%v", tc.text, errs, tc.bad)
+		}
+	}
+}
+
+func mustJSON(t *testing.T, s string) string {
+	t.Helper()
+	b, err := json.Marshal(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}

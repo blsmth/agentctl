@@ -46,6 +46,8 @@
       {"endpoint": "GET /orders", "status": "ok", "p95": null, "share": 12.3, "cost": null, "seen": "2026-11-21"}
     ], "sort_by": "p95", "sort_dir": "desc", "note": "Unknown means the metric was not collected."},
     {"type": "section", "title": "The fix"},
+    {"type": "text", "title": "Suggested order", "text": "### Before the rollout\n1. Enable the cache in staging.\n2. Compare p95 against the SLO.\n\n### After\n1. Roll out to production behind the flag.\n2. Watch p95 and the error rate for a day.\n3. Remove the flag."},
+    {"type": "note", "text": "Nothing was changed in production; this review was read-only.", "tone": "info"},
     {"type": "steps", "title": "Roll out the cache", "items": [
       {"title": "Enable the cache in staging", "text": "Set the TTL to 5 minutes.", "code": "kubectl set env deploy/checkout TAX_CACHE_TTL=300"},
       {"title": "Compare p95 against the SLO", "language": "diff", "code": "- p95: 480 ms\n+ p95: 330 ms", "text": "Run the load test again and read the diff."},

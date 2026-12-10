@@ -60,21 +60,22 @@ top: kind*:report|dashboard|comparison|diagram, title*, blocks*[], summary, date
 every block: type* (one of the names below), span:full|half, collapsed:bool, tab (not decisions)
 summary: items*[text*:~, tone:info|good|warn|bad, title], title, count:bool
 decisions: items*[text*:~, detail:~, owner, due:date, options:str[], recommended, status:open|decided, answer], title
-list: items*[text*:~, note:~, tone:info|good|warn|bad], title, empty, count:bool
+list: items*[text*:~, note:~, tone:info|good|warn|bad, group], title, limit:int, empty, count:bool
 kpis: items*[label*, value*:sn?, url:url, format:number|percent|currency|duration|text, currency:cur, delta:sn, trend:good|bad|neutral, better:lower|higher, tone:info|good|warn|bad, note, spark:nums, breakdown[label*, value*:sn?]], title
 progress: items*[label*, value*:num, max:num, format:number|currency|duration, currency:cur, tone:info|good|warn|bad, note], title
 chart: chart*:line|area|bar|stacked_bar|doughnut|scatter, series*[name*, values*:nums, x:nums], title, labels:str[], unit, x_label, y_label, note, excluded:str[], horizontal:bool, x_axis:date
 table: columns*[key*, label*, type:number|percent|currency|duration|date|datetime|text|status|boolean|badges|tags|link, currency:cur, hidden:bool, relative:bool, empty, tone_after:num, primary:bool], rows*:rows, title, layout:auto|table|cards, totals:str[], totals_label, sortable:bool, sort_by, sort_dir:asc|desc, note, filters:str[], search:bool, toggles[label*, column*, default:bool, mode:only|include], row_tone, row_key, count:bool
 text: text*:~, title
+note: text*:~, title, tone:info|good|warn|bad
 mermaid: source*, title, caption
 comparison: options*[name*, description, pros:str[], cons:str[], effort, recommended:bool], title, recommendation:~
 timeline: items*[date*, title*, text:~, tone:info|good|warn|bad], title
 image: title, src:img, alt(req with src), images[src*:img, alt*, caption], caption, width:full|wide|narrow
 code: code*, title, language, caption, line_numbers:bool
 steps: items*[title*, text:~, code, language], title
-checklist: items*[text*:~, status:done|todo|blocked|skipped, owner, due:date], title, count:bool
+checklist: items*[text*:~, status:done|todo|blocked|skipped|decided, owner, due:date], title, count:bool
 findings: items*[title*, severity*:critical|high|medium|low|info, detail:~, fix:~, ref:~, status], title, limit:int, count:bool
-risks: items*[risk*, likelihood*:low|medium|high, impact*:low|medium|high, owner, mitigation, status], title
+risks: items*[risk*, likelihood*:low|medium|high, impact*:low|medium|high, owner, mitigation, status], title, sort:severity|none
 facts: items*[label*, value*:sn?], title
 quote: text*, title, attribution
 html: html*, title

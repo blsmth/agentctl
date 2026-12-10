@@ -1,0 +1,14 @@
+{
+ "kind": "dashboard",
+ "title": "Grouped list",
+ "blocks": [
+  {"type": "list", "title": "Stale", "count": true, "limit": 3, "items": [
+   {"text": "a1", "group": "Alpha"}, {"text": "a2", "group": "Alpha", "tone": "warn"},
+   {"text": "b1", "group": "Beta"}, {"text": "b2", "group": "Beta"},
+   {"text": "a3", "group": "Alpha", "note": "same name, not consecutive"}, {"text": "loose"}]},
+  {"type": "list", "title": "Limit at the count", "limit": 2, "items": [{"text": "x"}, {"text": "y"}]},
+  {"type": "list", "title": "Limit above the count", "limit": 50, "items": [{"text": "x", "group": "G"}]},
+  {"type": "list", "title": "Groups only", "items": [{"text": "x", "group": "G"}, {"text": "y", "group": "H"}]},
+  {"type": "sources", "items": [{"label": "log"}]}
+ ]
+}

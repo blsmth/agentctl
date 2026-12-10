@@ -1,0 +1,8 @@
+{
+ "kind": "report",
+ "title": "Ordered text",
+ "blocks": [
+  {"type": "text", "title": "Suggested order", "text": "### Before **rollout**\n1. Enable the cache in [staging](https://example.com/s).\n2) Compare `p95` against the SLO.\n\n### After\n1. Roll out.\n\n1. A second list restarts at one.\n9. Written digits are ignored.\n\n2026. was a year, not a list.\n\n- bullet\n1. then ordered\n- bullet again\n\n###not a heading\n### "},
+  {"type": "sources", "items": [{"label": "log"}]}
+ ]
+}

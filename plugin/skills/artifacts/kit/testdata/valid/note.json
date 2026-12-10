@@ -1,0 +1,13 @@
+{
+ "kind": "report",
+ "title": "Notes",
+ "blocks": [
+  {"type": "note", "text": "Nothing was changed; this was a **read-only** review."},
+  {"type": "note", "title": "Heads up", "text": "Good [news](https://example.com).", "tone": "good"},
+  {"type": "section", "title": "Inside a section"},
+  {"type": "note", "text": "Warning inside a section.", "tone": "warn", "span": "half"},
+  {"type": "note", "text": "Bad beside it.", "tone": "bad", "span": "half"},
+  {"type": "note", "text": "Collapsed note.", "collapsed": true, "title": "More"},
+  {"type": "sources", "items": [{"label": "log"}]}
+ ]
+}

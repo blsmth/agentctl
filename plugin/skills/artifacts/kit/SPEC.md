@@ -50,7 +50,7 @@ Every block has `type` (required) and `title` (optional string, shown as the sec
 
 ### Inline formatting
 
-These fields are "inline": `text` in a `text` block (per line, bullets included), the `text` of `summary`, `decisions`, `findings` (`detail`, `fix`, `ref`), `steps`, `checklist` and `timeline` items (and a decision's `detail`), and a `comparison`'s `recommendation`. Exactly three constructs, scanned left to right one line at a time:
+These fields are "inline": `text` in a `text` block (per line, bullets, numbered items and sub-headings included, after the marker), a `note`, the `text` of `summary`, `decisions`, `findings` (`detail`, `fix`, `ref`), `steps`, `checklist` and `timeline` items (and a decision's `detail`), and a `comparison`'s `recommendation`. Exactly three constructs, scanned left to right one line at a time:
 
 - `**bold**` (non-empty);
 - `` `code` `` (non-empty, content literal);
@@ -96,10 +96,12 @@ When the spec has no `status` and at least one item is open, the header chip rea
 
 ### `list`
 
-Compact divided rows: findings, "needs you" items, what changed. `items` (required, but it **may be empty**) of `{text, note?, tone?}`: `text` is inline and required, `note` is an inline muted second line, `tone` (`info` \| `good` \| `warn` \| `bad`) draws a small coloured bar on the left edge (and a screen-reader word for every tone but `info`). `empty` (optional string) is what shows when `items` is empty, default "Nothing here.". `count: true` works (an empty list shows "(0)"). Rows do not split across pages in print.
+Compact divided rows: findings, "needs you" items, what changed. `items` (required, but it **may be empty**) of `{text, note?, tone?, group?}`: `text` is inline and required, `note` is an inline muted second line, `tone` (`info` \| `good` \| `warn` \| `bad`) draws a small coloured bar on the left edge (and a screen-reader word for every tone but `info`). `empty` (optional string) is what shows when `items` is empty, default "Nothing here.". `count: true` works (an empty list shows "(0)") and counts every item. Rows do not split across pages in print.
+
+`limit` (integer of 1 or more) shows the first N items, then a `Show M more` button (the same button as `findings`); print shows all, and a `limit` at or above the item count adds no button. `group` (string) on an item puts consecutive items that share a group under a small muted sub-heading; the same name later in the list starts a new run with its own heading, and an item with no group sits under none. With `limit` the cap counts the flat order, and a group whose items are all hidden hides its heading too.
 
 ```json
-{"type": "list", "title": "Needs you", "count": true, "items": [{"text": "Review [PR 42](https://example.com/pr/42)", "note": "waiting since Monday", "tone": "warn"}], "empty": "All clear."}
+{"type": "list", "title": "Needs you", "count": true, "limit": 8, "items": [{"text": "Review [PR 42](https://example.com/pr/42)", "note": "waiting since Monday", "tone": "warn", "group": "Waiting"}], "empty": "All clear."}
 ```
 
 ### `kpis`
@@ -118,7 +120,7 @@ Tiles, drawn as one bordered strip with a hairline between tiles at every width 
 | `better` | `lower` \| `higher` | no | which direction is good for this number. Accepted now; `render` uses it to set `trend` when it computes a delta from the previous revision |
 | `tone` | `info` \| `good` \| `warn` \| `bad` | no | colours the value (the big number); the delta keeps the `trend` colour. A tone other than `info` is also announced to screen readers ("(bad)"), so the meaning is not colour alone |
 | `note` | string | no | small caption |
-| `spark` | array of number \| `null` | no | a small inline trend line under the tile, oldest first; `null` is a gap, bridged by a dashed segment between the known points either side (none for leading or trailing gaps). A muted caption under the line gives the range ("1 to 5") in the tile's `format`, both ends at the same precision for percent ("99.90% to 99.94%"). Drawn as inline SVG with DOM calls (no Chart.js), so it works offline and in print. Coloured by the tile's `trend` (good, bad) or muted. Fewer than 2 numbers draws nothing |
+| `spark` | array of number \| `null` | no | a small inline trend line under the tile, oldest first; `null` is a gap, bridged by a dashed segment between the known points either side (none for leading or trailing gaps). A muted caption under the line gives the range ("1 to 5", first value to last) in the tile's `format`, both ends at the same precision for percent ("99.90% to 99.94%"); a flat line (both ends equal) has no caption. Drawn as inline SVG with DOM calls (no Chart.js), so it works offline and in print. Coloured by the tile's `trend` (good, bad) or muted. Fewer than 2 numbers draws nothing |
 | `breakdown` | array of `{label, value}` | no | label/value rows under the tile instead of a long `note`; `label` string, `value` string \| number \| null, formatted with the tile's `format` |
 
 ```json
@@ -188,10 +190,10 @@ Client-side sort (tap a header), numeric columns right-aligned. Wide tables scro
 | `filters` | array of string | no | column keys; each gets a select above the table listing that column's distinct values (sorted, plus "All") |
 | `search` | boolean | no | a text box that keeps rows containing the text, case-insensitive, in any `text`, `status`, `badges` or `tags` cell |
 | `toggles` | array of `{label, column, default?, mode?}` | no | a checkbox over a `boolean` column (usually hidden). `mode` is `only` (default): when checked, only rows whose cell is `true` show ("Needs attention"). `include`: when unchecked, rows whose cell is `true` are hidden ("Include drafts"). `default` is the initial checked state (default `false`). The old `exclude` field is gone: use `mode: "include"` |
-| `row_key` | string | no | a column key (hidden allowed) that identifies a row across revisions, so `render` can compare rows across revisions. With `compare: previous` and a previous revision, the page marks each row new (a filled 6 px accent dot) or changed (a hollow dot), each with a screen-reader word, shows a `N new, M changed, G gone since <date>` note (zero parts left out) and a `New or changed only` toggle (off by default; it combines with the other filters before the 20-row cap). Cell keys: a string, a number as its decimal string (write `1.5`, not `1.50`), a `link` cell's `text`; rows with no key or a key seen twice are never marked. The totals row is never marked, print keeps the dots and the note but not the toggle. Naming no column is an error at `row_key` |
+| `row_key` | string | no | a column key (hidden allowed) that identifies a row across revisions, so `render` can compare rows across revisions. With `compare: previous` and a previous revision, the page marks each row new (a filled 6 px accent dot) or changed (a hollow dot), each with a screen-reader word, shows a `● N new, ○ M changed, G gone since <date>` note (zero parts left out; the ● and ○ in front of the counts are the same dots the rows carry, drawn at the row's left edge so a marked row's text does not move) and a `New or changed only` toggle (off by default; it combines with the other filters before the 20-row cap). Cell keys: a string, a number as its decimal string (write `1.5`, not `1.50`), a `link` cell's `text`; rows with no key or a key seen twice are never marked. The totals row is never marked, print keeps the dots and the note but not the toggle. Naming no column is an error at `row_key` |
 | `row_tone` | string | no | a column key whose cells are `good` \| `warn` \| `bad` \| `info` \| `null`; the row gets a tinted background and a 3px bar on its first cell |
 
-Cards: each row is a card. Line 1 is the first visible column in bold with the `primary` value at the right; every other visible column follows as a label and value line, and a long text column puts its label above the value at full width. A `null` cell is left out when its column has `empty: ""`, otherwise it shows `empty` or "unknown"; pills, tags and links render as in a cell. A `row_tone` gives the card a 3px bar and tint, and totals become a last card ("Total" or `totals_label`). The controls bar gains a `Sort` select and a direction button that share the table's sort state. Row cap, in both layouts: after filtering, only the first 20 rows (8 cards) show, with a full-width "Show all N rows" button (`aria-expanded`) under them; totals always cover and show every filtered row, and the expansion resets when a filter, search or toggle changes. Print shows every row as a table, with no button.
+Cards: each row is a card. Line 1 is the first visible column in bold with the `primary` value at the right (a text `primary` column, such as a title, is instead the card heading itself: it wraps, has no label, and the first column becomes an ordinary label and value line); every other visible column follows as a label and value line, and a long text column puts its label above the value at full width. A `null` cell is left out when its column has `empty: ""`, otherwise it shows `empty` or "unknown"; pills, tags and links render as in a cell. A `row_tone` gives the card a 3px bar and tint, and totals become a last card ("Total" or `totals_label`). The controls bar gains a `Sort` select and a direction button that share the table's sort state. Row cap, in both layouts: after filtering, only the first 20 rows (8 cards) show, with a full-width "Show all N rows" button (`aria-expanded`) under them; totals always cover and show every filtered row, and the expansion resets when a filter, search or toggle changes. Print shows every row as a table, with no button.
 
 Interactive tables: filters, search and toggles combine with AND, and sorting applies to the rows that remain. A "Showing N of M" note sits under the table while a filter, search or toggle narrows it (it is hidden when every row shows), and a counted title reads "(4 of 5)" in that state and "(5)" otherwise, and "No rows match the current filters." replaces the body when nothing matches. For a filter on a `badges` or `tags` column a row matches when any element equals the choice. A `link` cell filters, searches and sorts by its `text`. Filter choices show a cell's raw value (`true`, an RFC 3339 date), empty strings offer no choice, and search also looks in hidden text columns. The totals row sums the visible rows only, so it follows the filters. Print and PDF hide the controls and show every row. `badges` renders each element as a pill, several to a cell: a string is coloured by the `status` word mapping, a `{"text", "tone"}` object by its `tone` (`good` \| `warn` \| `bad` \| `info` \| `neutral`; `text` is required and non-empty). An optional `url` (http/https only, the same check as link cells) makes the pill an anchor (new tab, `rel="noopener noreferrer"`); in print a table cell shows the text only. Filters, search and sort use the `text`, and a column sorts by its first element; `tags` renders neutral chips and sorts by the joined text; `boolean` shows Yes / No. A hidden column cannot be totalled.
 
@@ -209,10 +211,18 @@ Column types: `link` cells are `null` (empty) or `{"text", "url"}`: `text` is a 
 
 ### `text`
 
-Paragraphs and bullet lists only. `text` (required, inline): blank line separates paragraphs; lines starting `- ` or `* ` are bullets. The only markup is the inline subset (`**bold**`, `` `code` ``, `[label](url)`); everything else is escaped.
+Paragraphs, bullet and numbered lists, and sub-headings. `text` (required, inline): blank line separates paragraphs; lines starting `- ` or `* ` are bullets; consecutive lines starting `1. ` or `1) ` (one to three digits, then `.` or `)`, then a space) form a numbered list. Numbering restarts for each list and ignores the digits written (`1.`, `1.`, `1.` shows 1, 2, 3); a blank line, a bullet or a sub-heading ends a list. A line such as `2026. was a year` (four digits) stays a paragraph. A line starting `### ` is a sub-heading (an `h4` at the small block-title size). The inline subset (`**bold**`, `` `code` ``, `[label](url)`) is read on the content after the marker, and links are checked there; everything else is escaped.
 
 ```json
-{"type": "text", "title": "Findings", "text": "One paragraph.\n\n- first\n- second"}
+{"type": "text", "title": "Suggested order", "text": "One paragraph.\n\n- first\n- second\n\n### Steps\n1. Enable the cache.\n2. Compare p95."}
+```
+
+### `note`
+
+One quiet line or paragraph for a caveat or an aside ("Nothing was changed; this was a read-only review."). `text` (required, inline); `tone` `info` (default) \| `good` \| `warn` \| `bad`; `title` is allowed but optional. It draws as small text in the secondary ink within the reading width, with a 2 px rule on the left in the tone colour; every tone but `info` also adds a screen-reader word. It takes `span`, `collapsed` and `tab` like other blocks, and works inside a section.
+
+```json
+{"type": "note", "text": "Nothing was changed; this was a read-only review.", "tone": "info"}
 ```
 
 ### `mermaid`
@@ -267,7 +277,7 @@ A numbered procedure or runbook. `items` (required, non-empty) of `{title, text?
 
 ### `checklist`
 
-Action items or next steps. `items` (required, non-empty) of `{text, status?, owner?, due?}` (`text` is inline). `status` is `done` \| `todo` (default) \| `blocked` \| `skipped`; each shows a glyph (✓ ○ ✕ –) coloured by meaning, and every status except `todo` also prints its word, so it reads in a greyscale print. `owner` is a string; `due` an ISO date (`YYYY-MM-DD` or an RFC 3339 datetime), shown like other dates.
+Action items or next steps. `items` (required, non-empty) of `{text, status?, owner?, due?}` (`text` is inline). `status` is `done` \| `todo` (default) \| `blocked` \| `skipped` \| `decided`; each shows a glyph (✓ ○ ✕ –) coloured by meaning, and every status except `todo` also prints its word, so it reads in a greyscale print. `decided` is for a choice that was made: a good-coloured ✓, the word "Decided", and the text at full strength (a `done` item's text is muted). `owner` is a string; `due` an ISO date (`YYYY-MM-DD` or an RFC 3339 datetime), shown like other dates.
 
 ```json
 {"type": "checklist", "items": [{"text": "Rotate keys", "status": "done", "owner": "sam", "due": "2026-12-01"}, {"text": "Write the postmortem"}]}
@@ -286,7 +296,7 @@ Items are stably sorted by severity, critical first, whatever the spec order; wi
 
 ### `risks`
 
-A risk register. `items` (required, non-empty) of `{risk, likelihood, impact, owner?, mitigation?, status?}`. `likelihood` and `impact` are `low` \| `medium` \| `high` (both required). The severity comes from the pair: `high` + `high` is bad ("Severe"); any other `high`, or `medium` + `medium`, is warn ("Moderate"); the rest is neutral ("Minor"). It is shown as a word in a pill plus the card's edge colour, never colour alone, and the likelihood and impact words are printed under the risk. `owner` and `mitigation` are strings; `status` is a free string shown like a table `status` pill (coloured by the same words); a risk whose status is `mitigated` or `closed` is dimmed so open risks stand out. Each risk is a card, so the block stacks cleanly at 390px.
+A risk register. `items` (required, non-empty) of `{risk, likelihood, impact, owner?, mitigation?, status?}`. `likelihood` and `impact` are `low` \| `medium` \| `high` (both required). The severity comes from the pair: `high` + `high` is bad ("Severe"); any other `high`, or `medium` + `medium`, is warn ("Moderate"); the rest is neutral ("Minor"). It is shown as a word in a pill plus the card's edge colour, never colour alone, and the likelihood and impact words are printed under the risk. Risks are sorted Severe, then Moderate, then Minor (stable: equal severities keep their written order); `sort: "none"` (`sort` is `severity` \| `none`, default `severity`) keeps the written order. `owner` and `mitigation` are strings; `status` is a free string shown like a table `status` pill (coloured by the same words); a risk whose status is `mitigated` or `closed` is dimmed so open risks stand out. Each risk is a card, so the block stacks cleanly at 390px.
 
 ```json
 {"type": "risks", "items": [{"risk": "Data loss in the migration", "likelihood": "high", "impact": "high", "owner": "sam", "mitigation": "Dry run on a copy first.", "status": "open"}]}

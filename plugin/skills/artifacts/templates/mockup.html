@@ -304,14 +304,19 @@ thead th>span{font-weight:650;min-height:var(--tap)}
 .count-note{margin:0}
 .table-block [hidden]{display:none!important}
 .table-controls .sortctl select,.table-controls .dirbtn{min-height:44px}
-@media(max-width:600px){.table-controls select,.table-controls input[type=search]{min-height:44px}}
+@media(max-width:600px){.table-controls select,.table-controls input[type=search],.table-controls label.ctl{min-height:44px}}
 .table-controls .dirbtn{font:inherit;font-size:13px;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:var(--r-sm);padding:6px 12px;cursor:pointer}
 .table-controls .dirbtn:disabled{color:var(--muted);cursor:default}
 .table-controls .dirbtn:focus-visible,.show-all:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .show-all{width:100%;min-height:var(--tap);background:none;border:1px solid var(--line);border-radius:var(--r-sm);color:var(--accent);font:inherit;font-weight:600;cursor:pointer}
 /* phone cards: one per row, first column bold with the primary value at the right, then label and value lines */
 .cards{border-bottom:1px solid var(--line)}
-.mark{display:inline-block;box-sizing:border-box;width:6px;height:6px;border-radius:50%;margin-right:8px;vertical-align:middle;position:relative;top:-1px;background:var(--accent)}
+.mark-wrap{position:absolute;left:0;top:calc(8px + .8em - 3px);line-height:0}
+.rc-title .mark-wrap{top:.8em}
+td.marked,.rc-title.marked{position:relative}
+.rowcard .mark-wrap{left:-12px}
+.mark{display:block;box-sizing:border-box;width:6px;height:6px;border-radius:50%;background:var(--accent)}
+.mk{color:var(--accent);font-size:.85em}
 .mark.changed{background:none;border:1.5px solid var(--accent)}
 .rowcard{border-top:1px solid var(--line);padding:10px 0;min-width:0;font-variant-numeric:tabular-nums}
 .rc-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
@@ -452,6 +457,8 @@ details>:last-child{margin-bottom:12px}
 /* text block */
 .text p,.text ul,.text ol{margin:.5em 0;max-width:var(--measure)}
 .text ul,.text ol{padding-left:1.3em}
+.text h4{margin:18px 0 6px;font-size:var(--fs-block-sm);line-height:1.35;font-weight:650}
+.text h4:first-child{margin-top:0}
 
 /* diagram */
 .diagram{overflow-x:auto;text-align:center}
@@ -517,6 +524,16 @@ ul.items li.tone-warn{border-left-color:var(--warn)}
 ul.items li.tone-bad{border-left-color:var(--bad)}
 ul.items .note{color:var(--muted);font-size:var(--fs-small);line-height:1.45}
 .list-empty{margin:0}
+.list-group{margin:14px 0 2px;font-size:var(--fs-small);line-height:1.4;font-weight:650;color:var(--muted)}
+.list-group:first-child,.block>h2+.list-group,.block>h3+.list-group{margin-top:0}
+ul.items[hidden],.list-group[hidden]{display:none}
+.list-more{margin-top:8px}
+
+/* note: one quiet paragraph with a rule in the tone colour */
+.note-body{margin:0;max-width:var(--measure);padding-left:10px;border-left:2px solid var(--info);color:var(--ink2);font-size:var(--fs-small);line-height:1.45}
+.note-body.note-good{border-left-color:var(--good)}
+.note-body.note-warn{border-left-color:var(--warn)}
+.note-body.note-bad{border-left-color:var(--bad)}
 
 /* a kpi tile's tone colours its value; the delta keeps the trend colour */
 .kpi .value.tone-info{color:var(--info)}
@@ -666,7 +683,9 @@ main.dashboard{max-width:1160px;padding:12px}
   details.collapsible::details-content{content-visibility:visible;display:block;height:auto}
   ul.progress li,li.risk,ul.risks>li,.finding{break-inside:avoid}
   .finding[hidden]{display:grid}
-  .finding-more{display:none}
+  .finding-more,.list-more{display:none}
+  ul.items[hidden],.list-group[hidden]{display:block}
+  ul.items li[hidden]{display:block}
   .tablist{display:none}
   .tabpanel[hidden]{display:block}
   .tab-label{display:block;font-size:1.2rem;line-height:1.3;margin:0 0 .5em;break-after:avoid}
