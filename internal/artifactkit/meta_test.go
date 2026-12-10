@@ -57,10 +57,32 @@ func TestWithMetaErrors(t *testing.T) {
 	}
 }
 
-func TestHasMeta(t *testing.T) {
-	for in, want := range map[string]bool{`{"_meta":{}}`: true, `{"_meta":null}`: true, `{"meta":1}`: false, `x`: false, `[]`: false} {
-		if got := HasMeta([]byte(in)); got != want {
-			t.Errorf("HasMeta(%q) = %v", in, got)
-		}
+func TestWithoutMeta(t *testing.T) {
+	tests := []struct {
+		name, in string
+		had      bool
+	}{
+		{"stamped", `{"title":"T","_meta":{"rev":3,"bogus":1}}`, true},
+		{"null", `{"title":"T","_meta":null}`, true},
+		{"none", `{"title":"T"}`, false},
+		{"not json", `x`, false},
+		{"array", `[1]`, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			out, had := WithoutMeta([]byte(tt.in))
+			if had != tt.had {
+				t.Fatalf("had = %v", had)
+			}
+			if !had {
+				if string(out) != tt.in {
+					t.Errorf("changed input: %s", out)
+				}
+				return
+			}
+			if string(out) != `{"title":"T"}` {
+				t.Errorf("out = %s", out)
+			}
+		})
 	}
 }

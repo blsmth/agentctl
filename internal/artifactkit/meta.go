@@ -29,15 +29,28 @@ type MetaCompare struct {
 	Date time.Time `json:"date"`
 }
 
-// HasMeta reports whether a spec's top level already carries _meta. Input that
-// is not a JSON object reports false; Validate reports that problem.
-func HasMeta(data []byte) bool {
-	var top map[string]json.RawMessage
-	if err := json.Unmarshal(data, &top); err != nil {
-		return false
+// WithoutMeta returns the spec without its top-level _meta, and whether there
+// was one. Anything else (including input that is not a JSON object, which
+// Validate reports) comes back unchanged.
+func WithoutMeta(data []byte) ([]byte, bool) {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.UseNumber()
+	var top map[string]any
+	if err := dec.Decode(&top); err != nil {
+		return data, false
 	}
-	_, ok := top[MetaKey]
-	return ok
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return data, false
+	}
+	if _, ok := top[MetaKey]; !ok {
+		return data, false
+	}
+	delete(top, MetaKey)
+	out, err := json.Marshal(top)
+	if err != nil {
+		return data, false
+	}
+	return out, true
 }
 
 // WithMeta returns the spec with _meta set to m, replacing any existing value

@@ -54,8 +54,12 @@ func (e artifactEnv) render(w io.Writer, o ArtifactRenderOptions) error {
 	if err != nil {
 		return err
 	}
-	if artifactkit.HasMeta(data) {
-		return errors.New("_meta is written by render; remove it")
+	// _meta is render's own field. Whatever the spec carries (a forgery, or a
+	// page's embedded spec being republished) is dropped before validation and
+	// replaced by the stamp, so the author's values are never used.
+	if stripped, had := artifactkit.WithoutMeta(data); had {
+		data = stripped
+		fmt.Fprintln(e.errw, "warning: _meta: ignored; render stamps it")
 	}
 	if errs := artifactkit.Validate(data); errs != nil {
 		return errs
