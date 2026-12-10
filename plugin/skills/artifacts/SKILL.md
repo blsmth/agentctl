@@ -82,11 +82,24 @@ sources: items*[label*, url:url, note], title
 
 ## Dashboards
 
-A dashboard is a spec with `"kind": "dashboard"` built from the same blocks as any report: `kpis` with `tone`, `table` (filters, search, toggles, badges, link and relative-date columns), `list` for "needs you" and "what changed", `count: true` for panel counts, and `tab` to put consecutive blocks under tabs. The kind only adds a denser card style; no block needs it. Start from `${CLAUDE_PLUGIN_ROOT}/skills/artifacts/kit/examples/dashboard.json` and have a script generate the spec from your data. Refresh it daily with `agentctl artifact render spec.json --key <key> --pin --no-notify` (first run publishes, later runs add a revision). "Changed since last snapshot" is computed by your producer script (compare today's data with the last snapshot it saved) and written into a `list` block; the kit does no revision diffing. Set the spec's top-level `date` so relative columns ("3 days") read the same in every revision.
+A dashboard is a spec with `"kind": "dashboard"` built from the same blocks as any report: `kpis` with `tone`, `table` (filters, search, toggles, badges, link and relative-date columns), `list` for "needs you" and "what changed", `count: true` for panel counts, and `tab` to put consecutive blocks under tabs. The kind only adds a denser card style; no block needs it. Start from `${CLAUDE_PLUGIN_ROOT}/skills/artifacts/kit/examples/dashboard.json` and have a script generate the spec from your data. Refresh it daily with `agentctl artifact render spec.json --key <key> --pin --no-notify` (first run publishes, later runs add a revision). "Changed since last snapshot" is computed by your producer script (compare today's data with the last snapshot it saved) and written into a `list` block; the kit does no revision diffing. The top-level `date` keeps relative columns ("3 days") the same in every revision.
+
+## Write for the reader
+
+1. Summary: one sentence, 30 words at most, containing the number or the verdict. Scope: 12 words at most. Method, samples and caveats go in a block titled "Method" with `collapsed: true`.
+2. If the reader must decide or do something, the first block is a `list` titled "Needs you" or "Decisions needed", `tone: warn`, one item per decision with the recommended answer in bold. If nothing is needed, the summary says "No action needed".
+3. A table cell holds 12 words at most; longer content is `risks`, `list` or `steps`. Column 1 is the identifier, column 2 the number that matters (a phone shows those two). At most 5 visible columns in a report.
+4. A `summary` block has 2 to 4 items of 25 words at most; the explanation goes in a `text` block.
+5. Budget: six phone screens (about 5,000 px at 390 wide). Collapse reference material or publish it as a second artifact and link it.
+6. Dashboards, in this order: `kpis` with `delta` against the last snapshot, "Needs you", "Changed since", then the rest. Show failing and stale rows; hide passing rows behind a toggle. `empty: ""` on mostly-unknown columns. `date` is a full datetime.
+7. Never number titles by hand. Never use `checklist` for decisions already made; use a `list` with `tone: good`.
+8. A chart needs 5 or more points or a trend; 2 to 4 numbers are `kpis` or a table column.
+9. Client-facing: `brand`, `client`, a person as `author`, no first person, a URL on every source the client can open.
+10. `--note` says what changed in the reader's words; when a revision changes the conclusion, change the summary.
+11. Before sending, look at the 390 px render: can you read the ask and every number without sideways scrolling?
 
 ## Style guide
 
-- Lead with the answer: a title that states it and a one-sentence `summary`.
 - Colour only for meaning (good/warn/bad); never decorate.
 - Every number traces to a `sources` entry. Reports and dashboards need one; the page warns if it is missing.
 - Unknown values are `null` (shown as "unknown"), never 0 or a guess.
