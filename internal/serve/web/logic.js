@@ -1490,7 +1490,7 @@ export function keySequence(key, applicationCursor) {
 // ---------------------------------------------------------------------------
 // Pane rendering (Reflow mode): ANSI SGR parsing and line normalisation.
 
-const ESC_RE = /\x1b(?:\[([0-9;:?<=> ]*)([@-~])|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_])/g;
+const ESC_RE = /\x1b(?:\[([0-9;:?<=> ]*)([@-~])|\]([^\x07\x1b]*)(?:\x07|\x1b\\)|[@-Z\\-_])/g;
 
 const BASE16 = [
   "#000000", "#cd3131", "#0dbc79", "#e5e510", "#2472c8", "#bc3fbc", "#11a8cd", "#e5e5e5",
@@ -1552,16 +1552,18 @@ function applySgr(style, paramStr) {
 }
 
 /**
- * parseAnsi splits text into lines of styled runs. Only SGR is interpreted;
- * every other escape sequence is dropped. A run is {t, fg?, bg?, bold?, dim?,
- * italic?, underline?, inverse?} with colours as CSS hex strings. Style
- * carries across lines, as it does in a terminal.
+ * parseAnsi splits text into lines of styled runs. SGR and OSC 8 hyperlinks
+ * are interpreted; every other escape sequence is dropped. A run is {t, fg?,
+ * bg?, bold?, dim?, italic?, underline?, inverse?, href?} with colours as CSS
+ * hex strings and href an http(s) URL from an OSC 8 link. Style and link
+ * carry across lines, as they do in a terminal.
  */
 export function parseAnsi(text) {
   const lines = [[]];
   let style = {};
+  let href = "";
   const push = (t) => {
-    if (t) lines[lines.length - 1].push({ t, ...style });
+    if (t) lines[lines.length - 1].push(href ? { t, ...style, href } : { t, ...style });
   };
   const feed = (chunk) => {
     const parts = chunk.replace(/\r/g, "").split("\n");
@@ -1575,9 +1577,161 @@ export function parseAnsi(text) {
     feed(text.slice(last, m.index));
     last = m.index + m[0].length;
     if (m[2] === "m") style = applySgr(style, m[1]);
+    else if (m[3] !== undefined && m[3].startsWith("8;")) {
+      // OSC 8 ; params ; URI. The URI may itself contain ";".
+      const rest = m[3].slice(2);
+      const semi = rest.indexOf(";");
+      href = semi < 0 ? "" : safeHttpUrl(rest.slice(semi + 1));
+    }
   }
   feed(text.slice(last));
   return lines;
+}
+
+/** safeHttpUrl returns the normalised URL when s parses as an http(s) URL, else "". */
+export function safeHttpUrl(s) {
+  try {
+    const u = new URL(s);
+    return (u.protocol === "https:" || u.protocol === "http:") && u.hostname ? u.href : "";
+  } catch {
+    return "";
+  }
+}
+
+const URL_RE = /https?:\/\/[^\s<>"`\u2800]+/gi;
+const URL_TRAIL = ".,;:!?'\"";
+const CLOSERS = { ")": "(", "]": "[", "}": "{" };
+
+/** trimUrl drops trailing punctuation and closers that do not balance an opener in the URL. */
+function trimUrl(u) {
+  for (;;) {
+    const last = u[u.length - 1];
+    if (last === undefined) return u;
+    if (URL_TRAIL.includes(last)) u = u.slice(0, -1);
+    else if (CLOSERS[last]) {
+      const count = (ch) => u.split(ch).length - 1;
+      if (count(last) > count(CLOSERS[last])) u = u.slice(0, -1);
+      else return u;
+    } else return u;
+  }
+}
+
+/**
+ * findUrlRanges returns the http(s) URLs in text as {start, end, url}, with
+ * trailing punctuation removed (balanced brackets stay) and markdown
+ * [text](url) split at "](". Other schemes are never matched.
+ */
+export function findUrlRanges(text) {
+  const out = [];
+  for (const m of text.matchAll(URL_RE)) {
+    let cand = m[0];
+    const md = cand.indexOf("](");
+    // "[https://a](https://b)": the first URL ends at "]"; the second is
+    // found by the next pass over the remainder.
+    const parts = [];
+    let off = 0;
+    while (md >= 0 && cand.includes("](", off)) {
+      const i = cand.indexOf("](", off);
+      parts.push([off, i]);
+      off = i + 2;
+    }
+    const pieces = parts.length ? parts : [];
+    pieces.push([off, cand.length]);
+    for (let [a, b] of pieces) {
+      let seg = cand.slice(a, b);
+      if (a > 0) {
+        const mm = /^https?:\/\/\S+/i.exec(seg);
+        if (!mm) continue;
+        seg = mm[0];
+      }
+      seg = trimUrl(seg);
+      if (!safeHttpUrl(seg)) continue;
+      out.push({ start: m.index + a, end: m.index + a + seg.length, url: seg });
+    }
+  }
+  return out;
+}
+
+/**
+ * splitRunsByRanges splits runs at the [start, end) boundaries of ranges
+ * ({start, end, url}, indices into the runs' joined text) and sets href on
+ * the pieces inside a range. Styles are kept, so a link that crosses a style
+ * change becomes several runs sharing one href.
+ */
+export function splitRunsByRanges(runs, ranges) {
+  if (ranges.length === 0) return runs;
+  const out = [];
+  let pos = 0;
+  for (const r of runs) {
+    const runEnd = pos + r.t.length;
+    let cur = pos;
+    for (const g of ranges) {
+      if (g.end <= cur || g.start >= runEnd) continue;
+      const a = Math.max(g.start, cur);
+      const b = Math.min(g.end, runEnd);
+      if (a > cur) out.push({ ...r, t: r.t.slice(cur - pos, a - pos) });
+      out.push({ ...r, t: r.t.slice(a - pos, b - pos), href: g.url });
+      cur = b;
+    }
+    if (cur < runEnd) out.push({ ...r, t: r.t.slice(cur - pos) });
+    pos = runEnd;
+  }
+  return out;
+}
+
+const URL_CONT_RE = /^[A-Za-z0-9\-._~:/?#@!$&'()*+,;=%[\]]+$/;
+// A continuation must carry a query/fragment character: file paths and
+// hyphenated words ("internal/x/y.js", "well-known") are never glued on.
+const URL_CONT_HINT = /[?&=%#]/;
+
+/**
+ * linkifyBlocks turns plain-text http(s) URLs in blocks ({runs} items; {rule}
+ * items pass through) into runs with href. Runs that already carry an OSC 8
+ * href win and are never re-detected. A URL that ends exactly at the end of a
+ * line continues onto the next line when that line, after its indent, is a
+ * single URL-safe token containing a query or fragment character (?&=%#); both
+ * fragments then link to the joined URL.
+ */
+export function linkifyBlocks(blocks) {
+  const text = blocks.map((b) => (b.runs ? b.runs.map((r) => r.t).join("") : null));
+  const ranges = blocks.map(() => []);
+  const taken = (b, a, e) => {
+    let pos = 0;
+    for (const r of b.runs) {
+      const end = pos + r.t.length;
+      if (r.href && a < end && e > pos) return true;
+      pos = end;
+    }
+    return false;
+  };
+  for (let i = 0; i < blocks.length; i++) {
+    if (text[i] === null) continue;
+    const found = findUrlRanges(text[i]).filter((g) => !taken(blocks[i], g.start, g.end));
+    ranges[i].push(...found);
+    const lastR = found[found.length - 1];
+    if (!lastR || lastR.end !== text[i].length) continue;
+    // Wrapped URL: absorb continuation lines.
+    let url = lastR.url;
+    let j = i + 1;
+    const frags = [];
+    while (j < blocks.length && text[j] !== null) {
+      const t = text[j];
+      const lead = t.length - t.trimStart().length;
+      const tok = t.trim();
+      if (!tok || !URL_CONT_RE.test(tok) || !URL_CONT_HINT.test(tok) || taken(blocks[j], 0, t.length)) break;
+      const trimmed = trimUrl(tok);
+      if (!safeHttpUrl(url + trimmed)) break;
+      url += trimmed;
+      frags.push({ j, start: lead, end: lead + trimmed.length });
+      if (trimmed.length !== tok.length) break;
+      j++;
+    }
+    if (frags.length === 0) continue;
+    ranges[i][ranges[i].length - 1] = { ...lastR, url };
+    for (const f of frags) ranges[f.j].push({ start: f.start, end: f.end, url });
+    i = frags[frags.length - 1].j;
+  }
+  return blocks.map((b, i) => (b.runs && ranges[i].length ? { ...b, runs: splitRunsByRanges(b.runs, ranges[i]) } : b));
 }
 
 const RULE_CH = "─━═┄┈╌╍┅┉╴╶╸╺";

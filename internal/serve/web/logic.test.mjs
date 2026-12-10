@@ -6,7 +6,7 @@ import {
   ansiColor, approvalBannerText, approvalConfirm, approvalNeedsConfirm, approvalHash, approvalsForWindow, approvalSummary, buildApprovalRequest,
   approvalProject, approvalPromptLabel, approvalRows, approvalRowText, labelList, promptFold, PROMPT_FOLD_LINES, UNPARSED_DISPATCH_WARNING,
   DISPATCH_UPLOAD_PATH, buildDispatchRequest, buildShellRequest, canShell, templateFill, templateLabel, templatesPath, choiceLabel, confirmLines, dispatchHash, formatCountdown, launchOptionsPath, modelPicker, normalizePane,
-  parseAnsi, parseRoute, removeApproval, resolvedText, secondsLeft, splitPane, upsertApproval, withReceived,
+  findUrlRanges, linkifyBlocks, splitRunsByRanges, parseAnsi, parseRoute, removeApproval, resolvedText, secondsLeft, splitPane, upsertApproval, withReceived,
   handleHash, handleApiPath, handleOutcome, windowWho,
   bucketLabel, kindLabel, rowTags, rowChips, rowTitle, rowHeadline, rowRole, detailTitle, truncateWords, agentChip, rowDetailLine, treeRows,
   isScheduled, scheduledChip, scheduledLine, treeLines, collapseKey, groupCounts, groupKey,
@@ -1693,4 +1693,67 @@ console.log("ok: artifact pdf");
   assert.equal(peak, 4);
   assert.deepEqual(failures.map((f) => f.item), [5]);
   assert.deepEqual(await runPool([], 4, async () => {}), []);
+}
+
+// Reflow links.
+{
+  const urls = (s) => findUrlRanges(s).map((r) => r.url);
+  assert.deepEqual(urls("go to https://example.com/a now"), ["https://example.com/a"]);
+  assert.deepEqual(urls("http://a.io/x, and https://b.io/y."), ["http://a.io/x", "https://b.io/y"]);
+  assert.deepEqual(urls("what https://a.io/q?x=1?!"), ["https://a.io/q?x=1"]);
+  assert.deepEqual(urls("see https://en.wikipedia.org/wiki/Foo_(bar)."), ["https://en.wikipedia.org/wiki/Foo_(bar)"]);
+  assert.deepEqual(urls("(see https://a.io/x)"), ["https://a.io/x"]);
+  assert.deepEqual(urls("(https://en.wikipedia.org/wiki/Foo_(bar))"), ["https://en.wikipedia.org/wiki/Foo_(bar)"]);
+  assert.deepEqual(urls("<https://a.io/x>"), ["https://a.io/x"]);
+  assert.deepEqual(urls("`https://a.io/x`"), ["https://a.io/x"]);
+  assert.deepEqual(urls('"https://a.io/x"'), ["https://a.io/x"]);
+  assert.deepEqual(urls("[docs](https://a.io/d)"), ["https://a.io/d"]);
+  assert.deepEqual(urls("[https://a.io/t](https://a.io/u)"), ["https://a.io/t", "https://a.io/u"]);
+  assert.deepEqual(urls("javascript:alert(1) data:text/html,x file:///etc/passwd https://"), []);
+  const r = findUrlRanges("ab https://a.io/x.")[0];
+  assert.deepEqual([r.start, r.end], [3, 17]);
+
+  // A URL across two styled runs stays one link and keeps colours.
+  const runs = [{ t: "see https://a.", fg: "#f00" }, { t: "io/x done", bold: true }];
+  const out = linkifyBlocks([{ runs }])[0].runs;
+  assert.deepEqual(out, [
+    { t: "see ", fg: "#f00" },
+    { t: "https://a.", fg: "#f00", href: "https://a.io/x" },
+    { t: "io/x", bold: true, href: "https://a.io/x" },
+    { t: " done", bold: true },
+  ]);
+  assert.deepEqual(splitRunsByRanges([{ t: "abc" }], []), [{ t: "abc" }]);
+  assert.deepEqual(linkifyBlocks([{ rule: "x" }]), [{ rule: "x" }]);
+  assert.deepEqual(linkifyBlocks([{ runs: [{ t: "javascript:alert(1)" }] }]), [{ runs: [{ t: "javascript:alert(1)" }] }]);
+
+  // OSC 8: the target wins over the visible text, other schemes are dropped.
+  const osc = parseAnsi("a \x1b]8;id=1;https://x.io/full;p\x1b\\short\x1b]8;;\x1b\\ b\x1b]8;;javascript:alert(1)\x07bad\x1b]8;;\x07");
+  assert.deepEqual(osc[0], [
+    { t: "a " },
+    { t: "short", href: "https://x.io/full;p" },
+    { t: " b" },
+    { t: "bad" },
+  ]);
+  assert.equal(parseAnsi("\x1b]8;;https://x.io\x07one\ntwo\x1b]8;;\x07")[1][0].href, "https://x.io/");
+  const keep = linkifyBlocks([{ runs: [{ t: "https://x.io/short", href: "https://x.io/full" }] }])[0].runs;
+  assert.deepEqual(keep, [{ t: "https://x.io/short", href: "https://x.io/full" }]);
+
+  // Wrapped URL: continuation lines join into one target.
+  const wrapped = linkifyBlocks([
+    { runs: [{ t: "  open https://a.io/very/long/pa" }] },
+    { runs: [{ t: "  th/to/file?x=1&y=2." }] },
+    { runs: [{ t: "next sentence" }] },
+  ]);
+  const full = "https://a.io/very/long/path/to/file?x=1&y=2";
+  assert.deepEqual(wrapped[0].runs.at(-1), { t: "https://a.io/very/long/pa", href: full });
+  assert.deepEqual(wrapped[1].runs, [{ t: "  " }, { t: "th/to/file?x=1&y=2", href: full }, { t: "." }]);
+  assert.equal(wrapped[2].runs[0].href, undefined);
+  // Not a continuation: prose, a bare word, or a URL that ends before the line end.
+  for (const next of ["and then more", "Done", "x/y z", "internal/serve/web/logic.js", "well-known"]) {
+    const b = linkifyBlocks([{ runs: [{ t: "https://a.io/x" }] }, { runs: [{ t: next }] }]);
+    assert.equal(b[1].runs[0].href, undefined, next);
+    assert.equal(b[0].runs[0].href, "https://a.io/x");
+  }
+  const mid = linkifyBlocks([{ runs: [{ t: "https://a.io/x ok" }] }, { runs: [{ t: "b/c" }] }]);
+  assert.equal(mid[1].runs[0].href, undefined);
 }

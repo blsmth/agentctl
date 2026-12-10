@@ -661,3 +661,20 @@ test("header: a task line with nothing more to show is not tappable", async ({ p
   await task.tap();
   await expect(task).not.toHaveClass(/\bopen\b/);
 });
+
+test("URLs in Reflow output are links; other schemes stay text", async ({ page, control }) => {
+  const text =
+    "see \x1b[31mhttps://example.com/docs\x1b[0m. and (https://en.wikipedia.org/wiki/Foo_(bar)) " +
+    "plus javascript:alert(1) and \x1b]8;;https://example.org/full/path\x1b\\short\x1b]8;;\x1b\\\n";
+  await control.patchWindow(SHOP, "@13", { pane_text: text });
+  await openWindow(page, "@13");
+  const links = page.locator(".pane-reflow a.pane-link");
+  await expect(links).toHaveCount(3);
+  await expect(links.nth(0)).toHaveAttribute("href", "https://example.com/docs");
+  await expect(links.nth(1)).toHaveAttribute("href", "https://en.wikipedia.org/wiki/Foo_(bar)");
+  await expect(links.nth(2)).toHaveAttribute("href", "https://example.org/full/path");
+  await expect(links.nth(2)).toHaveText("short");
+  await expect(links.nth(0)).toHaveAttribute("target", "_blank");
+  await expect(links.nth(0)).toHaveAttribute("rel", "noopener noreferrer");
+  await expect(page.locator(".pane-reflow")).toContainText("javascript:alert(1)");
+});
