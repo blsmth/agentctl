@@ -79,6 +79,42 @@ a{color:var(--accent)}
 .block{margin:0 0 var(--sp-block);min-width:0}
 .block>h2{margin-bottom:.6em}
 
+/* sections: a heading that groups the blocks after it; block titles inside are one level down */
+.sec{margin:var(--sp-section) 0 var(--sp-block);border-top:1px solid var(--line);padding-top:18px;scroll-margin-top:12px;min-width:0}
+.sec-title{font-size:var(--fs-section);line-height:1.25;font-weight:680;letter-spacing:-.015em;margin:0 0 .5em}
+.sec-n{margin-right:10px;font-size:var(--fs-small);font-weight:500;color:var(--muted);font-variant-numeric:tabular-nums}
+.sec-intro{margin:0 0 var(--sp-block);max-width:var(--measure);color:var(--ink2)}
+.sec>.block:last-child,.sec>.pair:last-child,.sec>.tabs-block:last-child{margin-bottom:0}
+#sources{scroll-margin-top:12px}
+.block>h3{font-size:var(--fs-block-sm);line-height:1.35;font-weight:650;margin:0 0 .6em}
+
+/* contents: a details under the header on narrow screens, a sticky rail from 1200px, a plain list in print */
+.toc ol{list-style:none;margin:0;padding:0}
+.toc a{color:var(--muted);text-decoration:none}
+.toc a:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.toc-c{display:inline-block;margin-left:8px;padding:0 7px;border-radius:99px;background:var(--card);border:1px solid var(--line);font-size:var(--fs-micro);font-weight:600;color:var(--ink2);font-variant-numeric:tabular-nums}
+.toc-n{display:inline-block;min-width:1.6em;font-variant-numeric:tabular-nums}
+.toc-m{margin:0 0 var(--sp-block);border:1px solid var(--line);border-radius:var(--r);background:var(--bg)}
+.toc-m>summary{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:44px;padding:0 14px;font-weight:600;cursor:pointer;list-style:none}
+.toc-m>summary::-webkit-details-marker{display:none}
+.toc-m>summary:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;border-radius:var(--r)}
+.toc-m .toc-count{margin-left:auto;font-size:var(--fs-small);font-weight:500;color:var(--muted)}
+.toc-m ol{padding:4px 0}
+.toc-m a{display:flex;align-items:center;min-height:44px;padding:0 14px;color:var(--fg)}
+.toc-rail{display:none;font-size:var(--fs-small);line-height:1.4}
+.toc-h{margin:0 0 8px;font-size:var(--fs-micro);font-weight:650;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+@media(min-width:1200px){
+  main.has-toc{display:grid;grid-template-columns:200px minmax(0,var(--max));column-gap:40px;justify-content:center;max-width:calc(var(--max) + 272px)}
+  main.has-toc.dashboard{--max:1160px}
+  main.has-toc>*{grid-column:2}
+  main.has-toc>.toc-m{display:none}
+  main.has-toc>.toc-rail{display:block;grid-column:1;grid-row:1/span 200;align-self:start;position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto}
+  .toc-rail a{display:block;padding:5px 0 5px 12px;border-left:2px solid var(--line)}
+  .toc-rail a:hover{color:var(--fg)}
+  .toc-rail a.cur{color:var(--fg);font-weight:600;border-left-color:var(--accent)}
+  .toc-rail .toc-n{color:var(--muted);font-weight:500}
+}
+
 /* side by side: two consecutive span:half blocks share a row from 900px; stacked below that and in print */
 .pair{display:grid;grid-template-columns:minmax(0,1fr);gap:0 var(--gap);margin:0 0 var(--sp-block);min-width:0}
 .pair>.block{margin:0 0 var(--sp-block)}
@@ -477,10 +513,10 @@ main.dashboard{max-width:1160px;padding:12px}
 .dashboard .page-head{margin:4px 0 14px}
 .dashboard .block{margin:0 0 var(--sp-block)}
 .dashboard .block:not(.block-kpis):not(.block-sources){border:1px solid var(--line);border-radius:var(--r);background:var(--bg);overflow:hidden}
-.dashboard .block:not(.block-kpis):not(.block-sources)>:not(h2){margin-left:14px;margin-right:14px}
-.dashboard .block:not(.block-kpis):not(.block-sources)>:not(h2):last-child{margin-bottom:12px}
-.dashboard .block>h2{margin:0 0 12px;padding:8px 14px;font-size:var(--fs-small);font-weight:650;line-height:1.4;color:var(--fg);border-bottom:1px solid var(--line);background:var(--bg);display:flex;justify-content:space-between;align-items:baseline;gap:12px}
-.dashboard .block>h2 .count{margin-left:auto}
+.dashboard .block:not(.block-kpis):not(.block-sources)>:not(h2):not(h3){margin-left:14px;margin-right:14px}
+.dashboard .block:not(.block-kpis):not(.block-sources)>:not(h2):not(h3):last-child{margin-bottom:12px}
+.dashboard .block>h2,.dashboard .block>h3{margin:0 0 12px;padding:8px 14px;font-size:var(--fs-small);font-weight:650;line-height:1.4;color:var(--fg);border-bottom:1px solid var(--line);background:var(--bg);display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.dashboard .block>h2 .count,.dashboard .block>h3 .count{margin-left:auto}
 .dashboard .block-sources>h2{background:none;border:0;padding:0;text-transform:none;letter-spacing:0}
 .dashboard .pair{gap:14px;margin-bottom:var(--sp-block)}
 .dashboard .pair>.block{margin-bottom:0}
@@ -522,9 +558,16 @@ main.dashboard{max-width:1160px;padding:12px}
   :root{--measure:none}
   h1{font-size:20pt}
   .block>h2,.dashboard .block>h2{font-size:12.5pt}
+  .block>h3,.dashboard .block>h3{font-size:11.5pt}
+  .sec-title{font-size:15pt;break-after:avoid}
+  .sec{break-inside:auto}
+  .toc-m{display:none}
+  main.has-toc{display:block;max-width:none}
+  .toc-rail{display:block;position:static;margin:0 0 var(--sp-block);break-inside:avoid}
+  .toc-rail a{display:block;padding:1px 0;border:0;color:var(--fg)}
   .page-head .lede,.text p,.text ul,.text ol,ul.items li,.chart-note,blockquote.quote,ol.steps>li>p{max-width:none}
   h1,h2,h3{break-after:avoid}
-  .block>h2{break-after:avoid}
+  .block>h2,.block>h3{break-after:avoid}
   .card,.kpi,.callout,.opt,.reco,.chart-box,.chart-note,.error-card,.diagram,.figure,.figure img,details,pre,.timeline li,.badge,ol.steps>li,ul.checklist>li,dl.facts .fact,blockquote.quote{break-inside:avoid}
   .block-chart .card{break-inside:avoid}
   .kpi,.dashboard .kpi{flex:1 1 150px}
@@ -599,7 +642,7 @@ main.dashboard{max-width:1160px;padding:12px}
   .tabpanel[hidden]{display:block}
   .tab-label{display:block;font-size:1.2rem;line-height:1.3;margin:0 0 .5em;break-after:avoid}
   ul.items li{break-inside:avoid}
-  .dashboard .block>h2{break-after:avoid}
+  .dashboard .block>h2,.dashboard .block>h3{break-after:avoid}
   .dashboard .table-wrap{overflow:visible}
   .dashboard .block:not(.block-kpis):not(.block-sources){overflow:visible}
 }
@@ -885,6 +928,8 @@ main.dashboard{max-width:1160px;padding:12px}
     },
     quote: { title: S({ t: "str" }), text: S({ t: "str", req: 1 }), attribution: S({ t: "str" }) },
     html: { title: S({ t: "str" }), html: S({ t: "str", req: 1 }) },
+    // a heading that groups the blocks after it: none of the layout fields below
+    section: { title: S({ t: "str", req: 1 }), text: S({ t: "str", inl: 1 }), numbered: S({ t: "bool" }) },
     sources: {
       title: S({ t: "str" }),
       items: S({ t: "arr", req: 1, of: { label: { t: "str", req: 1 }, url: { t: "url" }, note: { t: "str" } } })
@@ -894,8 +939,9 @@ main.dashboard{max-width:1160px;padding:12px}
   // tab puts it in a tab strip with its neighbouring tabbed blocks; count shows "(N)" after the title
   var COMMON = { span: { t: "enum", v: ["full", "half"] }, collapsed: { t: "bool" }, tab: { t: "str" } };
   var COUNTED = ["list", "summary", "checklist", "table"];
+  var SECTION_NO = ["span", "collapsed", "tab", "count"];
   Object.keys(SCHEMA).forEach(function (k) {
-    if (k === "decisions") return; // hoisted under the header: no span, collapsed or tab
+    if (k === "decisions" || k === "section") return; // decisions is hoisted, a section is a heading: no span, collapsed or tab
     Object.keys(COMMON).forEach(function (f) { SCHEMA[k][f] = COMMON[f]; });
     if (COUNTED.indexOf(k) >= 0) SCHEMA[k].count = { t: "bool" };
   });
@@ -907,6 +953,7 @@ main.dashboard{max-width:1160px;padding:12px}
     status: { t: "obj", of: { text: { t: "str", req: 1, max: 40 }, tone: { t: "enum", v: BADGE_TONES } } },
     stale_after: { t: "stale" },
     compare: { t: "enum", v: ["previous"] },
+    toc: { t: "enum", v: ["auto", "on", "off"] },
     // reserved: only `agentctl artifact render` writes it
     _meta: { t: "obj", of: {
       rev: { t: "posint" }, note: { t: "str" }, published: { t: "datetime" },
@@ -1246,7 +1293,8 @@ main.dashboard{max-width:1160px;padding:12px}
     }
     var schema = SCHEMA[b.type];
     Object.keys(b).forEach(function (k) {
-      if (k !== "type" && !Object.prototype.hasOwnProperty.call(schema, k)) errs.push([k, "unknown field"]);
+      if (k !== "type" && !Object.prototype.hasOwnProperty.call(schema, k))
+        errs.push([k, b.type === "section" && SECTION_NO.indexOf(k) >= 0 ? "a section is a heading, not a box: it takes no " + k : "unknown field"]);
     });
     Object.keys(schema).forEach(function (k) { check(b[k], schema[k], k, errs); });
     if (b.collapsed === true && (typeof b.title !== "string" || b.title.trim() === ""))
@@ -1373,7 +1421,7 @@ main.dashboard{max-width:1160px;padding:12px}
   function section(b, cls, defaultTitle) {
     var s = h("section", "block block-" + cls);
     var t = b.title || defaultTitle;
-    if (t) s.append(h("h2", "", t));
+    if (t) s.append(h(state.inSec ? "h3" : "h2", "", t)); // inside a section the block title is one level down
     return s;
   }
 
@@ -2657,7 +2705,7 @@ main.dashboard{max-width:1160px;padding:12px}
   // A collapsed block: the title becomes the summary line of a details element. It is closed on screen and
   // open when printing (render time with ?print=1, and beforeprint) so a PDF shows everything.
   function collapse(el, title) {
-    var head = el.querySelector(":scope > h2");
+    var head = el.querySelector(":scope > h2, :scope > h3");
     var cnt = head && head.querySelector(".count");
     if (head) head.remove();
     var d = h("details", "block collapsible");
@@ -2688,12 +2736,12 @@ main.dashboard{max-width:1160px;padding:12px}
       t.type = "button";
       t.setAttribute("role", "tab");
       p.setAttribute("role", "tabpanel");
-      p.append(h("h2", "tab-label", label));
+      p.append(h(state.inSec ? "h3" : "h2", "tab-label", label));
       var mine = items.filter(function (it) { return it.label === label; });
       // a lone block titled like its tab: the tab says it, so the h2 goes and its "(N)" moves onto the tab button
       // (the table keeps updating the moved span); print still shows the .tab-label heading
       var only = mine.length === 1 ? mine[0] : null, head = only && only.el.children ? only.el.children[0] : null;
-      if (head && only.title.trim() !== "" && only.title.trim().toLowerCase() === label.trim().toLowerCase() && head.className === "" && String(head.tagName || head.tag).toLowerCase() === "h2") {
+      if (head && only.title.trim() !== "" && only.title.trim().toLowerCase() === label.trim().toLowerCase() && head.className === "" && /^h[23]$/.test(String(head.tagName || head.tag).toLowerCase())) {
         for (var c = 0; c < head.children.length; c++) {
           if (head.children[c].className === "count") { t.append(doc.createTextNode(" "), head.children[c]); break; }
         }
@@ -2723,12 +2771,137 @@ main.dashboard{max-width:1160px;padding:12px}
     }
   }
 
+  // ---- sections and the contents list ----
+  // A section is a heading that groups the blocks after it, up to the next section. Slugs are lowercase
+  // alphanumerics joined by "-", 40 characters at most ("section" when nothing is left); a repeat gets -2, -3.
+  // Numbers count the numbered sections only, from 1.
+  var SLUG_MAX = 40;
+  function slugify(t) {
+    var s = String(t).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+    if (s.length > SLUG_MAX) s = s.slice(0, SLUG_MAX).replace(/-+$/, "");
+    return s || "section";
+  }
+  // [{index, title, slug, num}] for every valid section block, in order; num is null when not numbered.
+  // A page with a sources block keeps the slug "sources" for it.
+  function outline(blocks, hasSources) {
+    var used = {}, n = 0, out = [];
+    if (hasSources) used.sources = 1;
+    if ((Array.isArray(blocks) ? blocks : []).some(function (b) { return isObj(b) && b.type === "decisions"; })) used.decisions = 1;
+    (Array.isArray(blocks) ? blocks : []).forEach(function (b, i) {
+      if (!isObj(b) || b.type !== "section" || validateBlock(b).length) return;
+      var base = slugify(b.title), slug = base, k = 1;
+      while (used[slug]) { k++; slug = base + "-" + k; }
+      used[slug] = 1;
+      out.push({ index: i, title: b.title, slug: slug, num: b.numbered === false ? null : ++n });
+    });
+    return out;
+  }
+  // The contents list shows with toc: on, or auto when there are 4 or more sections on a page that is not a dashboard.
+  function showToc(spec, count) {
+    if (!count || spec.toc === "off") return false;
+    return spec.toc === "on" || (count >= 4 && spec.kind !== "dashboard"); // auto skips a dashboard: its panels are the navigation
+  }
+  function revealTarget(t, main) {
+    for (var n = t; n && n !== main; n = n.parentNode) if (String(n.tagName || "").toLowerCase() === "details") n.open = true;
+  }
+  function goTo(id, main) {
+    var t = doc.getElementById(id);
+    if (!t) return false;
+    revealTarget(t, main);
+    if (t.scrollIntoView) t.scrollIntoView({ block: "start" });
+    // keyboard users land on the target: a section is not focusable by itself
+    if (t.focus) { if (t.tabIndex === undefined || t.tabIndex < 0) t.tabIndex = -1; t.focus({ preventScroll: true }); }
+    return true;
+  }
+  // entries: [{id, num, title}]. Returns the two lists: details.toc-m (under the header, below 1200px) and
+  // nav.toc-rail (a sticky rail from 1200px; a plain list in print). kit.css shows one of them.
+  function buildToc(entries, main, nSecs) {
+    var m = h("details", "toc toc-m"), sm = h("summary", ""), nav = h("nav", "toc toc-rail"), res;
+    var count = nSecs + " section" + (nSecs === 1 ? "" : "s");
+    sm.append(h("span", "", "Contents"), h("span", "toc-count", count));
+    m.append(sm);
+    nav.setAttribute("aria-label", "Contents");
+    nav.append(h("p", "toc-h", "Contents"));
+    var links = [];
+    [m, nav].forEach(function (box) {
+      var ol = h("ol", "");
+      entries.forEach(function (en) {
+        var li = h("li", ""), a = h("a", "", "");
+        a.href = "#" + en.id;
+        if (en.num !== null && en.num !== undefined) a.append(h("span", "toc-n", String(en.num)));
+        a.append(doc.createTextNode(en.title));
+        if (en.count) a.append(h("span", "toc-c", String(en.count)));
+        a.addEventListener("click", function (e) {
+          if (e && e.preventDefault) e.preventDefault();
+          if (box === m) m.open = false;
+          if (res.onPick) res.onPick(en.id);
+          if (goTo(en.id, main)) { try { global.location.hash = en.id; } catch (x) { /* a sandboxed frame may refuse */ } }
+        });
+        li.append(a);
+        ol.append(li);
+        links.push({ id: en.id, a: a });
+      });
+      box.append(ol);
+    });
+    res = { details: m, rail: nav, links: links, onPick: null };
+    return res;
+  }
+  // Marks the current entry: the last section whose top has passed 25% of the viewport height, tracked by an
+  // IntersectionObserver on each section. Two cases the 25% rule misses: at the very bottom of the page the
+  // last short sections never reach the line, so the last one showing is current; and a clicked entry stays
+  // current until the next scroll that moves more than 50px.
+  function trackToc(toc, secs) {
+    if (!global.IntersectionObserver || isPrint()) return;
+    var passed = [], pinned = null, pinY = null;
+    function y() { return global.scrollY || global.pageYOffset || 0; }
+    function mark() {
+      var cur = -1, i;
+      var de = doc.documentElement;
+      if (pinned !== null) {
+        for (i = 0; i < secs.length; i++) if (secs[i].id === pinned) cur = i;
+      } else if (de && de.scrollHeight && global.innerHeight + y() >= de.scrollHeight - 2) {
+        for (i = 0; i < secs.length; i++) if (secs[i].el.getBoundingClientRect().top < global.innerHeight) cur = i;
+      } else {
+        passed.forEach(function (p, k) { if (p) cur = k; });
+      }
+      toc.links.forEach(function (l) {
+        var on = cur >= 0 && l.id === secs[cur].id;
+        l.a.className = on ? "cur" : "";
+        if (on) l.a.setAttribute("aria-current", "location"); else l.a.removeAttribute("aria-current");
+      });
+    }
+    toc.onPick = function (id) { pinned = id; pinY = null; mark(); };
+    var io = new global.IntersectionObserver(function (es) {
+      es.forEach(function (e) {
+        for (var i = 0; i < secs.length; i++) if (secs[i].el === e.target) passed[i] = e.boundingClientRect.top <= global.innerHeight * 0.25;
+      });
+      mark();
+    }, { rootMargin: "0px 0px -75% 0px", threshold: [0, 1] });
+    secs.forEach(function (x, i) { passed[i] = false; io.observe(x.el); });
+    if (global.addEventListener) global.addEventListener("scroll", function () {
+      if (pinned !== null) {
+        if (pinY === null) pinY = y(); // the jump itself
+        else if (Math.abs(y() - pinY) > 50) pinned = null;
+      }
+      mark();
+    }, { passive: true });
+  }
+  // A hash on load (or a hash change) scrolls to its target and opens a collapsed block that holds it.
+  // A hash that matches nothing is ignored.
+  function followHash(main) {
+    var raw = global.location && global.location.hash ? String(global.location.hash).slice(1) : "";
+    if (!raw) return;
+    var id = raw;
+    try { id = decodeURIComponent(raw); } catch (e) { /* use it as written */ }
+    goTo(id, main);
+  }
+
   function render() {
     var main = doc.getElementById("kit-main") || doc.querySelector("main");
     if (!main) { main = doc.createElement("main"); doc.body.prepend(main); }
     main.replaceChildren();
-    main.className = ""; // set to "dashboard" below for kind: dashboard, the only thing the kind changes in the DOM
-    state = { redraws: [], resizers: [], work: [] };
+    main.className = ""; // set below: "dashboard" for kind: dashboard; has-sections and has-toc when there are sections
+    state = { redraws: [], resizers: [], work: [], inSec: false };
     var el = doc.getElementById("spec"), spec;
     if (!el) { main.append(errorCard("Spec missing", [["#spec", 'no <script type="application/json" id="spec"> element'] ])); return Promise.resolve(); }
     try { spec = JSON.parse(el.textContent); }
@@ -2749,6 +2922,12 @@ main.dashboard{max-width:1160px;padding:12px}
 
     var blocks = Array.isArray(spec.blocks) ? spec.blocks : [];
     var hasSources = false;
+    var outl = outline(blocks, blocks.some(function (b) { return isObj(b) && b.type === "sources"; }));
+    var secAt = {};
+    outl.forEach(function (o) { secAt[o.index] = o; });
+    var box = main, secs = [], tocWanted = showToc(spec, outl.length);
+    if (outl.length) main.className = (main.className ? main.className + " " : "") + "has-sections" + (tocWanted ? " has-toc" : "");
+    var toc = null, srcOk = blocks.some(function (b) { return isObj(b) && b.type === "sources" && !validateBlock(b).length; });
     // Two consecutive half-width blocks share a row (kit.css stacks them on narrow screens and in print);
     // a lone half block, or one whose neighbour is a full block or an error card, takes the full width.
     var pending = null;
@@ -2758,11 +2937,11 @@ main.dashboard{max-width:1160px;padding:12px}
         var row = h("div", "pair");
         row.append(pending, el);
         pending = null;
-        main.append(row);
+        box.append(row);
         return;
       }
-      if (pending) { main.append(pending); pending = null; }
-      main.append(el);
+      if (pending) { box.append(pending); pending = null; }
+      box.append(el);
     }
     // a run of tabbed blocks with 2+ distinct labels becomes one tab strip; fewer is a spec problem (reported
     // above) and the blocks render untabbed
@@ -2775,12 +2954,37 @@ main.dashboard{max-width:1160px;padding:12px}
     blocks.forEach(function (b, i) {
       var r = runs.filter(function (x) { return i >= x.start && i <= x.end; })[0];
       var el, half = false, errs = validateBlock(b);
+      var sec = secAt[i];
+      if (sec) {
+        // a section closes whatever is open, then starts a wrapper that takes the blocks that follow
+        flushRun();
+        if (pending) { box.append(pending); pending = null; }
+        var w = h("section", "sec");
+        w.id = "s-" + sec.slug;
+        var hd = h("h2", "sec-title");
+        if (sec.num !== null) hd.append(h("span", "sec-n", String(sec.num)));
+        hd.append(doc.createTextNode(sec.title));
+        w.append(hd);
+        if (b.text) w.append(inl(h("p", "sec-intro"), b.text));
+        main.append(w);
+        box = w;
+        state.inSec = true;
+        secs.push({ id: w.id, el: w, num: sec.num, title: sec.title });
+        return;
+      }
+      if (b.type === "sources" && !errs.length) {
+        // sources is never numbered and sits outside the last section
+        flushRun();
+        if (pending) { box.append(pending); pending = null; }
+        box = main;
+        state.inSec = false;
+      }
       if (errs.length) {
         el = errorCard("Block " + i + (isObj(b) && typeof b.type === "string" ? " (" + b.type + ")" : ""),
           errs.map(function (e) { return ["blocks[" + i + "]." + e[0], e[1]]; }));
       } else {
         if (b.type === "sources") hasSources = true;
-        try { el = b.collapsed ? collapse(R[b.type](b), b.title) : R[b.type](b); half = b.span === "half"; }
+        try { el = b.collapsed ? collapse(R[b.type](b), b.title) : R[b.type](b); half = b.span === "half"; if (b.type === "sources") el.id = "sources"; }
         catch (e) { el = errorCard("Block " + i + " (" + b.type + ") failed to render", [["blocks[" + i + "]", String(e && e.message || e)]]); }
       }
       if (isObj(b) && b.type === "decisions") {
@@ -2792,17 +2996,40 @@ main.dashboard{max-width:1160px;padding:12px}
       run.items.push({ label: b.tab, el: el, title: isObj(b) && typeof b.title === "string" ? b.title : "" });
     });
     flushRun();
-    if (pending) { main.append(pending); pending = null; }
-    if (hoisted) main.insertBefore(hoisted, head.nextSibling);
+    if (pending) { box.append(pending); pending = null; }
+    box = main;
+    if (hoisted) { hoisted.id = "decisions"; main.insertBefore(hoisted, head.nextSibling); }
+    // The contents list goes right after the header, after the decisions box when there is one (after the cover
+    // on a branded page, which is a separate page before main). "Decisions needed" with its open count leads the
+    // entries; it is built after the blocks because the decisions block reports its count while it renders.
+    if (tocWanted) {
+      var ents = [];
+      if (hoisted && state.decisions) ents.push({ id: "decisions", num: null, title: state.decisions.title, count: state.decisions.open });
+      outl.forEach(function (o) { ents.push({ id: "s-" + o.slug, num: o.num, title: o.title }); });
+      if (srcOk) ents.push({ id: "sources", num: null, title: "Sources" });
+      toc = buildToc(ents, main, outl.length);
+      var after = hoisted ? hoisted.nextSibling : head.nextSibling;
+      main.insertBefore(toc.details, after);
+      main.insertBefore(toc.rail, after);
+    }
+    if (toc) {
+      var tracked = (hoisted && state.decisions ? [{ id: "decisions", el: hoisted }] : []).concat(secs), srcEl = srcOk ? doc.getElementById("sources") : null;
+      if (srcEl) tracked.push({ id: "sources", el: srcEl });
+      trackToc(toc, tracked);
+    }
     if (!hasSources && (spec.kind === "report" || spec.kind === "dashboard")) {
       var w = h("div", "card notice");
       w.append(h("b", "", "No sources"), doc.createTextNode("This " + spec.kind + " has no sources block, so its numbers cannot be traced. Add one."));
       main.append(w);
     }
-    return Promise.all(state.work);
+    followHash(main);
+    return Promise.all(state.work).then(function () {
+      // charts and diagrams settle after the first paint and can move the target: look again
+      if (global.location && global.location.hash) followHash(main);
+    });
   }
 
-  var Kit = { version: 1, render: render, calloutLayout: calloutLayout, validate: validateSpec, validateBlock: validateBlock, fmt: fmt, visibleRows: visibleRows, tableCards: tableCards, primaryColumn: primaryColumn, rowCap: ROW_CAP, cardCap: CARD_CAP, relativeText: relativeText, sortRows: sortRows, isDark: isDark, decisionMessage: decisionMessage, openDecisions: openDecisions, freshness: freshness, inline: inl, inlineTokens: inlineTokens, inlineProblem: inlineProblem, blockTypes: Object.keys(SCHEMA) };
+  var Kit = { version: 1, render: render, calloutLayout: calloutLayout, validate: validateSpec, validateBlock: validateBlock, fmt: fmt, visibleRows: visibleRows, tableCards: tableCards, primaryColumn: primaryColumn, rowCap: ROW_CAP, cardCap: CARD_CAP, relativeText: relativeText, sortRows: sortRows, isDark: isDark, decisionMessage: decisionMessage, openDecisions: openDecisions, freshness: freshness, inline: inl, inlineTokens: inlineTokens, inlineProblem: inlineProblem, outline: outline, slugify: slugify, showToc: showToc, blockTypes: Object.keys(SCHEMA) };
   global.Kit = Kit;
 
   if (global.matchMedia) {
@@ -2839,6 +3066,7 @@ main.dashboard{max-width:1160px;padding:12px}
       onPrintLayout();
     });
   }
+  if (global.addEventListener) global.addEventListener("hashchange", function () { var m = doc.getElementById("kit-main") || doc.querySelector("main"); if (m) followHash(m); });
   if (doc.getElementById("spec")) render();
 })(typeof window !== "undefined" ? window : this);
 // kit:js:end

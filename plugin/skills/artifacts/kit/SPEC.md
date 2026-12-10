@@ -26,12 +26,13 @@ Rules for the whole spec:
 | `status` | `{text, tone?}` | no | A chip beside the label: `text` required, non-empty, 40 characters at most; `tone` is `info` \| `good` \| `warn` \| `bad` \| `neutral` (default). The tone is also in the words, so write the state ("Needs your decision"), not a colour |
 | `stale_after` | string | no | How often a fresh snapshot is expected: a whole number and `h` or `d` (`36h`, `7d`). When the viewer's clock says the page is older, a warning banner reads "This snapshot is 2 days old. It is expected every 36h." Needs a `date` that is a datetime (error at `stale_after` otherwise). Screen only: print and branded pages never show it |
 | `compare` | `previous` | no | Asks `render` to compare this revision with the previous one of the same artifact (deltas, sparks, new rows). The kit only accepts it; `render` acts on it |
+| `toc` | `auto` (default) \| `on` \| `off` | no | The contents list for `section` blocks. `auto` shows it with 4 or more sections on a page that is not a dashboard; `on` with any section; `off` never. With no section there is no contents list whatever `toc` says |
 | `_meta` | object | no | Reserved: only `agentctl artifact render` writes it, never author it. Known keys: `rev` (positive integer), `note` (string), `published` (datetime), `compare` (`{rev, date}`, date a date or datetime), `sparks` (array of string), `tables` (object of `{new: string[], changed: string[], gone: number}`). An unknown key is an error |
 | `blocks` | array of block | yes | Rendered in order |
 
 Page header, top to bottom, each part skipped when empty: the stale banner (`role="status"`), the label and status chip, `<h1>`, `summary`, "Prepared for", the meta line, the revision line. The meta line is `date · author · scope`; a datetime `date` shows date and time in the viewer's zone (`Dec 9, 2026, 07:33`) and a date-only one the date alone. After it, on screen only, comes the age from the viewer's clock (" · 9 h ago", the one place the viewer's clock is used), then " · compared with Dec 8, 07:33" when `_meta.compare` exists. The revision line `Rev 5 · Dec 9, 14:07 · "note"` comes from `_meta` and shows only when `_meta.rev` is 2 or more or there is a note. A branded page hides the revision line, age and banner (the page is client-facing). Print and `?print=1` hide the age and banner and show times in UTC (`Dec 9, 2026, 07:33 UTC`) so a PDF is the same everywhere; the revision line stays on an unbranded page.
 
-Every block has `type` (required) and `title` (optional string, shown as the section heading; `sources` defaults to "Sources"), plus three optional layout fields:
+Every block has `type` (required) and `title` (optional string, shown as the section heading; `sources` defaults to "Sources"), plus three optional layout fields (a `section` takes none of them):
 
 | Field | Type | Notes |
 |---|---|---|
@@ -302,6 +303,27 @@ Escape hatch, discouraged: use it only when no other block fits, and say so in y
 
 ```json
 {"type": "html", "html": "<p class=\"muted\">Custom <b>markup</b>.</p>"}
+```
+
+### `section`
+
+A heading that groups the blocks after it, for long reports. It replaces hand-numbered titles ("3. Costs"): the kit numbers the sections itself.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `title` | string | yes | The section heading and its entry in the contents list |
+| `text` | string, inline | no | One short intro under the heading |
+| `numbered` | boolean | no | Default `true`. `false` leaves the number off this section and does not count it |
+
+A section carries none of `span`, `collapsed`, `tab` or `count` (an error at that field). A section ends a tab run, so tabs in different sections are separate strips; sections do not nest.
+
+- A section runs to the next `section` or the end of the page. Blocks before the first section are front matter: unnumbered and outside any section. `sources` is never numbered and always sits outside the last section.
+- DOM: `section.sec#s-<slug>` holding `h2.sec-title` (a `span.sec-n` number first, then the title) and the optional intro. Numbers count the numbered sections only, from 1. The slug is the title in lowercase with every run of non-alphanumeric characters turned into `-`, trimmed, at most 40 characters (`section` when nothing is left); a repeated slug gets `-2`, `-3`. A `sources` block takes the id `sources`, so a section titled "Sources" becomes `s-sources`.
+- Inside a section a block title is an `h3` at the smaller block size. Collapsed blocks and tabs work as everywhere.
+- Contents: see `toc`. From 1200px wide it is a sticky rail beside the page with the current section marked as you scroll; below that it is a "Contents" list under the header that closes when you pick an entry. Entries are "Decisions needed" with its open count (when the page has a `decisions` block), the sections, then "Sources"; the list follows the decisions box. The summary line counts sections only. Choosing one scrolls to it and sets the URL hash; opening the page with a hash does the same and opens a collapsed block that holds the target. A hash with no match is ignored. In print the contents are a plain list after the header, no rail.
+
+```json
+{"type": "section", "title": "Unit economics", "text": "What a tenant costs us and what we charge."}
 ```
 
 ### `sources`

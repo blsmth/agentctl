@@ -78,6 +78,7 @@ var topSchema = []field{
 		{name: "text", t: tStr, req: true, max: 40}, {name: "tone", t: tEnum, enum: badgeTones}}},
 	{name: "stale_after", t: tStale},
 	{name: "compare", t: tEnum, enum: []string{"previous"}},
+	{name: "toc", t: tEnum, enum: []string{"auto", "on", "off"}},
 	{name: "_meta", t: tObj, hide: true, of: metaSchema},
 	{name: "blocks", t: tArr, req: true},
 }
@@ -95,7 +96,7 @@ var metaSchema = []field{
 }
 
 // blockOrder is the closed set of block types, in SPEC.md order.
-var blockOrder = []string{"summary", "decisions", "list", "kpis", "progress", "chart", "table", "text", "mermaid", "comparison", "timeline", "image", "code", "steps", "checklist", "risks", "facts", "quote", "html", "sources"}
+var blockOrder = []string{"summary", "decisions", "list", "kpis", "progress", "chart", "table", "text", "mermaid", "comparison", "timeline", "image", "code", "steps", "checklist", "risks", "facts", "quote", "html", "section", "sources"}
 
 var blockSchemas = map[string][]field{
 	"summary": {
@@ -172,6 +173,12 @@ var blockSchemas = map[string][]field{
 		{name: "row_tone", t: tStr},
 		{name: "row_key", t: tStr},
 	},
+	// A section is a heading that groups the blocks after it, so it takes none of the layout fields.
+	"section": {
+		{name: "title", t: tStr, req: true},
+		{name: "text", t: tStr, inline: true},
+		{name: "numbered", t: tBool},
+	},
 	"text": {{name: "title", t: tStr}, {name: "text", t: tStr, req: true, inline: true}},
 	"mermaid": {
 		{name: "title", t: tStr}, {name: "source", t: tStr, req: true}, {name: "caption", t: tStr}},
@@ -247,7 +254,7 @@ var countTypes = []string{"list", "summary", "checklist", "table"}
 
 func init() {
 	for typ, fs := range blockSchemas {
-		if typ != "decisions" { // hoisted to the top of the page: no span, collapsed or tab
+		if typ != "decisions" && typ != "section" { // decisions is hoisted and section is a heading: no span, collapsed or tab
 			fs = append(fs[:len(fs):len(fs)], commonFields...)
 		}
 		if slices.Contains(countTypes, typ) {
