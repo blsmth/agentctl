@@ -1,0 +1,6 @@
+{"kind":"dashboard","title":"T","compare":"previous","blocks":[
+ {"type":"table","title":"PRs","row_key":"pr","columns":[{"key":"pr","label":"PR"},{"key":"state","label":"State"}],
+  "rows":[{"pr":"#1","state":"open"},{"pr":"#2","state":"merged"},{"pr":"#4","state":"open"},{"pr":null,"state":"x"}]},
+ {"type":"kpis","title":"Health","items":[
+  {"label":"Open","value":12},{"label":"Cost","value":5.0,"better":"lower"},
+  {"label":"Renamed","value":1},{"label":"Name","value":"fine"},{"label":"Own","value":4,"spark":[9],"delta":"keep"}]}]}

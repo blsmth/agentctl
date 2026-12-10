@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -608,5 +609,136 @@ func TestArtifactRenderOutHasNoMeta(t *testing.T) {
 	}
 	if m := metaOfPage(t, dest); m != nil {
 		t.Errorf("--out page has _meta %v", m)
+	}
+}
+
+func compareSpec(open, rows string) string {
+	return `{"kind":"comparison","title":"Daily","compare":"previous","blocks":[` +
+		`{"type":"kpis","title":"Health","items":[{"label":"Open","value":` + open + `,"better":"lower"}]},` +
+		`{"type":"table","title":"PRs","row_key":"id","columns":[{"key":"id","label":"PR"}],"rows":[` + rows + `]}]}`
+}
+
+func renderView(t *testing.T, h *artifactHarness, spec string, o ArtifactRenderOptions) artifactView {
+	t.Helper()
+	var out bytes.Buffer
+	o.Path, o.JSON = writeTmp(t, "s.json", spec), true
+	if err := h.env.render(&out, o); err != nil {
+		t.Fatal(err)
+	}
+	var v artifactView
+	if err := json.Unmarshal(out.Bytes(), &v); err != nil {
+		t.Fatal(err)
+	}
+	return v
+}
+
+func TestArtifactRenderComparePrevious(t *testing.T) {
+	h := newArtifactHarness(t)
+	first := renderView(t, h, compareSpec("10", `{"id":"a"},{"id":"b"}`), ArtifactRenderOptions{Key: "daily"})
+	if m := pageMeta(t, h, first.ID, 0); m["compare"] != nil {
+		t.Errorf("first publish has _meta.compare: %v", m)
+	}
+	if !strings.Contains(h.errBuf.String(), "compare: skipped") {
+		t.Errorf("no skip note for the first publish: %q", h.errBuf.String())
+	}
+
+	renderView(t, h, compareSpec("7", `{"id":"b"},{"id":"c"}`), ArtifactRenderOptions{Key: "daily"})
+	m := pageMeta(t, h, first.ID, 0)
+	cmp, _ := m["compare"].(map[string]any)
+	if m["rev"] != float64(2) || cmp["rev"] != float64(1) || cmp["date"] == "" {
+		t.Errorf("_meta = %v", m)
+	}
+	tbl, _ := m["tables"].(map[string]any)["1"].(map[string]any)
+	if !reflect.DeepEqual(tbl["new"], []any{"c"}) || tbl["gone"] != float64(1) {
+		t.Errorf("tables = %v", m["tables"])
+	}
+	if !reflect.DeepEqual(m["sparks"], []any{"0.0"}) {
+		t.Errorf("sparks = %v", m["sparks"])
+	}
+	dir, _ := h.env.store().RevDir(first.ID, 0)
+	page, _ := os.ReadFile(filepath.Join(dir, "index.html"))
+	for _, want := range []string{`"delta":-3`, `"trend":"good"`, `"spark":[10,7]`} {
+		if !strings.Contains(string(page), want) {
+			t.Errorf("page lacks %s", want)
+		}
+	}
+
+	// A third render extends the spark that render wrote.
+	renderView(t, h, compareSpec("8", `{"id":"b"}`), ArtifactRenderOptions{Key: "daily"})
+	dir, _ = h.env.store().RevDir(first.ID, 0)
+	page, _ = os.ReadFile(filepath.Join(dir, "index.html"))
+	if !strings.Contains(string(page), `"spark":[10,7,8]`) {
+		t.Errorf("spark did not grow: %s", page)
+	}
+}
+
+func TestArtifactRenderCompareUpdate(t *testing.T) {
+	h := newArtifactHarness(t)
+	a := renderView(t, h, compareSpec("10", `{"id":"a"}`), ArtifactRenderOptions{})
+	renderView(t, h, compareSpec("12", `{"id":"a"}`), ArtifactRenderOptions{Update: a.ID})
+	m := pageMeta(t, h, a.ID, 0)
+	if cmp, _ := m["compare"].(map[string]any); cmp["rev"] != float64(1) {
+		t.Errorf("--update _meta = %v", m)
+	}
+}
+
+func TestArtifactRenderCompareOutIsSkipped(t *testing.T) {
+	h := newArtifactHarness(t)
+	renderView(t, h, compareSpec("10", `{"id":"a"}`), ArtifactRenderOptions{Key: "daily"})
+	dest := filepath.Join(t.TempDir(), "p.html")
+	if err := h.env.render(&bytes.Buffer{}, ArtifactRenderOptions{Path: writeTmp(t, "s.json", compareSpec("9", `{"id":"a"}`)), Out: dest}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(h.errBuf.String(), "compare: skipped, --out") {
+		t.Errorf("no --out note: %q", h.errBuf.String())
+	}
+	page, _ := os.ReadFile(dest)
+	if strings.Contains(string(page), `"delta"`) || metaOfPage(t, dest) != nil {
+		t.Error("--out page was compared")
+	}
+}
+
+func TestArtifactRenderComparePreviousNotAKitPage(t *testing.T) {
+	h := newArtifactHarness(t)
+	h.env.stdin = strings.NewReader("<html>plain page</html>")
+	var out bytes.Buffer
+	if err := h.env.add(&out, ArtifactAddOptions{Path: "-", Title: "plain", Kind: artifacts.KindHTML, Entry: "index.html", JSON: true}); err != nil {
+		t.Fatal(err)
+	}
+	var plain artifactView
+	_ = json.Unmarshal(out.Bytes(), &plain)
+
+	renderView(t, h, compareSpec("10", `{"id":"a"}`), ArtifactRenderOptions{Update: plain.ID})
+	if !strings.Contains(h.errBuf.String(), "compare: skipped, revision 1: not a kit page") {
+		t.Errorf("stderr = %q", h.errBuf.String())
+	}
+	m := pageMeta(t, h, plain.ID, 0)
+	if m["rev"] != float64(2) || m["compare"] != nil {
+		t.Errorf("_meta = %v", m)
+	}
+}
+
+func TestArtifactRenderComparePreviousSpecUnparseable(t *testing.T) {
+	h := newArtifactHarness(t)
+	h.env.stdin = strings.NewReader(`<script type="application/json" id="spec">{nope</script>`)
+	var out bytes.Buffer
+	if err := h.env.add(&out, ArtifactAddOptions{Path: "-", Title: "broken", Kind: artifacts.KindHTML, Entry: "index.html", JSON: true}); err != nil {
+		t.Fatal(err)
+	}
+	var broken artifactView
+	_ = json.Unmarshal(out.Bytes(), &broken)
+	renderView(t, h, compareSpec("10", `{"id":"a"}`), ArtifactRenderOptions{Update: broken.ID})
+	if !strings.Contains(h.errBuf.String(), "compare: skipped") {
+		t.Errorf("stderr = %q", h.errBuf.String())
+	}
+}
+
+func TestArtifactRenderWithoutCompareKeyIsUntouched(t *testing.T) {
+	h := newArtifactHarness(t)
+	spec := strings.Replace(compareSpec("10", `{"id":"a"}`), `"compare":"previous",`, "", 1)
+	a := renderView(t, h, spec, ArtifactRenderOptions{Key: "k"})
+	renderView(t, h, spec, ArtifactRenderOptions{Key: "k"})
+	if m := pageMeta(t, h, a.ID, 0); m["compare"] != nil || m["tables"] != nil {
+		t.Errorf("_meta = %v", m)
 	}
 }
