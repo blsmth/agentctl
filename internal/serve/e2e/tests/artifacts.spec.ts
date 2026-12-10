@@ -297,13 +297,13 @@ test("swipe-delete hides the row at once, Undo brings it back, and nothing is se
 // A rendered kit page must not widen the phone viewport: a table scrolls inside
 // its own wrapper, including the screen-reader "(stale)" span a tone_after cell
 // carries (position:absolute, so it needs the wrapper as its containing block).
-test("a kit table with a stale cell and long titles scrolls inside its wrapper at phone width", async ({ page, control }) => {
+async function seedStaleKitPage(control: any, layout: string): Promise<string> {
   const root = path.resolve(process.cwd(), "../../../plugin/skills/artifacts");
   const spec = {
     kind: "dashboard", title: "Stale", date: "2026-12-01",
     blocks: [
       {
-        type: "table", title: "Merge requests", count: true,
+        type: "table", title: "Merge requests", count: true, layout,
         columns: [
           { key: "mr", label: "MR", type: "link" },
           { key: "title", label: "Title" },
@@ -323,6 +323,11 @@ test("a kit table with a stale cell and long titles scrolls inside its wrapper a
   const tpl = fs.readFileSync(path.join(root, "templates/dashboard.html"), "utf8");
   const html = tpl.replace(/(<script type="application\/json" id="spec">)[\s\S]*?(<\/script>)/, (_m, a, b) => a + JSON.stringify(spec).replace(/</g, "\\u003c") + b);
   const [id] = await control.seedArtifacts([{ title: "Stale kit page", agent: "a", ...shop, window_id: "@17", revisions: [{ files: { "index.html": html }, entry: "index.html" }] }]);
+  return id;
+}
+
+test("a kit table with a stale cell and long titles scrolls inside its wrapper at phone width", async ({ page, control }) => {
+  const id = await seedStaleKitPage(control, "table");
   await page.goto(`/a/${id}/latest/`);
   await expect(page.locator("td.stale").first()).toBeVisible();
   const m = await page.evaluate(() => ({ vw: window.innerWidth, sw: document.documentElement.scrollWidth, wrap: document.querySelector(".table-wrap")!.scrollWidth > document.querySelector(".table-wrap")!.clientWidth,
@@ -332,4 +337,14 @@ test("a kit table with a stale cell and long titles scrolls inside its wrapper a
   expect(m.wrap).toBe(true);
   // a 50-character title wraps to at most 2 lines (plus the cell padding)
   expect(m.lines).toBeLessThanOrEqual(3);
+});
+
+// The same spec on `auto` becomes cards on a phone: no sideways scroll, and the stale cell still shows.
+test("a kit table on auto layout draws cards at phone width without sideways scroll", async ({ page, control }) => {
+  const id = await seedStaleKitPage(control, "auto");
+  await page.goto(`/a/${id}/latest/`);
+  await expect(page.locator(".rowcard .stale").first()).toBeVisible();
+  const m = await page.evaluate(() => ({ vw: window.innerWidth, sw: document.documentElement.scrollWidth, wrapShown: !(document.querySelector(".table-wrap") as HTMLElement).hidden }));
+  expect(m.sw).toBeLessThanOrEqual(m.vw);
+  expect(m.wrapShown).toBe(false);
 });
