@@ -353,7 +353,7 @@ Percent rounds toward zero, never up, so it never claims a value the data does n
 
 ## Inlining and the drift guard
 
-Templates carry the kit between marker lines, and `plugin_manifest_test.go` fails if a copy differs from `kit/kit.css` or `kit/kit.js`:
+Templates carry the kit between marker lines, and `internal/cli/plugin_manifest_test.go` fails if a copy differs from `kit/kit.css` or `kit/kit.js`:
 
 ```
 /* kit:css:begin */ ... /* kit:css:end */      (inside <style>)
@@ -362,4 +362,4 @@ Templates carry the kit between marker lines, and `plugin_manifest_test.go` fail
 
 `agentctl` embeds `kit.css` and `kit.js` from this directory (`kit/embed.go`), so there is still one copy. A rendered page is the same shell as the templates, with the spec JSON escaped (every less-than sign is written as the JSON unicode escape for U+003C) so no string in it can close the script element.
 
-After editing a kit file, refresh every template with `UPDATE_ARTIFACT_KIT=1 go test -run ArtifactKit .`, then run `go test -run Plugin .`. The test also checks that each template's spec is valid JSON with only known block types. Never edit inside the marker regions of a template by hand.
+After editing a kit file, refresh every template with `UPDATE_ARTIFACT_KIT=1 go test -run ArtifactKit ./internal/cli`, then run `go test -run Plugin ./internal/cli`. The test also checks that each template's spec is valid JSON with only known block types. Never edit inside the marker regions of a template by hand.

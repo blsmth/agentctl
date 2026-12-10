@@ -4,7 +4,7 @@
 // In the hub (session agentctl-hub, window fleet-list) every binding resolves
 // #{window_id} and the session environment to the hub. The binding sets
 // AGENTCTL_KEY_WINDOW=#{window_id} (tmux.KeyWindowEnv); Apply, called once
-// from main before paths are resolved, asks tmux whether that window is the
+// from cli.Main before paths are resolved, asks tmux whether that window is the
 // hub and, if so, rewrites the invocation (window-id argument, runtime dir env)
 // to the agent shown in the live viewer. Nothing is done per command.
 package hubtarget

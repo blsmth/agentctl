@@ -578,8 +578,8 @@ func dispatchPreviewGate(agentName, command, cwd string) (approved, decided bool
 	// the same process image.
 	//
 	// ctxstore.Init() is called here — lazily, only when a prompt key is
-	// present — rather than in main.go's hook fast path. That fast path
-	// (main.go, around the isHookCmd branch) deliberately skips ctxstore.Init
+	// present — rather than in internal/cli/main.go's hook fast path. That
+	// fast path (around the isHookCmd branch) deliberately skips ctxstore.Init
 	// for every hook to keep per-hook latency minimal; this is the one hook
 	// that actually needs the store, so it pays the init cost itself instead
 	// of taxing every other hook invocation.

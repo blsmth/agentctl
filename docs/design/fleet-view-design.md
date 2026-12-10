@@ -515,7 +515,7 @@ Where things ended up:
 
 - Session registry: `internal/registry/` (`Register`, `Heartbeat`, `Deregister`,
   `List`, `Prune`, `StaleAfter`). Monitor registration, heartbeat, and the
-  self-healing re-register-on-failed-heartbeat logic: `monitor.go`
+  self-healing re-register-on-failed-heartbeat logic: `internal/cli/monitor.go`
   (`registry.Register`/`heartbeatOrReregister`).
 - Aggregator data layer (pure logic, no TTY): `internal/fleet/fleet.go` —
   `Row`, `Group`, `RollupStatus`, `Load`/`LoadGroup`, `MergeSessions`,
@@ -543,7 +543,7 @@ Where things ended up:
 - `internal/tui/splitpane.go` (`SplitPane`) is used by the hub only for cursor
   and scroll bookkeeping; the other browsers use it for their layouts.
 - Commands: `internal/cmd/hub.go` (`RunHub`, `RunHubView`,
-  `RunJumpNextBlocked`), wired up in `cli.go` as `agentctl hub`,
+  `RunJumpNextBlocked`), wired up in `internal/cli/cli.go` as `agentctl hub`,
   `agentctl hub-view` (hidden), `agentctl jump-next-blocked` (hidden).
 - Summon + jump keybinds: `internal/tmux/tmux.go`'s `applyConfig`
   (`prefix+g`, `prefix+b`).
@@ -551,4 +551,4 @@ Where things ended up:
   (`AgentState`, `LoadSnapshotFrom`).
 - Activity data source: `LastToolDetail`/`LastText` on `state.AgentState`,
   captured by `logstream.StateTracker` and persisted each tick in
-  `monitor.go`'s `persistState`.
+  `internal/cli/monitor.go`'s `persistState`.

@@ -29,7 +29,7 @@ import (
 
 // RunMenu shows the filter-first launch menu: agent list with a detail strip,
 // an options sheet and recent sessions for the highlighted agent.
-// writeSettings is injected from package main to avoid a circular import.
+// writeSettings is injected from internal/cli to avoid a circular import.
 // createMenu is called when the user selects "create"; it receives the agent
 // name to pre-fill (typically "").
 func RunMenu(writeSettings WriteAgentSettingsFn, createMenu func(name string)) {

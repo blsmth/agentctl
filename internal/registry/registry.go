@@ -24,7 +24,7 @@ import (
 
 // StaleAfter is the maximum time a registry entry may go without a heartbeat
 // before it's considered stale. The monitor heartbeats well within this
-// window (see monitor.go's heartbeat throttle), so the hub can safely prune
+// window (see internal/cli/monitor.go's heartbeat throttle), so the hub can safely prune
 // entries whose LastSeen is older than this.
 const StaleAfter = 30 * time.Second
 

@@ -22,7 +22,7 @@ import (
 )
 
 // WriteAgentSettingsFn is the function signature for writing a Claude agent
-// settings file. Implementations live in package main; the function is
+// settings file. Implementations live in internal/cli; the function is
 // injected here to avoid a circular import. workDir must be the directory
 // the agent will actually run in — dispatch.WriteAgentSettings uses it to
 // decide whether the settings file it writes should include hooks (it omits
@@ -158,7 +158,7 @@ func CmdSessionsSync() {
 }
 
 // CallCmdSessionsSummaryBody is the body of sessions summary after args are resolved.
-// Called by runCmdSessionsSummary in cli.go after Kong flag parsing.
+// Called by runCmdSessionsSummary in internal/cli/cli.go after Kong flag parsing.
 func CallCmdSessionsSummaryBody(dir string, queryDate time.Time) {
 	metas, err := sessions.FindMirroredSessions(sessions.QueryOpts{
 		ProjectDir: dir,

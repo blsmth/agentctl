@@ -280,7 +280,7 @@ func buildWindowFacts(windowID string, states map[string]windowstate.WindowState
 }
 
 // resolveStatus mirrors the monitor's own hook-state resolution
-// (monitor.go's resolveState): the raw windowstate.State string maps to
+// (internal/cli/monitor.go's resolveState): the raw windowstate.State string maps to
 // working/blocked/idle, defaulting to idle for anything else (no
 // authoritative signal yet).
 func resolveStatus(hookState string) string {

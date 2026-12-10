@@ -199,7 +199,7 @@ func StartSessionDetached(defaultAgent, dir string) error {
 // SetSessionName, and per-command runtime-dir/cwd pinning is handled
 // explicitly (see chromeBarHookArgs, applyConfig's keybindings). A `--instance`
 // CLI flag used to exist for this purpose; it was a no-op (SetInstance) and
-// was removed rather than left as a trap — main.go still strips a stray
+// was removed rather than left as a trap — internal/cli/main.go still strips a stray
 // `--instance X` from argv for backwards compatibility with any stale
 // tmux hooks/keybindings from an older agentctl binary.
 func instanceName() string {

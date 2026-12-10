@@ -11,7 +11,7 @@ import (
 )
 
 // CmdStart prints a branded startup banner for the current agent session.
-// bannerArt is the ASCII art logo embedded by the calling binary (banner.txt).
+// bannerArt is the ASCII art logo embedded by internal/cli (internal/cli/banner.txt).
 // It reads identity metadata from environment variables injected by LaunchAgent
 // and the ticket launch functions.
 func CmdStart(bannerArt string) {
@@ -54,7 +54,7 @@ func CmdStart(bannerArt string) {
 		mode = "(none)"
 	}
 
-	// ASCII art logo loaded from the embedded banner.txt file.
+	// ASCII art logo loaded from the embedded internal/cli/banner.txt file.
 	logo := strings.Split(strings.TrimRight(bannerArt, "\n"), "\n")
 
 	// Width: determine box width from the widest content line.

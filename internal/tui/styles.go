@@ -195,7 +195,7 @@ func initModalStyles() {
 }
 
 // InitStyles initialises all package-level TUI styles from the active theme.
-// Call this once from main() after config.Init() has run, so that
+// Call this once from cli.Main after config.Init() has run, so that
 // theme.Current() reflects the user's configured theme rather than the
 // fallback palette.
 func InitStyles() {

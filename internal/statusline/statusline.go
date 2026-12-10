@@ -26,9 +26,9 @@ import (
 	"github.com/blsmth/agentctl/internal/winlink"
 )
 
-// Run is the entry point for `agentctl statusline`. main.go routes it here
+// Run is the entry point for `agentctl statusline`. internal/cli/main.go routes it here
 // on the same fast path as hook subcommands, before Kong is ever
-// initialized -- see main.go's isStatuslineIngestCmd. dryRun, when true,
+// initialized -- see internal/cli/main.go's isStatuslineIngestCmd. dryRun, when true,
 // skips persistWindowState/persistRateLimits entirely (`--dry-run`) so manually invoking this
 // command with a synthetic payload to check its rendering never corrupts the shared ratelimits.json or the calling
 // window's windowstate.

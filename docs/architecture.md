@@ -1,17 +1,19 @@
 # Architecture
 
-agentctl is a single Go binary that uses tmux as its UI runtime. Subcommand routing is handled by [Kong](https://github.com/alecthomas/kong) in `cli.go`, and interactive menus use [Bubble Tea](https://github.com/charmbracelet/bubbletea) inside `tmux display-popup`. By default the native tmux status line shows the window list; with the global `chrome_bar` key on, it is turned off and every window gets a two-row Bubble Tea chrome pane instead.
+agentctl is a single Go binary that uses tmux as its UI runtime. Subcommand routing is handled by [Kong](https://github.com/alecthomas/kong) in `internal/cli/cli.go`, and interactive menus use [Bubble Tea](https://github.com/charmbracelet/bubbletea) inside `tmux display-popup`. By default the native tmux status line shows the window list; with the global `chrome_bar` key on, it is turned off and every window gets a two-row Bubble Tea chrome pane instead.
 
 ## Source layout
 
 ```
 agentctl
-├── main.go              # Entry point: init tiers, hook fast-path, Kong dispatch
-├── cli.go               # Kong CLI struct — every subcommand and its Run() method
-├── monitor.go           # Optional background monitor (headless Bubble Tea, 500ms tick)
-├── monitor_reexec.go    # Monitor hot reload on binary change
-├── birthtime_*.go       # Per-OS file birth-time helpers (log rotation detection)
+├── main.go              # Stub: hands the ldflags version stamp to cli.Main
 └── internal/
+    ├── cli/             # The CLI itself (package cli)
+    │   ├── main.go            # Entry point: init tiers, hook fast-path, Kong dispatch
+    │   ├── cli.go             # Kong CLI struct — every subcommand and its Run() method
+    │   ├── monitor.go         # Optional background monitor (headless Bubble Tea, 500ms tick)
+    │   ├── monitor_reexec.go  # Monitor hot reload on binary change
+    │   └── birthtime_*.go     # Per-OS file birth-time helpers (log rotation detection)
     ├── cmd/             # Implementations behind Kong subcommands
     │
     │   # State and identity
@@ -94,7 +96,7 @@ agentctl
 
 ## Subcommand dispatch
 
-`main.go` runs a small tiered bootstrap (`paths` → `logging` → `config`/`state`/`windowstate` → `tmux.SetSessionName`), with fast paths that run **before** Kong: Claude Code hook subcommands (`hooks.Dispatch`, which need only minimal init), the statusline ingest (`agentctl statusline`), and legacy version flags. With no arguments, agentctl starts or attaches to the tmux session. Otherwise `kong.Parse(&cli)` matches a subcommand struct in `cli.go` and calls its `Run()` method. Hidden internal commands (the chrome-bar pane, `reconcile`, `dispatch-complete`, popup helpers) use Kong's `hidden:""` tag. See [commands.md](commands.md) for the user-facing commands.
+`internal/cli/main.go` (called from the root `main.go` stub) runs a small tiered bootstrap (`paths` → `logging` → `config`/`state`/`windowstate` → `tmux.SetSessionName`), with fast paths that run **before** Kong: Claude Code hook subcommands (`hooks.Dispatch`, which need only minimal init), the statusline ingest (`agentctl statusline`), and legacy version flags. With no arguments, agentctl starts or attaches to the tmux session. Otherwise `kong.Parse(&cli)` matches a subcommand struct in `internal/cli/cli.go` and calls its `Run()` method. Hidden internal commands (the chrome-bar pane, `reconcile`, `dispatch-complete`, popup helpers) use Kong's `hidden:""` tag. See [commands.md](commands.md) for the user-facing commands.
 
 ## Key data flow
 
