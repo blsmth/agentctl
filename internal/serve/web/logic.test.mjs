@@ -31,6 +31,8 @@ import {
   isTrustBlocked, isTrustDialog, trustDialogOf, trustExitConfirm, trustFolder, TRUST_EXPLAIN, TRUST_TITLE,
   CLOSED_PATH, CLOSED_GLYPH, canResume, buildResumeRequest, closedHeader, closedTitle, closedMeta, closedNote, closedPr, closedResumeConfirm, resumeTarget, closedRowHref,
   RECENT_PROJECTS_PATH, OPEN_RECENT_MAX, canOpenProject, buildOpenProjectRequest, openPathProblem, filterRecentProjects, openProjectToast,
+  BULK_DELETE_MAX, MANAGE_OTHER, bulkDeleteConfirm, bulkDeleteToast, chunkIds, filterArtifactsManage, formatSize, manageDefaults, manageFiltered, manageGroups, manageHash,
+  manageProjects, mergeBulkResults, parseManageQuery, pruneSelection, renameBody, runPool, selectionState, serializeManageQuery, sortArtifactsManage, toggleAll,
 } from "./logic.js";
 
 // Slash commands (phone "Run command").
@@ -1585,4 +1587,110 @@ console.log("ok: artifact pdf");
   assert.deepEqual(flat[0].agents.map((a) => a.name), ["b-glob", "a-glob"], "other projects' agents are not listed");
   assert.deepEqual(agentGroups([], "/p/ac"), []);
   assert.deepEqual(agentGroups(null, "/p/ac"), []);
+}
+
+// ---- artifact manage view ----
+{
+  const NOW = Date.parse("2026-06-30T12:00:00Z");
+  const day = (n) => new Date(NOW - n * 86400000).toISOString();
+  const A = (id, o) => ({ id, title: id, kind: "html", project: "shop", project_dir: "/p/shop", updated: day(0), size: 100, ...o });
+  const list = [
+    A("a", { title: "Checkout mockup", description: "Big BUTTON", agent: "designer", pinned: true, updated: day(10), size: 5000 }),
+    A("b", { title: "Cart numbers", kind: "markdown", agent: "go-engineer", updated: day(2), size: 300 }),
+    A("c", { title: "Post draft", kind: "text", project: "blog", project_dir: "/p/blog", agent: "writer", updated: day(40), size: 20 }),
+    A("d", { title: "Loose", kind: "image", project: "", project_dir: "", updated: day(1), size: 9000 }),
+  ];
+  const ids = (l) => l.map((a) => a.id);
+  const S = (o) => ({ ...manageDefaults(), ...o });
+
+  // hash query: parse, serialize, round trip, garbage
+  assert.deepEqual(parseManageQuery(""), manageDefaults());
+  const st = S({ q: "a&b c", project: "/p/shop", kinds: ["markdown", "html"], age: 7, pinned: "pinned", sort: "size" });
+  assert.equal(serializeManageQuery(st), "q=a%26b+c&project=%2Fp%2Fshop&kind=html%2Cmarkdown&age=7&pinned=pinned&sort=size");
+  assert.deepEqual(parseManageQuery(serializeManageQuery(st)), S({ ...st, kinds: ["html", "markdown"] }));
+  assert.equal(serializeManageQuery(manageDefaults()), "");
+  assert.deepEqual(parseManageQuery("kind=bogus,text&age=3&pinned=x&sort=nope"), S({ kinds: ["text"] }), "unknown values fall back");
+  assert.equal(manageHash(), "#/artifacts/manage");
+  assert.equal(manageHash(S({ q: "x" })), "#/artifacts/manage?q=x");
+  assert.deepEqual(parseRoute("#/artifacts/manage?q=x&sort=title"), { name: "artifacts", view: "manage", state: S({ q: "x", sort: "title" }) });
+  assert.equal(parseRoute("#/artifacts/manage/extra").view, "viewer", "only the bare path is the manage view");
+  assert.equal(manageFiltered(manageDefaults()), false);
+  assert.equal(manageFiltered(S({ sort: "title" })), false, "sort is not a filter");
+  assert.equal(manageFiltered(S({ age: 1 })), true);
+
+  // filters
+  assert.deepEqual(ids(filterArtifactsManage(list, S({}), NOW)), ["a", "b", "c", "d"]);
+  assert.deepEqual(ids(filterArtifactsManage(list, S({ q: "button" }), NOW)), ["a"], "description, case-insensitive");
+  assert.deepEqual(ids(filterArtifactsManage(list, S({ q: "WRITER" }), NOW)), ["c"], "agent");
+  assert.deepEqual(ids(filterArtifactsManage(list, S({ q: "blog" }), NOW)), ["c"], "project");
+  assert.deepEqual(ids(filterArtifactsManage(list, S({ project: "/p/shop" }), NOW)), ["a", "b"]);
+  assert.deepEqual(ids(filterArtifactsManage(list, S({ project: MANAGE_OTHER }), NOW)), ["d"]);
+  assert.deepEqual(ids(filterArtifactsManage(list, S({ kinds: ["text", "image"] }), NOW)), ["c", "d"]);
+  assert.deepEqual(ids(filterArtifactsManage(list, S({ age: 7 }), NOW)), ["a", "c"], "older than 7 days");
+  assert.deepEqual(ids(filterArtifactsManage(list, S({ pinned: "pinned" }), NOW)), ["a"]);
+  assert.deepEqual(ids(filterArtifactsManage(list, S({ pinned: "unpinned" }), NOW)), ["b", "c", "d"]);
+  assert.deepEqual(ids(filterArtifactsManage(list, S({ q: "cart", kinds: ["html"] }), NOW)), [], "filters combine");
+  assert.deepEqual(manageProjects(list).map((p) => p.value), ["/p/blog", "/p/shop", MANAGE_OTHER]);
+
+  // sort and group
+  assert.deepEqual(ids(sortArtifactsManage(list, "updated")), ["d", "b", "a", "c"]);
+  assert.deepEqual(ids(sortArtifactsManage(list, "title")), ["b", "a", "d", "c"]);
+  assert.deepEqual(ids(sortArtifactsManage(list, "size")), ["d", "a", "b", "c"]);
+  assert.deepEqual(ids(list), ["a", "b", "c", "d"], "sorting copies");
+  const g = manageGroups(list, S({ sort: "size" }), [{ key: "/p/shop" }, { key: "/p/blog" }]);
+  assert.deepEqual(g.map((x) => [x.name, ids(x.items), x.size]), [["shop", ["a", "b"], 5300], ["blog", ["c"], 20], ["Other", ["d"], 9000]]);
+  assert.deepEqual(manageGroups(list, S({ sort: "project" }), [{ key: "/p/shop" }]).map((x) => x.name), ["blog", "shop", "Other"], "sort=project orders groups by name");
+
+  // size formatting
+  assert.deepEqual([0, 340, 1023, 1024, 1536, 12 * 1024, 1.2 * 1024 * 1024, 5 * 1024 ** 3].map(formatSize), ["0 B", "340 B", "1023 B", "1 KB", "1.5 KB", "12 KB", "1.2 MB", "5 GB"]);
+  assert.equal(formatSize(undefined), "");
+  assert.equal(formatSize(-1), "");
+
+  // selection
+  const some = new Set(["a", "zzz"]);
+  assert.deepEqual([...pruneSelection(some, list)], ["a"], "hidden ids are dropped");
+  assert.equal(selectionState(list, new Set()), "none");
+  assert.equal(selectionState(list, new Set(["a"])), "some");
+  assert.equal(selectionState(list, new Set(ids(list))), "all");
+  assert.equal(selectionState([], new Set(["a"])), "none");
+  assert.deepEqual(ids(list.filter((a) => toggleAll(list.slice(0, 2), new Set(["c"])).has(a.id))), ["a", "b", "c"], "adds the group, keeps others");
+  assert.deepEqual([...toggleAll(list.slice(0, 2), new Set(["a", "b", "c"]))], ["c"], "all selected: deselect the group only");
+  assert.deepEqual([...toggleAll([], new Set(["a"]))], ["a"]);
+
+  // confirm text
+  const six = Array.from({ length: 6 }, (_, i) => A(`t${i}`, { title: `T${i}`, pinned: i < 2 }));
+  const c = bulkDeleteConfirm(six);
+  assert.equal(c.title, "Delete 6 artifacts?");
+  assert.equal(c.lines[0], "2 are pinned.");
+  assert.equal(c.lines[1], "• T0\n• T1\n• T2\n• T3\n• T4\n… and 1 more");
+  assert.equal(bulkDeleteConfirm([A("x", { title: "X", pinned: true })]).title, "Delete 1 artifact?");
+  assert.equal(bulkDeleteConfirm([A("x", { title: "X", pinned: true })]).lines[0], "1 is pinned.");
+  assert.ok(!bulkDeleteConfirm([A("x", { title: "X" })]).lines.some((l) => /pinned/.test(l)));
+
+  // results
+  assert.deepEqual(chunkIds(Array.from({ length: BULK_DELETE_MAX + 1 }, (_, i) => String(i))).map((x) => x.length), [BULK_DELETE_MAX, 1]);
+  assert.deepEqual(chunkIds([]), []);
+  const merged = mergeBulkResults([{ deleted: ["a"], missing: ["m"], failed: [] }, { failed: [{ id: "f", error: "boom" }] }]);
+  assert.deepEqual(merged, { deleted: ["a"], missing: ["m"], failed: [{ id: "f", error: "boom" }] });
+  assert.deepEqual(bulkDeleteToast({ deleted: ["a", "b"], missing: ["m"], failed: [] }), ["Deleted 3", "info"]);
+  assert.deepEqual(bulkDeleteToast(merged), ["Deleted 2, 1 failed", "error"]);
+
+  // rename body
+  assert.deepEqual(renameBody({ title: "T", description: "D" }, " T ", "D"), {}, "unchanged after trim");
+  assert.deepEqual(renameBody({ title: "T" }, "New", ""), { title: "New" }, "no description stays no description");
+  assert.deepEqual(renameBody({ title: "T", description: "D" }, "T", ""), { description: "" }, "clearing the description is a change");
+
+  // pool: concurrency bound and failures
+  let live = 0;
+  let peak = 0;
+  const failures = await runPool([1, 2, 3, 4, 5, 6, 7, 8, 9], 4, async (n) => {
+    live++;
+    peak = Math.max(peak, live);
+    await new Promise((r) => setTimeout(r, 2));
+    live--;
+    if (n === 5) throw new Error("five");
+  });
+  assert.equal(peak, 4);
+  assert.deepEqual(failures.map((f) => f.item), [5]);
+  assert.deepEqual(await runPool([], 4, async () => {}), []);
 }

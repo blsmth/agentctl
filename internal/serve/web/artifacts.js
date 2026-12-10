@@ -6,6 +6,7 @@
 // a legacy 10-character id.
 import { ApiError, api, get, send } from "./api.js";
 import { attachDrag } from "./drag.js";
+import { mountManage, renameSheet } from "./artifactmanage.js";
 import { openPdfViewer } from "./pdfviewer.js";
 import { attachSwipe } from "./swipe.js";
 import {
@@ -40,6 +41,7 @@ import {
   artifactsForWindow,
   artifactsHash,
   groupArtifacts,
+  manageHash,
   formatAgo,
   windowHash,
 } from "./logic.js";
@@ -53,8 +55,17 @@ const enc = encodeURIComponent;
 
 export function mountArtifacts(root, ctx, route) {
   if (route.view === "viewer") return mountViewer(root, ctx, route);
+  if (route.view === "manage") {
+    if (canManage(ctx)) return mountManage(root, ctx, route);
+    // An older server, or a read-only device: back to the list.
+    location.replace("#/artifacts");
+    return () => {};
+  }
   return mountList(root, ctx, route.filter);
 }
+
+/** canManage is true when the server offers bulk delete and this device may write. */
+const canManage = (ctx) => ctx.hasFeature("write") && ctx.hasFeature("artifact-bulk-delete");
 
 const errText = (e) => (e instanceof Error ? e.message : String(e));
 
@@ -137,7 +148,12 @@ function mountList(root, ctx, filter) {
   const list = h("div", { class: "artifact-list", "aria-live": "polite" });
   const filterBar = h("div", { class: "artifact-filter", hidden: !filter });
   root.append(
-    h("header", { class: "bar" }, h("h1", {}, "Artifacts")),
+    h(
+      "header",
+      { class: "bar" },
+      h("h1", {}, "Artifacts"),
+      canManage(ctx) ? h("a", { class: "btn small manage-link", href: manageHash() }, "Manage") : null,
+    ),
     filterBar,
     status,
     list,
@@ -742,6 +758,9 @@ function mountViewer(root, ctx, route) {
           : null,
         write
           ? h("button", { class: "btn", type: "button", onclick: () => { close(); togglePin(); } }, detail.pinned ? "Unpin" : "Pin")
+          : null,
+        write && ctx.hasFeature("artifact-edit")
+          ? h("button", { class: "btn", type: "button", onclick: () => { close(); renameSheet(detail, load); } }, "Rename")
           : null,
         write ? h("button", { class: "btn danger", type: "button", onclick: () => { close(); remove(); } }, "Delete") : null,
         h("button", { class: "btn", type: "button", onclick: close }, "Close"),

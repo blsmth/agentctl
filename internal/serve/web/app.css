@@ -573,3 +573,55 @@ nav a { flex: 1 1 0; min-width: 0; padding: 0 .2rem; text-align: center; font-si
 .group { scroll-margin-top: 4.5rem; }
 @media (prefers-reduced-motion: no-preference) { .group.just-opened { animation: just-opened 2s ease-out; } }
 @keyframes just-opened { from { background: color-mix(in srgb, var(--accent) 22%, transparent); } to { background: transparent; } }
+
+/* Artifacts Manage view (artifactmanage.js): cards below 900px, a dense table from 900px. */
+.manage-link { margin-left: auto; text-decoration: none; }
+body.manage-open #toasts { bottom: calc(72px + env(safe-area-inset-bottom)); }
+body.manage-open { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
+.manage-toolbar { display: flex; flex-direction: column; gap: .5rem; padding: 0 1rem .5rem; max-width: 1200px; margin: 0 auto; }
+.manage-input { font: inherit; font-size: 16px; color: var(--fg); background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+  padding: .6rem; min-height: 44px; width: 100%; box-sizing: border-box; }
+.manage-filters { display: flex; flex-wrap: wrap; gap: .5rem; }
+.manage-filters select { flex: 1 1 9rem; width: auto; min-width: 0; }
+.manage-chips { display: flex; flex-wrap: wrap; gap: .4rem; }
+.manage-chip { min-height: 36px; padding: 0 .8rem; background: var(--card); cursor: pointer; font: inherit; font-size: .85rem; color: var(--muted); }
+.manage-chip[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 16%, var(--card)); border-color: var(--accent); color: var(--fg); }
+.manage-meta { display: flex; align-items: center; gap: .75rem; min-height: 36px; }
+.manage-all { display: flex; align-items: center; gap: .4rem; font-size: .9rem; }
+.manage-all input, .manage-check, .manage-group-check { width: 20px; height: 20px; flex: none; }
+.manage-count { margin-left: auto; }
+.manage-list { max-width: 1200px; margin: 0 auto; }
+.manage-group-head { display: flex; align-items: center; gap: .6rem; padding: .5rem 1rem; background: color-mix(in srgb, var(--muted) 10%, var(--bg)); position: sticky; top: 3.4rem; z-index: 2; }
+.manage-group-name { flex: 0 1 auto; min-width: 0; border: 0; background: none; color: var(--fg); font: inherit; font-weight: 600; cursor: pointer; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 36px; }
+.manage-group-name::before { content: "▾ "; color: var(--muted); }
+.manage-group-name[aria-expanded="false"]::before { content: "▸ "; }
+.manage-group-size { margin-left: auto; font-size: .85rem; }
+.manage-row { display: grid; grid-template-columns: 28px 40px minmax(0, 1fr) auto auto; align-items: center; gap: .4rem .6rem; padding: .55rem 1rem;
+  background: var(--card); border-bottom: 1px solid var(--line); }
+.manage-row.selected { background: color-mix(in srgb, var(--accent) 12%, var(--card)); }
+.manage-row .manage-main { display: flex; flex-direction: column; min-width: 0; }
+.manage-line { display: flex; align-items: center; gap: .4rem; min-width: 0; }
+.manage-title { color: var(--fg); text-decoration: none; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.manage-desc, .manage-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .85rem; color: var(--muted); }
+.manage-agent, .manage-revs, .manage-size, .manage-updated { display: none; }
+.manage-pin { opacity: .35; } .manage-pin.on { opacity: 1; }
+.manage-menu, .manage-pin { min-width: 44px; }
+.manage-fail { margin: 0; overflow-wrap: anywhere; }
+.manage-actions { position: fixed; left: 0; right: 0; bottom: 0; z-index: 7; display: flex; align-items: center; gap: .4rem;
+  padding: .6rem 1rem calc(.6rem + env(safe-area-inset-bottom)); background: var(--card); border-top: 1px solid var(--line); }
+.manage-actions[hidden] { display: none; }
+.manage-actions .btn.small { padding: 0 .65rem; }
+.manage-selected { font-weight: 600; margin-right: auto; white-space: nowrap; }
+@media (min-width: 900px) {
+  .manage-row { grid-template-columns: 28px 32px minmax(0, 1fr) 9rem 3rem 5rem 7rem 44px 44px; padding: .3rem 1rem; }
+  .manage-row .artifact-tile { width: 28px; height: 28px; font-size: .9rem; border-radius: 8px; }
+  .manage-agent, .manage-revs, .manage-size, .manage-updated { display: block; font-size: .85rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .manage-size, .manage-revs { text-align: right; }
+  .manage-sub { display: none; }
+  .manage-toolbar { flex-direction: row; flex-wrap: wrap; align-items: center; }
+  .manage-toolbar .manage-search { flex: 1 1 18rem; width: auto; }
+  .manage-filters { flex: 2 1 30rem; flex-wrap: nowrap; }
+  .manage-meta { flex: 1 1 100%; }
+  .manage-actions { justify-content: center; }
+  .manage-selected { margin-right: 1rem; }
+}

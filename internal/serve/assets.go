@@ -70,6 +70,7 @@ var staticAssets = []staticAsset{
 	{"/terminal.js", "terminal.js", ctJS, cacheRevalidate, false},
 	{"/dispatch.js", "dispatch.js", ctJS, cacheRevalidate, false},
 	{"/artifacts.js", "artifacts.js", ctJS, cacheRevalidate, false},
+	{"/artifactmanage.js", "artifactmanage.js", ctJS, cacheRevalidate, false},
 	{"/pdfviewer.js", "pdfviewer.js", ctJS, cacheRevalidate, false},
 	{"/schedules.js", "schedules.js", ctJS, cacheRevalidate, false},
 	{"/settings.js", "settings.js", ctJS, cacheRevalidate, false},
