@@ -1,0 +1,35 @@
+{
+ "kind": "report",
+ "title": "T",
+ "blocks": [
+  {
+   "type": "summary",
+   "items": [
+    {
+     "text": "x"
+    },
+    {
+     "text": "x"
+    },
+    {
+     "text": "x"
+    },
+    {
+     "text": "x"
+    },
+    {
+     "text": "x"
+    }
+   ]
+  },
+  {
+   "type": "sources",
+   "items": [
+    {
+     "label": "a",
+     "url": "https://example.com"
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,26 @@
+{
+ "kind": "dashboard",
+ "title": "T",
+ "date": "2026-12-01",
+ "blocks": [
+  {
+   "type": "kpis",
+   "items": [
+    {
+     "label": "a",
+     "value": 1,
+     "delta": 1
+    }
+   ]
+  },
+  {
+   "type": "sources",
+   "items": [
+    {
+     "label": "a",
+     "url": "https://example.com"
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,20 @@
+{
+ "kind": "report",
+ "title": "T",
+ "blocks": [
+  {
+   "type": "text",
+   "text": "x"
+  },
+  {
+   "type": "sources",
+   "items": [
+    {
+     "label": "a",
+     "url": "https://example.com"
+    }
+   ]
+  }
+ ],
+ "summary": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word"
+}

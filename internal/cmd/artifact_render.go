@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -55,7 +56,36 @@ func (e artifactEnv) render(w io.Writer, o ArtifactRenderOptions) error {
 	if errs := artifactkit.Validate(data); errs != nil {
 		return errs
 	}
-	data, err = resolveSpecImages(data, o.Path)
+	warnings := artifactkit.LintWithBrand(data, o.Brand)
+	for _, wn := range warnings {
+		fmt.Fprintf(e.errw, "warning: %s\n", wn)
+	}
+	if !o.JSON {
+		return e.renderPage(w, o, data)
+	}
+	var buf bytes.Buffer
+	if err := e.renderPage(&buf, o, data); err != nil {
+		return err
+	}
+	return writeWithWarnings(w, buf.Bytes(), warnings)
+}
+
+// writeWithWarnings adds a "warnings" array to the JSON object in out.
+func writeWithWarnings(w io.Writer, out []byte, warnings []artifactkit.Warning) error {
+	var obj map[string]any
+	if err := json.Unmarshal(out, &obj); err != nil {
+		return fmt.Errorf("adding warnings to JSON output: %w", err)
+	}
+	if warnings == nil {
+		warnings = []artifactkit.Warning{}
+	}
+	obj["warnings"] = warnings
+	return writeJSON(w, obj)
+}
+
+// renderPage resolves images, builds the page and publishes or writes it.
+func (e artifactEnv) renderPage(w io.Writer, o ArtifactRenderOptions, data []byte) error {
+	data, err := resolveSpecImages(data, o.Path)
 	if err != nil {
 		return err
 	}

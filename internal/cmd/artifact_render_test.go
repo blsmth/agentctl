@@ -391,3 +391,72 @@ func TestArtifactRenderKeyUpsert(t *testing.T) {
 		t.Errorf("artifacts = %d, want 1", len(list))
 	}
 }
+
+const warnSpec = `{"kind":"comparison","title":"T","summary":"` + longSummary + `","blocks":[{"type":"text","title":"1. Intro","text":"x"}]}`
+const longSummary = "w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w"
+
+func TestArtifactRenderWarnsButStillPublishes(t *testing.T) {
+	h := newArtifactHarness(t)
+	spec := writeTmp(t, "spec.json", warnSpec)
+	var out bytes.Buffer
+	if err := h.env.render(&out, ArtifactRenderOptions{Path: spec, JSON: true}); err != nil {
+		t.Fatal(err)
+	}
+	errs := h.errBuf.String()
+	for _, want := range []string{"warning: summary: summary is 31 words", "warning: blocks[0].title: do not number titles"} {
+		if !strings.Contains(errs, want) {
+			t.Errorf("stderr %q lacks %q", errs, want)
+		}
+	}
+	var v struct {
+		ID       string
+		Warnings []artifactkit.Warning
+	}
+	if err := json.Unmarshal(out.Bytes(), &struct {
+		ID       *string `json:"id"`
+		Warnings *[]artifactkit.Warning
+	}{&v.ID, &v.Warnings}); err != nil {
+		t.Fatal(err)
+	}
+	if v.ID == "" || len(v.Warnings) != 2 || v.Warnings[0].Path != "summary" {
+		t.Errorf("json = %s", out.String())
+	}
+	if _, err := h.env.store().Get(v.ID); err != nil {
+		t.Errorf("artifact not published: %v", err)
+	}
+}
+
+func TestArtifactRenderWarningsWithOutAndPlainOutput(t *testing.T) {
+	h := newArtifactHarness(t)
+	o := ArtifactRenderOptions{Path: writeTmp(t, "spec.json", warnSpec), Out: filepath.Join(t.TempDir(), "o.html")}
+	var out bytes.Buffer
+	if err := h.env.render(&out, o); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(h.errBuf.String(), "warning: summary:") || strings.Contains(out.String(), "warning") {
+		t.Errorf("stderr=%q stdout=%q", h.errBuf.String(), out.String())
+	}
+	if _, err := os.Stat(o.Out); err != nil {
+		t.Error(err)
+	}
+	o.JSON = true
+	out.Reset()
+	if err := h.env.render(&out, o); err != nil {
+		t.Fatal(err)
+	}
+	var obj map[string]any
+	if err := json.Unmarshal(out.Bytes(), &obj); err != nil || len(obj["warnings"].([]any)) != 2 || obj["published"] != false {
+		t.Errorf("json = %s (%v)", out.String(), err)
+	}
+}
+
+func TestArtifactRenderCleanJSONHasEmptyWarnings(t *testing.T) {
+	h := newArtifactHarness(t)
+	var out bytes.Buffer
+	if err := h.env.render(&out, ArtifactRenderOptions{Path: writeTmp(t, "spec.json", goodSpec), JSON: true}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), `"warnings": []`) || strings.Contains(h.errBuf.String(), "warning:") {
+		t.Errorf("stdout=%s stderr=%q", out.String(), h.errBuf.String())
+	}
+}

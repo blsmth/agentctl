@@ -1,0 +1,32 @@
+{
+ "kind": "report",
+ "title": "T",
+ "blocks": [
+  {
+   "type": "text",
+   "text": "x"
+  },
+  {
+   "type": "text",
+   "text": "x"
+  },
+  {
+   "type": "list",
+   "title": "Needs you",
+   "items": [
+    {
+     "text": "x"
+    }
+   ]
+  },
+  {
+   "type": "sources",
+   "items": [
+    {
+     "label": "a",
+     "url": "https://example.com"
+    }
+   ]
+  }
+ ]
+}

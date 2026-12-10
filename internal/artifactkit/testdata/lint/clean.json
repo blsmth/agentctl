@@ -1,0 +1,40 @@
+{
+ "kind": "report",
+ "title": "T",
+ "blocks": [
+  {
+   "type": "summary",
+   "items": [
+    {
+     "text": "short"
+    }
+   ]
+  },
+  {
+   "type": "list",
+   "title": "Needs you",
+   "items": [
+    {
+     "text": "x"
+    }
+   ]
+  },
+  {
+   "type": "text",
+   "text": "x"
+  },
+  {
+   "type": "sources",
+   "items": [
+    {
+     "label": "a",
+     "url": "https://example.com"
+    }
+   ]
+  }
+ ],
+ "summary": "One short sentence.",
+ "scope": "small scope",
+ "client": "Acme",
+ "brand": "b"
+}
