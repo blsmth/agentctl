@@ -1,6 +1,6 @@
 /* agentctl artifact kit: the only place design tokens and components live. */
 :root{
-  --bg:#fff;--fg:#1a1d21;--muted:#5f6b7a;--card:#f5f7fa;--line:#dde2e8;
+  --bg:#fff;--fg:#1a1d21;--ink2:#3c434d;--muted:#5f6b7a;--card:#f5f7fa;--line:#dde2e8;
   --accent:#2563eb;--good:#15803d;--warn:#b45309;--bad:#b91c1c;--info:#2563eb;
   --c1:#2563eb;--c2:#0f766e;--c3:#7c3aed;--c4:#c2410c;--c5:#be185d;--c6:#64748b;
   --r:12px;--gap:12px;--tap:40px;--max:960px;
@@ -9,13 +9,13 @@
   color-scheme:light dark;
 }
 @media(prefers-color-scheme:dark){:root{
-  --bg:#0f1216;--fg:#e8ebef;--muted:#9aa5b4;--card:#181d24;--line:#2a313a;
+  --bg:#0f1216;--fg:#e8ebef;--ink2:#c3cad3;--muted:#9aa5b4;--card:#181d24;--line:#2a313a;
   --accent:#6ea8ff;--good:#4ade80;--warn:#fbbf24;--bad:#f87171;--info:#6ea8ff;
   --c1:#6ea8ff;--c2:#2dd4bf;--c3:#a78bfa;--c4:#fb923c;--c5:#f472b6;--c6:#94a3b8;
 }}
 /* kit.js sets data-print on beforeprint, before the print media type applies, so charts repaint light */
 :root[data-print]:not([data-light]):not([data-dark]){
-  --bg:#fff;--fg:#1a1d21;--muted:#5f6b7a;--card:#f5f7fa;--line:#dde2e8;
+  --bg:#fff;--fg:#1a1d21;--ink2:#3c434d;--muted:#5f6b7a;--card:#f5f7fa;--line:#dde2e8;
   --accent:#2563eb;--good:#15803d;--warn:#b45309;--bad:#b91c1c;--info:#2563eb;
   --c1:#2563eb;--c2:#0f766e;--c3:#7c3aed;--c4:#c2410c;--c5:#be185d;--c6:#64748b;
   color-scheme:light;
@@ -38,6 +38,27 @@ a{color:var(--accent)}
 .page-head .lede{font-size:1.1rem;margin:.3em 0}
 .page-head .prepared{font-weight:600;margin:.3em 0}
 .page-head .meta{color:var(--muted);font-size:.875rem;margin:.3em 0 0}
+.page-head .rev{color:var(--muted);font-size:.8125rem;line-height:1.45;margin:.25em 0 0}
+.page-head .rev-n{color:var(--ink2);font-weight:600}
+.page-head .eyebrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;color:var(--muted);font-size:.75rem;line-height:1.4}
+.status{display:inline-flex;align-items:center;gap:6px;padding:2px 9px;border-radius:99px;font-weight:600;background:var(--card);color:var(--muted);border:1px solid var(--line)}
+.status .dot{flex:none;width:6px;height:6px;border-radius:50%;background:currentColor}
+.status.info{color:var(--info)}.status.good{color:var(--good)}.status.warn{color:var(--warn)}.status.bad{color:var(--bad)}
+@supports(background:color-mix(in srgb,red 10%,white)){
+  .status.info{background:color-mix(in srgb,var(--info) 8%,var(--bg));border-color:color-mix(in srgb,var(--info) 30%,var(--line))}
+  .status.good{background:color-mix(in srgb,var(--good) 8%,var(--bg));border-color:color-mix(in srgb,var(--good) 30%,var(--line))}
+  .status.warn{background:color-mix(in srgb,var(--warn) 8%,var(--bg));border-color:color-mix(in srgb,var(--warn) 30%,var(--line))}
+  .status.bad{background:color-mix(in srgb,var(--bad) 8%,var(--bg));border-color:color-mix(in srgb,var(--bad) 30%,var(--line))}
+}
+.stale{margin:0 0 12px;padding:8px 12px;border-radius:var(--r);font-size:.8125rem;line-height:1.45;background:var(--card);border:1px solid var(--line)}
+@supports(background:color-mix(in srgb,red 10%,white)){
+  .stale{background:color-mix(in srgb,var(--warn) 8%,var(--bg));border-color:color-mix(in srgb,var(--warn) 30%,var(--line))}
+}
+/* a time is two spans: local on screen, UTC in print (and ?print=1, which renders only the UTC one) */
+.t-utc{display:none}
+.t-utc.show{display:inline}
+/* a branded page is client-facing: no revision line, age or stale banner */
+:root[data-light] .rev,:root[data-light] .age,:root[data-light] .stale,:root[data-dark] .rev,:root[data-dark] .age,:root[data-dark] .stale{display:none}
 
 /* section */
 .block{margin:0 0 28px;min-width:0}
@@ -385,12 +406,15 @@ main.dashboard{max-width:1160px;padding:12px}
 @page{size:letter;margin:.5in}
 @media print{
   :root{
-    --bg:#fff;--fg:#1a1d21;--muted:#5f6b7a;--card:#f5f7fa;--line:#dde2e8;
+    --bg:#fff;--fg:#1a1d21;--ink2:#3c434d;--muted:#5f6b7a;--card:#f5f7fa;--line:#dde2e8;
     --accent:#2563eb;--good:#15803d;--warn:#b45309;--bad:#b91c1c;--info:#2563eb;
     --c1:#2563eb;--c2:#0f766e;--c3:#7c3aed;--c4:#c2410c;--c5:#be185d;--c6:#64748b;
     color-scheme:light;
   }
   *{box-shadow:none!important;text-shadow:none!important}
+  .t-local{display:none}
+  .t-utc{display:inline}
+  .age,.stale{display:none}
   html,body{background:#fff}
   body{font-size:11pt;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   main{max-width:none;padding:0}

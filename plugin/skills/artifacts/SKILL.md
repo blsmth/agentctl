@@ -56,14 +56,14 @@ Generated from the schema (`agentctl artifact blocks` prints the same text); eve
 ```text
 Spec = JSON object. Closed: unknown fields and block types are errors. `*` required, `a|b` enum, `[...]` array of objects, `T[]` array of T, `~` supports **bold** `code` [label](url).
 Types: str (default), num, bool, sn = str or number, cur = ISO code (USD), date = YYYY-MM-DD or RFC 3339 datetime, url = http(s), img = local path/https/data URI, nums = numbers or null, rows = objects of scalar cells keyed by column key. `?` after a type: null = unknown allowed.
-top: kind*:report|dashboard|comparison|diagram, title*, blocks*[], summary, date:date, author, scope, brand, client
+top: kind*:report|dashboard|comparison|diagram, title*, blocks*[], summary, date:date, author, scope, brand, client, label:str<=40, status{text*:str<=40, tone:good|warn|bad|info|neutral}, stale_after:36h|7d, compare:previous
 every block: type* (one of the names below), span:full|half, collapsed:bool, tab
 summary: items*[text*:~, tone:info|good|warn|bad, title], title, count:bool
 list: items*[text*:~, note:~, tone:info|good|warn|bad], title, empty, count:bool
-kpis: items*[label*, value*:sn?, format:number|percent|currency|duration|text, currency:cur, delta:sn, trend:good|bad|neutral, tone:info|good|warn|bad, note, spark:nums, breakdown[label*, value*:sn?]], title
+kpis: items*[label*, value*:sn?, format:number|percent|currency|duration|text, currency:cur, delta:sn, trend:good|bad|neutral, better:lower|higher, tone:info|good|warn|bad, note, spark:nums, breakdown[label*, value*:sn?]], title
 progress: items*[label*, value*:num, max:num, format:number|currency|duration, currency:cur, tone:info|good|warn|bad, note], title
 chart: chart*:line|area|bar|stacked_bar|doughnut|scatter, series*[name*, values*:nums, x:nums], title, labels:str[], unit, x_label, y_label, note, excluded:str[], horizontal:bool, x_axis:date
-table: columns*[key*, label*, type:number|percent|currency|duration|date|datetime|text|status|boolean|badges|tags|link, currency:cur, hidden:bool, relative:bool, empty, tone_after:num], rows*:rows, title, totals:str[], totals_label, sortable:bool, sort_by, sort_dir:asc|desc, note, filters:str[], search:bool, toggles[label*, column*, default:bool, mode:only|include], row_tone, count:bool
+table: columns*[key*, label*, type:number|percent|currency|duration|date|datetime|text|status|boolean|badges|tags|link, currency:cur, hidden:bool, relative:bool, empty, tone_after:num], rows*:rows, title, totals:str[], totals_label, sortable:bool, sort_by, sort_dir:asc|desc, note, filters:str[], search:bool, toggles[label*, column*, default:bool, mode:only|include], row_tone, row_key, count:bool
 text: text*:~, title
 mermaid: source*, title, caption
 comparison: options*[name*, description, pros:str[], cons:str[], effort, recommended:bool], title, recommendation:~

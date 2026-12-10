@@ -9,19 +9,24 @@ import "slices"
 type ftype int
 
 const (
-	tStr     ftype = iota // string; non-empty when required
-	tStrNum               // string or number
-	tNum                  // number
-	tBool                 // boolean
-	tEnum                 // one of enum
-	tCur                  // 3-letter ISO currency code
-	tURL                  // http(s) URL
-	tStrs                 // array of strings
-	tNums                 // array of numbers or null
-	tRows                 // array of objects of scalar cells
-	tArr                  // array of objects described by of
-	tISODate              // YYYY-MM-DD or an RFC 3339 datetime
-	tImgSrc               // image source: local path, https:// URL or data:image URI
+	tStr      ftype = iota // string; non-empty when required
+	tStrNum                // string or number
+	tNum                   // number
+	tBool                  // boolean
+	tEnum                  // one of enum
+	tCur                   // 3-letter ISO currency code
+	tURL                   // http(s) URL
+	tStrs                  // array of strings
+	tNums                  // array of numbers or null
+	tRows                  // array of objects of scalar cells
+	tArr                   // array of objects described by of
+	tISODate               // YYYY-MM-DD or an RFC 3339 datetime
+	tImgSrc                // image source: local path, https:// URL or data:image URI
+	tObj                   // object described by of
+	tMap                   // object whose every value is an object described by of
+	tPosInt                // positive integer
+	tDateTime              // RFC 3339 datetime (a date alone is not enough)
+	tStale                 // staleness window: a positive integer and h or d (36h, 7d)
 )
 
 type field struct {
@@ -38,6 +43,10 @@ type field struct {
 	// reqWith names the sibling that makes this field required (checked in
 	// postBlock, not by checkField); the reference shows it.
 	reqWith string
+	// max is the longest string allowed, in characters (0 = no limit).
+	max int
+	// hide leaves the field out of the generated reference: render writes it, authors never do.
+	hide bool
 }
 
 var (
@@ -62,7 +71,25 @@ var topSchema = []field{
 	{name: "scope", t: tStr},
 	{name: "brand", t: tStr},
 	{name: "client", t: tStr},
+	{name: "label", t: tStr, max: 40},
+	{name: "status", t: tObj, of: []field{
+		{name: "text", t: tStr, req: true, max: 40}, {name: "tone", t: tEnum, enum: badgeTones}}},
+	{name: "stale_after", t: tStale},
+	{name: "compare", t: tEnum, enum: []string{"previous"}},
+	{name: "_meta", t: tObj, hide: true, of: metaSchema},
 	{name: "blocks", t: tArr, req: true},
+}
+
+// metaSchema is the reserved _meta object. Only `render` writes it; the
+// validator accepts it so a re-rendered page still validates in the browser.
+var metaSchema = []field{
+	{name: "rev", t: tPosInt},
+	{name: "note", t: tStr},
+	{name: "published", t: tDateTime},
+	{name: "compare", t: tObj, of: []field{{name: "rev", t: tPosInt}, {name: "date", t: tISODate}}},
+	{name: "sparks", t: tStrs},
+	{name: "tables", t: tMap, of: []field{
+		{name: "new", t: tStrs}, {name: "changed", t: tStrs}, {name: "gone", t: tNum}}},
 }
 
 // blockOrder is the closed set of block types, in SPEC.md order.
@@ -89,6 +116,7 @@ var blockSchemas = map[string][]field{
 			{name: "currency", t: tCur},
 			{name: "delta", t: tStrNum},
 			{name: "trend", t: tEnum, enum: []string{"good", "bad", "neutral"}},
+			{name: "better", t: tEnum, enum: []string{"lower", "higher"}},
 			{name: "tone", t: tEnum, enum: tones},
 			{name: "note", t: tStr},
 			{name: "spark", t: tNums},
@@ -118,7 +146,7 @@ var blockSchemas = map[string][]field{
 		{name: "columns", t: tArr, req: true, of: []field{
 			{name: "key", t: tStr, req: true}, {name: "label", t: tStr, req: true},
 			{name: "type", t: tEnum, enum: colTypes}, {name: "currency", t: tCur}, {name: "hidden", t: tBool}, {name: "relative", t: tBool},
-				{name: "empty", t: tStr}, {name: "tone_after", t: tNum}}},
+			{name: "empty", t: tStr}, {name: "tone_after", t: tNum}}},
 		{name: "rows", t: tRows, req: true},
 		{name: "totals", t: tStrs}, {name: "totals_label", t: tStr},
 		{name: "sortable", t: tBool},
@@ -130,6 +158,7 @@ var blockSchemas = map[string][]field{
 			{name: "label", t: tStr, req: true}, {name: "column", t: tStr, req: true},
 			{name: "default", t: tBool}, {name: "mode", t: tEnum, enum: toggleModes}}},
 		{name: "row_tone", t: tStr},
+		{name: "row_key", t: tStr},
 	},
 	"text": {{name: "title", t: tStr}, {name: "text", t: tStr, req: true, inline: true}},
 	"mermaid": {

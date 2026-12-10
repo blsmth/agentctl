@@ -1,0 +1,24 @@
+{
+ "kind": "report",
+ "title": "Security review",
+ "blocks": [
+  {
+   "type": "kpis",
+   "items": [
+    {
+     "label": "a",
+     "value": 1,
+     "better": "up"
+    }
+   ]
+  },
+  {
+   "type": "sources",
+   "items": [
+    {
+     "label": "Run log"
+    }
+   ]
+  }
+ ]
+}

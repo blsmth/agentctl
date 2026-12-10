@@ -1,0 +1,25 @@
+{
+ "kind": "report",
+ "title": "Security review",
+ "blocks": [
+  {
+   "type": "text",
+   "text": "x"
+  },
+  {
+   "type": "sources",
+   "items": [
+    {
+     "label": "Run log"
+    }
+   ]
+  }
+ ],
+ "label": "Security review",
+ "status": {
+  "text": "Needs your decision",
+  "tone": "warn"
+ },
+ "date": "2026-12-09T07:33:00Z",
+ "stale_after": "36h"
+}

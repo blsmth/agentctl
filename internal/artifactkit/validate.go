@@ -10,12 +10,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"regexp"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // Error is one problem in a spec, located by its JSON path.
@@ -73,6 +75,11 @@ func parse(data []byte) (map[string]any, Errors) {
 		validateBlock(b, p, &errs)
 	}
 	checkTabRuns(blocks, &errs)
+	if sa, _ := spec["stale_after"].(string); staleRE.MatchString(sa) {
+		if d, _ := spec["date"].(string); !isDateTime(d) {
+			errs = append(errs, Error{"stale_after", "needs a top-level date that is a datetime: staleness is measured from it (date-only has no time of day)"})
+		}
+	}
 	if !has(spec, "date") {
 		checkRelativeNeedsDate(blocks, &errs)
 	}
@@ -174,6 +181,7 @@ func checkObj(obj map[string]any, schema []field, path string, errs *Errors) {
 }
 
 var (
+	staleRE    = regexp.MustCompile(`^[1-9]\d*(h|d)$`)
 	curRE      = regexp.MustCompile(`^[A-Z]{3}$`)
 	urlRE      = regexp.MustCompile(`^https?://`)
 	dateRE     = regexp.MustCompile(`^(\d{4})-(\d{2})-(\d{2})$`)
@@ -232,6 +240,8 @@ func checkField(val any, present bool, f field, path string, errs *Errors) {
 			add("expected a string")
 		case f.req && strings.TrimSpace(s) == "":
 			add("must not be empty")
+		case f.max > 0 && utf8.RuneCountInString(s) > f.max:
+			add(fmt.Sprintf("must be at most %d characters (got %d)", f.max, utf8.RuneCountInString(s)))
 		case f.inline:
 			if msg := inlineProblem(s); msg != "" {
 				add(msg)
@@ -260,6 +270,39 @@ func checkField(val any, present bool, f field, path string, errs *Errors) {
 			add("expected a string")
 		} else if !isDateOnly(s) && !isDateTime(s) {
 			add("expected an ISO date YYYY-MM-DD or an RFC 3339 datetime (got " + quote(s) + ")")
+		}
+	case tDateTime:
+		if s, ok := val.(string); !ok || !isDateTime(s) {
+			add("expected an RFC 3339 datetime such as 2026-11-24T09:30:00Z")
+		}
+	case tPosInt:
+		if n, ok := val.(float64); !ok || n < 1 || n != math.Trunc(n) {
+			add("expected a positive integer")
+		}
+	case tStale:
+		if s, ok := val.(string); !ok || !staleRE.MatchString(s) {
+			add("expected a number of hours or days such as 36h or 7d")
+		}
+	case tObj:
+		o, ok := val.(map[string]any)
+		if !ok {
+			add("expected an object")
+			return
+		}
+		checkObj(o, f.of, path, errs)
+	case tMap:
+		o, ok := val.(map[string]any)
+		if !ok {
+			add("expected an object")
+			return
+		}
+		for _, k := range sortedKeys(o) {
+			e, ok := o[k].(map[string]any)
+			if !ok {
+				*errs = append(*errs, Error{join(path, k), "expected an object"})
+				continue
+			}
+			checkObj(e, f.of, join(path, k), errs)
 		}
 	case tCur:
 		if s, ok := val.(string); !ok || !curRE.MatchString(s) {
@@ -553,6 +596,18 @@ func postProgress(b map[string]any, errs *Errors) {
 }
 
 func postTable(b map[string]any, errs *Errors) {
+	if rk, ok := b["row_key"].(string); ok {
+		found := false
+		cols, _ := b["columns"].([]any)
+		for _, c := range cols {
+			if cm, _ := c.(map[string]any); cm["key"] == rk {
+				found = true
+			}
+		}
+		if !found {
+			*errs = append(*errs, Error{"row_key", "no column with this key"})
+		}
+	}
 	cols, _ := b["columns"].([]any)
 	rows, _ := b["rows"].([]any)
 	types := map[string]string{}

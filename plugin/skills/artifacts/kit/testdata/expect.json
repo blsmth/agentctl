@@ -136,5 +136,14 @@
   "table-tone-after-negative": {"path": "blocks[0].columns[0].tone_after"},
   "table-tone-after-not-number": {"path": "blocks[0].columns[0].tone_after"},
   "table-empty-not-string": {"path": "blocks[0].columns[0].empty"},
-  "table-tone-after-without-date": {"path": "blocks[0].columns[0].tone_after"}
+  "table-tone-after-without-date": {"path": "blocks[0].columns[0].tone_after"},
+  "status-bad-tone": {"path": "status.tone"},
+  "status-missing-text": {"path": "status.text"},
+  "stale-after-bad": {"path": "stale_after"},
+  "stale-after-date-only": {"path": "stale_after"},
+  "compare-bad": {"path": "compare"},
+  "meta-unknown-key": {"path": "_meta.bogus"},
+  "row-key-unknown": {"path": "blocks[0].row_key"},
+  "label-too-long": {"path": "label"},
+  "kpi-bad-better": {"path": "blocks[0].items[0].better"}
 }

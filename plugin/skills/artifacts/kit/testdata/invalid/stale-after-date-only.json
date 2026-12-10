@@ -1,0 +1,20 @@
+{
+ "kind": "report",
+ "title": "Security review",
+ "blocks": [
+  {
+   "type": "text",
+   "text": "x"
+  },
+  {
+   "type": "sources",
+   "items": [
+    {
+     "label": "Run log"
+    }
+   ]
+  }
+ ],
+ "date": "2026-12-09",
+ "stale_after": "36h"
+}

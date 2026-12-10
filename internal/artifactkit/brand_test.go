@@ -331,7 +331,7 @@ func TestLightBrandUnchanged(t *testing.T) {
 		t.Error("explicit light differs from the default")
 	}
 	css := brandStyle(t, string(light.HTML))
-	wantHead := ":root{--bg:#fff;--fg:#1a1d21;--muted:#5f6b7a;--card:#f5f7fa;--line:#dde2e8;--accent:#1d4ed8;"
+	wantHead := ":root{--bg:#fff;--fg:#1a1d21;--ink2:#3c434d;--muted:#5f6b7a;--card:#f5f7fa;--line:#dde2e8;--accent:#1d4ed8;"
 	if !strings.Contains(css, wantHead) || !strings.Contains(css, "color-scheme:light}\nhtml{color-scheme:light}\n"+brandChromeCSS) {
 		t.Errorf("light brand css changed:\n%s", css)
 	}
