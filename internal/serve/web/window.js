@@ -45,6 +45,7 @@ import {
   headerChips,
   liveness,
   paneLinesForExact,
+  linkifyBlocks,
   paneModeOrDefault,
   safeHttpsUrl,
   scheduledLine,
@@ -107,7 +108,14 @@ function saveMode(mode) {
 
 /** styleSpan builds a span for one styled run; text only via textContent. */
 function styleSpan(run) {
-  const span = document.createElement("span");
+  // href was validated as http(s) in logic.js; set by property, never markup.
+  const span = document.createElement(run.href ? "a" : "span");
+  if (run.href) {
+    span.href = run.href;
+    span.target = "_blank";
+    span.rel = "noopener noreferrer";
+    span.className = "pane-link";
+  }
   span.textContent = run.t;
   let fg = run.fg;
   let bg = run.bg;
@@ -221,6 +229,7 @@ function reflowView({ loadHistory } = {}) {
   let history = false;
   let loading = false;
   let lastPane = null;
+  let renderedKey = "";
   let exhausted = false;
   const earlier = h("button", { type: "button", class: "load-earlier", hidden: true }, "Load earlier");
   const syncEarlier = () => {
@@ -312,11 +321,19 @@ function reflowView({ loadHistory } = {}) {
     },
   };
   function render(pane, live) {
+    // Unchanged output leaves the DOM alone: a link being tapped is not
+    // replaced out from under the finger every poll.
+    const key = `${live}\0${pane.text}`;
+    if (rendered && key === renderedKey) {
+      syncEarlier();
+      return;
+    }
+    renderedKey = key;
     const follow = live ? atBottom() : false;
     const frag = document.createDocumentFragment();
     const split = splitPane(pane.text);
     statusLines = split.status ? split.status.lines : null;
-    for (const b of split.body) {
+    for (const b of linkifyBlocks(split.body)) {
       if (b.rule !== undefined) {
         const rule = document.createElement("div");
         rule.className = "pane-rule";
