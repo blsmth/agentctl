@@ -362,7 +362,7 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
 /* list block: compact divided rows with an optional tone bar and a muted second line */
 ul.items{list-style:none;margin:0;padding:0}
 ul.items li{padding:6px 0;max-width:var(--measure);border-bottom:1px solid var(--line)}
-ul.items li[class*=tone-]{padding-left:12px;border-left:3px solid transparent}
+ul.items:has(li[class*=tone-]) li{padding-left:12px;border-left:3px solid transparent}
 ul.items li:last-child{border-bottom:0}
 ul.items li.tone-info{border-left-color:var(--info)}
 ul.items li.tone-good{border-left-color:var(--good)}
@@ -415,7 +415,7 @@ main.dashboard{max-width:1160px;padding:12px}
 @media(max-width:639px){.dashboard td.long{min-width:14rem}}
 .dashboard .table-wrap{border:0;border-radius:0;max-height:60vh}
 .dashboard .table-controls{margin-bottom:2px}
-.dashboard ul.items li{padding-top:5px;padding-bottom:5px;font-size:.9rem}
+.dashboard ul.items li{padding-top:5px;padding-bottom:5px;font-size:.9rem;max-width:none}
 .dashboard ul.items .note{font-size:var(--fs-small)}
 
 /* print and PDF export: US Letter, always the light palette, nothing split or clipped */
@@ -437,7 +437,7 @@ main.dashboard{max-width:1160px;padding:12px}
   :root{--measure:none}
   h1{font-size:20pt}
   .block>h2,.dashboard .block>h2{font-size:12.5pt}
-  .lede,.text p,.text ul,.text ol,ul.items li,.chart-note,blockquote.quote,ol.steps>li>p{max-width:none}
+  .page-head .lede,.text p,.text ul,.text ol,ul.items li,.chart-note,blockquote.quote,ol.steps>li>p{max-width:none}
   h1,h2,h3{break-after:avoid}
   .block>h2{break-after:avoid}
   .card,.kpi,.callout,.opt,.reco,.chart-box,.chart-note,.error-card,.diagram,.figure,.figure img,details,pre,.timeline li,.badge,ol.steps>li,ul.checklist>li,dl.facts .fact,blockquote.quote{break-inside:avoid}
