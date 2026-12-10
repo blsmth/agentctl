@@ -25,7 +25,7 @@ const (
 var longPrompt = "Audit the repo.\n\n" + strings.Repeat("Check every package carefully. ", 30)
 
 func TestApplyAgentRole(t *testing.T) {
-	yes := true
+	yes, no := true, false
 	tests := []struct {
 		name          string
 		req           Request
@@ -39,9 +39,12 @@ func TestApplyAgentRole(t *testing.T) {
 		{"worker adhoc unchanged", Request{Mode: ModeAdhoc}, "", ModeAdhoc, RoleWorker, true, nil, false},
 		{"explicit worker unchanged", Request{Mode: ModeAdhoc}, agent.RoleWorker, ModeAdhoc, RoleWorker, true, nil, false},
 		{"worker dispatch unchanged", Request{Mode: ModeDispatch, Ticket: 3}, "", ModeDispatch, RoleWorker, true, nil, false},
-		{"orchestrator human adhoc becomes bare", Request{Mode: ModeAdhoc, UseWorktree: &yes}, agent.RoleOrchestrator, ModeBare, RoleOrchestrator, false, &yes, false},
-		{"orchestrator human adhoc keeps adhoc worktree default", Request{Mode: ModeAdhoc}, agent.RoleOrchestrator, ModeBare, RoleOrchestrator, false, &yes, false},
+		{"orchestrator human adhoc becomes bare, no worktree", Request{Mode: ModeAdhoc, UseWorktree: &yes}, agent.RoleOrchestrator, ModeBare, RoleOrchestrator, false, &no, false},
+		{"orchestrator human adhoc unset worktree is none", Request{Mode: ModeAdhoc}, agent.RoleOrchestrator, ModeBare, RoleOrchestrator, false, &no, false},
 		{"orchestrator adhoc from an agent session stays adhoc", Request{Mode: ModeAdhoc}, agent.RoleOrchestrator, ModeAdhoc, RoleOrchestrator, false, nil, true},
+		{"orchestrator adhoc from an agent session keeps worktree", Request{Mode: ModeAdhoc, UseWorktree: &yes}, agent.RoleOrchestrator, ModeAdhoc, RoleOrchestrator, false, &yes, true},
+		{"orchestrator scheduled adhoc keeps worktree", Request{Mode: ModeAdhoc, ScheduledBy: "nightly", UseWorktree: &yes}, agent.RoleOrchestrator, ModeAdhoc, RoleOrchestrator, false, &yes, false},
+		{"orchestrator dispatch keeps worktree", Request{Mode: ModeDispatch, Ticket: 3, UseWorktree: &yes}, agent.RoleOrchestrator, ModeDispatch, RoleOrchestrator, false, &yes, false},
 		{"orchestrator scheduled adhoc stays adhoc", Request{Mode: ModeAdhoc, ScheduledBy: "nightly"}, agent.RoleOrchestrator, ModeAdhoc, RoleOrchestrator, false, nil, false},
 		{"orchestrator dispatch stays dispatch", Request{Mode: ModeDispatch, Ticket: 3}, agent.RoleOrchestrator, ModeDispatch, RoleOrchestrator, false, nil, false},
 		{"orchestrator bare stays bare", Request{Mode: ModeBare}, agent.RoleOrchestrator, ModeBare, RoleOrchestrator, false, nil, false},

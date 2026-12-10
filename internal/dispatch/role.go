@@ -46,7 +46,8 @@ func frontmatterRole(cfg *config.Config, agentName, workDir string) string {
 //     `dispatch --prompt` from a plain shell) is converted to ModeBare: an interactive session
 //     with the prompt as its first user message, no execInstructions and the
 //     worker permission mode (override, then agent config, then `auto`). The
-//     caller's worktree choice is kept.
+//     launch runs in the main checkout with no worktree whatever the caller
+//     asked for (an orchestrator edits no repo files).
 //   - An unattended launch (ad-hoc with ScheduledBy set, i.e. cron; ad-hoc
 //     dispatched by another agent session; and ModeDispatch) keeps its mode and autonomous instructions; only the
 //     preamble role and the finishing steps change.
@@ -63,11 +64,11 @@ func applyAgentRole(req Request, spec modeSpec, role string, human bool) (Reques
 		return req, spec
 	}
 	if req.Mode == ModeAdhoc && req.ScheduledBy == "" && human {
-		if req.UseWorktree == nil {
-			// Keep the ad-hoc default rather than inheriting bare's.
-			useWorktree := spec.DefaultWorktree
-			req.UseWorktree = &useWorktree
-		}
+		// An orchestrator delegates and edits no repo files, so it shares
+		// the main checkout like a menu launch. Override the caller's
+		// choice: the phone always asks for a worktree.
+		noWorktree := false
+		req.UseWorktree = &noWorktree
 		logging.Log("dispatch: %s is an orchestrator; launching the ad-hoc prompt as an interactive session", req.AgentName)
 		req.Mode = ModeBare
 		bare := modes[ModeBare]
