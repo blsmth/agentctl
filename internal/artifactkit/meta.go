@@ -21,12 +21,27 @@ type Meta struct {
 	// Compare names the revision a page is compared with (written by the
 	// compare step, not by WithMeta's callers).
 	Compare *MetaCompare `json:"compare,omitempty"`
+	// Sparks lists the "<block>.<item>" KPI items whose spark render wrote, so
+	// the next compare extends only those and never an author's own spark.
+	Sparks []string `json:"sparks,omitempty"`
+	// Tables is the per-table new/changed/gone summary, by block index.
+	Tables map[string]MetaTable `json:"tables,omitempty"`
+}
+
+// MetaTable is how a table's rows differ from the compared revision, by the
+// table's row_key.
+type MetaTable struct {
+	New     []string `json:"new"`
+	Changed []string `json:"changed"`
+	Gone    int      `json:"gone"`
 }
 
 // MetaCompare is the revision a page was compared with.
 type MetaCompare struct {
-	Rev  int       `json:"rev"`
-	Date time.Time `json:"date"`
+	Rev int `json:"rev"`
+	// Date is when the compared revision's data was taken (its spec date, else
+	// when it was published); empty when neither is known.
+	Date string `json:"date,omitempty"`
 }
 
 // WithoutMeta returns the spec without its top-level _meta, and whether there

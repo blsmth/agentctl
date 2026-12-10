@@ -1,0 +1,6 @@
+{"kind":"dashboard","title":"T","date":"2026-12-08T12:32:00Z","blocks":[
+ {"type":"kpis","title":"Health","items":[
+  {"label":"Open","value":10},{"label":"Cost","value":5.5,"better":"lower"},
+  {"label":"Gone","value":1},{"label":"Name","value":"ok"},{"label":"Own","value":3,"spark":[1,2,3]}]},
+ {"type":"table","title":"PRs","row_key":"pr","columns":[{"key":"pr","label":"PR"},{"key":"state","label":"State"}],
+  "rows":[{"pr":"#1","state":"open"},{"pr":"#2","state":"open"},{"pr":"#3","state":"open"}]}]}

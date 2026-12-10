@@ -98,13 +98,25 @@ func (e artifactEnv) renderPage(w io.Writer, o ArtifactRenderOptions, data []byt
 		return err
 	}
 	if o.Out == "" {
-		meta, err := e.nextMeta(o)
+		meta, prev, err := e.nextMeta(o)
 		if err != nil {
 			return err
+		}
+		if artifactkit.WantsCompare(data) {
+			var cmp artifactkit.Meta
+			var notes []string
+			data, cmp, notes = e.compareWithPrevious(data, prev)
+			for _, n := range notes {
+				fmt.Fprintln(e.errw, n)
+			}
+			meta.Compare, meta.Sparks, meta.Tables = cmp.Compare, cmp.Sparks, cmp.Tables
 		}
 		if data, err = artifactkit.WithMeta(data, meta); err != nil {
 			return err
 		}
+	}
+	if o.Out != "" && artifactkit.WantsCompare(data) {
+		fmt.Fprintln(e.errw, "compare: skipped, --out publishes nothing and has no previous revision")
 	}
 	brandName := o.Brand
 	if brandName == "" {
@@ -155,31 +167,68 @@ func (e artifactEnv) renderPage(w io.Writer, o ArtifactRenderOptions, data []byt
 	})
 }
 
+// prevRevision is the latest stored revision a render is about to follow.
+type prevRevision struct {
+	id, entry string
+	rev       int
+}
+
+// compareWithPrevious applies artifactkit.Compare against the latest stored
+// revision. With no previous revision, or one that is not a kit page, it
+// returns the spec unchanged and a note saying why.
+func (e artifactEnv) compareWithPrevious(data []byte, prev *prevRevision) ([]byte, artifactkit.Meta, []string) {
+	if prev == nil {
+		return data, artifactkit.Meta{}, []string{"compare: skipped, there is no previous revision"}
+	}
+	c, err := e.store().Open(prev.id, prev.rev, prev.entry)
+	if err != nil {
+		return data, artifactkit.Meta{}, []string{fmt.Sprintf("compare: skipped, cannot open revision %d: %v", prev.rev, err)}
+	}
+	defer c.Close()
+	page, err := io.ReadAll(io.LimitReader(c, artifacts.MaxRevBytes+1))
+	if err != nil || int64(len(page)) > artifacts.MaxRevBytes {
+		return data, artifactkit.Meta{}, []string{fmt.Sprintf("compare: skipped, cannot read revision %d", prev.rev)}
+	}
+	spec, err := artifactkit.SpecFromPage(page)
+	if err != nil {
+		return data, artifactkit.Meta{}, []string{fmt.Sprintf("compare: skipped, revision %d: %v", prev.rev, err)}
+	}
+	return artifactkit.Compare(data, spec, prev.rev)
+}
+
 // nextMeta is the revision stamp for the page about to be published: rev 1 for
 // a new artifact, the latest revision plus one for --update and an existing
-// --key artifact.
+// --key artifact. For the latter two it also returns the revision being
+// followed (nil for a new artifact), which compare reads.
 //
 // The latest revision is read here, before the write, and the store lock is
 // only taken later by the write itself. Two concurrent renders of one key can
 // therefore stamp the same number; that is accepted rather than changing
 // internal/artifacts (tamper-guarded) to stamp under its lock.
-func (e artifactEnv) nextMeta(o ArtifactRenderOptions) (artifactkit.Meta, error) {
+func (e artifactEnv) nextMeta(o ArtifactRenderOptions) (artifactkit.Meta, *prevRevision, error) {
 	m := artifactkit.Meta{Rev: 1, Note: o.Note, Published: time.Now().UTC()}
+	var prev *prevRevision
+	follow := func(cur artifacts.Meta) {
+		if cur.Latest() > 0 {
+			m.Rev = cur.Latest() + 1
+			prev = &prevRevision{id: cur.ID, entry: cur.Entry, rev: cur.Latest()}
+		}
+	}
 	switch {
 	case o.Update != "":
 		cur, err := e.store().Get(o.Update)
 		if err != nil {
-			return m, err
+			return m, nil, err
 		}
-		m.Rev = cur.Latest() + 1
+		follow(cur)
 	case o.Key != "":
 		all, err := e.store().List(artifacts.Filter{})
 		if err != nil {
-			return m, err
+			return m, nil, err
 		}
 		for _, cur := range all {
 			if cur.Key == o.Key {
-				m.Rev = cur.Latest() + 1
+				follow(cur)
 				break
 			}
 		}
@@ -188,7 +237,7 @@ func (e artifactEnv) nextMeta(o ArtifactRenderOptions) (artifactkit.Meta, error)
 		// A new artifact has no earlier revision for a note to describe.
 		m.Note = ""
 	}
-	return m, nil
+	return m, prev, nil
 }
 
 // putByKey is the --key path: create on the first run, add a revision after.
