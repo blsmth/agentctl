@@ -398,13 +398,15 @@ ul.checklist li.st-blocked .st{color:var(--bad);font-weight:600}
 .finding-body{min-width:0}
 .finding-title{overflow-wrap:anywhere}
 .finding-detail{margin:2px 0 6px;color:var(--ink2);max-width:var(--measure)}
-.finding-fix{margin:6px 0;padding:8px 10px;background:var(--card);border-radius:var(--r-sm);font-size:var(--fs-small);line-height:1.5;overflow-wrap:anywhere}
+.finding-fix{max-width:var(--measure);margin:6px 0;padding:8px 10px;background:var(--card);border-radius:var(--r-sm);font-size:var(--fs-small);line-height:1.5;overflow-wrap:anywhere}
 .finding-fix .fix-label{margin-right:6px;font-size:var(--fs-micro);font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
 .finding-meta{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;font-size:var(--fs-small);color:var(--muted);overflow-wrap:anywhere}
-.finding.resolved{opacity:.75}
+.finding.resolved .finding-sev,.finding.resolved .finding-detail,.finding.resolved .finding-fix,.finding.resolved .finding-meta{color:var(--muted)}
+.finding.resolved .finding-title{color:var(--ink2)}
 .finding-more{margin-top:8px}
 @media(max-width:600px){
   .finding{grid-template-columns:minmax(0,1fr)}
+  .show-all{min-height:44px}
 }
 
 /* facts: label/value pairs, two columns wide, one on a phone */

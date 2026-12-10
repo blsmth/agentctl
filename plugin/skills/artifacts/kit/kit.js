@@ -143,8 +143,8 @@
   };
 
   var STATUS_TONES = {
-    good: ["ok", "pass", "passed", "passing", "healthy", "good", "done", "success", "succeeded", "green", "up"],
-    warn: ["warn", "warning", "degraded", "pending", "slow", "partial", "yellow", "running"],
+    good: ["fixed", "resolved", "closed", "mitigated", "ok", "pass", "passed", "passing", "healthy", "good", "done", "success", "succeeded", "green", "up"],
+    warn: ["open", "in progress", "warn", "warning", "degraded", "pending", "slow", "partial", "yellow", "running"],
     bad: ["fail", "failed", "failing", "error", "down", "blocked", "bad", "red", "critical"]
   };
   function statusTone(v) {
@@ -1664,9 +1664,12 @@
   // findings: worst first (stable), a chip per severity present, "Show M more" past limit
   var FINDING_DONE = /^(fixed|resolved|closed|mitigated|accepted)$/i;
   var SEV_TONE = { critical: "bad", high: "bad", medium: "warn", low: "", info: "" };
+  function findingDone(it) { return !!it.status && FINDING_DONE.test(it.status); }
+  // severity first, then open before resolved, spec order within each group
   function sortFindings(items) {
     return items.map(function (it, i) { return [it, i]; }).sort(function (a, b) {
-      return SEVERITIES.indexOf(a[0].severity) - SEVERITIES.indexOf(b[0].severity) || a[1] - b[1];
+      return SEVERITIES.indexOf(a[0].severity) - SEVERITIES.indexOf(b[0].severity) ||
+        (findingDone(a[0]) ? 1 : 0) - (findingDone(b[0]) ? 1 : 0) || a[1] - b[1];
     }).map(function (p) { return p[0]; });
   }
   R.findings = function (b) {
@@ -1674,13 +1677,15 @@
     titleCount(s, b, items.length);
     var chips = h("div", "sev-chips");
     SEVERITIES.forEach(function (sv) {
-      var n = items.filter(function (it) { return it.severity === sv; }).length;
+      var n = items.filter(function (it) { return it.severity === sv && !findingDone(it); }).length;
       if (n) chips.append(h("span", "sev-chip " + SEV_TONE[sv], n + " " + sv));
     });
+    var nDone = items.filter(findingDone).length;
+    if (nDone) chips.append(h("span", "sev-chip", nDone + " resolved"));
     s.append(chips);
     var list = h("div", "findings"), limit = b.limit || items.length, extra = [];
     items.forEach(function (it, i) {
-      var f = h("div", "finding sev-" + it.severity + (it.status && FINDING_DONE.test(it.status) ? " resolved" : ""));
+      var f = h("div", "finding sev-" + it.severity + (findingDone(it) ? " resolved" : ""));
       f.append(h("div", "finding-sev", cap(it.severity)));
       var body = h("div", "finding-body");
       body.append(h("b", "finding-title", it.title));

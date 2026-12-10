@@ -59,9 +59,14 @@ const mk = (blk) => ({ kind: "report", title: "T", date: "2026-12-09", blocks: [
   const rows = byClass(main, "finding");
   eq("sort order", rows.map((r) => byClass(r, "finding-title")[0].textContent), ["b-crit", "e-crit", "c-high", "g-high", "f-med", "a-low", "d-info"]);
   eq("severity words", rows.map((r) => byClass(r, "finding-sev")[0].textContent), ["Critical", "Critical", "High", "High", "Medium", "Low", "Info"]);
-  eq("chips", byClass(main, "sev-chip").map((c) => [c.textContent, c.className]), [["2 critical", "sev-chip bad"], ["2 high", "sev-chip bad"], ["1 medium", "sev-chip warn"], ["1 low", "sev-chip "], ["1 info", "sev-chip "]]);
+  eq("chips", byClass(main, "sev-chip").map((c) => [c.textContent, c.className]), [["1 critical", "sev-chip bad"], ["2 high", "sev-chip bad"], ["1 medium", "sev-chip warn"], ["1 low", "sev-chip "], ["1 info", "sev-chip "], ["1 resolved", "sev-chip"]]);
   eq("dim", rows.map((r) => r.className.includes("resolved")), [false, true, false, false, false, false, false]);
   eq("no button", byClass(main, "finding-more").length, 0);
+}
+{
+  const { main } = setup(mk({ items: [it("done-first", "high", { status: "fixed" }), it("open-later", "high"), it("done2", "medium", { status: "accepted" })] }));
+  eq("open before resolved", byClass(main, "finding-title").map((t) => t.textContent), ["open-later", "done-first", "done2"]);
+  eq("chips count open only", byClass(main, "sev-chip").map((c) => c.textContent), ["1 high", "2 resolved"]);
 }
 {
   const { main } = setup(mk({ items: [it("only", "high")] }));
