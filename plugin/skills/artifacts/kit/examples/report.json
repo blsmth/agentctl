@@ -31,7 +31,7 @@
     {"type": "table", "title": "Slowest endpoints", "columns": [
       {"key": "endpoint", "label": "Endpoint"},
       {"key": "status", "label": "Status", "type": "status"},
-      {"key": "p95", "label": "p95", "type": "duration"},
+      {"key": "p95", "label": "p95", "type": "duration", "primary": true},
       {"key": "share", "label": "Traffic", "type": "percent"},
       {"key": "cost", "label": "Daily cost", "type": "currency"},
       {"key": "seen", "label": "Last seen", "type": "date", "hidden": true}

@@ -1,0 +1,399 @@
+{
+ "kind": "report",
+ "title": "Table cards",
+ "blocks": [
+  {
+   "type": "table",
+   "title": "Databases",
+   "count": true,
+   "layout": "auto",
+   "columns": [
+    {
+     "key": "db",
+     "label": "Database"
+    },
+    {
+     "key": "engine",
+     "label": "Engine"
+    },
+    {
+     "key": "cost",
+     "label": "Per month",
+     "type": "currency",
+     "primary": true
+    },
+    {
+     "key": "queries",
+     "label": "Queries",
+     "type": "number"
+    },
+    {
+     "key": "state",
+     "label": "State",
+     "type": "status"
+    },
+    {
+     "key": "note",
+     "label": "Note",
+     "empty": ""
+    },
+    {
+     "key": "link",
+     "label": "Run",
+     "type": "link"
+    },
+    {
+     "key": "tone",
+     "label": "Tone",
+     "hidden": true
+    }
+   ],
+   "rows": [
+    {
+     "db": "db-00",
+     "engine": "postgres",
+     "note": "Runs the nightly vacuum and reindex for the billing schema, then replays the slow-query log against a staging copy before the weekly capacity review.",
+     "cost": 40.0,
+     "queries": 1000,
+     "state": "ok",
+     "tone": null,
+     "link": {
+      "text": "run 0",
+      "url": "https://example.com/run/0"
+     }
+    },
+    {
+     "db": "db-01",
+     "engine": "mysql",
+     "note": "short note",
+     "cost": 47.5,
+     "queries": 1037,
+     "state": "warn",
+     "tone": "warn",
+     "link": {
+      "text": "run 1",
+      "url": "https://example.com/run/1"
+     }
+    },
+    {
+     "db": "db-02",
+     "engine": "postgres",
+     "note": "short note",
+     "cost": 55.0,
+     "queries": 1074,
+     "state": "fail",
+     "tone": "bad",
+     "link": {
+      "text": "run 2",
+      "url": "https://example.com/run/2"
+     }
+    },
+    {
+     "db": "db-03",
+     "engine": "mysql",
+     "note": "short note",
+     "cost": null,
+     "queries": 1111,
+     "state": "ok",
+     "tone": "good",
+     "link": {
+      "text": "run 3",
+      "url": "https://example.com/run/3"
+     }
+    },
+    {
+     "db": "db-04",
+     "engine": "postgres",
+     "note": "short note",
+     "cost": 70.0,
+     "queries": 1148,
+     "state": "warn",
+     "tone": null,
+     "link": {
+      "text": "run 4",
+      "url": "https://example.com/run/4"
+     }
+    },
+    {
+     "db": "db-05",
+     "engine": "mysql",
+     "note": "Runs the nightly vacuum and reindex for the billing schema, then replays the slow-query log against a staging copy before the weekly capacity review.",
+     "cost": 77.5,
+     "queries": 1185,
+     "state": "fail",
+     "tone": "warn",
+     "link": {
+      "text": "run 5",
+      "url": "https://example.com/run/5"
+     }
+    },
+    {
+     "db": "db-06",
+     "engine": "postgres",
+     "note": "short note",
+     "cost": 85.0,
+     "queries": 1222,
+     "state": "ok",
+     "tone": "bad",
+     "link": {
+      "text": "run 6",
+      "url": "https://example.com/run/6"
+     }
+    },
+    {
+     "db": "db-07",
+     "engine": "mysql",
+     "note": "short note",
+     "cost": 92.5,
+     "queries": 1259,
+     "state": "warn",
+     "tone": "good",
+     "link": {
+      "text": "run 7",
+      "url": "https://example.com/run/7"
+     }
+    },
+    {
+     "db": "db-08",
+     "engine": "postgres",
+     "note": "short note",
+     "cost": 100.0,
+     "queries": 1296,
+     "state": "fail",
+     "tone": null,
+     "link": {
+      "text": "run 8",
+      "url": "https://example.com/run/8"
+     }
+    },
+    {
+     "db": "db-09",
+     "engine": "mysql",
+     "note": "short note",
+     "cost": 107.5,
+     "queries": 1333,
+     "state": "ok",
+     "tone": "warn",
+     "link": {
+      "text": "run 9",
+      "url": "https://example.com/run/9"
+     }
+    },
+    {
+     "db": "db-10",
+     "engine": "postgres",
+     "note": "Runs the nightly vacuum and reindex for the billing schema, then replays the slow-query log against a staging copy before the weekly capacity review.",
+     "cost": 115.0,
+     "queries": 1370,
+     "state": "warn",
+     "tone": "bad",
+     "link": {
+      "text": "run 10",
+      "url": "https://example.com/run/10"
+     }
+    },
+    {
+     "db": "db-11",
+     "engine": "mysql",
+     "note": "short note",
+     "cost": 122.5,
+     "queries": 1407,
+     "state": "fail",
+     "tone": "good",
+     "link": {
+      "text": "run 11",
+      "url": "https://example.com/run/11"
+     }
+    },
+    {
+     "db": "db-12",
+     "engine": "postgres",
+     "note": "short note",
+     "cost": 130.0,
+     "queries": 1444,
+     "state": "ok",
+     "tone": null,
+     "link": {
+      "text": "run 12",
+      "url": "https://example.com/run/12"
+     }
+    },
+    {
+     "db": "db-13",
+     "engine": "mysql",
+     "note": "short note",
+     "cost": 137.5,
+     "queries": 1481,
+     "state": "warn",
+     "tone": "warn",
+     "link": {
+      "text": "run 13",
+      "url": "https://example.com/run/13"
+     }
+    },
+    {
+     "db": "db-14",
+     "engine": "postgres",
+     "note": "short note",
+     "cost": 145.0,
+     "queries": 1518,
+     "state": "fail",
+     "tone": "bad",
+     "link": {
+      "text": "run 14",
+      "url": "https://example.com/run/14"
+     }
+    },
+    {
+     "db": "db-15",
+     "engine": "mysql",
+     "note": "Runs the nightly vacuum and reindex for the billing schema, then replays the slow-query log against a staging copy before the weekly capacity review.",
+     "cost": 152.5,
+     "queries": 1555,
+     "state": "ok",
+     "tone": "good",
+     "link": {
+      "text": "run 15",
+      "url": "https://example.com/run/15"
+     }
+    },
+    {
+     "db": "db-16",
+     "engine": "postgres",
+     "note": "short note",
+     "cost": 160.0,
+     "queries": 1592,
+     "state": "warn",
+     "tone": null,
+     "link": {
+      "text": "run 16",
+      "url": "https://example.com/run/16"
+     }
+    },
+    {
+     "db": "db-17",
+     "engine": "mysql",
+     "note": "short note",
+     "cost": 167.5,
+     "queries": 1629,
+     "state": "fail",
+     "tone": "warn",
+     "link": {
+      "text": "run 17",
+      "url": "https://example.com/run/17"
+     }
+    },
+    {
+     "db": "db-18",
+     "engine": "postgres",
+     "note": "short note",
+     "cost": 175.0,
+     "queries": 1666,
+     "state": "ok",
+     "tone": "bad",
+     "link": {
+      "text": "run 18",
+      "url": "https://example.com/run/18"
+     }
+    },
+    {
+     "db": "db-19",
+     "engine": "mysql",
+     "note": "short note",
+     "cost": 182.5,
+     "queries": 1703,
+     "state": "warn",
+     "tone": "good",
+     "link": {
+      "text": "run 19",
+      "url": "https://example.com/run/19"
+     }
+    },
+    {
+     "db": "db-20",
+     "engine": "postgres",
+     "note": "Runs the nightly vacuum and reindex for the billing schema, then replays the slow-query log against a staging copy before the weekly capacity review.",
+     "cost": 190.0,
+     "queries": 1740,
+     "state": "fail",
+     "tone": null,
+     "link": {
+      "text": "run 20",
+      "url": "https://example.com/run/20"
+     }
+    },
+    {
+     "db": "db-21",
+     "engine": "mysql",
+     "note": "short note",
+     "cost": 197.5,
+     "queries": 1777,
+     "state": "ok",
+     "tone": "warn",
+     "link": {
+      "text": "run 21",
+      "url": "https://example.com/run/21"
+     }
+    },
+    {
+     "db": "db-22",
+     "engine": "postgres",
+     "note": "short note",
+     "cost": 205.0,
+     "queries": 1814,
+     "state": "warn",
+     "tone": "bad",
+     "link": {
+      "text": "run 22",
+      "url": "https://example.com/run/22"
+     }
+    },
+    {
+     "db": "db-23",
+     "engine": "mysql",
+     "note": "short note",
+     "cost": 212.5,
+     "queries": 1851,
+     "state": "fail",
+     "tone": "good",
+     "link": {
+      "text": "run 23",
+      "url": "https://example.com/run/23"
+     }
+    },
+    {
+     "db": "db-24",
+     "engine": "postgres",
+     "note": "short note",
+     "cost": 220.0,
+     "queries": 1888,
+     "state": "ok",
+     "tone": null,
+     "link": {
+      "text": "run 24",
+      "url": "https://example.com/run/24"
+     }
+    }
+   ],
+   "totals": [
+    "cost",
+    "queries"
+   ],
+   "totals_label": "All databases",
+   "row_tone": "tone",
+   "filters": [
+    "engine"
+   ],
+   "search": true
+  },
+  {
+   "type": "sources",
+   "items": [
+    {
+     "label": "Billing export",
+     "url": "https://example.com/billing"
+    }
+   ]
+  }
+ ]
+}

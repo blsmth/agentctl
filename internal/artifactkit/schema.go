@@ -147,8 +147,9 @@ var blockSchemas = map[string][]field{
 		{name: "columns", t: tArr, req: true, of: []field{
 			{name: "key", t: tStr, req: true}, {name: "label", t: tStr, req: true},
 			{name: "type", t: tEnum, enum: colTypes}, {name: "currency", t: tCur}, {name: "hidden", t: tBool}, {name: "relative", t: tBool},
-			{name: "empty", t: tStr}, {name: "tone_after", t: tNum}}},
+			{name: "empty", t: tStr}, {name: "tone_after", t: tNum}, {name: "primary", t: tBool}}},
 		{name: "rows", t: tRows, req: true},
+		{name: "layout", t: tEnum, enum: []string{"auto", "table", "cards"}},
 		{name: "totals", t: tStrs}, {name: "totals_label", t: tStr},
 		{name: "sortable", t: tBool},
 		{name: "sort_by", t: tStr},

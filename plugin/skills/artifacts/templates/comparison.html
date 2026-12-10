@@ -185,11 +185,11 @@ li.risk.resolved .name{font-weight:500}
 li.risk .mitigation{margin-top:6px;font-size:var(--fs-small);line-height:1.45}
 
 /* table */
-.table-wrap{position:relative;overflow:auto;max-height:70vh;border:1px solid var(--line);border-radius:var(--r);background:var(--bg)}
+.table-wrap{position:relative;overflow:auto;border:1px solid var(--line);border-radius:var(--r);background:var(--bg)}
 table{border-collapse:separate;border-spacing:0;width:100%;min-width:480px;font-variant-numeric:tabular-nums}
 th,td{padding:8px 12px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
 tbody tr:last-child td{border-bottom:0}
-thead th{position:sticky;top:0;z-index:1;background:var(--card);white-space:nowrap;overflow-wrap:normal;padding:0}
+thead th{background:var(--card);white-space:nowrap;overflow-wrap:normal;padding:0}
 thead th>span,thead th>button{display:block;width:100%;padding:8px 12px;text-align:inherit}
 thead th>span,thead th>button{white-space:nowrap;overflow-wrap:normal;word-break:normal;overflow:visible;text-overflow:clip}
 td{min-width:6rem;overflow-wrap:break-word}
@@ -226,6 +226,33 @@ thead th>span{font-weight:650;min-height:var(--tap)}
 .table-controls input[type=checkbox]{width:16px;height:16px;margin:0}
 .table-controls select:focus-visible,.table-controls input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .count-note{margin:0}
+.table-block [hidden]{display:none!important}
+.table-controls .sortctl select,.table-controls .dirbtn{min-height:44px}
+@media(max-width:600px){.table-controls select,.table-controls input[type=search]{min-height:44px}}
+.table-controls .dirbtn{font:inherit;font-size:13px;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:var(--r-sm);padding:6px 12px;cursor:pointer}
+.table-controls .dirbtn:disabled{color:var(--muted);cursor:default}
+.table-controls .dirbtn:focus-visible,.show-all:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.show-all{width:100%;min-height:var(--tap);background:none;border:1px solid var(--line);border-radius:var(--r-sm);color:var(--accent);font:inherit;font-weight:600;cursor:pointer}
+/* phone cards: one per row, first column bold with the primary value at the right, then label and value lines */
+.cards{border-bottom:1px solid var(--line)}
+.rowcard{border-top:1px solid var(--line);padding:10px 0;min-width:0;font-variant-numeric:tabular-nums}
+.rc-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.rc-title{font-weight:650;min-width:0;overflow-wrap:anywhere}
+.rc-primary{flex:none;text-align:right;white-space:nowrap;font-weight:650}
+.rc-line{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-top:4px}
+.rc-label{flex:none;max-width:45%;font-size:var(--fs-small);line-height:1.45;color:var(--muted)}
+.rc-val{min-width:0;text-align:right;overflow-wrap:anywhere}
+.rc-line.long{display:block}
+.rc-line.long .rc-val{display:block;text-align:left;color:var(--ink2)}
+.rc-total{font-weight:650}
+.rc-empty{margin:0;padding:10px 0;color:var(--muted);font-style:italic;text-align:center}
+.cards.toned .rowcard{padding-left:12px;padding-right:8px}
+.rc-plabel{font-size:var(--fs-small);font-weight:400;color:var(--muted);margin-right:6px}
+.rowcard .stale{color:var(--warn);font-weight:600}
+.rowcard.tone-good{background:color-mix(in srgb,var(--good) 10%,var(--bg));box-shadow:inset 3px 0 0 var(--good)}
+.rowcard.tone-warn{background:color-mix(in srgb,var(--warn) 12%,var(--bg));box-shadow:inset 3px 0 0 var(--warn)}
+.rowcard.tone-bad{background:color-mix(in srgb,var(--bad) 10%,var(--bg));box-shadow:inset 3px 0 0 var(--bad)}
+.rowcard.tone-info{background:color-mix(in srgb,var(--info) 9%,var(--bg));box-shadow:inset 3px 0 0 var(--info)}
 tr.empty td{color:var(--muted);text-align:center;font-style:italic}
 .badges,.tags{display:inline-flex;flex-wrap:wrap;gap:4px}
 .chip{display:inline-block;font-size:var(--fs-micro);line-height:1.5;padding:0 6px;border-radius:var(--r-sm);background:var(--card);border:1px solid var(--line);color:var(--muted);white-space:nowrap}
@@ -432,7 +459,7 @@ main.dashboard{max-width:1160px;padding:12px}
 .dashboard td.long{min-width:10rem}
 .dashboard td.num,.dashboard td.nowrap{min-width:0}
 @media(max-width:639px){.dashboard td.long{min-width:14rem}}
-.dashboard .table-wrap{border:0;border-radius:0;max-height:60vh}
+.dashboard .table-wrap{border:0;border-radius:0}
 .dashboard .table-controls{margin-bottom:2px}
 .dashboard ul.items li{padding-top:5px;padding-bottom:5px;font-size:.9rem;max-width:none}
 .dashboard ul.items .note{font-size:var(--fs-small)}
@@ -473,18 +500,19 @@ main.dashboard{max-width:1160px;padding:12px}
   .callouts[data-layout] .callout .dot{left:0;top:calc(10px + .5em)}
   .callouts[data-layout] .callout:first-child .dot{top:.5em}
   .options{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
-  .table-wrap{overflow:visible;max-height:none}
+  .table-wrap{overflow:visible;border:0}
+  thead th{border-bottom:1px solid var(--line)}
   table{min-width:0;width:100%;table-layout:auto}
   thead{display:table-header-group}
   tfoot{display:table-row-group}
-  thead th{position:static;padding:4px 4px}
+  thead th{padding:4px 4px}
   th,td{padding:4px 4px;font-size:.75rem}
   .dashboard th,.dashboard td{padding:4px 4px;font-size:.75rem}
   .dashboard thead th{padding:4px 4px}
   .dashboard td,.dashboard td.long{min-width:0}
   td.long{min-width:0}
   th.pin,td.pin,thead th.pin{position:static;box-shadow:none}
-  .table-controls,.count-note{display:none}
+  .table-controls,.count-note,.show-all{display:none}
   tr.tone-good td:first-child{border-left:3px solid var(--good)}
   tr.tone-warn td:first-child{border-left:3px solid var(--warn)}
   tr.tone-bad td:first-child{border-left:3px solid var(--bad)}
@@ -530,7 +558,7 @@ main.dashboard{max-width:1160px;padding:12px}
   .tab-label{display:block;font-size:1.2rem;line-height:1.3;margin:0 0 .5em;break-after:avoid}
   ul.items li{break-inside:avoid}
   .dashboard .block>h2{break-after:avoid}
-  .dashboard .table-wrap{max-height:none;overflow:visible}
+  .dashboard .table-wrap{overflow:visible}
   .dashboard .block:not(.block-kpis):not(.block-sources){overflow:visible}
 }
 /* kit:css:end */
@@ -763,8 +791,9 @@ main.dashboard{max-width:1160px;padding:12px}
     table: {
       title: S({ t: "str" }),
       columns: S({ t: "arr", req: 1, of: {
-        key: { t: "str", req: 1 }, label: { t: "str", req: 1 }, type: { t: "enum", v: TYPES }, currency: { t: "cur" }, hidden: { t: "bool" }, relative: { t: "bool" }, empty: { t: "str" }, tone_after: { t: "num" } } }),
+        key: { t: "str", req: 1 }, label: { t: "str", req: 1 }, type: { t: "enum", v: TYPES }, currency: { t: "cur" }, hidden: { t: "bool" }, relative: { t: "bool" }, empty: { t: "str" }, tone_after: { t: "num" }, primary: { t: "bool" } } }),
       rows: S({ t: "rows", req: 1 }),
+      layout: S({ t: "enum", v: ["auto", "table", "cards"] }),
       totals: S({ t: "strs" }), totals_label: S({ t: "str" }),
       sortable: S({ t: "bool" }), sort_by: S({ t: "str" }), sort_dir: S({ t: "enum", v: ["asc", "desc"] }), note: S({ t: "str" }),
       filters: S({ t: "strs" }), search: S({ t: "bool" }),
@@ -1064,8 +1093,15 @@ main.dashboard{max-width:1160px;padding:12px}
       if (!Array.isArray(b.columns) || !Array.isArray(b.rows)) return;
       if (typeof b.row_key === "string" && !b.columns.some(function (c) { return isObj(c) && c.key === b.row_key; }))
         errs.push(["row_key", "no column with this key"]);
-      var keys = [];
+      var keys = [], firstVisible = true, hasPrimary = false;
       b.columns.forEach(function (c, i) {
+        if (isObj(c) && c.primary === true) {
+          if (c.hidden === true) errs.push(["columns[" + i + "].primary", "primary cannot be on a hidden column"]);
+          else if (firstVisible) errs.push(["columns[" + i + "].primary", "primary cannot be on the first visible column (it is the card title)"]);
+          else if (hasPrimary) errs.push(["columns[" + i + "].primary", "at most one column can be primary"]);
+          hasPrimary = true;
+        }
+        if (isObj(c) && c.hidden !== true) firstVisible = false;
         if (!isObj(c) || typeof c.key !== "string") return;
         if (keys.indexOf(c.key) >= 0) errs.push(["columns[" + i + "].key", "duplicate column key " + JSON.stringify(c.key)]);
         keys.push(c.key);
@@ -1506,24 +1542,27 @@ main.dashboard{max-width:1160px;padding:12px}
   // the totals row sums the rows it is given (the visible ones): the sum of each totalled column, formatted with
   // the column's type; null and non-numeric cells are skipped. The label sits in the first visible column that is
   // not totalled.
+  // fills `td` with the sum of column c over rows; returns how many cells were skipped (null or non-numeric)
+  function fillTotal(c, rows, td) {
+    var sum = 0, n = 0;
+    rows.forEach(function (r) { if (isNum(r[c.key])) { sum += r[c.key]; n++; } });
+    var skipped = rows.length - n;
+    if (n) {
+      td.textContent = fmt.by(c.type, sum, c.currency, WHOLE.get(c)) + (skipped ? "+" : "");
+      if (skipped) {
+        var why = "excludes " + skipped + " unknown value" + (skipped === 1 ? "" : "s");
+        td.title = why; td.setAttribute("aria-label", td.textContent + ", " + why);
+      }
+    } else td.append(h("span", "unknown", UNKNOWN));
+    return n ? skipped : 0;
+  }
   function totalsFoot(columns, rows, totals, label, cellClass) {
     var tf = h("tfoot"), tr = h("tr", "totals"), placed = false;
     tf.skipped = 0;
     columns.forEach(function (c, ci) {
       var td = h("td", cellClass(c, ci));
-      if (totals.indexOf(c.key) >= 0) {
-        var sum = 0, n = 0;
-        rows.forEach(function (r) { if (isNum(r[c.key])) { sum += r[c.key]; n++; } });
-        var skipped = rows.length - n;
-        if (n) {
-          td.textContent = fmt.by(c.type, sum, c.currency, WHOLE.get(c)) + (skipped ? "+" : "");
-          if (skipped) {
-            var why = "excludes " + skipped + " unknown value" + (skipped === 1 ? "" : "s");
-            td.title = why; td.setAttribute("aria-label", td.textContent + ", " + why);
-            tf.skipped += skipped;
-          }
-        } else td.append(h("span", "unknown", UNKNOWN));
-      } else if (!placed) { placed = true; td.textContent = label || "Total"; }
+      if (totals.indexOf(c.key) >= 0) tf.skipped += fillTotal(c, rows, td);
+      else if (!placed) { placed = true; td.textContent = label || "Total"; }
       tr.append(td);
     });
     tf.append(tr);
@@ -1598,9 +1637,28 @@ main.dashboard{max-width:1160px;padding:12px}
     }
   }
 
-  // opts: sortable, sortBy, sortDir, totals, totalsLabel, onTotals(skipped) and the interactive controls
-  // filters, search, toggles, rowTone. With controls the result is a block holding the controls bar, the
-  // table and a "Showing N of M" note; without, just the table wrapper.
+  // Row cap: at most 20 table rows (8 cards) show until "Show all N rows" is pressed.
+  var ROW_CAP = 20, CARD_CAP = 8;
+  // true when a table draws as cards: layout "cards", or "auto" on a phone with more than 3 visible columns or a
+  // long text column. Print always draws the table.
+  function tableCards(layout, narrow, print, nVisible, hasLong) {
+    if (print || layout === "table") return false;
+    if (layout === "cards") return true;
+    return narrow && (nVisible > 3 || hasLong);
+  }
+  // the card's right-aligned value: the `primary` column, else the first number, currency, percent or duration
+  // column after the first (the first visible column is the card title)
+  function primaryColumn(vis) {
+    var i;
+    for (i = 1; i < vis.length; i++) if (vis[i].primary === true) return vis[i];
+    for (i = 1; i < vis.length; i++) if (NUMERIC.indexOf(vis[i].type) >= 0) return vis[i];
+    return null;
+  }
+  var NUMERIC = ["number", "percent", "currency", "duration"];
+
+  // opts: layout, sortable, sortBy, sortDir, totals, totalsLabel, onTotals(skipped) and the interactive controls
+  // filters, search, toggles, rowTone. The result is a block holding the controls bar (when there is anything
+  // to show), the table (or, on a phone, the cards), the "Show all N rows" button and a "Showing N of M" note.
   function buildTable(columns, rows, opts) {
     opts = opts || {};
     var wrap = h("div", "table-wrap"), table = h("table");
@@ -1612,7 +1670,7 @@ main.dashboard{max-width:1160px;padding:12px}
     var filters = opts.filters || [], toggles = opts.toggles || [];
     var st = { filters: {}, q: "", toggles: toggles.map(function (t) { return t.default === true; }) };
     var hasControls = filters.length > 0 || opts.search === true || toggles.length > 0;
-    var tfoot = null, countNote = null;
+    var tfoot = null, countNote = null, expanded = false;
     function numeric(c) { return c.type === "number" || c.type === "percent" || c.type === "currency" || c.type === "duration"; }
     // the first visible column is pinned while the table scrolls sideways; a single column has nothing to pin
     function pinned(i) { return i === 0 && vis.length > 1 ? " pin" : ""; }
@@ -1622,6 +1680,10 @@ main.dashboard{max-width:1160px;padding:12px}
       if (c.type && c.type !== "text") return;
       rows.forEach(function (r) { if (typeof r[c.key] === "string" && r[c.key].length >= 20) longCols[c.key] = true; });
     });
+    var visLong = vis.some(function (c) { return longCols[c.key]; });
+    // the controls bar also carries the sort select in card mode, so a table that can become cards needs it
+    var cardable = opts.layout === "cards" || (opts.layout !== "table" && (vis.length > 3 || visLong));
+    var primary = primaryColumn(vis);
     // whole amounts: a currency column with only whole values shows no decimals, in the body and the totals
     columns.forEach(function (c) {
       if (c.type === "currency") WHOLE.set(c, fmt.allWhole(rows.map(function (r) { return r[c.key]; })));
@@ -1629,34 +1691,107 @@ main.dashboard{max-width:1160px;padding:12px}
     function cellClass(c, i) {
       return (numeric(c) ? "num" : c.type === "date" || c.type === "datetime" ? "nowrap" : longCols[c.key] ? "long" : "") + pinned(i);
     }
-    function paint() {
-      // printing shows every row: the controls are hidden, so a filtered page would silently drop rows
-      var shown = hasControls && !isPrint() ? visibleRows(columns, rows, opts, st) : rows;
-      var order = sortRows(shown, sort.c, sort.dir);
-      tbody.replaceChildren();
-      order.forEach(function (r) {
-        var tone = opts.rowTone && TONES.indexOf(r[opts.rowTone]) >= 0 ? r[opts.rowTone] : "";
-        var tr = h("tr", tone ? "tone-" + tone : "");
-        vis.forEach(function (c, ci) {
-          var td = h("td", cellClass(c, ci));
-          buildCell(c, r[c.key], td, opts.now, opts.nowDay);
-          tr.append(td);
-        });
-        tbody.append(tr);
+    var cardsEl = h("div", "cards"), moreBtn = h("button", "show-all"), bar = h("div", "table-controls");
+    var sortLabel = null, sortSel = null, dirBtn = null;
+    moreBtn.type = "button";
+    moreBtn.addEventListener("click", function () { expanded = !expanded; paint(); });
+    function cardNode(r) {
+      var tone = opts.rowTone && TONES.indexOf(r[opts.rowTone]) >= 0 ? r[opts.rowTone] : "";
+      var card = h("div", "rowcard" + (tone ? " tone-" + tone : "")), head = h("div", "rc-head"), t = h("span", "rc-title");
+      buildCell(vis[0], r[vis[0].key], t, opts.now, opts.nowDay);
+      head.append(t);
+      if (primary) {
+        var pv = h("span", "rc-primary"), pval = h("span", "rc-pval");
+        buildCell(primary, r[primary.key], pval, opts.now, opts.nowDay);
+        pv.append(h("span", "rc-plabel", primary.label), pval);
+        head.append(pv);
+      }
+      card.append(head);
+      vis.forEach(function (c, ci) {
+        if (ci === 0 || c === primary) return;
+        if (isNil(r[c.key]) && c.empty === "") return;
+        var line = h("div", "rc-line" + (longCols[c.key] ? " long" : "")), v = h("span", "rc-val");
+        buildCell(c, r[c.key], v, opts.now, opts.nowDay);
+        line.append(h("span", "rc-label", c.label), v);
+        card.append(line);
       });
-      if (!order.length) {
-        var er = h("tr", "empty"), ed = h("td", "", "No rows match the current filters.");
-        ed.colSpan = vis.length;
-        er.append(ed);
-        tbody.append(er);
+      return card;
+    }
+    // the totals as a last card; .skipped is how many cells the sums left out
+    function totalCard(rowsIn) {
+      var card = h("div", "rowcard rc-total"), head = h("div", "rc-head");
+      card.skipped = 0;
+      head.append(h("span", "rc-title", opts.totalsLabel || "Total"));
+      if (primary && totals.indexOf(primary.key) >= 0) {
+        var pv = h("span", "rc-primary"), pval = h("span", "rc-pval");
+        card.skipped += fillTotal(primary, rowsIn, pval);
+        pv.append(h("span", "rc-plabel", primary.label), pval);
+        head.append(pv);
       }
+      card.append(head);
+      vis.forEach(function (c) {
+        if (c === primary || totals.indexOf(c.key) < 0) return;
+        var line = h("div", "rc-line"), v = h("span", "rc-val");
+        card.skipped += fillTotal(c, rowsIn, v);
+        line.append(h("span", "rc-label", c.label), v);
+        card.append(line);
+      });
+      return card;
+    }
+    function paint() {
+      // printing shows every row, as a table: the controls are hidden, so a filtered page would silently drop rows
+      var print = isPrint();
+      var shown = hasControls && !print ? visibleRows(columns, rows, opts, st) : rows;
+      var order = sortRows(shown, sort.c, sort.dir);
+      var cards = tableCards(opts.layout, isNarrow(), print, vis.length, visLong);
+      var cap = cards ? CARD_CAP : ROW_CAP, over = !print && order.length > cap;
+      var upTo = over && !expanded ? cap : order.length;
+      wrap.hidden = cards; cardsEl.hidden = !cards;
+      bar.hidden = !hasControls && !(cards && cardable);
+      if (sortLabel) { sortLabel.hidden = !cards; dirBtn.hidden = !cards; }
+      tbody.replaceChildren();
+      cardsEl.replaceChildren();
+      // one left inset for every card when any shown row carries a tone bar, so the titles line up
+      cardsEl.className = "cards" + (opts.rowTone && order.slice(0, upTo).some(function (r) { return TONES.indexOf(r[opts.rowTone]) >= 0; }) ? " toned" : "");
+      if (cards) {
+        order.slice(0, upTo).forEach(function (r) { cardsEl.append(cardNode(r)); });
+        if (!order.length) cardsEl.append(h("p", "rc-empty", "No rows match the current filters."));
+      } else {
+        order.slice(0, upTo).forEach(function (r) {
+          var tone = opts.rowTone && TONES.indexOf(r[opts.rowTone]) >= 0 ? r[opts.rowTone] : "";
+          var tr = h("tr", tone ? "tone-" + tone : "");
+          vis.forEach(function (c, ci) {
+            var td = h("td", cellClass(c, ci));
+            buildCell(c, r[c.key], td, opts.now, opts.nowDay);
+            tr.append(td);
+          });
+          tbody.append(tr);
+        });
+        if (!order.length) {
+          var er = h("tr", "empty"), ed = h("td", "", "No rows match the current filters.");
+          ed.colSpan = vis.length;
+          er.append(ed);
+          tbody.append(er);
+        }
+      }
+      // totals sum every row that passes the filters, capped or not, and always show
       if (totals.length) {
-        var nf = totalsFoot(vis, order, totals, opts.totalsLabel, cellClass);
-        if (tfoot) table.removeChild(tfoot);
-        tfoot = order.length ? nf : null;
-        if (tfoot) table.append(tfoot);
-        if (opts.onTotals) opts.onTotals(order.length ? nf.skipped : 0);
+        var skippedN = 0;
+        if (tfoot) { table.removeChild(tfoot); tfoot = null; }
+        if (order.length && cards) {
+          var tc = totalCard(order);
+          cardsEl.append(tc);
+          skippedN = tc.skipped;
+        } else if (order.length) {
+          tfoot = totalsFoot(vis, order, totals, opts.totalsLabel, cellClass);
+          table.append(tfoot);
+          skippedN = tfoot.skipped;
+        }
+        if (opts.onTotals) opts.onTotals(skippedN);
       }
+      moreBtn.hidden = !over;
+      moreBtn.setAttribute("aria-expanded", expanded ? "true" : "false");
+      moreBtn.textContent = expanded ? "Show fewer rows" : "Show all " + order.length + " rows";
       // the note and the title count only speak up when a control narrows the table
       if (countNote) { countNote.textContent = "Showing " + order.length + " of " + rows.length; countNote.hidden = order.length === rows.length; }
       if (opts.onCount) opts.onCount(order.length, rows.length);
@@ -1664,6 +1799,12 @@ main.dashboard{max-width:1160px;padding:12px}
         if (t.c === sort.c) t.th.setAttribute("aria-sort", sort.dir === 1 ? "ascending" : "descending");
         else t.th.removeAttribute("aria-sort");
       });
+      if (sortSel) {
+        sortSel.value = sort.c ? sort.c.key : "";
+        dirBtn.textContent = sort.dir === 1 ? "\u25B2 Ascending" : "\u25BC Descending";
+        dirBtn.setAttribute("aria-label", "Sort direction: " + (sort.dir === 1 ? "ascending" : "descending") + ". Tap to reverse");
+        dirBtn.disabled = !sort.c;
+      }
     }
     vis.forEach(function (c, i) {
       var th = h("th", (numeric(c) ? "num" : "") + pinned(i));
@@ -1695,15 +1836,17 @@ main.dashboard{max-width:1160px;padding:12px}
     }
     wrap.addEventListener("scroll", edges);
     if (typeof global.ResizeObserver === "function") new global.ResizeObserver(edges).observe(wrap);
-    if (!hasControls) { paint(); return wrap; }
 
-    var box = h("div", "table-block"), bar = h("div", "table-controls");
+    var box = h("div", "table-block");
     function ctl(label, input, cls) {
       var l = h("label", "ctl" + (cls ? " " + cls : ""));
       if (cls === "check") l.append(input, h("span", "", label));
       else l.append(h("span", "", label), input);
       bar.append(l);
+      return l;
     }
+    // a change to a filter, the search or a toggle starts the row cap over
+    function refilter() { expanded = false; paint(); }
     filters.forEach(function (key) {
       var c = columns.filter(function (x) { return x.key === key; })[0];
       var seen = Object.create(null);
@@ -1717,24 +1860,46 @@ main.dashboard{max-width:1160px;padding:12px}
         sel.append(o);
       });
       st.filters[key] = "";
-      sel.addEventListener("change", function () { st.filters[key] = sel.value; paint(); });
+      sel.addEventListener("change", function () { st.filters[key] = sel.value; refilter(); });
       ctl(c.label, sel);
     });
     if (opts.search) {
       var inp = h("input");
       inp.type = "search"; inp.placeholder = "Search";
-      inp.addEventListener("input", function () { st.q = inp.value; paint(); });
+      inp.addEventListener("input", function () { st.q = inp.value; refilter(); });
       ctl("Search", inp);
     }
     toggles.forEach(function (t, i) {
       var cb = h("input");
       cb.type = "checkbox"; cb.checked = st.toggles[i];
-      cb.addEventListener("change", function () { st.toggles[i] = cb.checked; paint(); });
+      cb.addEventListener("change", function () { st.toggles[i] = cb.checked; refilter(); });
       ctl(t.label, cb, "check");
     });
+    // card mode has no header row to tap: a Sort select and a direction button share the table's sort state
+    if (cardable && opts.sortable !== false) {
+      sortSel = h("select");
+      var none = h("option", "", "Original order");
+      none.value = "";
+      sortSel.append(none);
+      vis.forEach(function (c) {
+        var o = h("option", "", c.label);
+        o.value = c.key;
+        sortSel.append(o);
+      });
+      sortSel.addEventListener("change", function () {
+        sort = { c: vis.filter(function (c) { return c.key === sortSel.value; })[0] || null, dir: sort.dir };
+        paint();
+      });
+      sortLabel = ctl("Sort", sortSel, "sortctl");
+      dirBtn = h("button", "dirbtn");
+      dirBtn.type = "button";
+      dirBtn.addEventListener("click", function () { sort = { c: sort.c, dir: -sort.dir }; paint(); });
+      bar.append(dirBtn);
+    }
     countNote = h("p", "chart-note count-note");
     countNote.setAttribute("aria-live", "polite");
-    box.append(bar, wrap, countNote);
+    if (hasControls || cardable) box.append(bar);
+    box.append(wrap, cardsEl, moreBtn, countNote);
     paint();
     state.redraws.push(paint);
     return box;
@@ -1746,7 +1911,7 @@ main.dashboard{max-width:1160px;padding:12px}
     var note = h("p", "chart-note totals-note", "Totals exclude unknown values");
     note.hidden = true;
     var box = buildTable(b.columns, b.rows, {
-      sortable: b.sortable, sortBy: b.sort_by, sortDir: b.sort_dir, totals: b.totals, totalsLabel: b.totals_label,
+      layout: b.layout, sortable: b.sortable, sortBy: b.sort_by, sortDir: b.sort_dir, totals: b.totals, totalsLabel: b.totals_label,
       filters: b.filters, search: b.search, toggles: b.toggles, rowTone: b.row_tone, now: state.now, nowDay: state.nowDay,
       onTotals: function (skipped) { note.hidden = !skipped; },
       onCount: countEl ? function (n, total) { countEl.textContent = n === total ? "(" + n + ")" : "(" + n + " of " + total + ")"; } : null
@@ -2231,7 +2396,7 @@ main.dashboard{max-width:1160px;padding:12px}
         var srows = [];
         b.series.forEach(function (se) { se.values.forEach(function (v, j) { srows.push({ s: se.name, x: se.x[j], y: v }); }); });
         card.append(buildTable([{ key: "s", label: "Series", type: "text" }, { key: "x", label: b.x_label || "x", type: "number" },
-          { key: "y", label: b.y_label || (b.unit ? "y (" + b.unit + ")" : "y"), type: pctUnit(b.unit) ? "percent" : "number" }], srows, { sortable: false }));
+          { key: "y", label: b.y_label || (b.unit ? "y (" + b.unit + ")" : "y"), type: pctUnit(b.unit) ? "percent" : "number" }], srows, { sortable: false, layout: "table" }));
         return;
       }
       var cols = [{ key: "label", label: b.x_label || "Label", type: "text" }].concat(b.series.map(function (se, i) {
@@ -2242,7 +2407,7 @@ main.dashboard{max-width:1160px;padding:12px}
         b.series.forEach(function (se, i) { r["s" + i] = se.values[j]; });
         return r;
       });
-      card.append(buildTable(cols, rows, { sortable: false }));
+      card.append(buildTable(cols, rows, { sortable: false, layout: "table" }));
     }));
     return s;
   };
@@ -2463,7 +2628,7 @@ main.dashboard{max-width:1160px;padding:12px}
     return Promise.all(state.work);
   }
 
-  var Kit = { version: 1, render: render, calloutLayout: calloutLayout, validate: validateSpec, validateBlock: validateBlock, fmt: fmt, visibleRows: visibleRows, relativeText: relativeText, sortRows: sortRows, isDark: isDark, freshness: freshness, inline: inl, inlineTokens: inlineTokens, inlineProblem: inlineProblem, blockTypes: Object.keys(SCHEMA) };
+  var Kit = { version: 1, render: render, calloutLayout: calloutLayout, validate: validateSpec, validateBlock: validateBlock, fmt: fmt, visibleRows: visibleRows, tableCards: tableCards, primaryColumn: primaryColumn, rowCap: ROW_CAP, cardCap: CARD_CAP, relativeText: relativeText, sortRows: sortRows, isDark: isDark, freshness: freshness, inline: inl, inlineTokens: inlineTokens, inlineProblem: inlineProblem, blockTypes: Object.keys(SCHEMA) };
   global.Kit = Kit;
 
   if (global.matchMedia) {

@@ -612,9 +612,24 @@ func postTable(b map[string]any, errs *Errors) {
 	rows, _ := b["rows"].([]any)
 	types := map[string]string{}
 	hidden := map[string]bool{}
+	firstVisible, hasPrimary := true, false
 	for i, c := range cols {
 		cm, _ := c.(map[string]any)
 		key, _ := cm["key"].(string)
+		if cm["primary"] == true {
+			switch {
+			case cm["hidden"] == true:
+				*errs = append(*errs, Error{fmt.Sprintf("columns[%d].primary", i), "primary cannot be on a hidden column"})
+			case firstVisible:
+				*errs = append(*errs, Error{fmt.Sprintf("columns[%d].primary", i), "primary cannot be on the first visible column (it is the card title)"})
+			case hasPrimary:
+				*errs = append(*errs, Error{fmt.Sprintf("columns[%d].primary", i), "at most one column can be primary"})
+			}
+			hasPrimary = true
+		}
+		if cm["hidden"] != true {
+			firstVisible = false
+		}
 		if _, dup := types[key]; dup {
 			*errs = append(*errs, Error{fmt.Sprintf("columns[%d].key", i), "duplicate column key " + quote(key)})
 		}
