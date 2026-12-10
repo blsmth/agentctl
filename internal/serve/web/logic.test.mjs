@@ -1749,7 +1749,7 @@ console.log("ok: artifact pdf");
   assert.deepEqual(wrapped[1].runs, [{ t: "  " }, { t: "th/to/file?x=1&y=2", href: full }, { t: "." }]);
   assert.equal(wrapped[2].runs[0].href, undefined);
   // Not a continuation: prose, a bare word, or a URL that ends before the line end.
-  for (const next of ["and then more", "Done", "x/y z"]) {
+  for (const next of ["and then more", "Done", "x/y z", "internal/serve/web/logic.js", "well-known"]) {
     const b = linkifyBlocks([{ runs: [{ t: "https://a.io/x" }] }, { runs: [{ t: next }] }]);
     assert.equal(b[1].runs[0].href, undefined, next);
     assert.equal(b[0].runs[0].href, "https://a.io/x");

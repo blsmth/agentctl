@@ -1680,14 +1680,16 @@ export function splitRunsByRanges(runs, ranges) {
 }
 
 const URL_CONT_RE = /^[A-Za-z0-9\-._~:/?#@!$&'()*+,;=%[\]]+$/;
-const URL_CONT_HINT = /[/?&=%#_-]/;
+// A continuation must carry a query/fragment character: file paths and
+// hyphenated words ("internal/x/y.js", "well-known") are never glued on.
+const URL_CONT_HINT = /[?&=%#]/;
 
 /**
  * linkifyBlocks turns plain-text http(s) URLs in blocks ({runs} items; {rule}
  * items pass through) into runs with href. Runs that already carry an OSC 8
  * href win and are never re-detected. A URL that ends exactly at the end of a
  * line continues onto the next line when that line, after its indent, is a
- * single URL-safe token containing a URL punctuation character; both
+ * single URL-safe token containing a query or fragment character (?&=%#); both
  * fragments then link to the joined URL.
  */
 export function linkifyBlocks(blocks) {
