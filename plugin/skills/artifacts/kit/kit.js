@@ -2338,7 +2338,7 @@
       main.insertBefore(toc.rail, after);
     }
     if (toc) {
-      var tracked = secs.slice(), srcEl = srcOk ? doc.getElementById("sources") : null;
+      var tracked = (hoisted && state.decisions ? [{ id: "decisions", el: hoisted }] : []).concat(secs), srcEl = srcOk ? doc.getElementById("sources") : null;
       if (srcEl) tracked.push({ id: "sources", el: srcEl });
       trackToc(toc, tracked);
     }
