@@ -73,6 +73,7 @@ image: title, src:img, alt(req with src), images[src*:img, alt*, caption], capti
 code: code*, title, language, caption, line_numbers:bool
 steps: items*[title*, text:~, code, language], title
 checklist: items*[text*:~, status:done|todo|blocked|skipped, owner, due:date], title, count:bool
+findings: items*[title*, severity*:critical|high|medium|low|info, detail:~, fix:~, ref:~, status], title, limit:int, count:bool
 risks: items*[risk*, likelihood*:low|medium|high, impact*:low|medium|high, owner, mitigation, status], title
 facts: items*[label*, value*:sn?], title
 quote: text*, title, attribution

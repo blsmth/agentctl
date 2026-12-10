@@ -11,6 +11,7 @@
   var CHARTS = ["line", "area", "bar", "stacked_bar", "doughnut", "scatter"];
   var STACK_NULL = "a stacked area cannot contain null (unknown values would misstate the stack)";
   var LEVELS = ["low", "medium", "high"];
+  var SEVERITIES = ["critical", "high", "medium", "low", "info"];
   var TOTAL_TYPES = ["number", "currency", "duration"];
 
   // ---- pinned CDN libraries (loaded only when a block needs them) ----
@@ -241,6 +242,13 @@
       items: S({ t: "arr", req: 1, of: {
         text: { t: "str", req: 1, inl: 1 }, status: { t: "enum", v: CHECK_STATUSES }, owner: { t: "str" }, due: { t: "isodate" } } })
     },
+    findings: {
+      title: S({ t: "str" }),
+      limit: S({ t: "posint" }),
+      items: S({ t: "arr", req: 1, of: {
+        title: { t: "str", req: 1 }, severity: { t: "enum", req: 1, v: SEVERITIES },
+        detail: { t: "str", inl: 1 }, fix: { t: "str", inl: 1 }, ref: { t: "str", inl: 1 }, status: { t: "str" } } })
+    },
     risks: {
       title: S({ t: "str" }),
       items: S({ t: "arr", req: 1, of: {
@@ -263,7 +271,7 @@
   // accepted on every block: span sits it beside a neighbour, collapsed folds it under its title
   // tab puts it in a tab strip with its neighbouring tabbed blocks; count shows "(N)" after the title
   var COMMON = { span: { t: "enum", v: ["full", "half"] }, collapsed: { t: "bool" }, tab: { t: "str" } };
-  var COUNTED = ["list", "summary", "checklist", "table"];
+  var COUNTED = ["list", "summary", "checklist", "table", "findings"];
   var SECTION_NO = ["span", "collapsed", "tab", "count"];
   Object.keys(SCHEMA).forEach(function (k) {
     if (k === "decisions" || k === "section") return; // decisions is hoisted, a section is a heading: no span, collapsed or tab
@@ -1589,6 +1597,61 @@
     return "";
   }
   function cap(w) { return w.charAt(0).toUpperCase() + w.slice(1); }
+  // findings: worst first (stable), a chip per severity present, "Show M more" past limit
+  var FINDING_DONE = /^(fixed|resolved|closed|mitigated|accepted)$/i;
+  var SEV_TONE = { critical: "bad", high: "bad", medium: "warn", low: "", info: "" };
+  function sortFindings(items) {
+    return items.map(function (it, i) { return [it, i]; }).sort(function (a, b) {
+      return SEVERITIES.indexOf(a[0].severity) - SEVERITIES.indexOf(b[0].severity) || a[1] - b[1];
+    }).map(function (p) { return p[0]; });
+  }
+  R.findings = function (b) {
+    var s = section(b, "findings"), items = sortFindings(b.items);
+    titleCount(s, b, items.length);
+    var chips = h("div", "sev-chips");
+    SEVERITIES.forEach(function (sv) {
+      var n = items.filter(function (it) { return it.severity === sv; }).length;
+      if (n) chips.append(h("span", "sev-chip " + SEV_TONE[sv], n + " " + sv));
+    });
+    s.append(chips);
+    var list = h("div", "findings"), limit = b.limit || items.length, extra = [];
+    items.forEach(function (it, i) {
+      var f = h("div", "finding sev-" + it.severity + (it.status && FINDING_DONE.test(it.status) ? " resolved" : ""));
+      f.append(h("div", "finding-sev", cap(it.severity)));
+      var body = h("div", "finding-body");
+      body.append(h("b", "finding-title", it.title));
+      if (it.detail) body.append(inl(h("p", "finding-detail"), it.detail));
+      if (it.fix) {
+        var fx = h("div", "finding-fix");
+        fx.append(h("span", "fix-label", "Fix"), inl(h("span", "fix-text"), it.fix));
+        body.append(fx);
+      }
+      if (it.ref || it.status) {
+        var meta = h("div", "finding-meta");
+        if (it.ref) meta.append(inl(h("span", "finding-ref"), it.ref));
+        if (it.status) meta.append(h("span", "badge " + statusTone(it.status), it.status));
+        body.append(meta);
+      }
+      f.append(body);
+      if (i >= limit) { f.hidden = true; extra.push(f); }
+      list.append(f);
+    });
+    s.append(list);
+    if (extra.length) {
+      var btn = h("button", "show-all finding-more", "Show " + extra.length + " more " + (extra.length === 1 ? "finding" : "findings"));
+      btn.type = "button";
+      btn.setAttribute("aria-expanded", "false");
+      btn.addEventListener("click", function () {
+        var open = btn.getAttribute("aria-expanded") !== "true";
+        extra.forEach(function (f) { f.hidden = !open; });
+        btn.setAttribute("aria-expanded", open ? "true" : "false");
+        btn.textContent = open ? "Show fewer findings" : "Show " + extra.length + " more " + (extra.length === 1 ? "finding" : "findings");
+      });
+      s.append(btn);
+    }
+    return s;
+  };
+
   R.risks = function (b) {
     var s = section(b, "risks"), ul = h("ul", "risks");
     b.items.forEach(function (it) {

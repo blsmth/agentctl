@@ -1,0 +1,19 @@
+{
+ "kind": "report",
+ "title": "Keycloak review",
+ "date": "2026-12-09",
+ "blocks": [
+  {"type": "findings", "title": "Findings", "count": true, "limit": 4, "items": [
+   {"title": "Password policy allows 8 characters", "severity": "low", "detail": "Brute force is slower than it should be.", "status": "open"},
+   {"title": "Admin console is public", "severity": "critical", "detail": "Reachable without VPN; password only.", "fix": "Restrict `/admin` to the VPN:\n`location /admin { allow 10.0.0.0/8; deny all; }`", "ref": "[#44](https://example.com/44)", "status": "open"},
+   {"title": "Realm export contains client secrets", "severity": "high", "detail": "The nightly export is world readable.", "fix": "Set the file mode to 0600 and rotate the secrets.", "ref": "CIS 5.2", "status": "fixed"},
+   {"title": "Session idle timeout is 30 days", "severity": "medium", "fix": "Lower it to 8 hours."},
+   {"title": "Verbose login errors", "severity": "medium", "detail": "Errors say whether the user exists.", "status": "accepted"},
+   {"title": "Theme loads a font from a CDN", "severity": "info"},
+   {"title": "Second high finding", "severity": "high", "detail": "Keeps spec order among equals."}
+  ]},
+  {"type": "findings", "title": "Single", "collapsed": true, "items": [{"title": "Only one", "severity": "medium"}]},
+  {"type": "findings", "title": "Half", "span": "half", "items": [{"title": "Beside", "severity": "low", "detail": "Half width."}]},
+  {"type": "sources", "items": [{"label": "log"}]}
+ ]
+}
