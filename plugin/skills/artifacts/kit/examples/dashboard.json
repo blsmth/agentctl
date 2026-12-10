@@ -348,6 +348,7 @@
    "title": "Merge requests",
    "tab": "Merge requests",
    "count": true,
+   "layout": "auto",
    "columns": [
     {
      "key": "mr",

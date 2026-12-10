@@ -23,6 +23,7 @@ class El {
   all(tag) { return this.children.flatMap((c) => (c.tag === tag ? [c] : []).concat(c.all ? c.all(tag) : [])); }
 }
 
+const narrow = { on: false };
 function setup(spec, print) {
   const main = new El("main");
   const document = {
@@ -36,7 +37,7 @@ function setup(spec, print) {
     head: new El("head"),
     title: "",
   };
-  const window = { document, matchMedia: (q) => ({ matches: q === "print" ? print.on : false, addEventListener() {}, addListener() {} }), location: { search: "" }, addEventListener() {} };
+  const window = { document, matchMedia: (q) => ({ matches: q === "print" ? print.on : /max-width: 600px/.test(q) ? narrow.on : false, addEventListener() {}, addListener() {} }), location: { search: "" }, addEventListener() {} };
   const sandbox = { window, document, Intl, Promise, getComputedStyle: () => ({ getPropertyValue: () => "" }) };
   vm.createContext(sandbox);
   vm.runInContext(fs.readFileSync(process.argv[2], "utf8"), sandbox);
@@ -232,6 +233,77 @@ function count(main) { return main.all("p").find((p) => /count-note/.test(p.clas
   const { main, Kit } = setup({ kind: "comparison", title: "T", blocks: [{ type: "kpis", items: [{ label: "SLO", value: 99.94, format: "percent", spark: [99.9, 99.91, 99.94] }] }] }, { on: false });
   Kit.render();
   eq("spark range uses one precision", main.all("div").find((d) => d.className === "spark-range").textContent, "99.90% to 99.94%");
+}
+
+// phone cards: the decision, the primary pick, the cap, sort shared with the table, totals, filters resetting the cap
+{
+  const cols = [{ key: "name", label: "Name" }, { key: "team", label: "Team" }, { key: "n", label: "N", type: "number" }, { key: "c", label: "Cost", type: "currency" }, { key: "tone", label: "Tone", hidden: true }];
+  const V = (n) => Array.from({ length: n }, (_, i) => ({ name: "r" + i, team: i % 2 ? "a" : "b", n: i, c: 100 - i, tone: i === 1 ? "warn" : null }));
+  const mk = (extra, n, c) => ({ kind: "comparison", title: "T", blocks: [Object.assign({ type: "table", columns: c || cols, rows: V(n) }, extra)] });
+  const cards = (main) => main.all("div").filter((d) => /^rowcard/.test(d.className));
+  const T = (layout, nar, pr, nv, long) => ({ layout, nar, pr, nv, long });
+  const vcols = cols.filter((c) => !c.hidden);
+  const Kit0 = setup(mk({}, 1), { on: false }).Kit;
+  eq("card decision", [
+    ["auto", true, false, 4, false], ["auto", true, false, 3, false], ["auto", true, false, 2, true], ["auto", false, false, 9, true],
+    ["cards", false, false, 1, false], ["table", true, false, 9, true], [undefined, true, false, 4, false], ["cards", true, true, 4, false], ["auto", true, true, 4, false],
+  ].map((a) => Kit0.tableCards(...a)), [true, false, true, false, true, false, true, false, false]);
+  const pick = (c) => { const p = Kit0.primaryColumn(c); return p ? p.key : null; };
+  eq("primary pick", [pick(vcols), pick([cols[0], cols[1]]), pick([cols[0], Object.assign({ primary: true }, cols[1]), cols[2]]), pick([cols[2], cols[3]]), pick([cols[0], cols[1], Object.assign({ primary: true }, cols[3]), cols[2]])], ["n", null, "team", "c", "c"]);
+  eq("cap constants", [Kit0.rowCap, Kit0.cardCap], [20, 8]);
+
+  // table layout: capped at 20 rows with a button; the totals stay
+  narrow.on = false;
+  let r = setup(mk({ totals: ["n"] }, 25), { on: false }); r.Kit.render();
+  const btn = () => r.main.all("button").find((b) => /show-all/.test(b.className));
+  eq("table capped at 20", names(r.main).length, 20);
+  eq("button text", [btn().textContent, btn().hidden, btn().attrs["aria-expanded"]], ["Show all 25 rows", false, "false"]);
+  eq("totals over every row", total(r.main)[2], String(24 * 25 / 2));
+  btn().fire("click");
+  eq("expanded shows all", [names(r.main).length, btn().attrs["aria-expanded"]], [25, "true"]);
+  eq("20 rows needs no button", btn() && (() => { const q = setup(mk({}, 20), { on: false }); q.Kit.render(); return q.main.all("button").find((b) => /show-all/.test(b.className)).hidden; })(), true);
+
+  // card layout at phone width
+  narrow.on = true;
+  r = setup(mk({ totals: ["n"], totals_label: "Sum", row_tone: "tone", filters: ["team"] }, 12), { on: false }); r.Kit.render();
+  eq("cards capped at 8", cards(r.main).length, 8 + 1);
+  eq("wrap hidden, cards shown", [r.main.all("div").find((d) => d.className === "table-wrap").hidden, r.main.all("div").find((d) => d.className === "cards").hidden], [true, false]);
+  const c0 = cards(r.main)[0];
+  eq("card head: title then primary", [c0.children[0].children[0].textContent, c0.children[0].children[1].textContent], ["r0", "0"]);
+  eq("card lines skip title and primary", c0.children.slice(1).map((l) => l.children[0].textContent), ["Team", "Cost"]);
+  eq("row tone class on card", cards(r.main)[1].className, "rowcard tone-warn");
+  eq("total card last, with label", [cards(r.main).at(-1).className, cards(r.main).at(-1).children[0].children[0].textContent, cards(r.main).at(-1).children[0].children[1].textContent], ["rowcard rc-total", "Sum", "66"]);
+  eq("button counts rows", btn().textContent, "Show all 12 rows");
+  btn().fire("click");
+  eq("expanded cards", cards(r.main).length, 12 + 1);
+  // a filter starts the cap over; clearing it does not keep the old expansion
+  const sel = r.main.all("select")[0];
+  sel.value = "a"; sel.fire("change");
+  eq("filtered below the cap", [cards(r.main).length, btn().hidden], [6 + 1, true]);
+  sel.value = ""; sel.fire("change");
+  eq("cleared filter is capped again", [cards(r.main).length, btn().attrs["aria-expanded"]], [9, "false"]);
+  // the sort select and direction button share the table's sort state
+  const sortSel = r.main.all("select").find((s) => s.all("option")[0].textContent === "Original order");
+  sortSel.value = "c"; sortSel.fire("change");
+  eq("sort select sorts cards", cards(r.main)[0].children[0].children[0].textContent, "r11");
+  const dir = r.main.all("button").find((b) => /dirbtn/.test(b.className));
+  dir.fire("click");
+  eq("direction button reverses", cards(r.main)[0].children[0].children[0].textContent, "r0");
+  // edge cases: one visible column, hidden primary-candidates, null cells, empty text, long text, links
+  narrow.on = true;
+  r = setup({ kind: "comparison", title: "T", blocks: [{ type: "table", layout: "cards", columns: [{ key: "a", label: "A" }], rows: [{ a: "x" }, { a: null }] }] }, { on: false }); r.Kit.render();
+  eq("one column card", cards(r.main).map((c) => c.children.length), [1, 1]);
+  const long = "x".repeat(30);
+  r = setup({ kind: "comparison", title: "T", blocks: [{ type: "table", columns: [{ key: "a", label: "A" }, { key: "t", label: "T" }, { key: "o", label: "O", empty: "" }, { key: "p", label: "P", empty: "-" }, { key: "l", label: "L", type: "link" }],
+    rows: [{ a: "x", t: long, o: null, p: null, l: { text: "go", url: "https://e.example/x" } }] }] }, { on: false }); r.Kit.render();
+  const cd = cards(r.main)[0];
+  eq("long text line, empty omitted, default and custom empty, link", cd.children.slice(1).map((l) => [l.className, l.children[0].textContent, l.children[1].textContent]), [["rc-line long", "T", long], ["rc-line", "P", "-"], ["rc-line", "L", "go"]]);
+  eq("link is an anchor in the card", r.main.all("a").length, 1);
+  // print is always the table with every row and no button
+  const pr = { on: true };
+  r = setup(mk({}, 25), pr); r.Kit.render();
+  eq("print shows the table", [names(r.main).length, cards(r.main).length, btn && r.main.all("button").find((b) => /show-all/.test(b.className)).hidden], [25, 0, true]);
+  narrow.on = false;
 }
 
 process.stdout.write(JSON.stringify(bad));

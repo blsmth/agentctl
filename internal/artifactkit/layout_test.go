@@ -17,7 +17,32 @@ func TestTableLayoutRules(t *testing.T) {
 		"css kpi label truncation":    {kit.CSS, ".kpi .breakdown .lab.trunc{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}"},
 		"js pins only multi-column":   {kit.JS, "i === 0 && vis.length > 1"},
 		"js kpi label has title":      {kit.JS, "lab.title = String(r.label)"},
-		"js fallback shares buildTab": {kit.JS, "buildTable(cols, rows, { sortable: false })"},
+		"js fallback shares buildTab": {kit.JS, "buildTable(cols, rows, { sortable: false, layout: \"table\" })"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if !strings.Contains(tc.src, tc.want) {
+				t.Errorf("missing %q", tc.want)
+			}
+		})
+	}
+}
+
+// TestTableCardsAndCap guards K4: no inner scroll box or sticky header on
+// tables, the row cap button, and the print reset to a ruled, borderless table.
+func TestTableCardsAndCap(t *testing.T) {
+	for _, bad := range []string{"max-height:70vh", "max-height:60vh", "thead th{position:sticky"} {
+		if strings.Contains(kit.CSS, bad) {
+			t.Errorf("kit.css still has %q", bad)
+		}
+	}
+	for name, tc := range map[string]struct{ src, want string }{
+		"css card rule":          {kit.CSS, ".rowcard{border-top:1px solid var(--line);padding:10px 0"},
+		"css card tone bar":      {kit.CSS, ".rowcard.tone-warn{background:color-mix(in srgb,var(--warn) 12%,var(--bg));box-shadow:inset 3px 0 0 var(--warn)"},
+		"css print borderless":   {kit.CSS, "  .table-wrap{overflow:visible;border:0}\n  thead th{border-bottom:1px solid var(--line)}"},
+		"css print hides button": {kit.CSS, ".table-controls,.count-note,.show-all{display:none}"},
+		"css sort controls 44px": {kit.CSS, ".table-controls .sortctl select,.table-controls .dirbtn{min-height:44px}"},
+		"js caps at 20 and 8":    {kit.JS, "var ROW_CAP = 20, CARD_CAP = 8;"},
+		"js button has aria":     {kit.JS, `moreBtn.setAttribute("aria-expanded"`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if !strings.Contains(tc.src, tc.want) {

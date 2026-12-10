@@ -146,5 +146,9 @@
   "row-key-unknown": {"path": "blocks[0].row_key"},
   "label-too-long": {"path": "label"},
   "kpi-bad-better": {"path": "blocks[0].items[0].better"},
-  "kpi-url-bad-scheme": {"path": "blocks[0].items[0].url"}
+  "kpi-url-bad-scheme": {"path": "blocks[0].items[0].url"},
+  "table-layout-bad": {"path": "blocks[0].layout"},
+  "table-two-primary": {"path": "blocks[0].columns[2].primary"},
+  "table-primary-first": {"path": "blocks[0].columns[0].primary"},
+  "table-primary-hidden": {"path": "blocks[0].columns[1].primary"}
 }
