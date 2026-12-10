@@ -70,6 +70,42 @@ a{color:var(--accent)}
 .block{margin:0 0 var(--sp-block);min-width:0}
 .block>h2{margin-bottom:.6em}
 
+/* sections: a heading that groups the blocks after it; block titles inside are one level down */
+.sec{margin:var(--sp-section) 0 var(--sp-block);border-top:1px solid var(--line);padding-top:18px;scroll-margin-top:12px;min-width:0}
+.sec-title{font-size:var(--fs-section);line-height:1.25;font-weight:680;letter-spacing:-.015em;margin:0 0 .5em}
+.sec-n{margin-right:10px;font-size:var(--fs-small);font-weight:500;color:var(--muted);font-variant-numeric:tabular-nums}
+.sec-intro{margin:0 0 var(--sp-block);max-width:var(--measure);color:var(--ink2)}
+.sec>.block:last-child,.sec>.pair:last-child,.sec>.tabs-block:last-child{margin-bottom:0}
+#sources{scroll-margin-top:12px}
+.block>h3{font-size:var(--fs-block-sm);line-height:1.35;font-weight:650;margin:0 0 .6em}
+
+/* contents: a details under the header on narrow screens, a sticky rail from 1200px, a plain list in print */
+.toc ol{list-style:none;margin:0;padding:0}
+.toc a{color:var(--muted);text-decoration:none}
+.toc a:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.toc-c{display:inline-block;margin-left:8px;padding:0 7px;border-radius:99px;background:var(--card);border:1px solid var(--line);font-size:var(--fs-micro);font-weight:600;color:var(--ink2);font-variant-numeric:tabular-nums}
+.toc-n{display:inline-block;min-width:1.6em;font-variant-numeric:tabular-nums}
+.toc-m{margin:0 0 var(--sp-block);border:1px solid var(--line);border-radius:var(--r);background:var(--bg)}
+.toc-m>summary{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:44px;padding:0 14px;font-weight:600;cursor:pointer;list-style:none}
+.toc-m>summary::-webkit-details-marker{display:none}
+.toc-m>summary:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;border-radius:var(--r)}
+.toc-m .toc-count{margin-left:auto;font-size:var(--fs-small);font-weight:500;color:var(--muted)}
+.toc-m ol{padding:4px 0}
+.toc-m a{display:flex;align-items:center;min-height:44px;padding:0 14px;color:var(--fg)}
+.toc-rail{display:none;font-size:var(--fs-small);line-height:1.4}
+.toc-h{margin:0 0 8px;font-size:var(--fs-micro);font-weight:650;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+@media(min-width:1200px){
+  main.has-toc{display:grid;grid-template-columns:200px minmax(0,var(--max));column-gap:40px;justify-content:center;max-width:calc(var(--max) + 272px)}
+  main.has-toc.dashboard{--max:1160px}
+  main.has-toc>*{grid-column:2}
+  main.has-toc>.toc-m{display:none}
+  main.has-toc>.toc-rail{display:block;grid-column:1;grid-row:1/span 200;align-self:start;position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto}
+  .toc-rail a{display:block;padding:5px 0 5px 12px;border-left:2px solid var(--line)}
+  .toc-rail a:hover{color:var(--fg)}
+  .toc-rail a.cur{color:var(--fg);font-weight:600;border-left-color:var(--accent)}
+  .toc-rail .toc-n{color:var(--muted);font-weight:500}
+}
+
 /* side by side: two consecutive span:half blocks share a row from 900px; stacked below that and in print */
 .pair{display:grid;grid-template-columns:minmax(0,1fr);gap:0 var(--gap);margin:0 0 var(--sp-block);min-width:0}
 .pair>.block{margin:0 0 var(--sp-block)}
@@ -468,10 +504,10 @@ main.dashboard{max-width:1160px;padding:12px}
 .dashboard .page-head{margin:4px 0 14px}
 .dashboard .block{margin:0 0 var(--sp-block)}
 .dashboard .block:not(.block-kpis):not(.block-sources){border:1px solid var(--line);border-radius:var(--r);background:var(--bg);overflow:hidden}
-.dashboard .block:not(.block-kpis):not(.block-sources)>:not(h2){margin-left:14px;margin-right:14px}
-.dashboard .block:not(.block-kpis):not(.block-sources)>:not(h2):last-child{margin-bottom:12px}
-.dashboard .block>h2{margin:0 0 12px;padding:8px 14px;font-size:var(--fs-small);font-weight:650;line-height:1.4;color:var(--fg);border-bottom:1px solid var(--line);background:var(--bg);display:flex;justify-content:space-between;align-items:baseline;gap:12px}
-.dashboard .block>h2 .count{margin-left:auto}
+.dashboard .block:not(.block-kpis):not(.block-sources)>:not(h2):not(h3){margin-left:14px;margin-right:14px}
+.dashboard .block:not(.block-kpis):not(.block-sources)>:not(h2):not(h3):last-child{margin-bottom:12px}
+.dashboard .block>h2,.dashboard .block>h3{margin:0 0 12px;padding:8px 14px;font-size:var(--fs-small);font-weight:650;line-height:1.4;color:var(--fg);border-bottom:1px solid var(--line);background:var(--bg);display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.dashboard .block>h2 .count,.dashboard .block>h3 .count{margin-left:auto}
 .dashboard .block-sources>h2{background:none;border:0;padding:0;text-transform:none;letter-spacing:0}
 .dashboard .pair{gap:14px;margin-bottom:var(--sp-block)}
 .dashboard .pair>.block{margin-bottom:0}
@@ -513,9 +549,16 @@ main.dashboard{max-width:1160px;padding:12px}
   :root{--measure:none}
   h1{font-size:20pt}
   .block>h2,.dashboard .block>h2{font-size:12.5pt}
+  .block>h3,.dashboard .block>h3{font-size:11.5pt}
+  .sec-title{font-size:15pt;break-after:avoid}
+  .sec{break-inside:auto}
+  .toc-m{display:none}
+  main.has-toc{display:block;max-width:none}
+  .toc-rail{display:block;position:static;margin:0 0 var(--sp-block);break-inside:avoid}
+  .toc-rail a{display:block;padding:1px 0;border:0;color:var(--fg)}
   .page-head .lede,.text p,.text ul,.text ol,ul.items li,.chart-note,blockquote.quote,ol.steps>li>p{max-width:none}
   h1,h2,h3{break-after:avoid}
-  .block>h2{break-after:avoid}
+  .block>h2,.block>h3{break-after:avoid}
   .card,.kpi,.callout,.opt,.reco,.chart-box,.chart-note,.error-card,.diagram,.figure,.figure img,details,pre,.timeline li,.badge,ol.steps>li,ul.checklist>li,dl.facts .fact,blockquote.quote{break-inside:avoid}
   .block-chart .card{break-inside:avoid}
   .kpi,.dashboard .kpi{flex:1 1 150px}
@@ -590,7 +633,7 @@ main.dashboard{max-width:1160px;padding:12px}
   .tabpanel[hidden]{display:block}
   .tab-label{display:block;font-size:1.2rem;line-height:1.3;margin:0 0 .5em;break-after:avoid}
   ul.items li{break-inside:avoid}
-  .dashboard .block>h2{break-after:avoid}
+  .dashboard .block>h2,.dashboard .block>h3{break-after:avoid}
   .dashboard .table-wrap{overflow:visible}
   .dashboard .block:not(.block-kpis):not(.block-sources){overflow:visible}
 }

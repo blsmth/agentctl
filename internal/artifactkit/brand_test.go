@@ -345,3 +345,13 @@ func TestLightBrandUnchanged(t *testing.T) {
 		t.Error("light brand carries dark-only rules")
 	}
 }
+
+// A branded page colours section titles like block titles, and a block title
+// inside a section stays plain like its h3 siblings.
+func TestBrandChromeColoursSectionTitles(t *testing.T) {
+	for _, want := range []string{"h1,.sec-title,.block>h2,details.collapsible>summary{color:var(--accent)}", ".sec details.collapsible>summary{color:inherit}"} {
+		if !strings.Contains(brandChromeCSS, want) {
+			t.Errorf("brandChromeCSS lacks %q", want)
+		}
+	}
+}

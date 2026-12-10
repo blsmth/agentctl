@@ -1,0 +1,120 @@
+{
+ "kind": "report",
+ "title": "Sections and contents",
+ "summary": "Five sections, front matter and a collapsed block.",
+ "toc": "auto",
+ "blocks": [
+  {
+   "type": "decisions",
+   "items": [
+    {
+     "text": "Approve the **plan**",
+     "options": [
+      "Approve",
+      "Discuss"
+     ],
+     "recommended": "Approve"
+    }
+   ]
+  },
+  {
+   "type": "summary",
+   "items": [
+    {
+     "tone": "info",
+     "title": "Front matter",
+     "text": "Blocks before the first section are not numbered."
+    }
+   ]
+  },
+  {
+   "type": "section",
+   "title": "Unit economics",
+   "text": "What a tenant costs us and what we charge. See the [pricing page](https://example.com/pricing)."
+  },
+  {
+   "type": "kpis",
+   "title": "Per tenant",
+   "items": [
+    {
+     "label": "Cost",
+     "value": 32,
+     "format": "currency"
+    },
+    {
+     "label": "Price",
+     "value": 750,
+     "format": "currency"
+    }
+   ]
+  },
+  {
+   "type": "text",
+   "title": "Method",
+   "collapsed": true,
+   "text": "Measured over 30 days."
+  },
+  {
+   "type": "section",
+   "title": "Unit economics",
+   "numbered": false
+  },
+  {
+   "type": "text",
+   "text": "A section with a repeated title gets the slug unit-economics-2."
+  },
+  {
+   "type": "section",
+   "title": "Latency"
+  },
+  {
+   "type": "text",
+   "tab": "Before",
+   "text": "Slow."
+  },
+  {
+   "type": "text",
+   "tab": "After",
+   "text": "Fast."
+  },
+  {
+   "type": "section",
+   "title": "!!!"
+  },
+  {
+   "type": "list",
+   "title": "Findings",
+   "count": true,
+   "items": [
+    {
+     "text": "One"
+    },
+    {
+     "text": "Two"
+    }
+   ]
+  },
+  {
+   "type": "section",
+   "title": "A very long section title that is well past forty characters and keeps going"
+  },
+  {
+   "type": "checklist",
+   "title": "Next steps",
+   "items": [
+    {
+     "text": "Ship it",
+     "status": "todo"
+    }
+   ]
+  },
+  {
+   "type": "sources",
+   "items": [
+    {
+     "label": "Billing export"
+    }
+   ]
+  }
+ ]
+}

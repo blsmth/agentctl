@@ -15,6 +15,7 @@
       {"tone": "good", "title": "Fix is small", "text": "Caching tax rates for 5 minutes brought p95 to 330 ms in staging; see the [change](https://example.com/pr/123)."},
       {"tone": "warn", "title": "Caveat", "text": "Staging traffic is about 10% of production, so confirm after rollout."}
     ]},
+    {"type": "section", "title": "What changed", "text": "Checkout got slower on 14 Nov and has stayed slow."},
     {"type": "kpis", "title": "Checkout p95", "items": [
       {"label": "Before (1-13 Nov)", "value": 0.31, "format": "duration"},
       {"label": "After (14-23 Nov)", "value": 0.48, "format": "duration", "delta": 0.17, "trend": "bad", "tone": "bad"},
@@ -30,6 +31,7 @@
       {"text": "Errors rose only on requests that hit a tax-service timeout.", "tone": "warn"},
       {"text": "No change in database time.", "tone": "good"}
     ]},
+    {"type": "section", "title": "Where the time goes", "text": "One endpoint and its tax-service call account for most of the added time."},
     {"type": "table", "title": "Slowest endpoints", "columns": [
       {"key": "endpoint", "label": "Endpoint"},
       {"key": "status", "label": "Status", "type": "status"},
@@ -43,6 +45,7 @@
       {"endpoint": "POST /tax/quote", "status": "failed", "p95": 0.14, "share": 12.2, "cost": 1480, "seen": "2026-11-22"},
       {"endpoint": "GET /orders", "status": "ok", "p95": null, "share": 12.3, "cost": null, "seen": "2026-11-21"}
     ], "sort_by": "p95", "sort_dir": "desc", "note": "Unknown means the metric was not collected."},
+    {"type": "section", "title": "The fix"},
     {"type": "steps", "title": "Roll out the cache", "items": [
       {"title": "Enable the cache in staging", "text": "Set the TTL to 5 minutes.", "code": "kubectl set env deploy/checkout TAX_CACHE_TTL=300"},
       {"title": "Compare p95 against the SLO", "language": "diff", "code": "- p95: 480 ms\n+ p95: 330 ms", "text": "Run the load test again and read the diff."},
@@ -54,6 +57,7 @@
       {"label": "Cluster", "value": "prod-eu-1"}, {"label": "Replicas", "value": 6},
       {"label": "Cache TTL", "value": "5 min"}, {"label": "On call", "value": null}
     ]},
+    {"type": "section", "title": "Risks and next steps", "text": "What could go wrong with the cache, and who does what."},
     {"type": "risks", "title": "Risks", "items": [
       {"risk": "Stale tax rates after a rate change", "likelihood": "medium", "impact": "high", "owner": "Sam", "mitigation": "Purge the cache when rates are published.", "status": "open"},
       {"risk": "Cache outage", "likelihood": "low", "impact": "medium", "mitigation": "Fall back to the live call."}

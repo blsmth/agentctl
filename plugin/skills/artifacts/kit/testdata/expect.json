@@ -156,5 +156,8 @@
   "decisions-decided-without-answer": {"path": "blocks[0].items[0].answer"},
   "decisions-answer-while-open": {"path": "blocks[0].items[0].answer"},
   "decisions-two-blocks": {"path": "blocks[2].type"},
-  "decisions-collapsed": {"path": "blocks[0].collapsed"}
+  "decisions-collapsed": {"path": "blocks[0].collapsed"},
+  "section-collapsed": {"path": "blocks[0].collapsed"},
+  "section-missing-title": {"path": "blocks[0].title"},
+  "toc-bad": {"path": "toc"}
 }

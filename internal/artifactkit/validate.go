@@ -117,7 +117,11 @@ func validateBlock(b any, path string, errs *Errors) {
 	var local Errors
 	for _, k := range sortedKeys(m) {
 		if k != "type" && !hasField(schema, k) {
-			local = append(local, Error{k, unknownField(schema)})
+			msg := unknownField(schema)
+			if typ == "section" && slices.Contains(sectionNoFields, k) {
+				msg = "a section is a heading, not a box: it takes no " + k
+			}
+			local = append(local, Error{k, msg})
 		}
 	}
 	for _, f := range schema {
@@ -902,6 +906,9 @@ func checkCommon(m map[string]any, errs *Errors) {
 		*errs = append(*errs, Error{"tab", "a tabbed block cannot also be span: half"})
 	}
 }
+
+// sectionNoFields are the layout fields a section rejects with a pointed message.
+var sectionNoFields = []string{"span", "collapsed", "tab", "count"}
 
 // checkTabRuns flags every run of consecutive tabbed blocks that has fewer
 // than two distinct labels: one tab is just a block with a heading.

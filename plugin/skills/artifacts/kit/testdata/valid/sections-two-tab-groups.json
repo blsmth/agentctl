@@ -1,0 +1,8 @@
+{"kind": "comparison", "title": "T", "blocks": [
+ {"type": "section", "title": "One"},
+ {"type": "text", "tab": "A", "text": "a"},
+ {"type": "text", "tab": "B", "text": "b"},
+ {"type": "section", "title": "Two"},
+ {"type": "text", "tab": "C", "text": "c"},
+ {"type": "text", "tab": "D", "text": "d"}
+]}
