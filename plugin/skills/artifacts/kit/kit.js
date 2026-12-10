@@ -1679,7 +1679,7 @@
     if (spec.date) { sep(); when(metaEl, spec.date, true); }
     if (spec.author) { sep(); metaEl.append(doc.createTextNode(spec.author)); }
     if (spec.scope) { sep(); metaEl.append(doc.createTextNode(spec.scope)); }
-    if (fr.age && !pr) { metaEl.append(doc.createTextNode(" · "), h("span", "age", fr.age)); }
+    if (fr.age && !pr) metaEl.append(h("span", "age", " · " + fr.age)); // the separator is inside so hiding the age hides it too
     if (isObj(meta0.compare) && typeof meta0.compare.date === "string") {
       sep(); metaEl.append(doc.createTextNode("compared with "));
       when(metaEl, meta0.compare.date, false);
