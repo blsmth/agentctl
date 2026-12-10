@@ -776,6 +776,7 @@
     b.items.forEach(function (k) {
       if (k.format !== "currency") return;
       cur.push(k.value, k.delta);
+      (k.spark || []).forEach(function (v) { cur.push(v); });
       (k.breakdown || []).forEach(function (r) { cur.push(r.value); });
     });
     var whole = fmt.allWhole(cur);
