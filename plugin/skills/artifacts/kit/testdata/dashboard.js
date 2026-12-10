@@ -69,7 +69,7 @@ const byClass = (el, cls) => { const out = []; (function walk(e) { e.children.fo
   tabs[1].fire("keydown", { key: "ArrowLeft" });
   eq("arrow key moves to the previous tab", panels.map((p) => !!p.hidden), [false, true]);
   const counts = byClass(main, "count").map((c) => c.textContent);
-  eq("counts", counts, ["(5)", "(3)", "(4)", "(5)", "(4 of 5)", "(4)", "(2)"]);
+  eq("counts", counts, ["(3)", "(4)", "(5)", "(5)", "(4 of 5)", "(4)", "(2)"]);
   const kv = byClass(main, "value").map((v) => v.className);
   eq("kpi value tones", kv, ["value tone-info", "value tone-warn", "value tone-bad", "value tone-warn", "value tone-good"]);
   // the MR table count follows its controls: stale-only toggle

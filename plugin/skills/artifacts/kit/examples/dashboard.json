@@ -54,6 +54,55 @@
    ]
   },
   {
+   "type": "list",
+   "title": "Needs you",
+   "count": true,
+   "span": "half",
+   "items": [
+    {
+     "text": "Review [!409](https://gitlab.example.com/acme/platform/-/merge_requests/409)",
+     "note": "Rotate signing keys, waiting since yesterday",
+     "tone": "warn"
+    },
+    {
+     "text": "web pipeline is failing on e2e",
+     "note": "main, 10 hours ago",
+     "tone": "bad"
+    },
+    {
+     "text": "PLAT-95 is blocked on a DBA slot",
+     "note": "Upgrade Postgres to 16",
+     "tone": "warn"
+    }
+   ]
+  },
+  {
+   "type": "list",
+   "title": "Changed since last snapshot",
+   "count": true,
+   "span": "half",
+   "items": [
+    {
+     "text": "PLAT-88 moved to Done",
+     "note": "Cut cold-start time",
+     "tone": "good"
+    },
+    {
+     "text": "!412 opened",
+     "note": "Add retry budget to the worker",
+     "tone": "info"
+    },
+    {
+     "text": "web pipeline went red",
+     "tone": "bad"
+    },
+    {
+     "text": "!395 merged",
+     "note": "Tighten CI cache keys"
+    }
+   ]
+  },
+  {
    "type": "table",
    "title": "Default-branch CI",
    "count": true,
@@ -155,55 +204,6 @@
    ],
    "sort_by": "ran",
    "sort_dir": "desc"
-  },
-  {
-   "type": "list",
-   "title": "Needs you",
-   "count": true,
-   "span": "half",
-   "items": [
-    {
-     "text": "Review [!409](https://gitlab.example.com/acme/platform/-/merge_requests/409)",
-     "note": "Rotate signing keys, waiting since yesterday",
-     "tone": "warn"
-    },
-    {
-     "text": "web pipeline is failing on e2e",
-     "note": "main, 10 hours ago",
-     "tone": "bad"
-    },
-    {
-     "text": "PLAT-95 is blocked on a DBA slot",
-     "note": "Upgrade Postgres to 16",
-     "tone": "warn"
-    }
-   ]
-  },
-  {
-   "type": "list",
-   "title": "Changed since last snapshot",
-   "count": true,
-   "span": "half",
-   "items": [
-    {
-     "text": "PLAT-88 moved to Done",
-     "note": "Cut cold-start time",
-     "tone": "good"
-    },
-    {
-     "text": "!412 opened",
-     "note": "Add retry budget to the worker",
-     "tone": "info"
-    },
-    {
-     "text": "web pipeline went red",
-     "tone": "bad"
-    },
-    {
-     "text": "!395 merged",
-     "note": "Tighten CI cache keys"
-    }
-   ]
   },
   {
    "type": "table",

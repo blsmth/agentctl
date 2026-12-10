@@ -292,7 +292,7 @@ func TestRenderDarkBrand(t *testing.T) {
 	css := brandStyle(t, html)
 	for _, want := range []string{
 		"--bg:#0f1216;", "--card:#181d24;", "--fg:#e8ebef;", "--accent:#a78bfa;", "--c1:#111111;",
-		"--r:12px;", "color-scheme:dark}", "html{color-scheme:dark}",
+		"--r:10px;", "--measure:68ch;", "color-scheme:dark}", "html{color-scheme:dark}",
 		"@media print{html,body{background:var(--bg)}}", "print-color-adjust:exact", "@page{background:#0f1216}",
 	} {
 		if !strings.Contains(css, want) {
