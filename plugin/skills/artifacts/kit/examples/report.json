@@ -34,7 +34,7 @@
       {"key": "p95", "label": "p95", "type": "duration"},
       {"key": "share", "label": "Traffic", "type": "percent"},
       {"key": "cost", "label": "Daily cost", "type": "currency"},
-      {"key": "seen", "label": "Last seen", "type": "date"}
+      {"key": "seen", "label": "Last seen", "type": "date", "hidden": true}
     ], "rows": [
       {"endpoint": "POST /checkout", "status": "degraded", "p95": 0.48, "share": 34.5, "cost": 212.4, "seen": "2026-11-23"},
       {"endpoint": "GET /cart", "status": "ok", "p95": 0.09, "share": 41, "cost": 96, "seen": "2026-11-23"},

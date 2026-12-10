@@ -76,13 +76,6 @@ func TestLintIgnoresGarbage(t *testing.T) {
 	}
 }
 
-// knownExampleWarnings are findings in the shipped examples that lane K owns;
-// delete an entry once the example text is fixed.
-var knownExampleWarnings = map[string]string{
-	"dashboard.json": "blocks[2]: put the ask first",
-	"report.json":    "blocks[4]: 6 visible columns (max 5 in a report)",
-}
-
 func TestKitExamplesLintClean(t *testing.T) {
 	files, err := filepath.Glob(filepath.Join(kitDir, "examples", "*.json"))
 	if err != nil || len(files) == 0 {
@@ -96,13 +89,10 @@ func TestKitExamplesLintClean(t *testing.T) {
 			}
 			var s []string
 			for _, w := range Lint(data) {
-				if w.String() == knownExampleWarnings[filepath.Base(f)] {
-					continue
-				}
 				s = append(s, w.String())
 			}
 			if len(s) != 0 {
-				t.Errorf("example warns (fix the example text in lane K): %s", strings.Join(s, "; "))
+				t.Errorf("example warns: %s", strings.Join(s, "; "))
 			}
 		})
 	}

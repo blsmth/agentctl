@@ -67,6 +67,18 @@ func tokens(re *regexp.Regexp) (names []string, vals map[string]string) {
 	return names, vals
 }
 
+// layoutToken reports whether a kit.css token is not part of the brandable
+// palette: sizes, measure, spacing, radii and widths. A brand sheet restating
+// them would sit after kit.css's responsive and print overrides and cancel them.
+func layoutToken(name string) bool {
+	for _, p := range []string{"--fs-", "--measure", "--sp-", "--r", "--gap", "--tap", "--max"} {
+		if strings.HasPrefix(name, p) {
+			return true
+		}
+	}
+	return false
+}
+
 // lightTokens returns kit.css's first :root block (the light palette).
 func lightTokens() ([]string, map[string]string) { return tokens(rootBlockRE) }
 
@@ -123,6 +135,9 @@ func brandCSS(b *artifactbrand.Brand) string {
 
 	css.WriteString(":root{")
 	for _, n := range names {
+		if layoutToken(n) {
+			continue // type, measure and spacing tokens stay kit.css's, so its media queries still win
+		}
 		css.WriteString(n + ":" + vals[n] + ";")
 	}
 	scheme := "light"

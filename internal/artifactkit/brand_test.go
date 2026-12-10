@@ -44,6 +44,11 @@ func TestRenderBrandedGolden(t *testing.T) {
 			t.Errorf("brand css lacks %q:\n%s", want, brandCSS)
 		}
 	}
+	for _, banned := range []string{"--fs-", "--measure", "--sp-"} {
+		if strings.Contains(brandCSS, banned) {
+			t.Errorf("brand css restates %q, which would cancel kit.css's media overrides", banned)
+		}
+	}
 	if strings.Contains(brandCSS, "--bg:#0f1216") || strings.Contains(brandCSS, "prefers-color-scheme") {
 		t.Error("brand css carries dark tokens")
 	}
@@ -292,14 +297,15 @@ func TestRenderDarkBrand(t *testing.T) {
 	css := brandStyle(t, html)
 	for _, want := range []string{
 		"--bg:#0f1216;", "--card:#181d24;", "--fg:#e8ebef;", "--accent:#a78bfa;", "--c1:#111111;",
-		"--r:12px;", "color-scheme:dark}", "html{color-scheme:dark}",
+		"color-scheme:dark}", "html{color-scheme:dark}",
 		"@media print{html,body{background:var(--bg)}}", "print-color-adjust:exact", "@page{background:#0f1216}",
 	} {
 		if !strings.Contains(css, want) {
 			t.Errorf("dark brand css lacks %q:\n%s", want, css)
 		}
 	}
-	for _, banned := range []string{"--bg:#fff;", "--card:#f5f7fa;", "color-scheme:light", "prefers-color-scheme"} {
+	for _, banned := range []string{"--bg:#fff;", "--card:#f5f7fa;", "color-scheme:light", "prefers-color-scheme",
+		"--fs-", "--measure:", "--sp-", "--r:", "--r-sm:", "--gap:", "--tap:", "--max:"} {
 		if strings.Contains(css, banned) {
 			t.Errorf("dark brand css contains %q", banned)
 		}
