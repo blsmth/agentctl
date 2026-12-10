@@ -374,41 +374,89 @@ func TestReadCloudflareToken(t *testing.T) {
 	}
 }
 
-func TestServerAdvertisesPublicHostOnlyWithValidCert(t *testing.T) {
-	ca := newTestCA(t)
-	src := &fakeSource{}
-	ts := newTestServerWith(t, config.ServeConfig{NtfyTopic: "t", NtfyDetails: true}, func(o *Options) {
-		o.Public = newPublicCert(testPublicHost, false, src, o.Now, nil)
-	})
-	const lan = "https://192.168.1.10:8443"
-	st := ts.Status()
-	if st.URL != lan+"/" || st.PublicURL != "" {
-		t.Errorf("before cert: URL %q PublicURL %q", st.URL, st.PublicURL)
+// TestServerAppURLFollowsValidPublicCert: every absolute app URL the server
+// hands out (status url, pairing, ntfy Click) moves to the public hostname
+// only while a valid, publicly trusted certificate is held, and stays on the
+// LAN address in every other state.
+func TestServerAppURLFollowsValidPublicCert(t *testing.T) {
+	const (
+		lan = "https://192.168.1.10:8443"
+		pub = "https://" + testPublicHost + ":8443"
+	)
+	tests := []struct {
+		name string
+		// public builds Options.Public (nil: serve.public_hostname unset).
+		public func(t *testing.T, ca *testCA, now func() time.Time) *PublicCert
+		want   string
+	}{
+		{name: "public_hostname unset", public: func(*testing.T, *testCA, func() time.Time) *PublicCert { return nil }, want: lan},
+		{name: "no certificate", public: func(_ *testing.T, _ *testCA, now func() time.Time) *PublicCert {
+			return newPublicCert(testPublicHost, false, &fakeSource{}, now, nil)
+		}, want: lan},
+		{name: "obtaining", public: func(_ *testing.T, _ *testCA, now func() time.Time) *PublicCert {
+			p := newPublicCert(testPublicHost, false, &fakeSource{}, now, nil)
+			p.event("obtaining", nil)
+			return p
+		}, want: lan},
+		{name: "error", public: func(_ *testing.T, _ *testCA, now func() time.Time) *PublicCert {
+			p := newPublicCert(testPublicHost, false, &fakeSource{}, now, nil)
+			p.event("failed", errors.New("acme: rate limited"))
+			return p
+		}, want: lan},
+		{name: "expired by our clock", public: func(t *testing.T, ca *testCA, now func() time.Time) *PublicCert {
+			src := &fakeSource{}
+			src.set(ca.leafPair(t, []string{testPublicSubject}, now().Add(-90*24*time.Hour), now().Add(-time.Hour)))
+			return newPublicCert(testPublicHost, false, src, now, nil)
+		}, want: lan},
+		{name: "staging", public: func(t *testing.T, ca *testCA, now func() time.Time) *PublicCert {
+			src := &fakeSource{}
+			src.set(ca.leafPair(t, []string{testPublicSubject}, now().Add(-time.Hour), now().Add(90*24*time.Hour)))
+			return newPublicCert(testPublicHost, true, src, now, nil)
+		}, want: lan},
+		{name: "valid", public: func(t *testing.T, ca *testCA, now func() time.Time) *PublicCert {
+			src := &fakeSource{}
+			src.set(ca.leafPair(t, []string{testPublicSubject}, now().Add(-time.Hour), now().Add(90*24*time.Hour)))
+			return newPublicCert(testPublicHost, false, src, now, nil)
+		}, want: pub},
 	}
-	if st.PublicCert == nil || st.PublicCert.State != PublicCertNone {
-		t.Errorf("PublicCert = %+v", st.PublicCert)
-	}
-
-	now := ts.clock.Now()
-	src.set(ca.leafPair(t, []string{testPublicSubject}, now.Add(-time.Hour), now.Add(90*24*time.Hour)))
-	st = ts.Status()
-	if want := "https://" + testPublicHost + ":8443/"; st.PublicURL != want {
-		t.Errorf("with cert: PublicURL %q, want %q", st.PublicURL, want)
-	}
-	// The app needs the host-only device cookie set at pairing on the LAN
-	// address, so the app URL, ntfy Click links and pairing stay there.
-	if st.URL != lan+"/" {
-		t.Errorf("with cert: app URL moved to %q", st.URL)
-	}
-	if ts.ntfy.AppURL != lan {
-		t.Errorf("ntfy app url = %q, want %q", ts.ntfy.AppURL, lan)
-	}
-	info, err := ts.OpenPairing("phone")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.HasPrefix(info.PairURL, lan+"/pair") {
-		t.Errorf("pairing URL moved to the public host: %q", info.PairURL)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ca := newTestCA(t)
+			ts := newTestServerWith(t, config.ServeConfig{NtfyTopic: "t", NtfyDetails: true}, func(o *Options) {
+				o.Public = tt.public(t, ca, o.Now)
+			})
+			st := ts.Status()
+			if st.URL != tt.want+"/" || st.LANURL != lan+"/" {
+				t.Errorf("status URL %q LANURL %q, want %q and %q", st.URL, st.LANURL, tt.want+"/", lan+"/")
+			}
+			wantPublic := ""
+			if tt.want == pub {
+				wantPublic = pub + "/"
+			}
+			if st.PublicURL != wantPublic {
+				t.Errorf("PublicURL %q, want %q", st.PublicURL, wantPublic)
+			}
+			if got := ts.ntfy.AppURL(); got != tt.want {
+				t.Errorf("ntfy app url = %q, want %q", got, tt.want)
+			}
+			info, err := ts.OpenPairing("phone")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.HasPrefix(info.PairURL, tt.want+"/pair?code=") {
+				t.Errorf("PairURL = %q, want on %s", info.PairURL, tt.want)
+			}
+			if tt.want == pub {
+				if info.LANPairURL != lan+"/pair?code="+info.Code {
+					t.Errorf("LANPairURL = %q", info.LANPairURL)
+				}
+			} else if info.LANPairURL != "" {
+				t.Errorf("LANPairURL = %q without a public PairURL", info.LANPairURL)
+			}
+			if info.Fingerprint != ts.opts.CA.Fingerprint() {
+				t.Errorf("fingerprint = %q", info.Fingerprint)
+			}
+		})
 	}
 }
 

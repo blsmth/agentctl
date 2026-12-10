@@ -268,7 +268,7 @@ func TestNtfyRequestShape(t *testing.T) {
 		gotBody = string(b)
 	}))
 	defer srv.Close()
-	n := &Ntfy{Base: srv.URL, Topic: "my topic", AppURL: "https://192.168.1.10:8443", Details: true}
+	n := &Ntfy{Base: srv.URL, Topic: "my topic", AppURL: func() string { return "https://192.168.1.10:8443" }, Details: true}
 	msg := Message{Title: "agentctl: go-engineer blocked", Body: "proj · @5 · Bash", URL: windowURL("agentctl-proj", "@5"), Kind: "blocked", Urgent: true}
 	if err := n.Send(context.Background(), msg); err != nil {
 		t.Fatal(err)
@@ -305,7 +305,7 @@ func TestNtfyRequestShape(t *testing.T) {
 func TestNtfyErrorStatus(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(500) }))
 	defer srv.Close()
-	n := &Ntfy{Base: srv.URL, Topic: "t", AppURL: "https://h"}
+	n := &Ntfy{Base: srv.URL, Topic: "t", AppURL: func() string { return "https://h" }}
 	if err := n.Send(context.Background(), Message{}); err == nil {
 		t.Error("want error for 500")
 	}

@@ -28,10 +28,13 @@ func Direct(base, id string, rev int) string {
 	return strings.TrimRight(base, "/") + "/a/" + id + "/" + r + "/"
 }
 
-// Serve builds the base URL of the PWA from the serve config and reports
+// Serve builds the base URL of both artifact content links (/a/<id>/...)
+// and phone-app links (#/artifacts/...) from the serve config, and reports
 // whether serve is running (a control-socket probe, no network). With
 // serve.public_hostname set and a valid public certificate held by the
-// running server, the base is the server's public URL instead.
+// running server, the base is the server's public URL instead: the app is
+// paired and used there too (a device paired on the LAN address keeps
+// using that one, since the device cookie is host-only).
 func Serve() (string, bool) {
 	cfg := config.Load().Serve
 	running := false
@@ -42,14 +45,6 @@ func Serve() (string, bool) {
 	}
 	host, _ := os.Hostname()
 	return chooseBase(cfg, host, running, func() (string, error) { return queryPublicURL(dir) }), running
-}
-
-// AppBase is the base URL of phone-app links (#/artifacts/...): always the
-// local host from config, never the public hostname, because the app needs
-// the device cookie set at pairing on the local host.
-func AppBase() string {
-	host, _ := os.Hostname()
-	return BaseURL(config.Load().Serve, host)
 }
 
 // queryPublicURL is servectl.QueryPublicURL; a var so tests can stub it.

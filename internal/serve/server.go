@@ -53,8 +53,9 @@ type Options struct {
 	BootstrapAddr string
 	// Public is the optional publicly trusted certificate for
 	// serve.public_hostname; nil means the feature is off. While it holds a
-	// valid certificate, advertised URLs (status, artifact links, ntfy
-	// Click) use its hostname; pairing URLs always use AdvertiseHost.
+	// valid certificate, advertised URLs (status, pairing, artifact links,
+	// ntfy Click) use its hostname (see Server.appBase); the AdvertiseHost
+	// URLs stay available as the LAN option.
 	Public *PublicCert
 	// Now is the clock; nil means time.Now.
 	Now func() time.Time
@@ -468,11 +469,48 @@ func (s *Server) handleNotFound(w http.ResponseWriter, r *http.Request) {
 
 // PairInfo is what `agentctl serve pair` prints.
 type PairInfo struct {
-	Code         string    `json:"code"`
-	Expires      time.Time `json:"expires"`
-	PairURL      string    `json:"pair_url"`
-	BootstrapURL string    `json:"bootstrap_url,omitempty"`
-	Fingerprint  string    `json:"fingerprint"`
+	Code    string    `json:"code"`
+	Expires time.Time `json:"expires"`
+	// PairURL is on the app host (Server.appBase): the public hostname while
+	// its certificate is valid, else the LAN address.
+	PairURL string `json:"pair_url"`
+	// LANPairURL is the same code on the LAN address, set only when PairURL
+	// is on the public hostname. BootstrapURL and Fingerprint belong to the
+	// LAN address (the local CA); a public PairURL needs neither.
+	LANPairURL   string `json:"lan_pair_url,omitempty"`
+	BootstrapURL string `json:"bootstrap_url,omitempty"`
+	Fingerprint  string `json:"fingerprint"`
+}
+
+// lanBase is https://<AdvertiseHost>:<port>, the address the local-CA leaf
+// covers, without a trailing slash.
+func (s *Server) lanBase() string {
+	return "https://" + net.JoinHostPort(s.opts.AdvertiseHost, strconv.Itoa(s.opts.HTTPSPort))
+}
+
+// publicBase is https://<public_hostname>:<port> while a valid, publicly
+// trusted certificate for it is held (PublicCert.AdvertiseHost), else "".
+func (s *Server) publicBase() string {
+	h := s.opts.Public.AdvertiseHost()
+	if h == "" {
+		return ""
+	}
+	return "https://" + net.JoinHostPort(h, strconv.Itoa(s.opts.HTTPSPort))
+}
+
+// appBase is the base of every absolute app URL the server hands out
+// (status, pairing, ntfy Click): publicBase when set, else lanBase. It is
+// evaluated per call, so links follow the certificate as it comes and goes.
+func (s *Server) appBase() string {
+	if b := s.publicBase(); b != "" {
+		return b
+	}
+	return s.lanBase()
+}
+
+// pairURL is <base>/pair?code=<code>.
+func pairURL(base, code string) string {
+	return base + "/pair?" + url.Values{"code": {code}}.Encode()
 }
 
 // OpenPairing opens (or restarts) the pairing window: a fresh one-time code
@@ -510,12 +548,10 @@ func (s *Server) OpenPairing(name string) (PairInfo, error) {
 		Code:        code,
 		Expires:     expires,
 		Fingerprint: s.opts.CA.Fingerprint(),
-		PairURL: (&url.URL{
-			Scheme:   "https",
-			Host:     net.JoinHostPort(s.opts.AdvertiseHost, strconv.Itoa(s.opts.HTTPSPort)),
-			Path:     "/pair",
-			RawQuery: url.Values{"code": {code}}.Encode(),
-		}).String(),
+		PairURL:     pairURL(s.lanBase(), code),
+	}
+	if pub := s.publicBase(); pub != "" {
+		info.PairURL, info.LANPairURL = pairURL(pub, code), info.PairURL
 	}
 	if port != 0 {
 		info.BootstrapURL = "http://" + net.JoinHostPort(s.opts.AdvertiseHost, strconv.Itoa(port)) + "/"
@@ -677,20 +713,24 @@ func (s *Server) RequestRestart() {
 
 // StatusInfo is the running server's self-report for `serve status`.
 type StatusInfo struct {
-	PID      int       `json:"pid"`
-	Version  string    `json:"version"`
-	Started  time.Time `json:"started"`
-	URL      string    `json:"url"`
-	Pairing  bool      `json:"pairing"`
-	Features []string  `json:"features"`
+	PID     int       `json:"pid"`
+	Version string    `json:"version"`
+	Started time.Time `json:"started"`
+	// URL is the app's address (Server.appBase): the public hostname while
+	// its certificate is valid, else the LAN address. LANURL is always the
+	// LAN address; devices paired there keep using it.
+	URL      string   `json:"url"`
+	LANURL   string   `json:"lan_url"`
+	Pairing  bool     `json:"pairing"`
+	Features []string `json:"features"`
 	// PushDevices names the devices with a push subscription; LastPush is
 	// the most recent notification outcome (nil before the first).
 	PushDevices []string  `json:"push_devices,omitempty"`
 	LastPush    *LastPush `json:"last_push,omitempty"`
 	// PublicURL is https://<public_hostname>:<port>/ while a valid, publicly
-	// trusted certificate is held; empty otherwise. Artifact links (/a/<id>,
-	// public routes) use it when set. URL stays on AdvertiseHost: the app
-	// needs the device cookie, which is host-only and set at pairing there.
+	// trusted certificate is held; empty otherwise (then URL == LANURL). The
+	// CLI's artifact content and app links use it when set
+	// (internal/artifacturl).
 	PublicURL string `json:"public_url,omitempty"`
 	// PublicCert is the serve.public_hostname certificate state; nil when
 	// the key is unset.
@@ -703,13 +743,14 @@ func (s *Server) Status() StatusInfo {
 		PID:        os.Getpid(),
 		Version:    s.opts.Version,
 		Started:    s.started,
-		URL:        "https://" + net.JoinHostPort(s.opts.AdvertiseHost, strconv.Itoa(s.opts.HTTPSPort)) + "/",
+		URL:        s.appBase() + "/",
+		LANURL:     s.lanBase() + "/",
 		Pairing:    s.pairing.active(s.now()),
 		Features:   s.router.Features(),
 		PublicCert: s.opts.Public.Status(),
 	}
-	if h := s.opts.Public.AdvertiseHost(); h != "" {
-		st.PublicURL = "https://" + net.JoinHostPort(h, strconv.Itoa(s.opts.HTTPSPort)) + "/"
+	if b := s.publicBase(); b != "" {
+		st.PublicURL = b + "/"
 	}
 	if s.subs != nil && s.devices != nil {
 		st.PushDevices = s.pushDeviceNames()

@@ -3,9 +3,7 @@ package serve
 import (
 	"encoding/json"
 	"errors"
-	"net"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/blsmth/agentctl/internal/logging"
@@ -37,7 +35,7 @@ func (s *Server) initPush(opts Options) error {
 			Base:    opts.NtfyBase,
 			Topic:   topic,
 			Details: opts.Config.NtfyDetails,
-			AppURL:  "https://" + net.JoinHostPort(opts.AdvertiseHost, strconv.Itoa(opts.HTTPSPort)),
+			AppURL:  s.appBase,
 		}
 	}
 	s.sender.SetMuted(s.phone.Off)

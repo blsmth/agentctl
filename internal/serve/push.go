@@ -417,11 +417,15 @@ const ntfyBase = "https://ntfy.sh"
 // Ntfy posts notifications to an ntfy topic. Topics on ntfy.sh are public:
 // anyone who knows or guesses the name can read them. So unless Details is
 // set, a post carries only the kind of event: no agent or project name, no
-// window, and no Click URL (which would publish the server's LAN address).
+// window, and no Click URL (which would publish the server's LAN address or
+// public hostname).
 type Ntfy struct {
-	Base   string // default ntfyBase
-	Topic  string
-	AppURL string // https://<host>:<port>, for the Click header (Details only)
+	Base  string // default ntfyBase
+	Topic string
+	// AppURL returns https://<host>:<port>, for the Click header (Details
+	// only). Called per post: the server's app host moves to
+	// serve.public_hostname while its certificate is valid.
+	AppURL func() string
 	// Details posts the full title and body and a Click link to the window
 	// (serve.ntfy_details).
 	Details bool
@@ -445,8 +449,8 @@ func (n *Ntfy) Send(ctx context.Context, msg Message) error {
 		return fmt.Errorf("building ntfy request: %w", err)
 	}
 	req.Header.Set("Title", msg.Title)
-	if n.Details {
-		req.Header.Set("Click", n.AppURL+ntfyClickPath(msg))
+	if n.Details && n.AppURL != nil {
+		req.Header.Set("Click", n.AppURL()+ntfyClickPath(msg))
 	}
 	req.Header.Set("Tags", ntfyTags(msg.Kind))
 	if msg.Urgent {
