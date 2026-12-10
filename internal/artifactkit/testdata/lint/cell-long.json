@@ -1,0 +1,38 @@
+{
+ "kind": "report",
+ "title": "T",
+ "blocks": [
+  {
+   "type": "table",
+   "columns": [
+    {
+     "key": "a",
+     "label": "a"
+    }
+   ],
+   "rows": [
+    {
+     "a": "word word word word word word word word word word word word word word word word word word word word word"
+    },
+    {
+     "a": "ok"
+    },
+    {
+     "a": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word"
+    },
+    {
+     "a": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word"
+    }
+   ]
+  },
+  {
+   "type": "sources",
+   "items": [
+    {
+     "label": "a",
+     "url": "https://example.com"
+    }
+   ]
+  }
+ ]
+}
