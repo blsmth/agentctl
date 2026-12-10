@@ -145,5 +145,6 @@
   "meta-unknown-key": {"path": "_meta.bogus"},
   "row-key-unknown": {"path": "blocks[0].row_key"},
   "label-too-long": {"path": "label"},
-  "kpi-bad-better": {"path": "blocks[0].items[0].better"}
+  "kpi-bad-better": {"path": "blocks[0].items[0].better"},
+  "kpi-url-bad-scheme": {"path": "blocks[0].items[0].url"}
 }

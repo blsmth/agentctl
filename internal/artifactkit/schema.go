@@ -112,6 +112,7 @@ var blockSchemas = map[string][]field{
 		{name: "items", t: tArr, req: true, of: []field{
 			{name: "label", t: tStr, req: true},
 			{name: "value", t: tStrNum, req: true, nul: true},
+			{name: "url", t: tURL},
 			{name: "format", t: tEnum, enum: []string{"number", "percent", "currency", "duration", "text"}},
 			{name: "currency", t: tCur},
 			{name: "delta", t: tStrNum},

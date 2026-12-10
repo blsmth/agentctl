@@ -1,0 +1,16 @@
+{
+ "kind": "report",
+ "title": "Security review",
+ "blocks": [
+  {
+   "type": "kpis",
+   "items": [
+    {"label": "a", "value": 1, "url": "javascript:alert(1)"}
+   ]
+  },
+  {
+   "type": "sources",
+   "items": [{"label": "Run log"}]
+  }
+ ]
+}

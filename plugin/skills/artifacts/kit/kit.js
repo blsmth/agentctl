@@ -76,10 +76,11 @@
     unknown: UNKNOWN,
     number: function (v) { return isNil(v) ? UNKNOWN : isNum(v) ? NF.format(v) : String(v); },
     percent: function (v) { return isNil(v) ? UNKNOWN : isNum(v) ? pct(v) : String(v); },
-    currency: function (v, code) {
+    // whole: every currency value in the caller's group is a whole number, so no decimals ($750, not $750.00)
+    currency: function (v, code, whole) {
       if (isNil(v)) return UNKNOWN;
       if (!isNum(v)) return String(v);
-      var d = Math.abs(v) >= 1000 ? 0 : 2;
+      var d = whole === true || Math.abs(v) >= 1000 ? 0 : 2;
       try {
         return new Intl.NumberFormat("en-US", { style: "currency", currency: code || "USD", minimumFractionDigits: d, maximumFractionDigits: d }).format(v);
       } catch (e) { return NF.format(v) + " " + code; }
@@ -118,12 +119,23 @@
     boolean: function (v) { return typeof v === "boolean" ? (v ? "Yes" : "No") : isNil(v) ? UNKNOWN : String(v); },
     // chart value with its unit: a unit starting with "%" is a percent ("99.8% uptime")
     withUnit: function (v, u) { return pctUnit(u) ? pct(v) + u.slice(1) : NF.format(v) + (u ? " " + u : ""); },
-    by: function (type, v, code) {
+    by: function (type, v, code, whole) {
       var f = fmt[type] || fmt.text;
-      return f(v, code);
+      return f(v, code, whole);
     },
-    signed: function (type, v, code) {
-      var out = fmt.by(type, v, code);
+    // true when every non-null number in values is a whole number (and there is at least one)
+    allWhole: function (values) {
+      var n = 0;
+      for (var i = 0; i < values.length; i++) {
+        var v = values[i];
+        if (!isNum(v)) continue;
+        if (Math.floor(v) !== v) return false;
+        n++;
+      }
+      return n > 0;
+    },
+    signed: function (type, v, code, whole) {
+      var out = fmt.by(type, v, code, whole);
       if (!isNum(v) || v <= 0) return out;
       return out.charAt(0) === ">" || out.charAt(0) === "<" ? out.charAt(0) + "+" + out.slice(1) : "+" + out;
     }
@@ -156,7 +168,7 @@
     kpis: {
       title: S({ t: "str" }),
       items: S({ t: "arr", req: 1, of: {
-        label: { t: "str", req: 1 }, value: { t: "strnum", req: 1, nul: 1 },
+        label: { t: "str", req: 1 }, value: { t: "strnum", req: 1, nul: 1 }, url: { t: "url" },
         format: { t: "enum", v: ["number", "percent", "currency", "duration", "text"] }, currency: { t: "cur" },
         delta: { t: "strnum" }, trend: { t: "enum", v: ["good", "bad", "neutral"] }, better: { t: "enum", v: ["lower", "higher"] }, tone: { t: "enum", v: TONES }, note: { t: "str" },
         spark: { t: "nums" },
@@ -717,15 +729,37 @@
     return s;
   };
 
+  // Callouts are stacked (one column, a rule between items) when any item is long, on a phone and in print;
+  // otherwise a grid of bordered cards: 2 columns for 2 or 4 items, 3 for 3, 5 or 6.
+  var LONG_CALLOUT_WORDS = 25;
+  function wordCount(t) { var m = String(t || "").trim().match(/\S+/g); return m ? m.length : 0; }
+  function calloutCols(n) { return n === 2 || n === 4 ? 2 : 3; }
+  function calloutLayout(items, narrow, print) {
+    if (print || narrow) return "stack";
+    return items.some(function (it) { return wordCount(it.text) > LONG_CALLOUT_WORDS; }) ? "stack" : "grid";
+  }
   R.summary = function (b) {
     var s = section(b, "summary"), g = h("div", "callouts");
     titleCount(s, b, b.items.length);
     b.items.forEach(function (it) {
-      var c = h("div", "card callout " + (it.tone || "info"));
+      var tone = it.tone || "info";
+      var c = h("div", "callout " + tone);
+      var dot = h("span", "dot");
+      dot.setAttribute("aria-hidden", "true");
+      c.append(dot);
       if (it.title) c.append(h("b", "", it.title));
-      inl(c, it.text);
+      var body = h("div", "body");
+      inl(body, it.text);
+      c.append(body);
+      if (tone !== "info") c.append(h("span", "sr", " (" + tone + ")"));
       g.append(c);
     });
+    function layout() {
+      g.setAttribute("data-layout", calloutLayout(b.items, isNarrow(), isPrint()));
+      g.setAttribute("data-cols", String(calloutCols(b.items.length)));
+    }
+    layout();
+    state.redraws.push(layout);
     s.append(g);
     return s;
   };
@@ -737,17 +771,32 @@
 
   R.kpis = function (b) {
     var s = section(b, "kpis"), g = h("div", "kpis");
+    // whole amounts: one group per block (values, deltas and breakdown rows of every currency tile)
+    var cur = [];
+    b.items.forEach(function (k) {
+      if (k.format !== "currency") return;
+      cur.push(k.value, k.delta);
+      (k.spark || []).forEach(function (v) { cur.push(v); });
+      (k.breakdown || []).forEach(function (r) { cur.push(r.value); });
+    });
+    var whole = fmt.allWhole(cur);
     b.items.forEach(function (k) {
       var type = k.format || "number";
-      var c = h("div", "card kpi");
-      c.append(h("div", "label", k.label));
-      var v = h("div", "value" + (k.tone ? " tone-" + k.tone : ""), fmt.by(type, k.value, k.currency));
+      var c = h("div", "kpi");
+      var lab = h("div", "label");
+      if (k.url && isHttp(k.url)) {
+        var a = h("a", "kpi-link", k.label);
+        a.href = k.url; a.target = "_blank"; a.rel = "noopener noreferrer";
+        lab.append(a);
+      } else lab.textContent = k.label;
+      c.append(lab);
+      var v = h("div", "value" + (k.tone ? " tone-" + k.tone : ""), fmt.by(type, k.value, k.currency, whole));
       if (k.tone && k.tone !== "info") v.append(h("span", "sr", " (" + k.tone + ")"));
       if (isNil(k.value)) v.classList.add("unknown");
       c.append(v);
       if (!isNil(k.delta)) {
         var d = h("div", "delta " + (k.trend && k.trend !== "neutral" ? k.trend : ""));
-        var text = isNum(k.delta) ? fmt.signed(type, k.delta, k.currency) : String(k.delta);
+        var text = isNum(k.delta) ? fmt.signed(type, k.delta, k.currency, whole) : String(k.delta);
         var first = text.charAt(0);
         var arrow = first === "+" ? "▲ " : first === "-" || first === "−" ? "▼ " : "";
         d.append(doc.createTextNode(arrow + text));
@@ -755,14 +804,14 @@
         c.append(d);
       }
       if (k.note) c.append(h("div", "note", k.note));
-      if (k.spark) { var sp = spark(k.spark, k.trend, type, k.currency); if (sp) c.append(sp); }
+      if (k.spark) { var sp = spark(k.spark, k.trend, type, k.currency, whole); if (sp) c.append(sp); }
       if (k.breakdown && k.breakdown.length) {
         var ul = h("ul", "breakdown");
         k.breakdown.forEach(function (r) {
           var li = h("li");
           var lab = h("span", longWord(r.label) ? "lab trunc" : "lab", r.label);
           lab.title = String(r.label);
-          li.append(lab, h("span", "val", fmt.by(type, r.value, k.currency)));
+          li.append(lab, h("span", "val", fmt.by(type, r.value, k.currency, whole)));
           ul.append(li);
         });
         c.append(ul);
@@ -789,7 +838,7 @@
     function pad(m) { var f = m[2] || ""; while (f.length < d) f += "0"; return m[1] + (d ? "." + f : "") + "%"; }
     return [pad(ma), pad(mb)];
   }
-  function spark(values, trend, type, code) {
+  function spark(values, trend, type, code, whole) {
     var nums = values.filter(function (v) { return v !== null; });
     if (nums.length < 2) return null;
     var W = 120, H = 28, pad = 3, lo = Math.min.apply(null, nums), hi = Math.max.apply(null, nums);
@@ -815,7 +864,7 @@
     flush();
     svg.append(svgEl("circle", { cx: last[0].toFixed(1), cy: last[1].toFixed(1), r: 2.5, "class": "pt" }));
     var wrap = h("div", "spark-wrap");
-    var ends = [fmt.by(type, lo, code), fmt.by(type, hi, code)];
+    var ends = [fmt.by(type, lo, code, whole), fmt.by(type, hi, code, whole)];
     if (type === "percent") ends = samePrecision(ends[0], ends[1]);
     wrap.append(svg, h("div", "spark-range", ends[0] + " to " + ends[1]));
     return wrap;
@@ -897,7 +946,7 @@
         rows.forEach(function (r) { if (isNum(r[c.key])) { sum += r[c.key]; n++; } });
         var skipped = rows.length - n;
         if (n) {
-          td.textContent = fmt.by(c.type, sum, c.currency) + (skipped ? "+" : "");
+          td.textContent = fmt.by(c.type, sum, c.currency, WHOLE.get(c)) + (skipped ? "+" : "");
           if (skipped) {
             var why = "excludes " + skipped + " unknown value" + (skipped === 1 ? "" : "s");
             td.title = why; td.setAttribute("aria-label", td.textContent + ", " + why);
@@ -950,6 +999,8 @@
     return a;
   }
 
+  // column object -> true when every non-null value of that currency column is whole
+  var WHOLE = new WeakMap();
   function buildCell(c, v, td, now, nowDay) {
     if (c.type === "badges" || c.type === "tags") {
       if (v === null || v === undefined) { emptyCell(c, td); return; }
@@ -965,8 +1016,8 @@
     else if (c.type === "status") td.append(h("span", "badge " + statusTone(v), String(v)));
     else if (c.relative === true && relativeText(v, now, nowDay) !== null) {
       td.textContent = relativeText(v, now, nowDay);
-      td.title = fmt.by(c.type, v, c.currency); // the absolute date, for hover
-    } else td.textContent = fmt.by(c.type || "text", v, c.currency);
+      td.title = fmt.by(c.type, v, c.currency, WHOLE.get(c)); // the absolute date, for hover
+    } else td.textContent = fmt.by(c.type || "text", v, c.currency, WHOLE.get(c));
     // tone_after: an older date reads in the warn colour, with a word for screen readers
     if (typeof c.tone_after === "number" && (c.type === "date" || c.type === "datetime") && !isNil(v)) {
       var age = ageMs(v, now, nowDay);
@@ -1000,6 +1051,10 @@
     columns.forEach(function (c) {
       if (c.type && c.type !== "text") return;
       rows.forEach(function (r) { if (typeof r[c.key] === "string" && r[c.key].length >= 20) longCols[c.key] = true; });
+    });
+    // whole amounts: a currency column with only whole values shows no decimals, in the body and the totals
+    columns.forEach(function (c) {
+      if (c.type === "currency") WHOLE.set(c, fmt.allWhole(rows.map(function (r) { return r[c.key]; })));
     });
     function cellClass(c, i) {
       return (numeric(c) ? "num" : c.type === "date" || c.type === "datetime" ? "nowrap" : longCols[c.key] ? "long" : "") + pinned(i);
@@ -1224,10 +1279,13 @@
   // progress: a bar plus the numbers in words, so it reads in a greyscale print. value is a percent unless max is given
   R.progress = function (b) {
     var s = section(b, "progress"), ul = h("ul", "progress");
+    var cur = [];
+    b.items.forEach(function (it) { if (it.format === "currency" && it.max !== undefined) cur.push(it.value, it.max); });
+    var whole = fmt.allWhole(cur);
     b.items.forEach(function (it) {
       var type = it.format || "number", max = it.max === undefined ? 100 : it.max;
       var tone = it.tone || "info";
-      var text = it.max === undefined ? fmt.percent(it.value) : fmt.by(type, it.value, it.currency) + " of " + fmt.by(type, max, it.currency);
+      var text = it.max === undefined ? fmt.percent(it.value) : fmt.by(type, it.value, it.currency, whole) + " of " + fmt.by(type, max, it.currency, whole);
       if (it.max !== undefined && it.value > max) text += " · " + fmt.percent(it.value / max * 100);
       var li = h("li", "tone-" + tone);
       var top = h("div", "top");
@@ -1828,14 +1886,14 @@
     flushRun();
     if (pending) { main.append(pending); pending = null; }
     if (!hasSources && (spec.kind === "report" || spec.kind === "dashboard")) {
-      var w = h("div", "card callout warn");
+      var w = h("div", "card notice");
       w.append(h("b", "", "No sources"), doc.createTextNode("This " + spec.kind + " has no sources block, so its numbers cannot be traced. Add one."));
       main.append(w);
     }
     return Promise.all(state.work);
   }
 
-  var Kit = { version: 1, render: render, validate: validateSpec, validateBlock: validateBlock, fmt: fmt, visibleRows: visibleRows, relativeText: relativeText, sortRows: sortRows, isDark: isDark, freshness: freshness, inline: inl, inlineTokens: inlineTokens, inlineProblem: inlineProblem, blockTypes: Object.keys(SCHEMA) };
+  var Kit = { version: 1, render: render, calloutLayout: calloutLayout, validate: validateSpec, validateBlock: validateBlock, fmt: fmt, visibleRows: visibleRows, relativeText: relativeText, sortRows: sortRows, isDark: isDark, freshness: freshness, inline: inl, inlineTokens: inlineTokens, inlineProblem: inlineProblem, blockTypes: Object.keys(SCHEMA) };
   global.Kit = Kit;
 
   if (global.matchMedia) {
