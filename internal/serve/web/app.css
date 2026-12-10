@@ -582,7 +582,8 @@ body.manage-open { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
 .manage-input { font: inherit; font-size: 16px; color: var(--fg); background: var(--card); border: 1px solid var(--line); border-radius: 10px;
   padding: .6rem; min-height: 44px; width: 100%; box-sizing: border-box; }
 .manage-filters { display: flex; flex-wrap: wrap; gap: .5rem; }
-.manage-filters select { flex: 1 1 9rem; width: auto; min-width: 0; }
+.manage-filters select { flex: 1 1 9rem; width: auto; min-width: 0; -webkit-appearance: none; appearance: none; min-height: 44px; padding-right: 2rem;
+  background: var(--card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right .7rem center / 10px; }
 .manage-chips { display: flex; flex-wrap: wrap; gap: .4rem; }
 .manage-chip { min-height: 36px; padding: 0 .8rem; background: var(--card); cursor: pointer; font: inherit; font-size: .85rem; color: var(--muted); }
 .manage-chip[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 16%, var(--card)); border-color: var(--accent); color: var(--fg); }
@@ -604,7 +605,8 @@ body.manage-open { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
 .manage-title { color: var(--fg); text-decoration: none; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .manage-desc, .manage-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .85rem; color: var(--muted); }
 .manage-agent, .manage-revs, .manage-size, .manage-updated { display: none; }
-.manage-pin { opacity: .35; } .manage-pin.on { opacity: 1; }
+.manage-pin { filter: grayscale(1); opacity: .6; }
+.manage-pin.on { filter: none; opacity: 1; border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--card)); }
 .manage-menu, .manage-pin { min-width: 44px; }
 .manage-fail { margin: 0; overflow-wrap: anywhere; }
 .manage-actions { position: fixed; left: 0; right: 0; bottom: 0; z-index: 7; display: flex; align-items: center; gap: .4rem;
@@ -621,6 +623,7 @@ body.manage-open { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
   .manage-toolbar { flex-direction: row; flex-wrap: wrap; align-items: center; }
   .manage-toolbar .manage-search { flex: 1 1 18rem; width: auto; }
   .manage-filters { flex: 2 1 30rem; flex-wrap: nowrap; }
+  .manage-filters select { min-height: 36px; }
   .manage-meta { flex: 1 1 100%; }
   .manage-actions { justify-content: center; }
   .manage-selected { margin-right: 1rem; }

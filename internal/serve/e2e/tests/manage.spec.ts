@@ -16,11 +16,11 @@ test("search filters, the hash keeps the query, and select-all-in-project feeds 
   await page.getByRole("link", { name: "Manage" }).click();
   await expect(page).toHaveURL(/#\/artifacts\/manage$/);
   await expect(page.locator(".manage-row")).toHaveCount(3);
-  await expect(page.locator(".manage-count")).toHaveText("3 of 3");
+  await expect(page.locator(".manage-count")).toHaveText("3 shown");
 
   await page.getByLabel("Search artifacts").fill("button");
   await expect(page.locator(".manage-row")).toHaveCount(1);
-  await expect(page.locator(".manage-count")).toHaveText("1 of 3");
+  await expect(page.locator(".manage-count")).toHaveText("1 of 3 shown");
   await expect(page).toHaveURL(/manage\?q=button$/);
   await page.reload();
   await expect(page.getByLabel("Search artifacts")).toHaveValue("button");

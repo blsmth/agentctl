@@ -300,12 +300,12 @@ export function mountManage(root, ctx, route) {
       h(
         "span",
         { class: "manage-cell manage-main" },
-        h("span", { class: "manage-line" }, title, a.pinned ? h("span", { class: "artifact-pin", role: "img", "aria-label": "Pinned", title: "Pinned" }, "\u{1F4CC}") : null),
+        h("span", { class: "manage-line" }, title),
         a.description ? h("span", { class: "manage-desc" }, a.description) : null,
-        h("span", { class: "manage-sub muted" }, [a.agent, rev, formatSize(a.size), formatAgo(a.updated)].filter(Boolean).join(" · ")),
+        h("span", { class: "manage-sub muted" }, [formatAgo(a.updated), formatSize(a.size), rev, a.agent].filter(Boolean).join(" · ")),
       ),
       h("span", { class: "manage-cell manage-agent" }, a.agent ?? ""),
-      h("span", { class: "manage-cell manage-revs" }, String(a.rev_count || a.latest || 1)),
+      h("span", { class: "manage-cell manage-revs" }, rev),
       h("span", { class: "manage-cell manage-size" }, formatSize(a.size)),
       h("span", { class: "manage-cell manage-updated", title: a.updated ? new Date(a.updated).toLocaleString() : "" }, formatAgo(a.updated)),
       h(
@@ -313,7 +313,7 @@ export function mountManage(root, ctx, route) {
         {
           class: `btn icon manage-pin${a.pinned ? " on" : ""}`,
           type: "button",
-          "aria-label": a.pinned ? `Unpin ${a.title}` : `Pin ${a.title}`,
+          "aria-label": `Pinned: ${a.title}`,
           "aria-pressed": String(Boolean(a.pinned)),
           onclick: () => pinItems([a], !a.pinned),
         },
@@ -377,10 +377,10 @@ export function mountManage(root, ctx, route) {
     if (items.length === 0) return;
     bar.append(
       h("span", { class: "manage-selected" }, `${items.length} selected`),
-      h("button", { class: "btn danger small", type: "button", onclick: () => deleteItems(items) }, "Delete"),
       h("button", { class: "btn small", type: "button", onclick: () => pinItems(items, true) }, "Pin"),
       h("button", { class: "btn small", type: "button", onclick: () => pinItems(items, false) }, "Unpin"),
-      h("button", { class: "btn small", type: "button", onclick: () => setSelected(new Set()) }, "Clear"),
+      h("button", { class: "btn small", type: "button", onclick: () => setSelected(new Set()) }, "Deselect"),
+      h("button", { class: "btn danger small", type: "button", onclick: () => deleteItems(items) }, "Delete"),
     );
   }
 
@@ -408,7 +408,7 @@ export function mountManage(root, ctx, route) {
     visible = filterArtifactsManage(data, state);
     selected = pruneSelection(selected, visible);
     syncToolbar();
-    count.textContent = `${visible.length} of ${data.length}`;
+    count.textContent = manageFiltered(state) ? `${visible.length} of ${data.length} shown` : `${visible.length} shown`;
     const st = selectionState(visible, selected);
     selectAll.checked = st === "all";
     selectAll.indeterminate = st === "some";
