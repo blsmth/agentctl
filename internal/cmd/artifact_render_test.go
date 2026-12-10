@@ -6,8 +6,10 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/blsmth/agentctl/internal/artifactkit"
 	"github.com/blsmth/agentctl/internal/artifacts"
@@ -458,5 +460,153 @@ func TestArtifactRenderCleanJSONHasEmptyWarnings(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), `"warnings": []`) || strings.Contains(h.errBuf.String(), "warning:") {
 		t.Errorf("stdout=%s stderr=%q", out.String(), h.errBuf.String())
+	}
+}
+
+// pageMeta returns the _meta object embedded in the stored page of revision
+// rev (0 = latest), or nil when the spec has none.
+func pageMeta(t *testing.T, h *artifactHarness, id string, rev int) map[string]any {
+	t.Helper()
+	dir, err := h.env.store().RevDir(id, rev)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return metaOfPage(t, filepath.Join(dir, "index.html"))
+}
+
+func metaOfPage(t *testing.T, file string) map[string]any {
+	t.Helper()
+	page, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile(`(?s)id="spec">(.*?)</script>`).FindSubmatch(page)
+	if m == nil {
+		t.Fatal("no spec element in page")
+	}
+	var spec map[string]any
+	if err := json.Unmarshal(m[1], &spec); err != nil {
+		t.Fatalf("spec: %v", err)
+	}
+	meta, _ := spec["_meta"].(map[string]any)
+	return meta
+}
+
+func TestArtifactRenderStampsMeta(t *testing.T) {
+	h := newArtifactHarness(t)
+	render := func(o ArtifactRenderOptions) artifactView {
+		t.Helper()
+		var out bytes.Buffer
+		o.Path, o.JSON = writeTmp(t, "s.json", goodSpec), true
+		if err := h.env.render(&out, o); err != nil {
+			t.Fatal(err)
+		}
+		var v artifactView
+		if err := json.Unmarshal(out.Bytes(), &v); err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	checkRev := func(id string, rev int, wantRev float64, wantNote string) {
+		t.Helper()
+		m := pageMeta(t, h, id, rev)
+		if m["rev"] != wantRev {
+			t.Fatalf("rev %d: _meta = %v, want rev %v", rev, m, wantRev)
+		}
+		if note, _ := m["note"].(string); note != wantNote {
+			t.Errorf("rev %d: note = %q, want %q", rev, note, wantNote)
+		}
+		ts, _ := m["published"].(string)
+		if p, err := time.Parse(time.RFC3339, ts); err != nil || !strings.HasSuffix(ts, "Z") || time.Since(p) > time.Minute {
+			t.Errorf("rev %d: published = %q (%v)", rev, ts, err)
+		}
+	}
+
+	// A fresh add is rev 1, and a note has nothing to describe.
+	a := render(ArtifactRenderOptions{Note: ""})
+	checkRev(a.ID, 0, 1, "")
+	// --update on a 3-revision artifact stamps 4 with the note.
+	render(ArtifactRenderOptions{Update: a.ID, Note: "second"})
+	render(ArtifactRenderOptions{Update: a.ID, Note: "third"})
+	v := render(ArtifactRenderOptions{Update: a.ID, Note: "measured the baseline"})
+	if len(v.Revs) != 4 {
+		t.Fatalf("revs = %d", len(v.Revs))
+	}
+	checkRev(a.ID, 0, 4, "measured the baseline")
+	checkRev(a.ID, 2, 2, "second")
+
+	// --key: create is rev 1, a revision is latest+1.
+	k := render(ArtifactRenderOptions{Key: "daily"})
+	checkRev(k.ID, 0, 1, "")
+	render(ArtifactRenderOptions{Key: "daily", Note: "again"})
+	checkRev(k.ID, 0, 2, "again")
+}
+
+func TestArtifactRenderIgnoresAuthoredMeta(t *testing.T) {
+	h := newArtifactHarness(t)
+	const warn = "warning: _meta: ignored; render stamps it"
+	for name, meta := range map[string]string{
+		"forged":      `{"rev":99,"note":"forged","published":"2001-01-01T00:00:00Z"}`,
+		"unknown key": `{"bogus":1}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			h.errBuf.Reset()
+			spec := strings.Replace(goodSpec, `{"kind"`, `{"_meta":`+meta+`,"kind"`, 1)
+			var out bytes.Buffer
+			if err := h.env.render(&out, ArtifactRenderOptions{Path: writeTmp(t, "s.json", spec), Key: "k-" + strings.ReplaceAll(name, " ", "-"), Note: "real", JSON: true}); err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(h.errBuf.String(), warn) {
+				t.Errorf("stderr = %q", h.errBuf.String())
+			}
+			var v artifactView
+			_ = json.Unmarshal(out.Bytes(), &v)
+			m := pageMeta(t, h, v.ID, 0)
+			if m["rev"] != float64(1) || m["bogus"] != nil || m["note"] != nil || strings.HasPrefix(m["published"].(string), "2001") {
+				t.Errorf("_meta = %v", m)
+			}
+		})
+	}
+}
+
+func TestArtifactRenderRepublishesEmbeddedSpec(t *testing.T) {
+	h := newArtifactHarness(t)
+	var out bytes.Buffer
+	if err := h.env.render(&out, ArtifactRenderOptions{Path: writeTmp(t, "s.json", goodSpec), Key: "rt", JSON: true}); err != nil {
+		t.Fatal(err)
+	}
+	var v artifactView
+	_ = json.Unmarshal(out.Bytes(), &v)
+	dir, _ := h.env.store().RevDir(v.ID, 0)
+	page, err := os.ReadFile(filepath.Join(dir, "index.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile(`(?s)id="spec">(.*?)</script>`).FindSubmatch(page)
+	if m == nil {
+		t.Fatal("no spec element")
+	}
+	for want := 2; want <= 3; want++ {
+		if err := h.env.render(&bytes.Buffer{}, ArtifactRenderOptions{Path: writeTmp(t, "embedded.json", string(m[1])), Key: "rt", JSON: true}); err != nil {
+			t.Fatalf("republish: %v", err)
+		}
+		if got := pageMeta(t, h, v.ID, 0)["rev"]; got != float64(want) {
+			t.Errorf("rev = %v, want %d", got, want)
+		}
+	}
+}
+
+func TestArtifactRenderOutHasNoMeta(t *testing.T) {
+	h := newArtifactHarness(t)
+	dest := filepath.Join(t.TempDir(), "p.html")
+	spec := strings.Replace(goodSpec, `{"kind"`, `{"_meta":{"rev":99},"kind"`, 1)
+	if err := h.env.render(&bytes.Buffer{}, ArtifactRenderOptions{Path: writeTmp(t, "s.json", spec), Out: dest}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(h.errBuf.String(), "_meta: ignored") {
+		t.Errorf("no warning: %q", h.errBuf.String())
+	}
+	if m := metaOfPage(t, dest); m != nil {
+		t.Errorf("--out page has _meta %v", m)
 	}
 }
