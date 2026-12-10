@@ -946,12 +946,13 @@
       if (isNil(k.value)) v.classList.add("unknown");
       c.append(v);
       if (!isNil(k.delta)) {
-        var d = h("div", "delta " + (k.trend && k.trend !== "neutral" ? k.trend : ""));
-        var text = isNum(k.delta) ? fmt.signed(type, k.delta, k.currency, whole) : String(k.delta);
+        var none = k.delta === 0; // exactly zero is "no change": muted, no arrow, whatever the trend says
+        var d = h("div", "delta " + (none ? "none" : k.trend && k.trend !== "neutral" ? k.trend : ""));
+        var text = none ? "no change" : isNum(k.delta) ? fmt.signed(type, k.delta, k.currency, whole) : String(k.delta);
         var first = text.charAt(0);
         var arrow = first === "+" ? "▲ " : first === "-" || first === "−" ? "▼ " : "";
         d.append(doc.createTextNode(arrow + text));
-        if (k.trend === "good" || k.trend === "bad") d.append(h("span", "sr", " (" + k.trend + ")"));
+        if (!none && (k.trend === "good" || k.trend === "bad")) d.append(h("span", "sr", " (" + k.trend + ")"));
         c.append(d);
       }
       if (k.note) c.append(h("div", "note", k.note));
@@ -1054,6 +1055,55 @@
   }
   // Rows that pass every control, ANDed: each chosen filter value, the search text and each toggle.
   // st = { filters: {key: value}, q: string, toggles: [checked, ...] }; the order of rows is kept.
+  // A row's identity across revisions, as render computes it: a non-empty string, a number as its decimal
+  // string, a link cell's text; anything else has none (null). Must match keyOf in internal/artifactkit/compare.go.
+  function rowKey(v) {
+    if (typeof v === "string") return v === "" ? null : v;
+    if (typeof v === "number" && isFinite(v)) return String(v);
+    if (isObj(v) && typeof v.text === "string" && v.text !== "") return v.text;
+    return null;
+  }
+  // what _meta says about the table at spec index `index`: {new, changed, gone, key} or null when nothing applies
+  // (no _meta, an index that is not a table with a row_key naming a column, a malformed entry)
+  function compareMarks(meta, blocks, index) {
+    if (!isObj(meta) || !isObj(meta.tables) || !Array.isArray(blocks)) return null;
+    var mt = meta.tables[String(index)], b = blocks[index];
+    if (!isObj(mt) || !isObj(b) || b.type !== "table" || typeof b.row_key !== "string" || !Array.isArray(b.columns)) return null;
+    if (!b.columns.some(function (c) { return isObj(c) && c.key === b.row_key; })) return null;
+    function set(a) {
+      var o = Object.create(null);
+      (Array.isArray(a) ? a : []).forEach(function (k) { if (typeof k === "string") o[k] = true; });
+      return o;
+    }
+    var nw = set(mt.new), ch = set(mt.changed), m = { key: b.row_key, new: nw, changed: ch, nNew: 0, nChanged: 0,
+      gone: typeof mt.gone === "number" && mt.gone > 0 ? mt.gone : 0 };
+    // the note counts rows that carry a mark, not keys: a key that matches no row is ignored
+    (Array.isArray(b.rows) ? b.rows : []).forEach(function (r) {
+      var k = isObj(r) ? markOf(m, r) : "";
+      if (k === "new") m.nNew++; else if (k === "changed") m.nChanged++;
+    });
+    return m;
+  }
+  function markOf(marks, row) {
+    var k = rowKey(row[marks.key]);
+    return k === null ? "" : marks.new[k] ? "new" : marks.changed[k] ? "changed" : "";
+  }
+  // "3 new, 1 changed, 2 gone since Nov 24, 2026"; zero parts are left out
+  function compareNote(marks, cmp) {
+    var parts = [];
+    if (marks.nNew) parts.push(marks.nNew + " new");
+    if (marks.nChanged) parts.push(marks.nChanged + " changed");
+    if (marks.gone) parts.push(marks.gone + " gone");
+    var since = isObj(cmp) && typeof cmp.date === "string" && cmp.date.length >= 10 && isDateOnly(cmp.date.slice(0, 10)) ? fmt.date(cmp.date.slice(0, 10))
+      : isObj(cmp) && typeof cmp.rev === "number" ? "rev " + cmp.rev : "the previous revision";
+    return parts.length ? parts.join(", ") + " since " + since : "No changes since " + since;
+  }
+  function markDot(kind) {
+    var f = h("span", "mark-wrap");
+    f.append(h("span", "mark " + kind), h("span", "sr", kind + " "));
+    return f;
+  }
+
   function visibleRows(columns, rows, opts, st) {
     var byKey = {};
     columns.forEach(function (c) { byKey[c.key] = c; });
@@ -1062,6 +1112,7 @@
     return rows.filter(function (r) {
       var f = (st && st.filters) || {};
       for (var k in f) if (f[k] !== "" && cellValues(r[k]).indexOf(f[k]) < 0) return false;
+      if (st && st.changedOnly && opts.mark && !opts.mark(r)) return false;
       for (var i = 0; i < toggles.length; i++) {
         var on = !!(st && st.toggles && st.toggles[i]);
         if (toggles[i].mode === "include") { if (!on && r[toggles[i].column] === true) return false; }
@@ -1213,8 +1264,10 @@
     var sort = { c: null, dir: 1 };
     var ths = [];
     var filters = opts.filters || [], toggles = opts.toggles || [];
-    var st = { filters: {}, q: "", toggles: toggles.map(function (t) { return t.default === true; }) };
-    var hasControls = filters.length > 0 || opts.search === true || toggles.length > 0;
+    var st = { filters: {}, q: "", changedOnly: false, toggles: toggles.map(function (t) { return t.default === true; }) };
+    var marks = opts.marks || null, hasMarked = !!marks && (marks.nNew > 0 || marks.nChanged > 0);
+    opts.mark = marks ? function (r) { return markOf(marks, r); } : null;
+    var hasControls = filters.length > 0 || opts.search === true || toggles.length > 0 || hasMarked;
     var tfoot = null, countNote = null, expanded = false;
     function numeric(c) { return c.type === "number" || c.type === "percent" || c.type === "currency" || c.type === "duration"; }
     // the first visible column is pinned while the table scrolls sideways; a single column has nothing to pin
@@ -1244,6 +1297,7 @@
       var tone = opts.rowTone && TONES.indexOf(r[opts.rowTone]) >= 0 ? r[opts.rowTone] : "";
       var card = h("div", "rowcard" + (tone ? " tone-" + tone : "")), head = h("div", "rc-head"), t = h("span", "rc-title");
       buildCell(vis[0], r[vis[0].key], t, opts.now, opts.nowDay);
+      if (opts.mark && opts.mark(r)) t.prepend(markDot(opts.mark(r))); // after the cell: a text cell sets textContent
       head.append(t);
       if (primary) {
         var pv = h("span", "rc-primary"), pval = h("span", "rc-pval");
@@ -1308,6 +1362,7 @@
           vis.forEach(function (c, ci) {
             var td = h("td", cellClass(c, ci));
             buildCell(c, r[c.key], td, opts.now, opts.nowDay);
+            if (ci === 0 && opts.mark && opts.mark(r)) td.prepend(markDot(opts.mark(r)));
             tr.append(td);
           });
           tbody.append(tr);
@@ -1420,6 +1475,12 @@
       cb.addEventListener("change", function () { st.toggles[i] = cb.checked; refilter(); });
       ctl(t.label, cb, "check");
     });
+    if (hasMarked) {
+      var co = h("input");
+      co.type = "checkbox";
+      co.addEventListener("change", function () { st.changedOnly = co.checked; refilter(); });
+      ctl("New or changed only", co, "check");
+    }
     // card mode has no header row to tap: a Sort select and a direction button share the table's sort state
     if (cardable && opts.sortable !== false) {
       sortSel = h("select");
@@ -1455,7 +1516,9 @@
     var countEl = titleCount(s, b, b.rows.length);
     var note = h("p", "chart-note totals-note", "Totals exclude unknown values");
     note.hidden = true;
+    var marks = compareMarks(state.meta, state.blocks, state.at);
     var box = buildTable(b.columns, b.rows, {
+      marks: marks,
       layout: b.layout, sortable: b.sortable, sortBy: b.sort_by, sortDir: b.sort_dir, totals: b.totals, totalsLabel: b.totals_label,
       filters: b.filters, search: b.search, toggles: b.toggles, rowTone: b.row_tone, now: state.now, nowDay: state.nowDay,
       onTotals: function (skipped) { note.hidden = !skipped; },
@@ -1463,6 +1526,7 @@
     });
     s.append(box);
     if (b.totals && b.totals.length) s.append(note);
+    if (marks) s.append(h("p", "chart-note compare-note", compareNote(marks, state.meta && state.meta.compare)));
     if (b.note) s.append(h("p", "chart-note", b.note));
     return s;
   };
@@ -2289,7 +2353,7 @@
     if (!main) { main = doc.createElement("main"); doc.body.prepend(main); }
     main.replaceChildren();
     main.className = ""; // set below: "dashboard" for kind: dashboard; has-sections and has-toc when there are sections
-    state = { redraws: [], resizers: [], work: [], inSec: false };
+    state = { redraws: [], resizers: [], work: [], inSec: false, meta: null, blocks: null, at: -1 };
     var el = doc.getElementById("spec"), spec;
     if (!el) { main.append(errorCard("Spec missing", [["#spec", 'no <script type="application/json" id="spec"> element'] ])); return Promise.resolve(); }
     try { spec = JSON.parse(el.textContent); }
@@ -2309,6 +2373,9 @@
     var hoisted = null; // the decisions block renders directly under the header, wherever it sits in the spec
 
     var blocks = Array.isArray(spec.blocks) ? spec.blocks : [];
+    // _meta.tables is keyed by the block's index in the spec (not its place in the page), so blocks render with
+    // their spec index in state.at
+    state.meta = isObj(spec._meta) ? spec._meta : null; state.blocks = blocks;
     var hasSources = false;
     var outl = outline(blocks, blocks.some(function (b) { return isObj(b) && b.type === "sources"; }));
     var secAt = {};
@@ -2372,6 +2439,7 @@
           errs.map(function (e) { return ["blocks[" + i + "]." + e[0], e[1]]; }));
       } else {
         if (b.type === "sources") hasSources = true;
+        state.at = i;
         try { el = b.collapsed ? collapse(R[b.type](b), b.title) : R[b.type](b); half = b.span === "half"; if (b.type === "sources") el.id = "sources"; }
         catch (e) { el = errorCard("Block " + i + " (" + b.type + ") failed to render", [["blocks[" + i + "]", String(e && e.message || e)]]); }
       }
@@ -2417,7 +2485,7 @@
     });
   }
 
-  var Kit = { version: 1, render: render, calloutLayout: calloutLayout, validate: validateSpec, validateBlock: validateBlock, fmt: fmt, visibleRows: visibleRows, tableCards: tableCards, primaryColumn: primaryColumn, rowCap: ROW_CAP, cardCap: CARD_CAP, relativeText: relativeText, sortRows: sortRows, isDark: isDark, decisionMessage: decisionMessage, openDecisions: openDecisions, freshness: freshness, inline: inl, inlineTokens: inlineTokens, inlineProblem: inlineProblem, outline: outline, slugify: slugify, showToc: showToc, blockTypes: Object.keys(SCHEMA) };
+  var Kit = { version: 1, render: render, calloutLayout: calloutLayout, validate: validateSpec, validateBlock: validateBlock, fmt: fmt, visibleRows: visibleRows, rowKey: rowKey, compareMarks: compareMarks, compareNote: compareNote, tableCards: tableCards, primaryColumn: primaryColumn, rowCap: ROW_CAP, cardCap: CARD_CAP, relativeText: relativeText, sortRows: sortRows, isDark: isDark, decisionMessage: decisionMessage, openDecisions: openDecisions, freshness: freshness, inline: inl, inlineTokens: inlineTokens, inlineProblem: inlineProblem, outline: outline, slugify: slugify, showToc: showToc, blockTypes: Object.keys(SCHEMA) };
   global.Kit = Kit;
 
   if (global.matchMedia) {

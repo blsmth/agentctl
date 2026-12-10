@@ -208,6 +208,7 @@ a.badge:hover,a.badge:focus-visible{text-decoration:underline;text-underline-off
 .kpi .delta{font-size:var(--fs-micro);font-variant-numeric:tabular-nums;color:var(--muted)}
 .kpi .delta.good{color:var(--good)}
 .kpi .delta.bad{color:var(--bad)}
+.kpi .delta.none{color:var(--muted)}
 .kpi .note{color:var(--muted);font-size:var(--fs-micro);line-height:1.4}
 .kpi .breakdown{list-style:none;margin:8px 0 0;padding:8px 0 0;border-top:1px solid var(--line);font-size:var(--fs-small)}
 .kpi .breakdown li{display:flex;justify-content:space-between;gap:12px;padding:2px 0}
@@ -301,6 +302,8 @@ thead th>span{font-weight:650;min-height:var(--tap)}
 .show-all{width:100%;min-height:var(--tap);background:none;border:1px solid var(--line);border-radius:var(--r-sm);color:var(--accent);font:inherit;font-weight:600;cursor:pointer}
 /* phone cards: one per row, first column bold with the primary value at the right, then label and value lines */
 .cards{border-bottom:1px solid var(--line)}
+.mark{display:inline-block;box-sizing:border-box;width:6px;height:6px;border-radius:50%;margin-right:8px;vertical-align:middle;position:relative;top:-1px;background:var(--accent)}
+.mark.changed{background:none;border:1.5px solid var(--accent)}
 .rowcard{border-top:1px solid var(--line);padding:10px 0;min-width:0;font-variant-numeric:tabular-nums}
 .rc-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
 .rc-title{font-weight:650;min-width:0;overflow-wrap:anywhere}

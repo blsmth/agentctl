@@ -13,7 +13,9 @@ class El {
   constructor(tag) { this.tag = tag; this.children = []; this.listeners = {}; this.attrs = {}; this.className = ""; this._text = ""; this.value = ""; this.checked = false; }
   get textContent() { return this._text + this.children.map((c) => c.textContent).join(""); }
   set textContent(v) { this._text = String(v); this.children = []; }
-  append(...kids) { for (const k of kids) this.children.push(typeof k === "string" ? Object.assign(new El("#text"), { _text: k }) : k); }
+  append(...kids) { for (const k of kids) { const n = typeof k === "string" ? Object.assign(new El("#text"), { _text: k }) : k; n.parentNode = this; this.children.push(n); } }
+  get nextSibling() { const c = this.parentNode ? this.parentNode.children : []; return c[c.indexOf(this) + 1] || null; }
+  insertBefore(k, ref) { k.parentNode = this; const i = ref ? this.children.indexOf(ref) : -1; if (i < 0) this.children.push(k); else this.children.splice(i, 0, k); return k; }
   appendChild(k) { this.append(k); return k; }
   removeChild(k) { this.children = this.children.filter((c) => c !== k); }
   replaceChildren(...kids) { this.children = []; this.append(...kids); }
@@ -140,6 +142,77 @@ const byClass = (el, cls) => { const out = []; (function walk(e) { e.children.fo
   eq("tab + collapsed", Kit.validateBlock(t("A", { collapsed: true, title: "x" })).map((e) => e[0]), ["tab"]);
   eq("tab + half", Kit.validateBlock(t("A", { span: "half" })).map((e) => e[0]), ["tab"]);
   eq("count needs a title", Kit.validateBlock({ type: "list", count: true, items: [] }).map((e) => e[0]), ["count"]);
+}
+
+
+// compare display: no-change delta, row marks, the changed-only toggle, the note (K8)
+{
+  const cols = [{ key: "id", label: "Id", type: "link" }, { key: "st", label: "St" }];
+  const rows = [1, 2, 3, 4].map((n) => ({ id: { text: "#" + n, url: "https://example.com/" + n }, st: "ok" }));
+  const table = { type: "table", title: "Builds", row_key: "id", columns: cols, rows, totals: [] };
+  const spec = (blocks, tables, extra) => ({ kind: "dashboard", title: "T", date: "2026-12-10T08:00:00Z", blocks, _meta: Object.assign({ rev: 2, published: "2026-12-10T08:01:00Z", compare: { rev: 1, date: "2026-12-09T08:00:00Z" }, tables }, extra) });
+  const run = (sp, print) => { const s = setup(sp, { on: !!print }); s.Kit.render(); return s; };
+  const marks = (m) => byClass(m, "mark").map((e) => e.className);
+
+  // zero delta
+  {
+    const { main } = run(spec([{ type: "kpis", items: [{ label: "A", value: 3, delta: 0, trend: "good" }, { label: "B", value: 3, delta: 2, trend: "good" }] }], {}));
+    eq("zero delta reads no change", byClass(main, "delta").map((d) => d.textContent), ["no change", "▲ +2 (good)"]);
+    eq("zero delta has no trend class", byClass(main, "delta")[0].className.trim(), "delta none");
+  }
+  // table directly, then inside a section with a hoisted decisions block (spec index 4 is not the DOM position)
+  {
+    const sp = spec([{ type: "section", title: "S" }, { type: "decisions", items: [{ text: "Q?", options: ["Y", "N"] }] }, { type: "text", text: "x" }, { type: "text", text: "y" }, table],
+      { 4: { new: ["#4"], changed: ["#2", "#nope"], gone: 2 }, 0: { new: ["#1"], changed: [], gone: 0 }, 99: { new: ["#1"], changed: [], gone: 0 } });
+    const { main } = run(sp);
+    eq("marks on new and changed rows only", marks(main), ["mark changed", "mark new"]);
+    eq("marked rows carry words", byClass(main, "sr").map((e) => e.textContent).filter((t) => /^(new|changed) $/.test(t)), ["changed ", "new "]);
+    eq("note", byClass(main, "compare-note").map((e) => e.textContent), ["1 new, 1 changed, 2 gone since Dec 9, 2026"]);
+    const box = byClass(main, "table-block")[0];
+    const cb = box.all("input").filter((i) => i.type === "checkbox");
+    eq("toggle present, off", cb.map((c) => c.checked), [false]);
+    eq("toggle label", byClass(box, "ctl").map((l) => l.textContent), ["New or changed only"]);
+    cb[0].checked = true; cb[0].fire("change");
+    eq("toggle keeps marked rows", box.all("tbody")[0].all("tr").length, 2);
+  }
+  // an index that is not a table, out of range, or with no row_key: no marks, no note, no toggle
+  {
+    const { main } = run(spec([{ type: "text", text: "x" }, table], { 0: { new: ["#1"], changed: [], gone: 1 }, 7: { new: ["#1"], changed: [], gone: 1 } }));
+    eq("stale indexes mark nothing", [marks(main), byClass(main, "compare-note").length, main.all("input").length], [[], 0, 0]);
+    const nokey = Object.assign({}, table); delete nokey.row_key;
+    const r = run(spec([nokey], { 0: { new: ["#1"], changed: [], gone: 0 } }));
+    eq("no row_key: nothing", [marks(r.main), byClass(r.main, "compare-note").length], [[], 0]);
+    const noMeta = run({ kind: "dashboard", title: "T", blocks: [table] });
+    eq("no _meta: nothing", [marks(noMeta.main), byClass(noMeta.main, "compare-note").length, noMeta.main.all("input").length], [[], 0, 0]);
+  }
+  // nothing new or changed: a note, no toggle; keys that match no row: toggle but no marks
+  {
+    const { main } = run(spec([table], { 0: { new: [], changed: [], gone: 0 } }));
+    eq("quiet table", [byClass(main, "compare-note").map((e) => e.textContent), main.all("input").length], [["No changes since Dec 9, 2026"], 0]);
+    const g = run(spec([table], { 0: { new: [], changed: [], gone: 3 } }));
+    eq("gone only", byClass(g.main, "compare-note").map((e) => e.textContent), ["3 gone since Dec 9, 2026"]);
+  }
+  // the cap applies after the toggle; totals are never marked; print keeps marks and note
+  {
+    const many = Array.from({ length: 30 }, (_, i) => ({ id: "r" + i, v: i }));
+    const t = { type: "table", row_key: "id", columns: [{ key: "id", label: "Id" }, { key: "v", label: "V", type: "number" }], rows: many, totals: ["v"] };
+    const { main } = run(spec([t], { 0: { new: ["r25", "r26", "r27"], changed: ["r3"], gone: 0 } }));
+    const box = byClass(main, "table-block")[0], body = () => box.all("tbody")[0].all("tr").length;
+    eq("capped before the toggle", body(), 20);
+    const cb = box.all("input").filter((i) => i.type === "checkbox")[0];
+    cb.checked = true; cb.fire("change");
+    eq("toggle first, then cap", body(), 4);
+    eq("show all hidden when under the cap", byClass(box, "show-all")[0].hidden, true);
+    eq("totals row unmarked", box.all("tfoot")[0].all("span").filter((e) => /mark/.test(e.className)).length, 0);
+    const p = run(spec([t], { 0: { new: ["r25"], changed: [], gone: 0 } }), true);
+    eq("print keeps note and marks", [byClass(p.main, "compare-note").length, marks(p.main)], [1, ["mark new"]]);
+  }
+  // the shared key fixture: Go's keyOf (compare.go) is held to the same table
+  {
+    const cases = JSON.parse(fs.readFileSync(process.argv[4] || __dirname + "/rowkeys.json", "utf8"));
+    const { Kit } = setup({ kind: "dashboard", title: "T", blocks: [] }, { on: false });
+    cases.forEach((c) => eq("rowKey: " + c.name, Kit.rowKey(c.cell), c.key));
+  }
 }
 
 process.stdout.write(JSON.stringify(bad));
