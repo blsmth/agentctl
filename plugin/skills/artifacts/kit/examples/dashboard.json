@@ -107,6 +107,7 @@
    "type": "table",
    "title": "Default-branch CI",
    "count": true,
+   "row_key": "project",
    "columns": [
     {
      "key": "project",
@@ -210,6 +211,7 @@
    "type": "table",
    "title": "Platform Team board",
    "count": true,
+   "row_key": "item",
    "columns": [
     {
      "key": "item",
