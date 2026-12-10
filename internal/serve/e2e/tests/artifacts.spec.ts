@@ -243,6 +243,46 @@ test("feedback bridge: a message from the artifact prefills the composer and nev
   expect(posts).toHaveLength(1);
 });
 
+test("decisions block: tapping an option opens the composer prefilled and never sends", async ({ page, control }) => {
+  // The kit's report template with its spec swapped for one whose decisions block sits last.
+  const tpl = path.resolve(process.cwd(), "../../../plugin/skills/artifacts/templates/report.html");
+  const spec = {
+    kind: "report", title: "Backup retention", date: "2026-12-09",
+    blocks: [
+      { type: "text", text: "Body text." },
+      { type: "sources", items: [{ label: "Run log" }] },
+      { type: "decisions", items: [{ text: "Cut **reports-db** backups to 7 days", options: ["Approve", "Discuss"], recommended: "Approve" }] },
+    ],
+  };
+  const html = fs.readFileSync(tpl, "utf8").replace(
+    /(<script type="application\/json" id="spec">)[\s\S]*?(<\/script>)/,
+    (_, a, b) => `${a}\n${JSON.stringify(spec)}\n${b}`,
+  );
+  const [id] = await control.seedArtifacts([
+    { title: "Latency report", agent: "analyst", ...shop, window_id: "@17", revisions: [{ files: { "index.html": html }, entry: "index.html" }] },
+  ]);
+  const posts: string[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "POST" && r.url().includes("/comments")) posts.push(r.url());
+  });
+  await page.goto(`/#/artifacts/${id}`);
+  const box = frame(page).locator(".decisions");
+  await expect(box).toBeVisible();
+  // hoisted: the first block after the page header
+  expect(await frame(page).locator("main > :nth-child(2)").getAttribute("class")).toContain("decisions");
+  await box.getByRole("button", { name: /^Approve/ }).click();
+  const sheet = page.locator(".overlay .sheet");
+  await expect(sheet.getByLabel("Feedback")).toHaveValue('Decision 1 "Cut reports-db backups to 7 days": Approve');
+  await page.waitForTimeout(300);
+  expect(posts).toEqual([]);
+  await sheet.getByRole("button", { name: "Send" }).click();
+  await expect(page.locator(".toast")).toBeVisible();
+  expect(posts).toHaveLength(1);
+  // the publishing agent's comment list (`agentctl artifact comments`) now holds it
+  await page.getByRole("button", { name: "More actions" }).click();
+  await expect(page.locator(".artifact-comments")).toContainText('Decision 1 "Cut reports-db backups to 7 days": Approve');
+});
+
 test("project groups fold, remember it, and keep their count", async ({ page, control }) => {
   await control.seedArtifacts(seed());
   await page.goto("/#/artifacts");

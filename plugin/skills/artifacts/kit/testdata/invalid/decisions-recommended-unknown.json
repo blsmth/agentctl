@@ -1,0 +1,1 @@
+{"kind":"report","title":"T","blocks":[{"type":"decisions","items":[{"text":"Go?","options":["Yes","No"],"recommended":"Maybe"}]},{"type":"sources","items":[{"label":"log"}]}]}

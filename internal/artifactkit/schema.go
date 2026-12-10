@@ -60,6 +60,8 @@ var (
 	chartTypes  = []string{"line", "area", "bar", "stacked_bar", "doughnut", "scatter"}
 	levels      = []string{"low", "medium", "high"}
 	spans       = []string{"full", "half"}
+
+	decisionStates = []string{"open", "decided"}
 )
 
 var topSchema = []field{
@@ -93,13 +95,21 @@ var metaSchema = []field{
 }
 
 // blockOrder is the closed set of block types, in SPEC.md order.
-var blockOrder = []string{"summary", "list", "kpis", "progress", "chart", "table", "text", "mermaid", "comparison", "timeline", "image", "code", "steps", "checklist", "risks", "facts", "quote", "html", "sources"}
+var blockOrder = []string{"summary", "decisions", "list", "kpis", "progress", "chart", "table", "text", "mermaid", "comparison", "timeline", "image", "code", "steps", "checklist", "risks", "facts", "quote", "html", "sources"}
 
 var blockSchemas = map[string][]field{
 	"summary": {
 		{name: "title", t: tStr},
 		{name: "items", t: tArr, req: true, of: []field{
 			{name: "tone", t: tEnum, enum: tones}, {name: "title", t: tStr}, {name: "text", t: tStr, req: true, inline: true}}},
+	},
+	"decisions": {
+		{name: "title", t: tStr},
+		{name: "items", t: tArr, req: true, of: []field{
+			{name: "text", t: tStr, req: true, inline: true}, {name: "detail", t: tStr, inline: true},
+			{name: "owner", t: tStr}, {name: "due", t: tISODate},
+			{name: "options", t: tStrs}, {name: "recommended", t: tStr},
+			{name: "status", t: tEnum, enum: decisionStates}, {name: "answer", t: tStr}}},
 	},
 	"list": {
 		{name: "title", t: tStr},
@@ -237,7 +247,9 @@ var countTypes = []string{"list", "summary", "checklist", "table"}
 
 func init() {
 	for typ, fs := range blockSchemas {
-		fs = append(fs[:len(fs):len(fs)], commonFields...)
+		if typ != "decisions" { // hoisted to the top of the page: no span, collapsed or tab
+			fs = append(fs[:len(fs):len(fs)], commonFields...)
+		}
 		if slices.Contains(countTypes, typ) {
 			fs = append(fs, field{name: "count", t: tBool})
 		}

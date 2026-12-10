@@ -1,0 +1,14 @@
+{
+ "kind": "report",
+ "title": "Backup retention",
+ "date": "2026-12-09",
+ "blocks": [
+  {"type": "text", "text": "Body text."},
+  {"type": "decisions", "title": "Decisions needed", "items": [
+   {"text": "Reduce **reports-db** backups from 35 days to 7", "detail": "Saves $1,000 a month; see [the plan](https://example.com/plan).", "owner": "client", "due": "2026-12-12", "options": ["Approve", "Discuss"], "recommended": "Approve"},
+   {"text": "Is `retain_days=7` right for \"staging\"?", "due": "2026-12-01", "options": ["Yes", "No", "Ask the team", "A label of 24 chars max"]},
+   {"text": "Offsite copies: keep 7", "status": "decided", "answer": "Approved by Sam, 2026-12-02"}
+  ]},
+  {"type": "sources", "items": [{"label": "Run log"}]}
+ ]
+}

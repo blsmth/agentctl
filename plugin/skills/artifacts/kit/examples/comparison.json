@@ -6,6 +6,8 @@
   "author": "agent",
   "scope": "background job processing",
   "blocks": [
+    {"type": "decisions", "items": [
+      {"text": "Build the job queue on Postgres", "detail": "Recommended; Redis stays an option if load grows.", "options": ["Approve", "Discuss"], "recommended": "Approve"}]},
     {"type": "comparison", "options": [
       {"name": "Postgres queue", "recommended": true, "description": "Jobs table with SKIP LOCKED workers.",
        "pros": ["No new infrastructure", "Transactional enqueue"], "cons": ["Tops out near 50 jobs/s"], "effort": "About 2 days"},

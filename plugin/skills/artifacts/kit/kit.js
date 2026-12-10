@@ -160,6 +160,12 @@
       items: S({ t: "arr", req: 1, of: {
         tone: { t: "enum", v: TONES }, title: { t: "str" }, text: { t: "str", req: 1, inl: 1 } } })
     },
+    decisions: {
+      title: S({ t: "str" }),
+      items: S({ t: "arr", req: 1, of: {
+        text: { t: "str", req: 1, inl: 1 }, detail: { t: "str", inl: 1 }, owner: { t: "str" }, due: { t: "isodate" },
+        options: { t: "strs" }, recommended: { t: "str" }, status: { t: "enum", v: ["open", "decided"] }, answer: { t: "str" } } })
+    },
     list: {
       title: S({ t: "str" }),
       items: S({ t: "arr", req: 1, empty: 1, of: { text: { t: "str", req: 1, inl: 1 }, note: { t: "str", inl: 1 }, tone: { t: "enum", v: TONES } } }),
@@ -257,6 +263,7 @@
   var COMMON = { span: { t: "enum", v: ["full", "half"] }, collapsed: { t: "bool" }, tab: { t: "str" } };
   var COUNTED = ["list", "summary", "checklist", "table"];
   Object.keys(SCHEMA).forEach(function (k) {
+    if (k === "decisions") return; // hoisted under the header: no span, collapsed or tab
     Object.keys(COMMON).forEach(function (f) { SCHEMA[k][f] = COMMON[f]; });
     if (COUNTED.indexOf(k) >= 0) SCHEMA[k].count = { t: "bool" };
   });
@@ -447,6 +454,28 @@
 
   // cross-field rules that the per-field schema cannot express
   var POST = {
+    decisions: function (b, errs) {
+      b.items.forEach(function (it, i) {
+        var p = "items[" + i + "].";
+        if (it.options !== undefined) {
+          if (it.options.length < 2 || it.options.length > 4) errs.push([p + "options", "needs 2 to 4 options (got " + it.options.length + ")"]);
+          var seen = {};
+          it.options.forEach(function (o, j) {
+            var n = Array.from(o).length;
+            if (o.trim() === "") errs.push([p + "options[" + j + "]", "must not be empty"]);
+            else if (n > 24) errs.push([p + "options[" + j + "]", "must be at most 24 characters (got " + n + ")"]);
+            else if (seen[o]) errs.push([p + "options[" + j + "]", "duplicate option " + JSON.stringify(o)]);
+            seen[o] = true;
+          });
+        }
+        if (it.recommended !== undefined && (!it.options || it.options.indexOf(it.recommended) < 0))
+          errs.push([p + "recommended", "must be one of options"]);
+        var decided = it.status === "decided";
+        if (decided && (typeof it.answer !== "string" || it.answer.trim() === "")) errs.push([p + "answer", "required when status is decided"]);
+        else if (!decided && it.answer !== undefined) errs.push([p + "answer", "only a decided item has an answer (set status: decided)"]);
+        else if (it.answer !== undefined && it.answer.trim() === "") errs.push([p + "answer", "must not be empty"]);
+      });
+    },
     chart: function (b, errs) {
       if (!Array.isArray(b.series)) return;
       var scatter = b.chart === "scatter", hasLabels = Array.isArray(b.labels), labels = hasLabels ? b.labels : [];
@@ -619,6 +648,14 @@
     Object.keys(TOP).forEach(function (k) { check(spec[k], TOP[k], k, errs); });
     if (typeof spec.stale_after === "string" && STALE_RE.test(spec.stale_after) && !(typeof spec.date === "string" && isDateTime(spec.date)))
       errs.push(["stale_after", "needs a top-level date that is a datetime: staleness is measured from it (date-only has no time of day)"]);
+    if (Array.isArray(spec.blocks)) {
+      var seenDec = false;
+      spec.blocks.forEach(function (b, i) {
+        if (!isObj(b) || b.type !== "decisions") return;
+        if (seenDec) errs.push(["blocks[" + i + "].type", "only one decisions block per spec"]);
+        seenDec = true;
+      });
+    }
     if (Array.isArray(spec.blocks)) tabRuns(spec.blocks).forEach(function (r) {
       if (r.labels.length < 2) errs.push(["blocks[" + r.start + "].tab", "a run of tabbed blocks needs at least 2 distinct tab labels (give the neighbouring blocks another tab, or drop tab)"]);
     });
@@ -734,6 +771,96 @@
       ul.append(li);
     });
     s.append(ul);
+    return s;
+  };
+
+  // ---- decisions ----
+  // The text of a decision as plain words: inline markers removed, links reduced to their label, one line.
+  function plainText(text) {
+    return inlineTokens(String(text).replace(/\s*\n\s*/g, " ")).map(function (t) { return t.s; }).join("").trim();
+  }
+  // What a tapped option proposes to the viewer's feedback composer. n is the item's number among the open items.
+  function decisionMessage(n, text, option) {
+    return "Decision " + n + " \"" + plainText(text) + "\": " + option;
+  }
+  function openDecisions(spec) {
+    var n = 0;
+    if (isObj(spec) && Array.isArray(spec.blocks)) spec.blocks.some(function (b) {
+      if (!isObj(b) || b.type !== "decisions" || !Array.isArray(b.items)) return false;
+      b.items.forEach(function (it) { if (isObj(it) && it.status !== "decided") n++; });
+      return true;
+    });
+    return n;
+  }
+  // Buttons need the viewer to receive the message: not standalone, not branded (client-facing), not print.
+  // the viewer's message type, split so a branded page's source never names the tool
+  var FEEDBACK_TYPE = "agent" + "ctl:feedback";
+  function decisionButtons() {
+    var root = doc.documentElement;
+    return !isPrint() && global.parent !== global && !(root.hasAttribute("data-light") || root.hasAttribute("data-dark"));
+  }
+  R.decisions = function (b) {
+    var items = b.items, open = items.filter(function (it) { return it.status !== "decided"; });
+    var done = items.filter(function (it) { return it.status === "decided"; });
+    var s = h("section", "block decisions" + (open.length ? " open" : ""));
+    var defTitle = "Decisions needed";
+    s.append(h("h2", "dec-head", open.length ? (b.title || defTitle) + " \u00b7 " + open.length : (b.title && b.title !== defTitle ? b.title : "Decisions")));
+    var buttons = decisionButtons(), today = state.specDay || "";
+    var ol = h("ol", "dec-list");
+    open.forEach(function (it, i) {
+      var li = h("li", "dec-item");
+      li.append(inl(h("div", "dec-text"), it.text));
+      var meta = h("p", "dec-meta"), first = true;
+      function part(node, cls) {
+        if (!first) meta.append(doc.createTextNode(" \u00b7 "));
+        first = false;
+        if (cls) { var sp = h("span", cls); sp.append(node); meta.append(sp); } else meta.append(node);
+      }
+      if (it.detail) part(inl(h("span"), it.detail));
+      if (it.owner) part(doc.createTextNode("Owner: " + it.owner));
+      if (it.due) {
+        var day = it.due.slice(0, 10), late = today !== "" && day < today;
+        part(doc.createTextNode("by " + fmt.date(day) + (late ? " (overdue)" : "")), late ? "overdue" : "");
+      }
+      if (!first) li.append(meta);
+      if (it.options) {
+        var line = h("p", "dec-line" + (buttons ? " alt" : ""));
+        line.append(doc.createTextNode("Options: "));
+        it.options.forEach(function (o, j) {
+          if (j) line.append(doc.createTextNode(" \u00b7 "));
+          line.append(doc.createTextNode(o + (o === it.recommended ? " (recommended)" : "")));
+        });
+        if (buttons) {
+          var row = h("div", "dec-btns");
+          it.options.forEach(function (o) {
+            var btn = h("button", "dec-btn" + (o === it.recommended ? " rec" : ""), o);
+            btn.type = "button";
+            if (o === it.recommended) btn.append(h("span", "sr", " (recommended)"));
+            btn.addEventListener("click", function () {
+              global.parent.postMessage({ type: FEEDBACK_TYPE, text: decisionMessage(i + 1, it.text, o) }, "*");
+            });
+            row.append(btn);
+          });
+          li.append(row);
+        }
+        li.append(line);
+      }
+      ol.append(li);
+    });
+    if (open.length) s.append(ol);
+    if (done.length) {
+      var dl = h("ul", "dec-done");
+      done.forEach(function (it) {
+        var li = h("li", "dec-item");
+        li.append(h("span", "dec-check"), h("span", "sr", "Decided: "));
+        var body = h("div", "dec-body");
+        body.append(inl(h("div", "dec-text"), it.text), h("p", "dec-answer", it.answer));
+        li.append(body);
+        dl.append(li);
+      });
+      s.append(dl);
+    }
+    state.decisions = { open: open.length, title: b.title || defTitle }; // K5's contents list reads this
     return s;
   };
 
@@ -1856,12 +1983,14 @@
       hd.append(st);
     }
     var hasLabel = typeof spec.label === "string" && spec.label !== "", hasStatus = isObj(spec.status) && typeof spec.status.text === "string" && spec.status.text !== "";
+    var nDec = hasStatus ? 0 : openDecisions(spec), stat = hasStatus ? spec.status : nDec ? { text: nDec + (nDec === 1 ? " decision needed" : " decisions needed"), tone: "warn" } : null;
+    hasStatus = !!stat;
     if (hasLabel || hasStatus) {
       var eb = h("div", "eyebrow");
       if (hasLabel) eb.append(h("span", "label", spec.label));
       if (hasStatus) {
-        var chip = h("span", "status " + (BADGE_TONES.indexOf(spec.status.tone) >= 0 ? spec.status.tone : "neutral"));
-        chip.append(h("span", "dot"), doc.createTextNode(spec.status.text));
+        var chip = h("span", "status " + (BADGE_TONES.indexOf(stat.tone) >= 0 ? stat.tone : "neutral"));
+        chip.append(h("span", "dot"), doc.createTextNode(stat.text));
         eb.append(chip);
       }
       hd.append(eb);
@@ -1978,7 +2107,10 @@
     if (spec.kind === "dashboard") main.className = "dashboard"; // CSS only: denser cards; no schema or structure change
     // relative columns measure from the spec's own date, never the viewer's clock
     if (typeof spec.date === "string" && !isNaN(Date.parse(spec.date))) { state.now = Date.parse(spec.date); state.nowDay = Date.parse(spec.date.slice(0, 10)); }
-    main.append(header(spec, Date.now()));
+    var head = header(spec, Date.now());
+    main.append(head);
+    state.specDay = typeof spec.date === "string" && isDateOnly(spec.date.slice(0, 10)) ? spec.date.slice(0, 10) : "";
+    var hoisted = null; // the decisions block renders directly under the header, wherever it sits in the spec
 
     var blocks = Array.isArray(spec.blocks) ? spec.blocks : [];
     var hasSources = false;
@@ -2016,12 +2148,17 @@
         try { el = b.collapsed ? collapse(R[b.type](b), b.title) : R[b.type](b); half = b.span === "half"; }
         catch (e) { el = errorCard("Block " + i + " (" + b.type + ") failed to render", [["blocks[" + i + "]", String(e && e.message || e)]]); }
       }
+      if (isObj(b) && b.type === "decisions") {
+        if (hoisted) el = errorCard("Block " + i + " (decisions)", [["blocks[" + i + "].type", "only one decisions block per spec"]]);
+        else if (!errs.length) { hoisted = el; return; }
+      }
       if (!r) { flushRun(); place(el, half); return; }
       if (!run || run.r !== r) { flushRun(); run = { r: r, labels: r.labels, items: [] }; }
       run.items.push({ label: b.tab, el: el, title: isObj(b) && typeof b.title === "string" ? b.title : "" });
     });
     flushRun();
     if (pending) { main.append(pending); pending = null; }
+    if (hoisted) main.insertBefore(hoisted, head.nextSibling);
     if (!hasSources && (spec.kind === "report" || spec.kind === "dashboard")) {
       var w = h("div", "card notice");
       w.append(h("b", "", "No sources"), doc.createTextNode("This " + spec.kind + " has no sources block, so its numbers cannot be traced. Add one."));
@@ -2030,7 +2167,7 @@
     return Promise.all(state.work);
   }
 
-  var Kit = { version: 1, render: render, calloutLayout: calloutLayout, validate: validateSpec, validateBlock: validateBlock, fmt: fmt, visibleRows: visibleRows, tableCards: tableCards, primaryColumn: primaryColumn, rowCap: ROW_CAP, cardCap: CARD_CAP, relativeText: relativeText, sortRows: sortRows, isDark: isDark, freshness: freshness, inline: inl, inlineTokens: inlineTokens, inlineProblem: inlineProblem, blockTypes: Object.keys(SCHEMA) };
+  var Kit = { version: 1, render: render, calloutLayout: calloutLayout, validate: validateSpec, validateBlock: validateBlock, fmt: fmt, visibleRows: visibleRows, tableCards: tableCards, primaryColumn: primaryColumn, rowCap: ROW_CAP, cardCap: CARD_CAP, relativeText: relativeText, sortRows: sortRows, isDark: isDark, decisionMessage: decisionMessage, openDecisions: openDecisions, freshness: freshness, inline: inl, inlineTokens: inlineTokens, inlineProblem: inlineProblem, blockTypes: Object.keys(SCHEMA) };
   global.Kit = Kit;
 
   if (global.matchMedia) {

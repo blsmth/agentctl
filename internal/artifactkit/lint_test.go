@@ -97,3 +97,19 @@ func TestKitExamplesLintClean(t *testing.T) {
 		})
 	}
 }
+
+func TestLintAskLateSatisfiedByDecisionsBlock(t *testing.T) {
+	// The decisions block is hoisted under the header, so a "Needs you" list
+	// further down is not a late ask.
+	data := []byte(`{"kind":"report","title":"T","blocks":[
+		{"type":"text","text":"x"},{"type":"text","text":"x"},
+		{"type":"list","title":"Needs you","items":[{"text":"x"}]},
+		{"type":"decisions","items":[{"text":"Go?","options":["Yes","No"]}]},
+		{"type":"sources","items":[{"label":"a","url":"https://example.com"}]}]}`)
+	if errs := Validate(data); errs != nil {
+		t.Fatal(errs)
+	}
+	if got := Lint(data); len(got) != 0 {
+		t.Errorf("warnings = %+v", got)
+	}
+}

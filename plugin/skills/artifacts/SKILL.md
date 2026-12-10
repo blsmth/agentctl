@@ -57,8 +57,9 @@ Generated from the schema (`agentctl artifact blocks` prints the same text); eve
 Spec = JSON object. Closed: unknown fields and block types are errors. `*` required, `a|b` enum, `[...]` array of objects, `T[]` array of T, `~` supports **bold** `code` [label](url).
 Types: str (default), num, bool, sn = str or number, cur = ISO code (USD), date = YYYY-MM-DD or RFC 3339 datetime, url = http(s), img = local path/https/data URI, nums = numbers or null, rows = objects of scalar cells keyed by column key. `?` after a type: null = unknown allowed.
 top: kind*:report|dashboard|comparison|diagram, title*, blocks*[], summary, date:date, author, scope, brand, client, label:str<=40, status{text*:str<=40, tone:good|warn|bad|info|neutral}, stale_after:36h|7d, compare:previous
-every block: type* (one of the names below), span:full|half, collapsed:bool, tab
+every block: type* (one of the names below), span:full|half, collapsed:bool, tab (not decisions)
 summary: items*[text*:~, tone:info|good|warn|bad, title], title, count:bool
+decisions: items*[text*:~, detail:~, owner, due:date, options:str[], recommended, status:open|decided, answer], title
 list: items*[text*:~, note:~, tone:info|good|warn|bad], title, empty, count:bool
 kpis: items*[label*, value*:sn?, url:url, format:number|percent|currency|duration|text, currency:cur, delta:sn, trend:good|bad|neutral, better:lower|higher, tone:info|good|warn|bad, note, spark:nums, breakdown[label*, value*:sn?]], title
 progress: items*[label*, value*:num, max:num, format:number|currency|duration, currency:cur, tone:info|good|warn|bad, note], title

@@ -8,6 +8,8 @@
   "author": "agent",
   "scope": "checkout-api, 1-23 Nov",
   "blocks": [
+    {"type": "decisions", "items": [
+      {"text": "Roll the 5-minute tax-rate cache out to production", "detail": "Staging p95 is 330 ms against the 400 ms SLO.", "owner": "platform", "due": "2026-11-28", "options": ["Approve", "Hold"], "recommended": "Approve"}]},
     {"type": "summary", "items": [
       {"tone": "bad", "title": "Regression", "text": "p95 is up 55% since 14 Nov and over the 400 ms SLO."},
       {"tone": "good", "title": "Fix is small", "text": "Caching tax rates for 5 minutes brought p95 to 330 ms in staging; see the [change](https://example.com/pr/123)."},
