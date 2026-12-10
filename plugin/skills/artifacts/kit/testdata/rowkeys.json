@@ -1,0 +1,14 @@
+[
+  {"name": "plain string", "cell": "platform", "key": "platform"},
+  {"name": "empty string", "cell": "", "key": null},
+  {"name": "integer", "cell": 1482, "key": "1482"},
+  {"name": "negative integer", "cell": -3, "key": "-3"},
+  {"name": "zero", "cell": 0, "key": "0"},
+  {"name": "decimal", "cell": 1.5, "key": "1.5"},
+  {"name": "link cell uses text", "cell": {"text": "#1482", "url": "https://example.com/1482"}, "key": "#1482"},
+  {"name": "link cell with empty text", "cell": {"text": "", "url": "https://example.com/1482"}, "key": null},
+  {"name": "null", "cell": null, "key": null},
+  {"name": "boolean", "cell": true, "key": null},
+  {"name": "string array", "cell": ["a"], "key": null},
+  {"name": "object without text", "cell": {"url": "https://example.com"}, "key": null}
+]

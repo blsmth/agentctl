@@ -1,0 +1,35 @@
+{
+ "kind": "report",
+ "title": "Daily status",
+ "date": "2026-12-10T08:00:00Z",
+ "compare": "previous",
+ "blocks": [
+  {"type": "section", "title": "Pipelines"},
+  {"type": "decisions", "items": [{"text": "Ship it?", "options": ["Yes", "No"]}]},
+  {"type": "text", "text": "Builds since yesterday."},
+  {
+   "type": "table",
+   "title": "Builds",
+   "row_key": "build",
+   "columns": [
+    {"key": "build", "label": "Build", "type": "link"},
+    {"key": "status", "label": "Status", "type": "status"}
+   ],
+   "rows": [
+    {"build": {"text": "#12", "url": "https://example.com/12"}, "status": "ok"},
+    {"build": {"text": "#13", "url": "https://example.com/13"}, "status": "failed"}
+   ]
+  },
+  {"type": "sources", "items": [{"label": "Run log"}]}
+ ],
+ "_meta": {
+  "rev": 2,
+  "published": "2026-12-10T08:01:00Z",
+  "compare": {"rev": 1, "date": "2026-12-09T08:00:00Z"},
+  "tables": {
+   "3": {"new": ["#13"], "changed": ["#12", "#99"], "gone": 1},
+   "0": {"new": ["x"], "changed": [], "gone": 0},
+   "42": {"new": [], "changed": [], "gone": 0}
+  }
+ }
+}
