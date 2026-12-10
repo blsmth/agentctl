@@ -353,7 +353,8 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
 /* list block: compact divided rows with an optional tone bar and a muted second line */
 ul.items{list-style:none;margin:0;padding:0}
 ul.items li{padding:6px 0;max-width:var(--measure);border-bottom:1px solid var(--line)}
-ul.items:has(li[class*=tone-]) li{padding-left:12px;border-left:3px solid transparent}
+ul.items li[class*=tone-]{padding-left:12px;border-left:3px solid transparent}
+ul.items:has(>li[class*=tone-])>li:not([class*=tone-]){padding-left:12px;border-left:3px solid transparent}
 ul.items li:last-child{border-bottom:0}
 ul.items li.tone-info{border-left-color:var(--info)}
 ul.items li.tone-good{border-left-color:var(--good)}
