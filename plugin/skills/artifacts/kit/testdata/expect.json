@@ -163,5 +163,8 @@
   "decisions-collapsed": {"path": "blocks[0].collapsed"},
   "section-collapsed": {"path": "blocks[0].collapsed"},
   "section-missing-title": {"path": "blocks[0].title"},
-  "toc-bad": {"path": "toc"}
+  "toc-bad": {"path": "toc"},
+  "list-limit-zero": {"path": "blocks[0].limit"},
+  "note-missing-text": {"path": "blocks[0].text"},
+  "risks-sort-bad": {"path": "blocks[0].sort"}
 }

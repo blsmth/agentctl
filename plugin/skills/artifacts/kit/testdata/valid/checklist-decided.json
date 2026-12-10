@@ -1,0 +1,10 @@
+{
+ "kind": "report",
+ "title": "Checklist",
+ "blocks": [
+  {"type": "checklist", "items": [
+   {"text": "Use Postgres", "status": "decided", "owner": "sam", "due": "2026-12-01"},
+   {"text": "Rotate keys", "status": "done"}, {"text": "Write the postmortem"}]},
+  {"type": "sources", "items": [{"label": "log"}]}
+ ]
+}

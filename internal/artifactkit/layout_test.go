@@ -71,7 +71,7 @@ func TestListToneBarOrder(t *testing.T) {
 	if strings.Contains(kit.CSS, "ul.items:has(li[class*=tone-]) li{") {
 		t.Error("a :has() rule matching toned items outranks the tone colour rules")
 	}
-	if !strings.Contains(kit.CSS, "ul.items:has(>li[class*=tone-])>li:not([class*=tone-]){") {
+	if !strings.Contains(kit.CSS, ".block:has(ul.items>li[class*=tone-]) ul.items>li:not([class*=tone-]){") {
 		t.Error("missing the plain-item alignment rule")
 	}
 }

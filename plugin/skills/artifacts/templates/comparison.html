@@ -304,14 +304,19 @@ thead th>span{font-weight:650;min-height:var(--tap)}
 .count-note{margin:0}
 .table-block [hidden]{display:none!important}
 .table-controls .sortctl select,.table-controls .dirbtn{min-height:44px}
-@media(max-width:600px){.table-controls select,.table-controls input[type=search]{min-height:44px}}
+@media(max-width:600px){.table-controls select,.table-controls input[type=search],.table-controls label.ctl{min-height:44px}}
 .table-controls .dirbtn{font:inherit;font-size:13px;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:var(--r-sm);padding:6px 12px;cursor:pointer}
 .table-controls .dirbtn:disabled{color:var(--muted);cursor:default}
 .table-controls .dirbtn:focus-visible,.show-all:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .show-all{width:100%;min-height:var(--tap);background:none;border:1px solid var(--line);border-radius:var(--r-sm);color:var(--accent);font:inherit;font-weight:600;cursor:pointer}
 /* phone cards: one per row, first column bold with the primary value at the right, then label and value lines */
 .cards{border-bottom:1px solid var(--line)}
-.mark{display:inline-block;box-sizing:border-box;width:6px;height:6px;border-radius:50%;margin-right:8px;vertical-align:middle;position:relative;top:-1px;background:var(--accent)}
+.mark-wrap{position:absolute;left:10px;top:calc(8px + .8em - 3px);line-height:0}
+table:has(td.marked) td:first-child,table:has(td.marked) th:first-child{padding-left:22px}
+.rc-title .mark-wrap{position:static;display:inline-block;vertical-align:middle;margin-right:8px;line-height:0}
+td.marked,.rc-title.marked{position:relative}
+.mark{display:block;box-sizing:border-box;width:6px;height:6px;border-radius:50%;background:var(--accent)}
+.mk{color:var(--accent);font-size:.85em}
 .mark.changed{background:none;border:1.5px solid var(--accent)}
 .rowcard{border-top:1px solid var(--line);padding:10px 0;min-width:0;font-variant-numeric:tabular-nums}
 .rc-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
@@ -452,6 +457,8 @@ details>:last-child{margin-bottom:12px}
 /* text block */
 .text p,.text ul,.text ol{margin:.5em 0;max-width:var(--measure)}
 .text ul,.text ol{padding-left:1.3em}
+.text h4{margin:18px 0 6px;font-size:var(--fs-block-sm);line-height:1.35;font-weight:650}
+.text h4:first-child{margin-top:0}
 
 /* diagram */
 .diagram{overflow-x:auto;text-align:center}
@@ -509,7 +516,7 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
 ul.items{list-style:none;margin:0;padding:0}
 ul.items li{padding:6px 0;max-width:var(--measure);border-bottom:1px solid var(--line)}
 ul.items li[class*=tone-]{padding-left:12px;border-left:3px solid transparent}
-ul.items:has(>li[class*=tone-])>li:not([class*=tone-]){padding-left:12px;border-left:3px solid transparent}
+.block:has(ul.items>li[class*=tone-]) ul.items>li:not([class*=tone-]){padding-left:12px;border-left:3px solid transparent}
 ul.items li:last-child{border-bottom:0}
 ul.items li.tone-info{border-left-color:var(--info)}
 ul.items li.tone-good{border-left-color:var(--good)}
@@ -517,6 +524,16 @@ ul.items li.tone-warn{border-left-color:var(--warn)}
 ul.items li.tone-bad{border-left-color:var(--bad)}
 ul.items .note{color:var(--muted);font-size:var(--fs-small);line-height:1.45}
 .list-empty{margin:0}
+.list-group{margin:14px 0 2px;font-size:var(--fs-small);line-height:1.4;font-weight:650;color:var(--muted)}
+.list-group:first-child,.block>h2+.list-group,.block>h3+.list-group{margin-top:0}
+ul.items[hidden],.list-group[hidden]{display:none}
+.list-more{margin-top:8px}
+
+/* note: one quiet paragraph with a rule in the tone colour */
+.note-body{margin:0;max-width:var(--measure);padding-left:10px;border-left:2px solid var(--info);color:var(--ink2);font-size:var(--fs-small);line-height:1.45}
+.note-body.note-good{border-left-color:var(--good)}
+.note-body.note-warn{border-left-color:var(--warn)}
+.note-body.note-bad{border-left-color:var(--bad)}
 
 /* a kpi tile's tone colours its value; the delta keeps the trend colour */
 .kpi .value.tone-info{color:var(--info)}
@@ -666,7 +683,9 @@ main.dashboard{max-width:1160px;padding:12px}
   details.collapsible::details-content{content-visibility:visible;display:block;height:auto}
   ul.progress li,li.risk,ul.risks>li,.finding{break-inside:avoid}
   .finding[hidden]{display:grid}
-  .finding-more{display:none}
+  .finding-more,.list-more{display:none}
+  ul.items[hidden],.list-group[hidden]{display:block}
+  ul.items li[hidden]{display:block}
   .tablist{display:none}
   .tabpanel[hidden]{display:block}
   .tab-label{display:block;font-size:1.2rem;line-height:1.3;margin:0 0 .5em;break-after:avoid}
@@ -719,7 +738,7 @@ main.dashboard{max-width:1160px;padding:12px}
   var BADGE_TONES = ["good", "warn", "bad", "info", "neutral"];
   var TYPES = ["number", "percent", "currency", "duration", "date", "datetime", "text", "status", "link", "boolean", "badges", "tags"];
   var UNKNOWN = "unknown";
-  var CHECK_STATUSES = ["done", "todo", "blocked", "skipped"];
+  var CHECK_STATUSES = ["done", "todo", "blocked", "skipped", "decided"];
   var CHARTS = ["line", "area", "bar", "stacked_bar", "doughnut", "scatter"];
   var STACK_NULL = "a stacked area cannot contain null (unknown values would misstate the stack)";
   var LEVELS = ["low", "medium", "high"];
@@ -881,7 +900,8 @@ main.dashboard{max-width:1160px;padding:12px}
     },
     list: {
       title: S({ t: "str" }),
-      items: S({ t: "arr", req: 1, empty: 1, of: { text: { t: "str", req: 1, inl: 1 }, note: { t: "str", inl: 1 }, tone: { t: "enum", v: TONES } } }),
+      limit: S({ t: "posint" }),
+      items: S({ t: "arr", req: 1, empty: 1, of: { text: { t: "str", req: 1, inl: 1 }, note: { t: "str", inl: 1 }, tone: { t: "enum", v: TONES }, group: { t: "str" } } }),
       empty: S({ t: "str" })
     },
     kpis: {
@@ -922,6 +942,7 @@ main.dashboard{max-width:1160px;padding:12px}
       row_tone: S({ t: "str" }), row_key: S({ t: "str" })
     },
     text: { title: S({ t: "str" }), text: S({ t: "str", req: 1, inl: 1 }) },
+    note: { title: S({ t: "str" }), text: S({ t: "str", req: 1, inl: 1 }), tone: S({ t: "enum", v: TONES }) },
     mermaid: { title: S({ t: "str" }), source: S({ t: "str", req: 1 }), caption: S({ t: "str" }) },
     comparison: {
       title: S({ t: "str" }),
@@ -963,6 +984,7 @@ main.dashboard{max-width:1160px;padding:12px}
     },
     risks: {
       title: S({ t: "str" }),
+      sort: S({ t: "enum", v: ["severity", "none"] }),
       items: S({ t: "arr", req: 1, of: {
         risk: { t: "str", req: 1 }, likelihood: { t: "enum", req: 1, v: LEVELS }, impact: { t: "enum", req: 1, v: LEVELS },
         owner: { t: "str" }, mitigation: { t: "str" }, status: { t: "str" } } })
@@ -1487,15 +1509,54 @@ main.dashboard{max-width:1160px;padding:12px}
     var s = section(b, "list");
     titleCount(s, b, b.items.length);
     if (!b.items.length) { s.append(h("p", "muted list-empty", b.empty || "Nothing here.")); return s; }
-    var ul = h("ul", "items");
-    b.items.forEach(function (it) {
+    // consecutive items sharing a group form one run under a sub-heading; the same name later starts a new run
+    var runs = [], limit = b.limit || b.items.length, extra = [];
+    b.items.forEach(function (it, i) {
+      var g = typeof it.group === "string" && it.group !== "" ? it.group : "", run = runs[runs.length - 1];
+      if (!run || run.group !== g) {
+        run = { group: g, ul: h("ul", "items"), head: g ? h("h4", "list-group", g) : null, lis: [] };
+        runs.push(run);
+      }
       var li = h("li", it.tone ? "tone-" + it.tone : "");
       li.append(inl(h("div", "text"), it.text));
       if (it.tone && it.tone !== "info") li.append(h("span", "sr", " (" + it.tone + ")"));
       if (it.note) li.append(inl(h("div", "note"), it.note));
-      ul.append(li);
+      if (i >= limit) { li.hidden = true; extra.push(li); }
+      run.lis.push(li);
+      run.ul.append(li);
     });
-    s.append(ul);
+    runs.forEach(function (run) { if (run.head) s.append(run.head); s.append(run.ul); });
+    // a run with nothing visible hides its heading too
+    function sync() {
+      runs.forEach(function (run) {
+        var none = run.lis.every(function (li) { return li.hidden; });
+        run.ul.hidden = none;
+        if (run.head) run.head.hidden = none;
+      });
+    }
+    sync();
+    if (extra.length) {
+      var btn = h("button", "show-all list-more", "Show " + extra.length + " more");
+      btn.type = "button";
+      btn.setAttribute("aria-expanded", "false");
+      btn.addEventListener("click", function () {
+        var open = btn.getAttribute("aria-expanded") !== "true";
+        extra.forEach(function (li) { li.hidden = !open; });
+        sync();
+        btn.setAttribute("aria-expanded", open ? "true" : "false");
+        btn.textContent = open ? "Show fewer" : "Show " + extra.length + " more";
+      });
+      s.append(btn);
+    }
+    return s;
+  };
+
+  // note: one quiet line or paragraph with a rule in the tone colour
+  R.note = function (b) {
+    var s = section(b, "note"), tone = b.tone || "info", p = h("p", "note-body note-" + tone);
+    inl(p, b.text);
+    if (tone !== "info") p.append(h("span", "sr", " (" + tone + ")"));
+    s.append(p);
     return s;
   };
 
@@ -1728,9 +1789,10 @@ main.dashboard{max-width:1160px;padding:12px}
     flush();
     svg.append(svgEl("circle", { cx: last[0].toFixed(1), cy: last[1].toFixed(1), r: 2.5, "class": "pt" }));
     var wrap = h("div", "spark-wrap");
-    var ends = [fmt.by(type, lo, code, whole), fmt.by(type, hi, code, whole)];
+    var ends = [fmt.by(type, nums[0], code, whole), fmt.by(type, nums[nums.length - 1], code, whole)]; // first to last, the direction the line runs
     if (type === "percent") ends = samePrecision(ends[0], ends[1]);
-    wrap.append(svg, h("div", "spark-range", ends[0] + " to " + ends[1]));
+    wrap.append(svg);
+    if (ends[0] !== ends[1]) wrap.append(h("div", "spark-range", ends[0] + " to " + ends[1])); // a flat line has no range to name
     return wrap;
   }
 
@@ -1806,9 +1868,27 @@ main.dashboard{max-width:1160px;padding:12px}
     if (marks.nNew) parts.push(marks.nNew + " new");
     if (marks.nChanged) parts.push(marks.nChanged + " changed");
     if (marks.gone) parts.push(marks.gone + " gone");
-    var since = isObj(cmp) && typeof cmp.date === "string" && cmp.date.length >= 10 && isDateOnly(cmp.date.slice(0, 10)) ? fmt.date(cmp.date.slice(0, 10))
+    return parts.length ? parts.join(", ") + " since " + compareSince(cmp) : "No changes since " + compareSince(cmp);
+  }
+  function compareSince(cmp) {
+    return isObj(cmp) && typeof cmp.date === "string" && cmp.date.length >= 10 && isDateOnly(cmp.date.slice(0, 10)) ? fmt.date(cmp.date.slice(0, 10))
       : isObj(cmp) && typeof cmp.rev === "number" ? "rev " + cmp.rev : "the previous revision";
-    return parts.length ? parts.join(", ") + " since " + since : "No changes since " + since;
+  }
+  // the same sentence as a paragraph, with the row dots (● new, ○ changed) written in front of their counts so the marks are explained
+  function compareNoteEl(marks, cmp) {
+    var p = h("p", "chart-note compare-note"), first = true;
+    function part(n, word, glyph) {
+      if (!n) return;
+      if (!first) p.append(doc.createTextNode(", "));
+      first = false;
+      if (glyph) { var g = h("span", "mk " + word, glyph); g.setAttribute("aria-hidden", "true"); p.append(g, doc.createTextNode(" ")); }
+      p.append(doc.createTextNode(n + " " + word));
+    }
+    part(marks.nNew, "new", "●");
+    part(marks.nChanged, "changed", "○");
+    part(marks.gone, "gone", "");
+    p.append(doc.createTextNode((first ? "No changes since " : " since ") + compareSince(cmp)));
+    return p;
   }
   function markDot(kind) {
     var f = h("span", "mark-wrap");
@@ -1993,7 +2073,10 @@ main.dashboard{max-width:1160px;padding:12px}
     var visLong = vis.some(function (c) { return longCols[c.key]; });
     // the controls bar also carries the sort select in card mode, so a table that can become cards needs it
     var cardable = opts.layout === "cards" || (opts.layout !== "table" && (vis.length > 3 || visLong));
-    var primary = primaryColumn(vis);
+    // a numeric primary is the card's right-aligned value; a text primary (a title, a description) is the card heading
+    // itself and the first column drops to an ordinary label/value line
+    var primary = primaryColumn(vis), headCol = vis[0];
+    if (primary && NUMERIC.indexOf(primary.type) < 0) { headCol = primary; primary = null; }
     // whole amounts: a currency column with only whole values shows no decimals, in the body and the totals
     columns.forEach(function (c) {
       if (c.type === "currency") WHOLE.set(c, fmt.allWhole(rows.map(function (r) { return r[c.key]; })));
@@ -2008,8 +2091,8 @@ main.dashboard{max-width:1160px;padding:12px}
     function cardNode(r) {
       var tone = opts.rowTone && TONES.indexOf(r[opts.rowTone]) >= 0 ? r[opts.rowTone] : "";
       var card = h("div", "rowcard" + (tone ? " tone-" + tone : "")), head = h("div", "rc-head"), t = h("span", "rc-title");
-      buildCell(vis[0], r[vis[0].key], t, opts.now, opts.nowDay);
-      if (opts.mark && opts.mark(r)) t.prepend(markDot(opts.mark(r))); // after the cell: a text cell sets textContent
+      buildCell(headCol, r[headCol.key], t, opts.now, opts.nowDay);
+      if (opts.mark && opts.mark(r)) { t.prepend(markDot(opts.mark(r))); t.className += " marked"; } // after the cell: a text cell sets textContent
       head.append(t);
       if (primary) {
         var pv = h("span", "rc-primary"), pval = h("span", "rc-pval");
@@ -2018,8 +2101,8 @@ main.dashboard{max-width:1160px;padding:12px}
         head.append(pv);
       }
       card.append(head);
-      vis.forEach(function (c, ci) {
-        if (ci === 0 || c === primary) return;
+      vis.forEach(function (c) {
+        if (c === headCol || c === primary) return;
         if (isNil(r[c.key]) && c.empty === "") return;
         var line = h("div", "rc-line" + (longCols[c.key] ? " long" : "")), v = h("span", "rc-val");
         buildCell(c, r[c.key], v, opts.now, opts.nowDay);
@@ -2074,7 +2157,7 @@ main.dashboard{max-width:1160px;padding:12px}
           vis.forEach(function (c, ci) {
             var td = h("td", cellClass(c, ci));
             buildCell(c, r[c.key], td, opts.now, opts.nowDay);
-            if (ci === 0 && opts.mark && opts.mark(r)) td.prepend(markDot(opts.mark(r)));
+            if (ci === 0 && opts.mark && opts.mark(r)) { td.prepend(markDot(opts.mark(r))); td.className += " marked"; }
             tr.append(td);
           });
           tbody.append(tr);
@@ -2238,22 +2321,27 @@ main.dashboard{max-width:1160px;padding:12px}
     });
     s.append(box);
     if (b.totals && b.totals.length) s.append(note);
-    if (marks) s.append(h("p", "chart-note compare-note", compareNote(marks, state.meta && state.meta.compare)));
+    if (marks) s.append(compareNoteEl(marks, state.meta && state.meta.compare));
     if (b.note) s.append(h("p", "chart-note", b.note));
     return s;
   };
 
   R.text = function (b) {
     var s = section(b, "text"), box = h("div", "text");
-    var list = null, para = null;
+    var list = null, listTag = "", para = null, m;
     function flush() { list = null; para = null; }
     b.text.split("\n").forEach(function (line) {
       var l = line.trim();
       if (l === "") { flush(); return; }
-      if (/^[-*] /.test(l)) {
+      // "1. " or "2) " (1 to 3 digits, so "2026. was a year" stays a paragraph) opens an ordered list; the digits are ignored
+      if ((m = /^\d{1,3}[.)] +(\S.*)$/.exec(l)) || /^[-*] /.test(l)) {
+        var tag = m ? "ol" : "ul";
         para = null;
-        if (!list) { list = h("ul"); box.append(list); }
-        list.append(inl(h("li"), l.slice(2).trim()));
+        if (!list || listTag !== tag) { list = h(tag); listTag = tag; box.append(list); }
+        list.append(inl(h("li"), m ? m[1] : l.slice(2).trim()));
+      } else if (/^### +\S/.test(l)) {
+        flush();
+        box.append(inl(h("h4"), l.replace(/^### +/, "")));
       } else {
         list = null;
         if (!para) { para = h("p"); box.append(para); } else para.append(doc.createTextNode(" "));
@@ -2306,8 +2394,8 @@ main.dashboard{max-width:1160px;padding:12px}
     return s;
   };
 
-  var CHECK_GLYPHS = { done: "✓", todo: "○", blocked: "✕", skipped: "–" };
-  var CHECK_TONES = { done: "good", todo: "", blocked: "bad", skipped: "muted" };
+  var CHECK_GLYPHS = { done: "✓", todo: "○", blocked: "✕", skipped: "–", decided: "✓" };
+  var CHECK_TONES = { done: "good", todo: "", blocked: "bad", skipped: "muted", decided: "good" };
   R.checklist = function (b) {
     var s = section(b, "checklist"), ul = h("ul", "checklist");
     titleCount(s, b, b.items.length);
@@ -2436,7 +2524,11 @@ main.dashboard{max-width:1160px;padding:12px}
 
   R.risks = function (b) {
     var s = section(b, "risks"), ul = h("ul", "risks");
-    b.items.forEach(function (it) {
+    var rank = { bad: 0, warn: 1, "": 2 };
+    var items = b.sort === "none" ? b.items : b.items.map(function (it, i) { return [it, i]; }).sort(function (x, y) {
+      return rank[severity(x[0].likelihood, x[0].impact)] - rank[severity(y[0].likelihood, y[0].impact)] || x[1] - y[1];
+    }).map(function (p) { return p[0]; });
+    items.forEach(function (it) {
       var sev = severity(it.likelihood, it.impact);
       var li = h("li", "card risk " + (sev || "neutral") + (it.status && /^(mitigated|closed)$/i.test(it.status) ? " resolved" : ""));
       var head = h("div", "head");

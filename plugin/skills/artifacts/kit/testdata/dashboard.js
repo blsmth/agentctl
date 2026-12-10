@@ -167,7 +167,7 @@ const byClass = (el, cls) => { const out = []; (function walk(e) { e.children.fo
     const { main } = run(sp);
     eq("marks on new and changed rows only", marks(main), ["mark changed", "mark new"]);
     eq("marked rows carry words", byClass(main, "sr").map((e) => e.textContent).filter((t) => /^(new|changed) $/.test(t)), ["changed ", "new "]);
-    eq("note", byClass(main, "compare-note").map((e) => e.textContent), ["1 new, 1 changed, 2 gone since Dec 9, 2026"]);
+    eq("note", byClass(main, "compare-note").map((e) => e.textContent), ["● 1 new, ○ 1 changed, 2 gone since Dec 9, 2026"]);
     const box = byClass(main, "table-block")[0];
     const cb = box.all("input").filter((i) => i.type === "checkbox");
     eq("toggle present, off", cb.map((c) => c.checked), [false]);

@@ -1,0 +1,19 @@
+{
+ "kind": "report",
+ "title": "Risks",
+ "blocks": [
+  {"type": "risks", "title": "By severity", "sort": "severity", "items": [
+   {"risk": "Minor one", "likelihood": "low", "impact": "low"},
+   {"risk": "Severe one", "likelihood": "high", "impact": "high"},
+   {"risk": "Moderate one", "likelihood": "medium", "impact": "medium"},
+   {"risk": "Severe two", "likelihood": "high", "impact": "high"},
+   {"risk": "Moderate two", "likelihood": "high", "impact": "low"}]},
+  {"type": "risks", "title": "In written order", "sort": "none", "items": [
+   {"risk": "Minor one", "likelihood": "low", "impact": "low"},
+   {"risk": "Severe one", "likelihood": "high", "impact": "high"}]},
+  {"type": "risks", "title": "Default", "items": [
+   {"risk": "Minor one", "likelihood": "low", "impact": "low"},
+   {"risk": "Severe one", "likelihood": "high", "impact": "high"}]},
+  {"type": "sources", "items": [{"label": "log"}]}
+ ]
+}

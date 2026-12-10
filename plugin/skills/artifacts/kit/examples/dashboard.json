@@ -616,6 +616,7 @@
    "type": "list",
    "title": "Stale and out of sync",
    "count": true,
+   "limit": 8,
    "items": [
     {
      "text": "[!377](https://gitlab.example.com/acme/platform/-/merge_requests/377) has had no activity for a month",

@@ -234,6 +234,11 @@ function count(main) { return main.all("p").find((p) => /count-note/.test(p.clas
   Kit.render();
   eq("spark range uses one precision", main.all("div").find((d) => d.className === "spark-range").textContent, "99.90% to 99.94%");
 }
+{
+  const { main, Kit } = setup({ kind: "comparison", title: "T", blocks: [{ type: "kpis", items: [{ label: "Flat", value: 2, spark: [2, 2, 2] }, { label: "Up", value: 3, spark: [1, 3] }, { label: "Down", value: 1, spark: [5, 1] }, { label: "Dip", value: 2, spark: [2, 0, 2] }, { label: "Pct down", value: 99.94, format: "percent", spark: [99.95, 99.94] }] }] }, { on: false });
+  Kit.render();
+  eq("range runs first to last; flat or equal ends have no caption", main.all("div").filter((d) => d.className === "spark-range").map((d) => d.textContent), ["1 to 3", "5 to 1", "99.95% to 99.94%"]);
+}
 
 // phone cards: the decision, the primary pick, the cap, sort shared with the table, totals, filters resetting the cap
 {
@@ -295,6 +300,12 @@ function count(main) { return main.all("p").find((p) => /count-note/.test(p.clas
   r = setup({ kind: "comparison", title: "T", blocks: [{ type: "table", layout: "cards", columns: [{ key: "a", label: "A" }], rows: [{ a: "x" }, { a: null }] }] }, { on: false }); r.Kit.render();
   eq("primary value carries its label", [c0.children[0].children[1].children[0].className, c0.children[0].children[1].children[0].textContent], ["rc-plabel", "N"]);
   eq("one column card", cards(r.main).map((c) => c.children.length), [1, 1]);
+  // a text primary column on a later column is the card heading: no label, the first column is an ordinary line
+  r = setup({ kind: "comparison", title: "T", blocks: [{ type: "table", layout: "cards", columns: [{ key: "pr", label: "PR", type: "number" }, { key: "title", label: "What it does", primary: true }, { key: "lane", label: "Lane", type: "status" }, { key: "merged", label: "Merged", type: "date" }],
+    rows: [{ pr: 471, title: "Findings block", lane: "ok", merged: "2026-12-09" }] }] }, { on: false }); r.Kit.render();
+  const tp = cards(r.main)[0];
+  eq("text primary heads the card", [tp.children[0].children.length, tp.children[0].children[0].className, tp.children[0].children[0].textContent], [1, "rc-title", "Findings block"]);
+  eq("first column becomes a line", tp.children.slice(1).map((l) => [l.children[0].textContent, l.children[1].textContent]), [["PR", "471"], ["Lane", "ok"], ["Merged", "Dec 9, 2026"]]);
   const long = "x".repeat(30);
   r = setup({ kind: "comparison", title: "T", blocks: [{ type: "table", columns: [{ key: "a", label: "A" }, { key: "t", label: "T" }, { key: "o", label: "O", empty: "" }, { key: "p", label: "P", empty: "-" }, { key: "l", label: "L", type: "link" }],
     rows: [{ a: "x", t: long, o: null, p: null, l: { text: "go", url: "https://e.example/x" } }] }] }, { on: false }); r.Kit.render();

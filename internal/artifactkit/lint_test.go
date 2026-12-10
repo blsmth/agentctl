@@ -113,3 +113,25 @@ func TestLintAskLateSatisfiedByDecisionsBlock(t *testing.T) {
 		t.Errorf("warnings = %+v", got)
 	}
 }
+
+func TestLintListLongQuietWithLimit(t *testing.T) {
+	items := strings.Repeat(`{"text":"x"},`, 37) + `{"text":"x"}`
+	for _, tc := range []struct {
+		name, extra string
+		want        int
+	}{
+		{"none", "", 1},
+		{"limit", `"limit":8,`, 0},
+		{"collapsed", `"title":"L","collapsed":true,`, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			data := []byte(`{"kind":"report","title":"T","blocks":[{"type":"list",` + tc.extra + `"items":[` + items + `]},{"type":"sources","items":[{"label":"log"}]}]}`)
+			if errs := Validate(data); errs != nil {
+				t.Fatal(errs)
+			}
+			if got := Lint(data); len(got) != tc.want {
+				t.Errorf("warnings = %+v, want %d", got, tc.want)
+			}
+		})
+	}
+}
