@@ -57,6 +57,11 @@
       {"label": "Cluster", "value": "prod-eu-1"}, {"label": "Replicas", "value": 6},
       {"label": "Cache TTL", "value": "5 min"}, {"label": "On call", "value": null}
     ]},
+    {"type": "findings", "title": "Findings", "count": true, "limit": 4, "items": [
+      {"title": "Cache keys ignore the tenant", "severity": "high", "detail": "Two tenants with the same SKU share one entry.", "fix": "Prefix every key with the tenant id.", "ref": "[#212](https://example.com/issues/212)", "status": "open"},
+      {"title": "TTL is not configurable", "severity": "low", "detail": "Changing it needs a deploy."},
+      {"title": "Stale tax rates after a rate change", "severity": "medium", "fix": "Purge the cache when rates are published.", "status": "mitigated"}
+    ]},
     {"type": "section", "title": "Risks and next steps", "text": "What could go wrong with the cache, and who does what."},
     {"type": "risks", "title": "Risks", "items": [
       {"risk": "Stale tax rates after a rate change", "likelihood": "medium", "impact": "high", "owner": "Sam", "mitigation": "Purge the cache when rates are published.", "status": "open"},

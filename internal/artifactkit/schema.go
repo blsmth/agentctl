@@ -62,6 +62,8 @@ var (
 	spans       = []string{"full", "half"}
 
 	decisionStates = []string{"open", "decided"}
+
+	findingSeverities = []string{"critical", "high", "medium", "low", "info"}
 )
 
 var topSchema = []field{
@@ -96,7 +98,7 @@ var metaSchema = []field{
 }
 
 // blockOrder is the closed set of block types, in SPEC.md order.
-var blockOrder = []string{"summary", "decisions", "list", "kpis", "progress", "chart", "table", "text", "mermaid", "comparison", "timeline", "image", "code", "steps", "checklist", "risks", "facts", "quote", "html", "section", "sources"}
+var blockOrder = []string{"summary", "decisions", "list", "kpis", "progress", "chart", "table", "text", "mermaid", "comparison", "timeline", "image", "code", "steps", "checklist", "findings", "risks", "facts", "quote", "html", "section", "sources"}
 
 var blockSchemas = map[string][]field{
 	"summary": {
@@ -220,6 +222,14 @@ var blockSchemas = map[string][]field{
 			{name: "text", t: tStr, req: true, inline: true}, {name: "status", t: tEnum, enum: checkStates},
 			{name: "owner", t: tStr}, {name: "due", t: tISODate}}},
 	},
+	"findings": {
+		{name: "title", t: tStr},
+		{name: "limit", t: tPosInt},
+		{name: "items", t: tArr, req: true, of: []field{
+			{name: "title", t: tStr, req: true}, {name: "severity", t: tEnum, req: true, enum: findingSeverities},
+			{name: "detail", t: tStr, inline: true}, {name: "fix", t: tStr, inline: true},
+			{name: "ref", t: tStr, inline: true}, {name: "status", t: tStr}}},
+	},
 	"risks": {
 		{name: "title", t: tStr},
 		{name: "items", t: tArr, req: true, of: []field{
@@ -250,7 +260,7 @@ var commonFields = []field{
 }
 
 // countTypes are the blocks that can show a "(N)" after their title.
-var countTypes = []string{"list", "summary", "checklist", "table"}
+var countTypes = []string{"list", "summary", "checklist", "table", "findings"}
 
 func init() {
 	for typ, fs := range blockSchemas {

@@ -40,7 +40,7 @@ Every block has `type` (required) and `title` (optional string, shown as the sec
 | `collapsed` | boolean | Wraps the block in `<details>`: the `title` is the summary line and the block starts closed. Needs an explicit `title` (a `collapsed` block without one is an error, `sources` included). Always expanded in print and in a PDF |
 | `tab` | non-empty string | A run of consecutive blocks that carry `tab` forms one tab strip; the value is the tab label. Blocks with the same label within a run share one panel (in spec order). A run needs at least 2 distinct labels, else an error at the run's first block (`blocks[i].tab`). The first tab is active; tabs are buttons (arrow keys move between them). A block without `tab` ends the run, so two strips can follow each other with an untabbed block between. A tabbed block may not also be `collapsed` or `span: half` (an error at `tab`): the panel owns the width, and a title on the block is its heading inside the panel. In print and in a PDF the strip is hidden and every panel shows, each under its label as a heading. A block with an error card keeps its place in its panel |
 
-`count: true` (allowed on `list`, `summary`, `checklist` and `table` only) shows a muted "(N)" after the block title: the number of items, or for a table the visible rows, so it follows filters, search and toggles (in print every row). It needs a `title` (else an error at `count`), and a collapsed block keeps it on its summary line.
+`count: true` (allowed on `list`, `summary`, `checklist`, `findings` and `table` only) shows a muted "(N)" after the block title: the number of items, or for a table the visible rows, so it follows filters, search and toggles (in print every row). It needs a `title` (else an error at `count`), and a collapsed block keeps it on its summary line.
 
 `kind: dashboard` changes nothing in validation (beyond the `sources` rule every `report` has) and nothing in the DOM except one class, `dashboard`, on `<main>`: denser spacing, each block drawn as a card with a header bar, dense table cells, big KPI numbers. It uses the kit's tokens only, so dark mode and brands carry over. Swap the `kind` of `examples/dashboard.json` for `report` and it validates and renders the same blocks in the plain style. The dashboard is made of general pieces: `kpis` with `tone`, `list`, `count`, `tab` and the interactive `table`.
 
@@ -50,7 +50,7 @@ Every block has `type` (required) and `title` (optional string, shown as the sec
 
 ### Inline formatting
 
-These fields are "inline": `text` in a `text` block (per line, bullets included), the `text` of `summary`, `decisions`, `steps`, `checklist` and `timeline` items (and a decision's `detail`), and a `comparison`'s `recommendation`. Exactly three constructs, scanned left to right one line at a time:
+These fields are "inline": `text` in a `text` block (per line, bullets included), the `text` of `summary`, `decisions`, `findings` (`detail`, `fix`, `ref`), `steps`, `checklist` and `timeline` items (and a decision's `detail`), and a `comparison`'s `recommendation`. Exactly three constructs, scanned left to right one line at a time:
 
 - `**bold**` (non-empty);
 - `` `code` `` (non-empty, content literal);
@@ -271,6 +271,17 @@ Action items or next steps. `items` (required, non-empty) of `{text, status?, ow
 
 ```json
 {"type": "checklist", "items": [{"text": "Rotate keys", "status": "done", "owner": "sam", "due": "2026-12-01"}, {"text": "Write the postmortem"}]}
+```
+
+### `findings`
+
+Security and audit findings: severity first, a fix beside each. `items` (required, non-empty) of `{title, severity, detail?, fix?, ref?, status?}`; `title` required plain string; `severity` required, `critical` \| `high` \| `medium` \| `low` \| `info`; `detail`, `fix` and `ref` inline; `status` a free string shown like a table `status` pill. `limit` (integer of 1 or more) shows the first N after sorting, then a `Show M more findings` button (print shows all). `count: true` works.
+
+Items are stably sorted by severity, critical first, whatever the spec order; within a severity open items come before resolved ones, each group in spec order. A row of chips on top counts the open (unresolved) items per severity (`2 critical`, `1 high`; a severity with none open has no chip): critical and high are bad-tinted, medium warn, low and info neutral. When any item is resolved a last neutral chip reads `N resolved`. Each item is a grid: the severity word on the left in small uppercase (bad for critical and high, warn for medium, muted for low and info; the word, not the colour, carries the meaning, so it survives greyscale and print), and on the right the bold title, `detail` in a readable measure, `fix` in a tinted box led by a `FIX` label, and a line with `ref` and the status pill. A status of `fixed`, `resolved`, `closed`, `mitigated` or `accepted` counts as resolved and mutes the item's text colours (the contrast stays readable; no opacity). The status pill follows the table `status` words (`fixed`, `resolved`, `closed`, `mitigated` good); in a finding only, `open` and `in progress` are warn. At 600px and narrower the severity sits above the title. Items do not split across pages.
+
+```json
+{"type": "findings", "title": "Findings", "count": true, "limit": 4, "items": [
+  {"title": "Admin console is public", "severity": "critical", "detail": "Reachable without VPN; password only.", "fix": "Restrict /admin to the VPN.", "ref": "[#44](https://example.com/44)", "status": "open"}]}
 ```
 
 ### `risks`
