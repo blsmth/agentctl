@@ -97,13 +97,13 @@ func printServeStatus(w io.Writer, dir string, now time.Time) error {
 	switch {
 	case err == nil:
 		fmt.Fprintf(tw, "running:\tyes (pid %d)\n", st.PID)
-		fmt.Fprintf(tw, "url:\t%s\n", st.URL)
+		printServeURLs(tw, st)
 		fmt.Fprintf(tw, "version:\t%s\n", st.Version)
 		fmt.Fprintf(tw, "started:\t%s\n", st.Started.Local().Format(time.RFC1123))
 		if st.Pairing {
 			fmt.Fprintf(tw, "pairing:\topen\n")
 		}
-		printPublicCertStatus(tw, st.PublicCert, st.PublicURL, now)
+		printPublicCertStatus(tw, st.PublicCert, now)
 		printPushStatus(tw, st)
 	case errors.Is(err, serve.ErrNotRunning):
 		if pid, ok := pidfile.Running(dir, serve.PIDFile, "serve"); ok {
@@ -142,8 +142,18 @@ func printServeStatus(w io.Writer, dir string, now time.Time) error {
 	return tw.Flush()
 }
 
+// printServeURLs writes the url row (the app's address: the public hostname
+// while its certificate is valid) and, when that differs, a lan url row for
+// devices paired on the LAN address.
+func printServeURLs(w io.Writer, st serve.StatusInfo) {
+	fmt.Fprintf(w, "url:\t%s\n", st.URL)
+	if st.LANURL != "" && st.LANURL != st.URL {
+		fmt.Fprintf(w, "lan url:\t%s (devices paired on the LAN address)\n", st.LANURL)
+	}
+}
+
 // RunServePair asks the running server to open a pairing window and prints
-// the two QR codes.
+// the pairing URLs and QR codes.
 func RunServePair(w io.Writer, name string) error {
 	dir, err := serve.Dir()
 	if err != nil {
@@ -157,8 +167,25 @@ func RunServePair(w io.Writer, name string) error {
 	return nil
 }
 
+// printPairing prints the pairing window. With a public PairURL (serve holds
+// a valid public certificate) that comes first with its QR code and needs no
+// CA install; the LAN address follows as text with the CA fingerprint and
+// bootstrap URL. Otherwise it prints the LAN steps as before.
 func printPairing(w io.Writer, info serve.PairInfo) {
 	fmt.Fprintf(w, "Pairing open until %s (5 minutes, one device).\n\n", info.Expires.Local().Format("15:04:05"))
+	if info.LANPairURL != "" {
+		fmt.Fprintf(w, "Pair this device (public certificate: no CA install needed)\n  %s\n", info.PairURL)
+		qrterminal.GenerateHalfBlock(info.PairURL, qrterminal.L, w)
+		fmt.Fprintln(w)
+		fmt.Fprintf(w, "Or pair on the LAN address (if the public name does not resolve, or for a device that uses the LAN address; needs the CA profile):\n")
+		fmt.Fprintf(w, "  CA SHA-256 fingerprint: %s\n", info.Fingerprint)
+		if info.BootstrapURL != "" {
+			fmt.Fprintf(w, "  install the CA: %s\n", info.BootstrapURL)
+		}
+		fmt.Fprintf(w, "  pair: %s\n", info.LANPairURL)
+		fmt.Fprintf(w, "\nThe code works once, on either address. A device paired on one address is not signed in on the other.\n")
+		return
+	}
 	fmt.Fprintf(w, "CA SHA-256 fingerprint (check it in iOS Settings > General > About > Certificate Trust Settings):\n  %s\n\n", info.Fingerprint)
 	if info.BootstrapURL != "" {
 		fmt.Fprintf(w, "Step 1: install the CA (skip if this phone already trusts it)\n  %s\n", info.BootstrapURL)
@@ -277,13 +304,11 @@ func waitForCA(dir string, timeout time.Duration) *serve.CA {
 }
 
 // printPublicCertStatus prints the serve.public_hostname rows; nothing when
-// the key is unset. publicURL is set while a valid certificate is held.
-func printPublicCertStatus(w io.Writer, pc *serve.PublicCertStatus, publicURL string, now time.Time) {
+// the key is unset. While a valid certificate is held, the url row already
+// shows the public address (printServeURLs).
+func printPublicCertStatus(w io.Writer, pc *serve.PublicCertStatus, now time.Time) {
 	if pc == nil {
 		return
-	}
-	if publicURL != "" {
-		fmt.Fprintf(w, "public url:\t%s (artifact links)\n", publicURL)
 	}
 	fmt.Fprintf(w, "public host:\t%s\n", pc.Hostname)
 	if pc.Subject != "" {

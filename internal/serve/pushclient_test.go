@@ -222,7 +222,7 @@ func TestNtfyRedactedByDefault(t *testing.T) {
 		gotBody = string(b)
 	}))
 	defer srv.Close()
-	n := &Ntfy{Base: srv.URL, Topic: "t", AppURL: "https://192.168.1.10:8443"}
+	n := &Ntfy{Base: srv.URL, Topic: "t", AppURL: func() string { return "https://192.168.1.10:8443" }}
 	msg := Message{Title: "agentctl: go-engineer blocked", Body: "secretproj · @5 · Bash", URL: windowURL("agentctl-secretproj", "@5"), Kind: "blocked", Urgent: true}
 	if err := n.Send(context.Background(), msg); err != nil {
 		t.Fatal(err)

@@ -28,6 +28,85 @@ func TestPrintPairing(t *testing.T) {
 	}
 }
 
+func TestPrintPairingPublic(t *testing.T) {
+	var b bytes.Buffer
+	printPairing(&b, serve.PairInfo{
+		Code:         "CODE",
+		Expires:      time.Now().Add(5 * time.Minute),
+		PairURL:      "https://mac.agentctl.example.com:8443/pair?code=CODE",
+		LANPairURL:   "https://192.168.1.10:8443/pair?code=CODE",
+		BootstrapURL: "http://192.168.1.10:8444/",
+		Fingerprint:  "AA:BB",
+	})
+	out := b.String()
+	for _, want := range []string{
+		"public certificate: no CA install needed",
+		"https://mac.agentctl.example.com:8443/pair?code=CODE",
+		"▀",
+		"Or pair on the LAN address",
+		"CA SHA-256 fingerprint: AA:BB",
+		"install the CA: http://192.168.1.10:8444/",
+		"pair: https://192.168.1.10:8443/pair?code=CODE",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output missing %q:\n%s", want, out)
+		}
+	}
+	if pub, lan := strings.Index(out, "mac.agentctl.example.com"), strings.Index(out, "192.168.1.10:8443"); pub < 0 || lan < pub {
+		t.Errorf("public URL is not printed first:\n%s", out)
+	}
+	if strings.Contains(out, "Step 1") {
+		t.Errorf("public pairing asks for a CA install step:\n%s", out)
+	}
+	// One QR code, for the public URL: the LAN option is text only.
+	if _, lanPart, _ := strings.Cut(out, "Or pair on the LAN address"); strings.Contains(lanPart, "▀") {
+		t.Errorf("LAN option printed a QR code:\n%s", out)
+	}
+}
+
+func TestPrintServeURLs(t *testing.T) {
+	tests := []struct {
+		name   string
+		st     serve.StatusInfo
+		want   []string
+		absent []string
+	}{
+		{
+			name:   "lan only",
+			st:     serve.StatusInfo{URL: "https://192.168.1.10:8443/", LANURL: "https://192.168.1.10:8443/"},
+			want:   []string{"url:\thttps://192.168.1.10:8443/\n"},
+			absent: []string{"lan url"},
+		},
+		{
+			name: "public",
+			st:   serve.StatusInfo{URL: "https://mac.example.com:8443/", LANURL: "https://192.168.1.10:8443/", PublicURL: "https://mac.example.com:8443/"},
+			want: []string{"url:\thttps://mac.example.com:8443/\n", "lan url:\thttps://192.168.1.10:8443/"},
+		},
+		{
+			name:   "older server without lan_url",
+			st:     serve.StatusInfo{URL: "https://192.168.1.10:8443/"},
+			want:   []string{"url:\thttps://192.168.1.10:8443/\n"},
+			absent: []string{"lan url"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var b bytes.Buffer
+			printServeURLs(&b, tt.st)
+			for _, w := range tt.want {
+				if !strings.Contains(b.String(), w) {
+					t.Errorf("missing %q:\n%s", w, b.String())
+				}
+			}
+			for _, a := range tt.absent {
+				if strings.Contains(b.String(), a) {
+					t.Errorf("unexpected %q:\n%s", a, b.String())
+				}
+			}
+		})
+	}
+}
+
 func TestPrintPairingWithoutBootstrap(t *testing.T) {
 	var b bytes.Buffer
 	printPairing(&b, serve.PairInfo{PairURL: "https://h:1/pair?code=X", Fingerprint: "AA"})
@@ -166,22 +245,19 @@ func TestPrintPublicCertStatus(t *testing.T) {
 	tests := []struct {
 		name   string
 		pc     *serve.PublicCertStatus
-		url    string
 		want   []string
 		absent []string
 	}{
 		{name: "unset prints nothing", pc: nil, absent: []string{"public"}},
 		{
-			name:   "obtaining",
-			pc:     &serve.PublicCertStatus{Hostname: "mac.agentctl.example.com", Subject: "*.agentctl.example.com", State: serve.PublicCertObtaining},
-			want:   []string{"public host:\tmac.agentctl.example.com", "public cert name:\t*.agentctl.example.com", "public cert:\tobtaining"},
-			absent: []string{"public url"},
+			name: "obtaining",
+			pc:   &serve.PublicCertStatus{Hostname: "mac.agentctl.example.com", Subject: "*.agentctl.example.com", State: serve.PublicCertObtaining},
+			want: []string{"public host:\tmac.agentctl.example.com", "public cert name:\t*.agentctl.example.com", "public cert:\tobtaining"},
 		},
 		{
 			name: "valid",
 			pc:   &serve.PublicCertStatus{Hostname: "mac.example.com", State: serve.PublicCertValid, Expires: now.Add(60 * 24 * time.Hour)},
-			url:  "https://mac.example.com:8443/",
-			want: []string{"public url:\thttps://mac.example.com:8443/", "public cert:\tvalid, expires", "(60 days)"}, absent: []string{"staging", "error"},
+			want: []string{"public cert:\tvalid, expires", "(60 days)"}, absent: []string{"staging", "error", "public url"},
 		},
 		{
 			name: "staging",
@@ -197,7 +273,7 @@ func TestPrintPublicCertStatus(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var b bytes.Buffer
-			printPublicCertStatus(&b, tt.pc, tt.url, now)
+			printPublicCertStatus(&b, tt.pc, now)
 			for _, w := range tt.want {
 				if !strings.Contains(b.String(), w) {
 					t.Errorf("missing %q:\n%s", w, b.String())
