@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/blsmth/agentctl/internal/artifactbrand"
 	"github.com/blsmth/agentctl/internal/artifactkit"
@@ -53,6 +54,9 @@ func (e artifactEnv) render(w io.Writer, o ArtifactRenderOptions) error {
 	if err != nil {
 		return err
 	}
+	if artifactkit.HasMeta(data) {
+		return errors.New("_meta is written by render; remove it")
+	}
 	if errs := artifactkit.Validate(data); errs != nil {
 		return errs
 	}
@@ -88,6 +92,15 @@ func (e artifactEnv) renderPage(w io.Writer, o ArtifactRenderOptions, data []byt
 	data, err := resolveSpecImages(data, o.Path)
 	if err != nil {
 		return err
+	}
+	if o.Out == "" {
+		meta, err := e.nextMeta(o)
+		if err != nil {
+			return err
+		}
+		if data, err = artifactkit.WithMeta(data, meta); err != nil {
+			return err
+		}
 	}
 	brandName := o.Brand
 	if brandName == "" {
@@ -136,6 +149,42 @@ func (e artifactEnv) renderPage(w io.Writer, o ArtifactRenderOptions, data []byt
 		Path: "-", Title: title, Description: o.Description, Kind: artifacts.KindHTML, Entry: "index.html",
 		Pin: o.Pin, NoNotify: o.NoNotify, JSON: o.JSON,
 	})
+}
+
+// nextMeta is the revision stamp for the page about to be published: rev 1 for
+// a new artifact, the latest revision plus one for --update and an existing
+// --key artifact.
+//
+// The latest revision is read here, before the write, and the store lock is
+// only taken later by the write itself. Two concurrent renders of one key can
+// therefore stamp the same number; that is accepted rather than changing
+// internal/artifacts (tamper-guarded) to stamp under its lock.
+func (e artifactEnv) nextMeta(o ArtifactRenderOptions) (artifactkit.Meta, error) {
+	m := artifactkit.Meta{Rev: 1, Note: o.Note, Published: time.Now().UTC()}
+	switch {
+	case o.Update != "":
+		cur, err := e.store().Get(o.Update)
+		if err != nil {
+			return m, err
+		}
+		m.Rev = cur.Latest() + 1
+	case o.Key != "":
+		all, err := e.store().List(artifacts.Filter{})
+		if err != nil {
+			return m, err
+		}
+		for _, cur := range all {
+			if cur.Key == o.Key {
+				m.Rev = cur.Latest() + 1
+				break
+			}
+		}
+	}
+	if m.Rev == 1 && o.Update == "" {
+		// A new artifact has no earlier revision for a note to describe.
+		m.Note = ""
+	}
+	return m, nil
 }
 
 // putByKey is the --key path: create on the first run, add a revision after.
