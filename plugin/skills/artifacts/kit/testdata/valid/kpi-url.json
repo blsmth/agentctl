@@ -1,0 +1,18 @@
+{
+ "kind": "report",
+ "title": "KPI link",
+ "blocks": [
+  {
+   "type": "kpis",
+   "items": [
+    {"label": "Open PRs", "value": 19, "url": "https://github.com/acme/app/pulls"},
+    {"label": "Spend", "value": 750, "format": "currency", "breakdown": [{"label": "Compute", "value": 700}, {"label": "Storage", "value": 50}]},
+    {"label": "Per seat", "value": 32, "format": "currency", "delta": 4, "spark": [28, 30, null, 32]}
+   ]
+  },
+  {
+   "type": "sources",
+   "items": [{"label": "Run log"}]
+  }
+ ]
+}

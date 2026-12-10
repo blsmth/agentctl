@@ -65,7 +65,7 @@ Markers do not nest: inside `**...**` or a code span everything is literal text 
 
 ### `summary`
 
-Callouts. Fields: `items` (required, non-empty array of `{tone?, title?, text}`; `text` is inline). `tone` is `info` (default) \| `good` \| `warn` \| `bad`; `text` required, `title` optional.
+Callouts: no fill and no left bar, each item has a small tone dot, a bold title and its text. Fields: `items` (required, non-empty array of `{tone?, title?, text}`; `text` is inline). `tone` is `info` (default) \| `good` \| `warn` \| `bad`; `text` required, `title` optional. A tone other than `info` is also announced to screen readers. Layout: *stacked* (one column at the prose measure, a rule between items) when any item has over 25 words, the viewport is 600 px or narrower, or in print; otherwise a *grid* of bordered cards, 2 columns for 2 or 4 items and 3 for 3, 5 or 6 (items keep their own height). The choice is re-evaluated on resize.
 
 ```json
 {"type": "summary", "items": [{"tone": "bad", "title": "Regression", "text": "p95 is over the SLO."}]}
@@ -83,12 +83,13 @@ Compact divided rows: findings, "needs you" items, what changed. `items` (requir
 
 ### `kpis`
 
-Tiles. `items` (required, non-empty) of:
+Tiles, drawn as one bordered strip with a hairline between tiles at every width (reports wrap to 2 columns at 699 px and narrower, dashboards to 3). `items` (required, non-empty) of:
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `label` | string | yes | |
 | `value` | string \| number \| null | yes | `null` renders "unknown"; a string is shown as given |
+| `url` | string | no | `http(s)` only, the same check as link cells. The label becomes a link (new tab, `rel="noopener noreferrer"`); print shows the text only |
 | `format` | `number` \| `percent` \| `currency` \| `duration` \| `text` | no | default `number`; applies to numeric `value` and `delta` |
 | `currency` | string | no | 3-letter ISO code, default `USD` |
 | `delta` | string \| number | no | a number is formatted with a sign; a string is shown as given. A leading `+`/`-` adds an arrow |
@@ -290,7 +291,7 @@ Footer list. `items` (required, non-empty) of `{label, url?, note?}`; `url` must
 
 ## Formatters
 
-Fixed `en-US` so every page reads the same: numbers group thousands and show up to 2 decimals (`12,400`, `0.48`); percent up to 1 decimal, rounded toward zero (`34.5%`; see below); currency 2 decimals under 1,000 and none from 1,000 up (`$48.00`, `$1,480`); duration from seconds (`210 ms`, `3.2 s`, `4m 05s`, `2h 05m`, `3d 4h`); dates `Nov 24, 2026` (UTC, no timezone shift). Missing or `null` values show `unknown`.
+Fixed `en-US` so every page reads the same: numbers group thousands and show up to 2 decimals (`12,400`, `0.48`); percent up to 1 decimal, rounded toward zero (`34.5%`; see below); currency 2 decimals under 1,000 and none from 1,000 up (`$48.00`, `$1,480`); duration from seconds (`210 ms`, `3.2 s`, `4m 05s`, `2h 05m`, `3d 4h`); dates `Nov 24, 2026` (UTC, no timezone shift). Missing or `null` values show `unknown`. Whole amounts: within one group (one `kpis` block, including deltas and breakdown rows; one table column, body and totals; one `progress` block) a currency with only whole values shows no decimals (`$750`, `$32`); a group with any fractional value keeps the rule above (`$750.00`, `$32.50`), and `null` values do not count.
 
 Percent rounds toward zero, never up, so it never claims a value the data does not reach: `99.86` → `99.8%`, `34.56` → `34.5%`, `-34.56` → `-34.5%` (float noise such as `34.4999999999` still shows `34.5%`). Up to 1 decimal by default; near 0 (under `0.1`) and near 100 (`99.9` to `100.1`) up to 3 decimals are used so a value is never shown as a bound it is not: `99.97` → `99.97%`, `99.999` → `99.999%`, `0.04` → `0.04%`, `-0.06` → `-0.06%`, `100.04` → `100.04%`. Past that the text is `>99.999%` or `<0.001%` (`>100%` just over 100); negatives mirror (`<-99.999%`). Exactly `0` and `100` show as `0%` / `100%`; values over 100 are fine. The same formatter serves KPI values and deltas, table cells, chart tooltips, the chart fallback table, and branded/PDF pages. Numbers and currency keep normal rounding. A chart `unit` that starts with `%` (`%`, `% uptime`) is a percent: tooltips show the number with `%` then the rest of the unit (`99.8% uptime`), and the fallback table formats the series as percent. Duration never rounds up into the next unit: `59.97 s` shows `59.9 s`, `999.6 ms` shows `999 ms`.
 

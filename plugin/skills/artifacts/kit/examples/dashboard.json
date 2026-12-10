@@ -13,6 +13,7 @@
    "items": [
     {
      "label": "Open MRs",
+     "url": "https://gitlab.example.com/acme/platform/-/merge_requests",
      "value": 5,
      "tone": "info",
      "note": "1 draft"
