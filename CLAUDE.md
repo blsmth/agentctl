@@ -15,14 +15,15 @@ go test ./...              # run the full test suite
 golangci-lint run          # lint (config in .golangci.yml)
 ```
 
-Tests live alongside the code, at the repo root and throughout `internal/**`. Issue labels and PR conventions: [CONTRIBUTING.md](CONTRIBUTING.md).
+Tests live alongside the code throughout `internal/**` (CLI and monitor tests in `internal/cli`). Issue labels and PR conventions: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Architecture
 
-One Go module (`github.com/blsmth/agentctl`). [Kong](https://github.com/alecthomas/kong) routes subcommands: the `CLI` struct in `cli.go` declares every subcommand and its `Run()`. `main.go` does a tiered bootstrap and handles hook subcommands on a fast path before Kong. Root files: `main.go`, `cli.go`, `monitor.go` (headless Bubble Tea monitor, 500ms tick), `birthtime_*.go`. Source layout: [docs/architecture.md](docs/architecture.md). Full per-package text: [docs/package-reference.md](docs/package-reference.md).
+One Go module (`github.com/blsmth/agentctl`). [Kong](https://github.com/alecthomas/kong) routes subcommands: the `CLI` struct in `internal/cli/cli.go` declares every subcommand and its `Run()`. Root `main.go` is a stub calling `cli.Main`; `internal/cli/main.go` does a tiered bootstrap and handles hook subcommands on a fast path before Kong. `internal/cli` also holds `monitor.go` (headless Bubble Tea monitor, 500ms tick) and `birthtime_*.go`. Source layout: [docs/architecture.md](docs/architecture.md). Full per-package text: [docs/package-reference.md](docs/package-reference.md).
 
 ### Package map (`internal/`)
 
+- **cli** — entry point: bootstrap, Kong CLI struct, monitor (root main.go is a stub).
 - **tmux** — all tmux interactions; chrome bar gated by `chrome_bar`.
 - **windowstate** — authoritative per-window hook state, `.agentctl/windows/<id>.json`.
 - **winname** — window name (glyph + instance), renamed inside the writer's transaction.
@@ -103,11 +104,11 @@ Work runs triage → build (`go-engineer`) → review (`code-reviewer`) → UI c
 
 ## Adding a transition handler
 
-No plugin registry and no handler is registered today. Set `transitionHandlerFn` in `monitor.go` (called by `fireHandlers` under `safeHandle`); the Gone path has the optional `reconcile.Deps.Handle`.
+No plugin registry and no handler is registered today. Set `transitionHandlerFn` in `internal/cli/monitor.go` (called by `fireHandlers` under `safeHandle`); the Gone path has the optional `reconcile.Deps.Handle`.
 
 ## Adding a new subcommand
 
-Add a field to the `CLI` struct in `cli.go` with a `Run()` method (`hidden:""` for internal-only). Tmux menus follow the `display-menu`/`display-popup` patterns in `internal/tmux`; TUI popups are Bubble Tea models in `internal/tui/`.
+Add a field to the `CLI` struct in `internal/cli/cli.go` with a `Run()` method (`hidden:""` for internal-only). Tmux menus follow the `display-menu`/`display-popup` patterns in `internal/tmux`; TUI popups are Bubble Tea models in `internal/tui/`.
 
 ## Dependencies
 

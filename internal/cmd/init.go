@@ -349,7 +349,7 @@ func sameJSON(a, b []byte) bool {
 }
 
 // RunNew creates a new agent in the current project's .claude/agents/ directory.
-// Flag parsing is handled by Kong via NewCmd in cli.go.
+// Flag parsing is handled by Kong via NewCmd in internal/cli/cli.go.
 func RunNew(name, extends string) {
 	cwd, err := os.Getwd()
 	if err != nil {

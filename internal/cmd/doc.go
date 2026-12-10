@@ -1,5 +1,5 @@
 // Package cmd implements agentctl's subcommands. The Kong CLI struct in the
-// root package (cli.go) only parses arguments; each command's Run method
+// CLI package (internal/cli/cli.go) only parses arguments; each command's Run method
 // calls straight into a function here -- RunDispatch, RunCleanup, RunStatus,
 // CmdChromeBar, and so on -- which does the actual work.
 //

@@ -6,7 +6,7 @@ The monitor is optional. State, window names, notifications, dispatch completion
 
 ## The Monitor — A Headless Bubble Tea Program
 
-The monitor (`monitor.go`) is a **Bubble Tea `tea.Model` running headless** — `tea.WithoutRenderer()` with stdin wired to `/dev/null`. It has `Init()`, `Update()`, and `View()` (returns `""`), but never renders to a terminal. Instead it uses Bubble Tea purely as a **message loop and timer scheduler**. A single monitor runs per project, guarded by a pidfile.
+The monitor (`internal/cli/monitor.go`) is a **Bubble Tea `tea.Model` running headless** — `tea.WithoutRenderer()` with stdin wired to `/dev/null`. It has `Init()`, `Update()`, and `View()` (returns `""`), but never renders to a terminal. Instead it uses Bubble Tea purely as a **message loop and timer scheduler**. A single monitor runs per project, guarded by a pidfile.
 
 ## Hot Reload
 

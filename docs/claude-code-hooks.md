@@ -362,7 +362,7 @@ The canonical event map is `BuildHooksConfig` in `internal/hooks/hooks.go`; `age
 ### Adding New Hooks
 
 1. Add a handler function in `internal/hooks/` (start with `guardAgentctl()`, then decode stdin with `decodeInput`).
-2. Add a `case "hook-<event>"` for it in `hooks.Dispatch` (`internal/hooks/hooks.go`). `main.go` routes every `hook-*` subcommand there on its fast path, before Kong.
+2. Add a `case "hook-<event>"` for it in `hooks.Dispatch` (`internal/hooks/hooks.go`). `internal/cli/main.go` routes every `hook-*` subcommand there on its fast path, before Kong.
 3. Add the event to the map in `BuildHooksConfig` (same file), with a matcher and `async` flag. Re-run `agentctl hooks-install` to pick it up.
 4. Add the event to `TestHooksConfigComplete` in `internal/hooks/hooks_test.go` and test the handler.
 

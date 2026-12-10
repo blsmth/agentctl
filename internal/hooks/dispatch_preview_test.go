@@ -255,6 +255,7 @@ func TestIsAgentctlDispatch_GoRun(t *testing.T) {
 		{"double dash", "go run . -- dispatch --agent x --prompt y", true, []string{"--agent", "x", "--prompt", "y"}},
 		{"flags", "go run -race -tags dev ./ dispatch --issue 4", true, []string{"--issue", "4"}},
 		{"root files", "go run main.go cli.go dispatch --issue 4", true, []string{"--issue", "4"}},
+		{"stub file", "go run main.go dispatch --issue 4", true, []string{"--issue", "4"}},
 		{"module", "go run github.com/blsmth/agentctl dispatch --issue 4", true, []string{"--issue", "4"}},
 		{"module at version", "go run github.com/blsmth/agentctl@latest dispatch --issue 4", true, []string{"--issue", "4"}},
 		{"tilde path", "go run ~/code/personal/agentctl dispatch --issue 4", true, []string{"--issue", "4"}},

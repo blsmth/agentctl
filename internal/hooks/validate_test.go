@@ -544,6 +544,11 @@ func TestCheckGoRunAgentctl(t *testing.T) {
 		{"dot slash", f.root, "go run ./", true},
 		{"dot with args", f.root, "go run . status", true},
 		{"root files", f.root, "go run main.go cli.go", true},
+		// The root main.go is a self-contained stub calling cli.Main, so a
+		// lone main.go runs the whole CLI.
+		{"stub main.go", f.root, "go run main.go status", true},
+		{"stub main.go dispatch", f.root, "go run ./main.go dispatch --issue 1", true},
+		{"internal/cli not main", f.root, "go run ./internal/cli", false},
 		{"root glob", f.root, "go run ./*.go dispatch --issue 1", true},
 		{"race flag", f.root, "go run -race .", true},
 		{"tags flag", f.root, "go run -tags dev,debug . status", true},

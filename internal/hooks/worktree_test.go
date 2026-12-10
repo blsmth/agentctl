@@ -398,7 +398,7 @@ func (*boomError) Error() string { return "boom" }
 func TestWriteWorktreeSettingsFnDefaultDoesNotPanic(t *testing.T) {
 	// Exercise the REAL package default -- defaultWriteWorktreeSettings --
 	// not a stub the test installs itself. This is what runs in production
-	// whenever main.go hasn't wired SetWriteWorktreeSettingsFn (e.g. hooks
+	// whenever internal/cli/main.go hasn't wired SetWriteWorktreeSettingsFn (e.g. hooks
 	// invoked outside the normal agentctl-managed launch path).
 	if err := defaultWriteWorktreeSettings(t.TempDir(), t.TempDir()); err != nil {
 		t.Fatalf("defaultWriteWorktreeSettings returned error: %v", err)

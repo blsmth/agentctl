@@ -19,6 +19,11 @@ import (
 // that mentions both words. The dispatch, cron and serve-tamper rules share
 // the detection (goRunCalls) so `go run . dispatch` is still gated as a
 // dispatch.
+//
+// The CLI code lives in internal/cli, which is not a main package, so `go
+// run ./internal/cli` cannot run. The root main.go is a self-contained stub
+// calling cli.Main, so `go run main.go` runs the whole CLI; it is a root
+// file and denied like `go run .`.
 
 // goRunAgentctlReason is the deny reason for running agentctl from source.
 const goRunAgentctlReason = "\U0001F6D1 BLOCKED: never invoke agentctl via 'go run' -- call 'agentctl' directly from PATH instead"

@@ -18,7 +18,7 @@ var sessionNameForPane = tmux.SessionNameForPane
 // running agentctl instances it came from.
 //
 // This is deliberately NOT tmux.SessionName: that package var is only set by
-// tmux.SetSessionName, which runs on the full-init path (main.go) and never
+// tmux.SetSessionName, which runs on the full-init path (internal/cli/main.go) and never
 // on the hook fast path -- inside a hook process it is permanently stuck at
 // its literal default "agentctl", which would label every alert from every
 // project identically (exactly the bug this resolver exists to fix).

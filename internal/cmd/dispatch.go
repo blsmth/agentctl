@@ -67,7 +67,7 @@ type DispatchOptions struct {
 }
 
 // RunDispatch is the entry point for the dispatch command.
-// Flag parsing is handled by Kong via DispatchCmd in cli.go; this function
+// Flag parsing is handled by Kong via DispatchCmd in internal/cli/cli.go; this function
 // contains the business logic (validation + dispatch).
 func RunDispatch(opts DispatchOptions) {
 	if err := validateDispatchOptions(opts); err != nil {

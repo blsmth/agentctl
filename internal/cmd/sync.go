@@ -11,7 +11,7 @@ import (
 )
 
 // RunSync is the entry point for `agentctl sync [--dry-run] [--clean] [--unlink]`.
-// Flag parsing is handled by Kong via SyncCmd in cli.go.
+// Flag parsing is handled by Kong via SyncCmd in internal/cli/cli.go.
 func RunSync(dryRun, clean, unlink bool) {
 	home, err := os.UserHomeDir()
 	if err != nil {

@@ -10,3 +10,4 @@ dist/
 *.test
 *.out
 demo/out/
+/internal/cli/reexec-test-*/

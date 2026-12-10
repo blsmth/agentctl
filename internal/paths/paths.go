@@ -30,7 +30,7 @@ const runtimeDirName = ".agentctl"
 // Init sets the runtime directory to baseDir/.agentctl. It does not create it;
 // see EnsureRuntimeDir.
 // baseDir is typically the CWD where agentctl was launched. Call once at
-// startup from main before any other Init functions.
+// startup from cli.Main before any other Init functions.
 //
 // If AGENTCTL_RUNTIME_DIR is set to a non-empty value, it is used directly as
 // the runtime directory instead of baseDir/.agentctl. Unlike baseDir, this is

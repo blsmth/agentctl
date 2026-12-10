@@ -249,7 +249,7 @@ func hookAgentName() string { return os.Getenv("AGENTCTL_AGENT_NAME") }
 var improveSummaryWritten = improverun.HasSummary
 
 // spawnImproveFinishFn starts the detached `agentctl improve-finish <run>`
-// process (main.go wires it); the default only logs, so tests never snapshot a
+// process (internal/cli/main.go wires it); the default only logs, so tests never snapshot a
 // history store. Git and its locks must not run inside a hook.
 var spawnImproveFinishFn = func(runID string) error {
 	logging.Log("hook: spawnImproveFinishFn not wired, run %s not closed out", runID)
@@ -277,7 +277,7 @@ func finishImproveRun(runID string) {
 
 // autonomousModeFn decides whether mode is autonomous (dispatch-like: one
 // kickoff prompt, nobody types after it, so turn-end IS task-end). Production
-// code wires this to dispatch.IsAutonomous (see main.go's hook fast path).
+// code wires this to dispatch.IsAutonomous (see internal/cli/main.go's hook fast path).
 // It cannot be called directly here: internal/dispatch already imports
 // internal/hooks (for EnsureShellPrefixScript), so a direct import in the
 // other direction would be a circular dependency. The indirection is the
@@ -297,7 +297,7 @@ func SetAutonomousModeFn(fn func(mode string) bool) {
 }
 
 // spawnCompleteFn starts the detached `agentctl dispatch-complete <window>`
-// process. Production wiring (main.go) uses a fully detached child; the
+// process. Production wiring (internal/cli/main.go) uses a fully detached child; the
 // default only logs, so a test or an unwired hook never shells out.
 var spawnCompleteFn = func(windowID string) error {
 	logging.Log("hook-check-done: spawnCompleteFn not wired, completion for window=%s not started", windowID)

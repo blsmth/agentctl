@@ -52,7 +52,7 @@ type worktreeRemoveInput struct {
 // see WriteWorktreeSettings's doc comment). It defaults to a no-op that logs
 // a WARN: internal/hooks cannot import internal/dispatch (dispatch already
 // imports hooks for EnsureShellPrefixScript, so the reverse import would be
-// circular), so production wiring happens in main.go, mirroring the
+// circular), so production wiring happens in internal/cli/main.go, mirroring the
 // autonomousModeFn / SetAutonomousModeFn pattern in control.go.
 //
 // repoDir is passed through unchanged to dispatch.WriteWorktreeSettings as
@@ -81,7 +81,7 @@ func defaultWriteWorktreeSettings(worktreeDir, repoDir string) error {
 }
 
 // SetWriteWorktreeSettingsFn overrides the worktree-settings writer used by
-// WorktreeCreate. Production code (main.go's hook fast path) wires this to a
+// WorktreeCreate. Production code (internal/cli/main.go's hook fast path) wires this to a
 // closure around dispatch.WriteWorktreeSettings; tests inject a stub.
 func SetWriteWorktreeSettingsFn(fn func(worktreeDir, repoDir string) error) {
 	writeWorktreeSettingsFn = fn

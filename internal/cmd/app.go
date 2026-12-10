@@ -11,7 +11,7 @@ import (
 
 // App holds the shared dependencies that are common across agentctl command
 // implementations. Create one with [NewApp] after the standard init sequence
-// (paths.Init, config.Init, etc.) has run in main.
+// (paths.Init, config.Init, etc.) has run in cli.Main.
 type App struct {
 	// Config is the loaded global configuration. Callers may call config.Load()
 	// again if they need a fresh snapshot; this field is the value at NewApp

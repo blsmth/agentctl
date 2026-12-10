@@ -14,12 +14,12 @@
 
 ### Code Style
 
-- Subcommand routing uses [Kong](https://github.com/alecthomas/kong): add a field to the `CLI` struct in `cli.go` with a `Run()` method (`hidden:""` for internal-only commands)
+- Subcommand routing uses [Kong](https://github.com/alecthomas/kong): add a field to the `CLI` struct in `internal/cli/cli.go` with a `Run()` method (`hidden:""` for internal-only commands)
 - Wrap timing-sensitive calls with `logging.Timing("label")` / `done()`
 - Log significant actions with `logging.Log(...)` for debug traceability
 - Return errors from library code, wrapped with context (`fmt.Errorf("doing X: %w", err)`); command `Run()` methods return the error to Kong
 - Tmux interactions go in `internal/tmux/`, never in root-level files
-- There is no plugin registry. Monitor-side reactive logic is a plain function called from `detectAndFireTransitions()` in `monitor.go`. It does not run under `monitor: false`, so anything that must always happen lives in the state writers (hooks, `signal`, `internal/reconcile` for Gone)
+- There is no plugin registry. Monitor-side reactive logic is a plain function called from `detectAndFireTransitions()` in `internal/cli/monitor.go`. It does not run under `monitor: false`, so anything that must always happen lives in the state writers (hooks, `signal`, `internal/reconcile` for Gone)
 
 ### Bubble Tea TUI Pattern
 

@@ -82,7 +82,7 @@ func runUserHooks(event string, extraEnv map[string]string) {
 var detachUserHooksFn func(event string, env []string) error
 
 // SetDetachUserHooks enables detached user hooks; spawn must start
-// `agentctl run-user-hooks <event>` fully detached with env. main.go wires it.
+// `agentctl run-user-hooks <event>` fully detached with env. internal/cli/main.go wires it.
 func SetDetachUserHooks(spawn func(event string, env []string) error) {
 	detachUserHooksFn = spawn
 }

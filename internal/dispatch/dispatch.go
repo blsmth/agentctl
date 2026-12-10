@@ -728,7 +728,7 @@ func modeLogPrefix(req Request) string {
 	return "adhoc"
 }
 
-// --- Helpers ported from main.go ---
+// --- Helpers ported from the old root main.go ---
 
 // logLaunchBanner writes agent identity info to the agentctl runtime log.
 func logLaunchBanner(agentName, windowName, mode string, ticket int, ticketTitle, workDir, sessionID string) {
@@ -888,7 +888,7 @@ func BuildAgentSettingsJSON(ac config.AgentConfig, includeHooks bool) ([]byte, e
 
 // WriteAgentSettings generates a per-session Claude Code settings file (the
 // one passed to `claude --settings`) and returns its path. Exported because
-// it is also used by the launch call sites in main.go, internal/cmd,
+// it is also used by the launch call sites in internal/cli/main.go, internal/cmd,
 // internal/improve, and dispatch.Restore.
 //
 // It includes the "hooks" key ONLY when workDir's own project-local
