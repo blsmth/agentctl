@@ -120,6 +120,10 @@ a.ext{text-underline-offset:2px;overflow-wrap:anywhere}
 .dec-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .dec-line{margin:6px 0 0;font-size:var(--fs-small);color:var(--muted)}
 .dec-line.alt{display:none}
+.dec-line b{color:var(--fg);font-weight:600}
+.dec-meta .nw{white-space:nowrap}
+.decisions .dec-btn:not(.rec){border-color:color-mix(in srgb,var(--fg) 30%,var(--bg))}
+@media(min-width:601px){.dec-list>.dec-item{display:flex;flex-wrap:wrap;column-gap:16px;align-items:flex-start}.dec-main{flex:1 1 360px;min-width:0}.dec-btns{flex:0 1 auto;margin-top:0}.dec-line{flex-basis:100%}}
 .dec-done{margin-top:6px}
 .dec-done .dec-item{display:flex;gap:10px;align-items:baseline;border-top:1px solid var(--line)}
 .dec-done .dec-text{font-weight:600}
@@ -1462,7 +1466,9 @@ main.dashboard{max-width:1160px;padding:12px}
     var ol = h("ol", "dec-list");
     open.forEach(function (it, i) {
       var li = h("li", "dec-item");
-      li.append(inl(h("div", "dec-text"), it.text));
+      var main = h("div", "dec-main");
+      li.append(main);
+      main.append(inl(h("div", "dec-text"), it.text));
       var meta = h("p", "dec-meta"), first = true;
       function part(node, cls) {
         if (!first) meta.append(doc.createTextNode(" \u00b7 "));
@@ -1470,18 +1476,19 @@ main.dashboard{max-width:1160px;padding:12px}
         if (cls) { var sp = h("span", cls); sp.append(node); meta.append(sp); } else meta.append(node);
       }
       if (it.detail) part(inl(h("span"), it.detail));
-      if (it.owner) part(doc.createTextNode("Owner: " + it.owner));
+      if (it.owner) part(doc.createTextNode("Owner: " + it.owner), "nw");
       if (it.due) {
         var day = it.due.slice(0, 10), late = today !== "" && day < today;
-        part(doc.createTextNode("by " + fmt.date(day) + (late ? " (overdue)" : "")), late ? "overdue" : "");
+        part(doc.createTextNode("by " + fmt.date(day) + (late ? " (overdue)" : "")), late ? "overdue nw" : "nw");
       }
-      if (!first) li.append(meta);
+      if (!first) main.append(meta);
       if (it.options) {
         var line = h("p", "dec-line" + (buttons ? " alt" : ""));
         line.append(doc.createTextNode("Options: "));
         it.options.forEach(function (o, j) {
           if (j) line.append(doc.createTextNode(" \u00b7 "));
-          line.append(doc.createTextNode(o + (o === it.recommended ? " (recommended)" : "")));
+          if (o === it.recommended) line.append(h("b", "", o + " (recommended)"));
+          else line.append(doc.createTextNode(o));
         });
         if (buttons) {
           var row = h("div", "dec-btns");

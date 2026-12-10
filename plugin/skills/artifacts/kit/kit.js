@@ -809,7 +809,9 @@
     var ol = h("ol", "dec-list");
     open.forEach(function (it, i) {
       var li = h("li", "dec-item");
-      li.append(inl(h("div", "dec-text"), it.text));
+      var main = h("div", "dec-main");
+      li.append(main);
+      main.append(inl(h("div", "dec-text"), it.text));
       var meta = h("p", "dec-meta"), first = true;
       function part(node, cls) {
         if (!first) meta.append(doc.createTextNode(" \u00b7 "));
@@ -817,18 +819,19 @@
         if (cls) { var sp = h("span", cls); sp.append(node); meta.append(sp); } else meta.append(node);
       }
       if (it.detail) part(inl(h("span"), it.detail));
-      if (it.owner) part(doc.createTextNode("Owner: " + it.owner));
+      if (it.owner) part(doc.createTextNode("Owner: " + it.owner), "nw");
       if (it.due) {
         var day = it.due.slice(0, 10), late = today !== "" && day < today;
-        part(doc.createTextNode("by " + fmt.date(day) + (late ? " (overdue)" : "")), late ? "overdue" : "");
+        part(doc.createTextNode("by " + fmt.date(day) + (late ? " (overdue)" : "")), late ? "overdue nw" : "nw");
       }
-      if (!first) li.append(meta);
+      if (!first) main.append(meta);
       if (it.options) {
         var line = h("p", "dec-line" + (buttons ? " alt" : ""));
         line.append(doc.createTextNode("Options: "));
         it.options.forEach(function (o, j) {
           if (j) line.append(doc.createTextNode(" \u00b7 "));
-          line.append(doc.createTextNode(o + (o === it.recommended ? " (recommended)" : "")));
+          if (o === it.recommended) line.append(h("b", "", o + " (recommended)"));
+          else line.append(doc.createTextNode(o));
         });
         if (buttons) {
           var row = h("div", "dec-btns");
