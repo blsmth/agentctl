@@ -427,6 +427,7 @@ test("a kit diagram opens full screen in the viewer iframe, zooms, and closes wi
   expect(bar!.width).toBeGreaterThanOrEqual(44);
   expect(bar!.height).toBeGreaterThanOrEqual(44);
   const w = () => overlay.locator("svg").evaluate((s) => s.getBoundingClientRect().width);
+  await f.getByRole("button", { name: "Fit" }).click();
   const w0 = await w();
   await f.getByRole("button", { name: "Zoom in" }).click();
   const w1 = await w();
@@ -451,6 +452,9 @@ test("a kit diagram opens full screen in the viewer iframe, zooms, and closes wi
   await diagrams.nth(0).focus();
   await page.keyboard.press("Enter");
   await expect(overlay).toBeVisible();
+  // a diagram the page shrank past 0.6 opens at its natural size: 100%, and + still works
+  await expect(overlay.locator(".diagram-level")).toHaveText("100%");
+  await expect(f.getByRole("button", { name: "Zoom in" })).toBeEnabled();
   await f.getByRole("button", { name: "Close" }).click();
   await expect(overlay).toHaveCount(0);
   await expect(diagrams.nth(0)).toBeFocused();

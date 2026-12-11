@@ -514,7 +514,7 @@ details>:last-child{margin-bottom:12px}
 .diagram.zoomable{cursor:zoom-in}
 .diagram.zoomable:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 /* shrunk past 0.6 on the page: keep the natural size and scroll, fading out where more waits on the right */
-.diagram.natural{text-align:left}
+.diagram.natural{text-align:left;padding-top:44px}
 .diagram.natural svg{width:var(--nat)!important;max-width:none!important}
 .diagram.more{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent)}
 /* the expand glyph: two corner brackets, drawn in CSS */
