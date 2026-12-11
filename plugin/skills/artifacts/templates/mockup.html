@@ -11,8 +11,8 @@
 :root{
   --bg:#fff;--fg:#1a1d21;--ink2:#3c434d;--muted:#5f6b7a;--card:#f5f7fa;--line:#dde2e8;
   --accent:#2563eb;--good:#15803d;--warn:#b45309;--bad:#b91c1c;--info:#2563eb;
-  --c1:#2563eb;--c2:#0f766e;--c3:#7c3aed;--c4:#c2410c;--c5:#be185d;--c6:#64748b;
-  --r:10px;--r-sm:6px;--gap:12px;--tap:40px;--max:960px;
+  --c1:#2563eb;--c2:#0f766e;--c3:#7c3aed;--c4:#c2410c;--c5:#be185d;--c6:#64748b;--c6-ink:#5b6b82;
+  --r:10px;--r-sm:6px;--gap:12px;--tap:40px;--max:960px;--w-prose:760px;--w-wide:1160px;
   --fs-title:1.9rem;--fs-title-sm:1.5rem;--fs-lede:1.0625rem;--fs-section:1.3rem;--fs-block:1.1rem;--fs-block-sm:.95rem;
   --fs-body:1rem;--fs-small:.8125rem;--fs-micro:.75rem;
   --measure:68ch;--sp-section:40px;--sp-block:20px;--sp-head:24px;
@@ -23,15 +23,26 @@
 @media(prefers-color-scheme:dark){:root{
   --bg:#0f1216;--fg:#e8ebef;--ink2:#c3cad3;--muted:#9aa5b4;--card:#181d24;--line:#2a313a;
   --accent:#6ea8ff;--good:#4ade80;--warn:#fbbf24;--bad:#f87171;--info:#6ea8ff;
-  --c1:#6ea8ff;--c2:#2dd4bf;--c3:#a78bfa;--c4:#fb923c;--c5:#f472b6;--c6:#94a3b8;
+  --c1:#6ea8ff;--c2:#2dd4bf;--c3:#a78bfa;--c4:#fb923c;--c5:#f472b6;--c6:#94a3b8;--c6-ink:#94a3b8;
 }}
 /* kit.js sets data-print on beforeprint, before the print media type applies, so charts repaint light */
 :root[data-print]:not([data-light]):not([data-dark]){
   --bg:#fff;--fg:#1a1d21;--ink2:#3c434d;--muted:#5f6b7a;--card:#f5f7fa;--line:#dde2e8;
   --accent:#2563eb;--good:#15803d;--warn:#b45309;--bad:#b91c1c;--info:#2563eb;
-  --c1:#2563eb;--c2:#0f766e;--c3:#7c3aed;--c4:#c2410c;--c5:#be185d;--c6:#64748b;
+  --c1:#2563eb;--c2:#0f766e;--c3:#7c3aed;--c4:#c2410c;--c5:#be185d;--c6:#64748b;--c6-ink:#5b6b82;
   color-scheme:light;
 }
+/* theme.accent (kit.js sets data-accent on html): the active scheme's chart colour becomes the accent. A branded
+   page pins data-light or data-dark and keeps its brand accent. slate uses --c6-ink: --c6 itself is 4.4:1 on --card in light */
+:root[data-accent=blue]:not([data-light]):not([data-dark]){--accent:var(--c1);--info:var(--c1)}
+:root[data-accent=teal]:not([data-light]):not([data-dark]){--accent:var(--c2);--info:var(--c2)}
+:root[data-accent=violet]:not([data-light]):not([data-dark]){--accent:var(--c3);--info:var(--c3)}
+:root[data-accent=orange]:not([data-light]):not([data-dark]){--accent:var(--c4);--info:var(--c4)}
+:root[data-accent=pink]:not([data-light]):not([data-dark]){--accent:var(--c5);--info:var(--c5)}
+:root[data-accent=slate]:not([data-light]):not([data-dark]){--accent:var(--c6-ink);--info:var(--c6-ink)}
+/* theme.width (not on a dashboard: kit.js leaves it unset there) */
+:root[data-width=prose]{--max:var(--w-prose)}
+:root[data-width=wide]{--max:var(--w-wide)}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--fg);font:var(--fs-body)/1.6 var(--font);overflow-wrap:anywhere}
@@ -627,13 +638,30 @@ main.dashboard{max-width:1160px;padding:12px}
 .dashboard ul.items li{padding-top:5px;padding-bottom:5px;font-size:.9rem;max-width:none}
 .dashboard ul.items .note{font-size:var(--fs-small)}
 
+/* theme.density: compact gives a report the dashboard's spacing and table density, without the panel chrome.
+   Screen only: print has its own table sizes. */
+@media screen{
+  main.compact{--sp-block:14px}
+  .compact .page-head{margin-bottom:14px}
+  .compact th,.compact td{padding:5px 8px;font-size:.85rem}
+  .compact thead th{padding:0}
+  .compact thead th>span,.compact thead th>button,.compact th button.sort{padding:5px 8px;min-height:0}
+  .compact td{min-width:5.5rem}
+  .compact td.long{min-width:10rem}
+  .compact td.num,.compact td.nowrap{min-width:0}
+  .compact ul.items li{padding-top:5px;padding-bottom:5px;font-size:.9rem}
+  .compact ul.items .note{font-size:var(--fs-small)}
+  .compact .tablist{margin-bottom:12px}
+}
+@media screen and (max-width:639px){.compact td.long{min-width:14rem}}
+
 /* print and PDF export: US Letter, always the light palette, nothing split or clipped */
 @page{size:letter;margin:.5in}
 @media print{
   :root{
     --bg:#fff;--fg:#1a1d21;--ink2:#3c434d;--muted:#5f6b7a;--card:#f5f7fa;--line:#dde2e8;
     --accent:#2563eb;--good:#15803d;--warn:#b45309;--bad:#b91c1c;--info:#2563eb;
-    --c1:#2563eb;--c2:#0f766e;--c3:#7c3aed;--c4:#c2410c;--c5:#be185d;--c6:#64748b;
+    --c1:#2563eb;--c2:#0f766e;--c3:#7c3aed;--c4:#c2410c;--c5:#be185d;--c6:#64748b;--c6-ink:#5b6b82;
     color-scheme:light;
   }
   *{box-shadow:none!important;text-shadow:none!important}
@@ -685,6 +713,9 @@ main.dashboard{max-width:1160px;padding:12px}
   .dashboard thead th{padding:4px 4px}
   .dashboard td,.dashboard td.long{min-width:0}
   td.long{min-width:0}
+  /* 7 or more visible columns: wrap, and set the type a step smaller, so the table fits the page width */
+  table.many th,table.many td{font-size:.68rem;padding:3px}
+  table.many td .badge,table.many td .chip{font-size:.62rem}
   th.pin,td.pin,thead th.pin{position:static;box-shadow:none}
   .table-controls,.count-note,.show-all{display:none}
   tr.tone-good td:first-child{border-left:3px solid var(--good)}
@@ -706,7 +737,8 @@ main.dashboard{max-width:1160px;padding:12px}
   /* links in a table cell print their text only: the url would bloat a narrow column */
   td a.ext::after{content:none}
   td a.ext{overflow-wrap:normal}
-  th button.sort::after{content:none}
+  th button.sort::after,th[aria-sort] button.sort::after{content:none}
+  .brk{break-before:page}
   pre{overflow:visible;white-space:pre-wrap;overflow-wrap:anywhere}
   /* a code block taller than a page may split; its lines wrap and are never clipped */
   pre.code{break-inside:auto}

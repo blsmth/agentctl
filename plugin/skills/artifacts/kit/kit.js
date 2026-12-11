@@ -286,10 +286,12 @@
   var COUNTED = ["list", "summary", "checklist", "table", "findings"];
   var SECTION_NO = ["span", "collapsed", "tab", "count"];
   Object.keys(SCHEMA).forEach(function (k) {
+    SCHEMA[k].break_before = { t: "bool" }; // every block, a section included: starts a new page in print
     if (k === "decisions" || k === "section") return; // decisions is hoisted, a section is a heading: no span, collapsed or tab
     Object.keys(COMMON).forEach(function (f) { SCHEMA[k][f] = COMMON[f]; });
     if (COUNTED.indexOf(k) >= 0) SCHEMA[k].count = { t: "bool" };
   });
+  var ACCENTS = ["blue", "teal", "violet", "orange", "pink", "slate"];
   var TOP = {
     kind: { t: "enum", req: 1, v: ["report", "dashboard", "comparison", "diagram"] },
     title: { t: "str", req: 1 }, summary: { t: "str" }, date: { t: "isodate" }, author: { t: "str" }, scope: { t: "str" },
@@ -299,6 +301,10 @@
     stale_after: { t: "stale" },
     compare: { t: "enum", v: ["previous"] },
     toc: { t: "enum", v: ["auto", "on", "off"] },
+    theme: { t: "obj", of: {
+      accent: { t: "enum", v: ACCENTS },
+      density: { t: "enum", v: ["comfortable", "compact"] },
+      width: { t: "enum", v: ["prose", "standard", "wide"] } } },
     // reserved: only `agentctl artifact render` writes it
     _meta: { t: "obj", of: {
       rev: { t: "posint" }, note: { t: "str" }, published: { t: "datetime" },
@@ -661,6 +667,10 @@
       errs.push(["collapsed", "needs a title: the title is the line left showing when the block is closed"]);
     if (b.count === true && (typeof b.title !== "string" || b.title.trim() === ""))
       errs.push(["count", "needs a title: the count is shown after it"]);
+    if (b.break_before === true) {
+      if (b.tab !== undefined) errs.push(["break_before", "a tabbed block cannot also be break_before: a tab panel is not a page"]);
+      else if (b.span === "half") errs.push(["break_before", "a span: half block cannot also be break_before: it shares its row with a neighbour"]);
+    }
     if (typeof b.tab === "string") {
       if (b.tab.trim() === "") errs.push(["tab", "must not be empty"]);
       else if (b.collapsed === true) errs.push(["tab", "a tabbed block cannot also be collapsed"]);
@@ -725,6 +735,7 @@
     return printing || !!(global.matchMedia && global.matchMedia("print").matches) ||
       /[?&]print=1(&|$)/.test((global.location && global.location.search) || "");
   }
+  function reducedMotion() { return !!(global.matchMedia && global.matchMedia("(prefers-reduced-motion: reduce)").matches); }
   function cssVar(n) { return getComputedStyle(doc.documentElement).getPropertyValue(n).trim(); }
   // A branded page pins its palette on the html element: data-light (the default) or data-dark, whatever the
   // device prefers. A dark brand stays dark in print too; everything else repaints light for print.
@@ -1346,6 +1357,7 @@
     var thead = h("thead"), hr = h("tr"), tbody = h("tbody");
     var totals = opts.totals || [];
     var vis = columns.filter(function (c) { return !c.hidden; });
+    if (vis.length >= 7) table.className = "many"; // print sets the type a step smaller so a wide table fits the page
     var sort = { c: null, dir: 1 };
     var ths = [];
     var filters = opts.filters || [], toggles = opts.toggles || [];
@@ -2207,7 +2219,7 @@
     s.append(card);
     if (b.note) s.append(h("p", "chart-note", b.note));
     (b.excluded || []).forEach(function (t) { s.append(h("p", "chart-note excluded", "Excluded: " + t)); });
-    var chart = null;
+    var chart = null, painted = false; // only the first draw animates: a repaint (scheme, breakpoint, resize) is instant
     function paint(Chart) {
       if (chart) chart.destroy();
       var pal = [1, 2, 3, 4, 5, 6].map(function (i) { return cssVar("--c" + i); });
@@ -2252,8 +2264,9 @@
       }
       var options = {
         responsive: true, maintainAspectRatio: false,
-        // printing (and PDF export) must not capture a half-drawn animation
-        animation: isPrint() ? false : undefined,
+        // printing (PDF export passes ?print=1) and reduced motion must not draw a chart in steps, or a capture
+        // taken mid-animation shows it half drawn
+        animation: painted || isPrint() || reducedMotion() ? false : undefined,
         plugins: {
           legend: { display: !dough && b.series.length > 1, position: "bottom", labels: { color: fg, usePointStyle: true, boxWidth: 8, boxHeight: 8 } },
           tooltip: { callbacks: {
@@ -2296,6 +2309,7 @@
         var x = c.ctx; x.save(); x.globalCompositeOperation = "destination-over"; x.fillStyle = cardBg; x.fillRect(0, 0, c.width, c.height); x.restore();
       } });
       chart = new Chart(cv, { type: type, data: { labels: shown, datasets: datasets }, options: options, plugins: plugins });
+      painted = true;
     }
     state.work.push(loadLib("chart").then(function (Chart) {
       paint(Chart);
@@ -2563,6 +2577,12 @@
         for (i = 0; i < secs.length; i++) if (secs[i].el.getBoundingClientRect().top < global.innerHeight) cur = i;
       } else {
         passed.forEach(function (p, k) { if (p) cur = k; });
+        // nothing has passed the 25% line yet (page top): the first tracked block in view is current, so a
+        // decisions box that opens the page is highlighted while it is on screen
+        if (cur < 0) for (i = 0; i < secs.length; i++) {
+          var el = secs[i].el, r = el && typeof el.getBoundingClientRect === "function" ? el.getBoundingClientRect() : null;
+          if (r && r.bottom > 0 && r.top < global.innerHeight) { cur = i; break; }
+        }
       }
       toc.links.forEach(function (l) {
         var on = cur >= 0 && l.id === secs[cur].id;
@@ -2596,6 +2616,18 @@
     goTo(id, main);
   }
 
+  // theme: CSS hooks only. data-accent and data-width go on the html element (kit.css maps them to the active
+  // scheme's palette, and ignores accent on a branded page); a compact page gets a class on main. Width does not
+  // apply to a dashboard, which has its own.
+  function applyTheme(spec, main) {
+    var root = doc.documentElement, t = isObj(spec.theme) ? spec.theme : {};
+    if (t.density === "compact") main.className = (main.className ? main.className + " " : "") + "compact";
+    if (!root || !root.setAttribute) return;
+    root.removeAttribute("data-accent"); root.removeAttribute("data-width");
+    if (ACCENTS.indexOf(t.accent) >= 0) root.setAttribute("data-accent", t.accent);
+    if ((t.width === "prose" || t.width === "wide") && spec.kind !== "dashboard") root.setAttribute("data-width", t.width); // a dashboard keeps its own width
+  }
+
   function render() {
     var main = doc.getElementById("kit-main") || doc.querySelector("main");
     if (!main) { main = doc.createElement("main"); doc.body.prepend(main); }
@@ -2613,6 +2645,7 @@
     if (!isObj(spec) || typeof spec.title !== "string") return Promise.resolve();
     doc.title = spec.title;
     if (spec.kind === "dashboard") main.className = "dashboard"; // CSS only: denser cards; no schema or structure change
+    applyTheme(spec, main);
     // relative columns measure from the spec's own date, never the viewer's clock
     if (typeof spec.date === "string" && !isNaN(Date.parse(spec.date))) { state.now = Date.parse(spec.date); state.nowDay = Date.parse(spec.date.slice(0, 10)); }
     var head = header(spec, Date.now());
@@ -2634,6 +2667,14 @@
     // Two consecutive half-width blocks share a row (kit.css stacks them on narrow screens and in print);
     // a lone half block, or one whose neighbour is a full block or an error card, takes the full width.
     var pending = null;
+    // break_before on the very first thing after the header (or on the first block under a section heading) would
+    // only leave a page holding a heading: it is dropped. A hoisted decisions box counts as something before it.
+    var hasDec = blocks.some(function (x) { return isObj(x) && x.type === "decisions"; });
+    function firstOnPage() {
+      if (pending || run) return false;
+      if (box === main) return main.children.length <= 1 && !hasDec;
+      return box.children.length <= (box.querySelector(":scope > .sec-intro") ? 2 : 1);
+    }
     function place(el, half) {
       if (half && !pending) { pending = el; return; }
       if (half) {
@@ -2663,6 +2704,7 @@
         flushRun();
         if (pending) { box.append(pending); pending = null; }
         var w = h("section", "sec");
+        if (b.break_before === true && !firstOnPage()) w.className += " brk";
         w.id = "s-" + sec.slug;
         var hd = h("h2", "sec-title");
         if (sec.num !== null) hd.append(h("span", "sec-n", String(sec.num)));
@@ -2691,6 +2733,8 @@
         try { el = b.collapsed ? collapse(R[b.type](b), b.title) : R[b.type](b); half = b.span === "half"; if (b.type === "sources") el.id = "sources"; }
         catch (e) { el = errorCard("Block " + i + " (" + b.type + ") failed to render", [["blocks[" + i + "]", String(e && e.message || e)]]); }
       }
+      // break_before starts a new page in print; the first block on the page has nothing to break from
+      if (!errs.length && b.break_before === true && b.type !== "decisions" && !firstOnPage()) el.classList.add("brk");
       if (isObj(b) && b.type === "decisions") {
         if (hoisted) el = errorCard("Block " + i + " (decisions)", [["blocks[" + i + "].type", "only one decisions block per spec"]]);
         else if (!errs.length) { hoisted = el; return; }

@@ -11,8 +11,8 @@
 :root{
   --bg:#fff;--fg:#1a1d21;--ink2:#3c434d;--muted:#5f6b7a;--card:#f5f7fa;--line:#dde2e8;
   --accent:#2563eb;--good:#15803d;--warn:#b45309;--bad:#b91c1c;--info:#2563eb;
-  --c1:#2563eb;--c2:#0f766e;--c3:#7c3aed;--c4:#c2410c;--c5:#be185d;--c6:#64748b;
-  --r:10px;--r-sm:6px;--gap:12px;--tap:40px;--max:960px;
+  --c1:#2563eb;--c2:#0f766e;--c3:#7c3aed;--c4:#c2410c;--c5:#be185d;--c6:#64748b;--c6-ink:#5b6b82;
+  --r:10px;--r-sm:6px;--gap:12px;--tap:40px;--max:960px;--w-prose:760px;--w-wide:1160px;
   --fs-title:1.9rem;--fs-title-sm:1.5rem;--fs-lede:1.0625rem;--fs-section:1.3rem;--fs-block:1.1rem;--fs-block-sm:.95rem;
   --fs-body:1rem;--fs-small:.8125rem;--fs-micro:.75rem;
   --measure:68ch;--sp-section:40px;--sp-block:20px;--sp-head:24px;
@@ -23,15 +23,26 @@
 @media(prefers-color-scheme:dark){:root{
   --bg:#0f1216;--fg:#e8ebef;--ink2:#c3cad3;--muted:#9aa5b4;--card:#181d24;--line:#2a313a;
   --accent:#6ea8ff;--good:#4ade80;--warn:#fbbf24;--bad:#f87171;--info:#6ea8ff;
-  --c1:#6ea8ff;--c2:#2dd4bf;--c3:#a78bfa;--c4:#fb923c;--c5:#f472b6;--c6:#94a3b8;
+  --c1:#6ea8ff;--c2:#2dd4bf;--c3:#a78bfa;--c4:#fb923c;--c5:#f472b6;--c6:#94a3b8;--c6-ink:#94a3b8;
 }}
 /* kit.js sets data-print on beforeprint, before the print media type applies, so charts repaint light */
 :root[data-print]:not([data-light]):not([data-dark]){
   --bg:#fff;--fg:#1a1d21;--ink2:#3c434d;--muted:#5f6b7a;--card:#f5f7fa;--line:#dde2e8;
   --accent:#2563eb;--good:#15803d;--warn:#b45309;--bad:#b91c1c;--info:#2563eb;
-  --c1:#2563eb;--c2:#0f766e;--c3:#7c3aed;--c4:#c2410c;--c5:#be185d;--c6:#64748b;
+  --c1:#2563eb;--c2:#0f766e;--c3:#7c3aed;--c4:#c2410c;--c5:#be185d;--c6:#64748b;--c6-ink:#5b6b82;
   color-scheme:light;
 }
+/* theme.accent (kit.js sets data-accent on html): the active scheme's chart colour becomes the accent. A branded
+   page pins data-light or data-dark and keeps its brand accent. slate uses --c6-ink: --c6 itself is 4.4:1 on --card in light */
+:root[data-accent=blue]:not([data-light]):not([data-dark]){--accent:var(--c1);--info:var(--c1)}
+:root[data-accent=teal]:not([data-light]):not([data-dark]){--accent:var(--c2);--info:var(--c2)}
+:root[data-accent=violet]:not([data-light]):not([data-dark]){--accent:var(--c3);--info:var(--c3)}
+:root[data-accent=orange]:not([data-light]):not([data-dark]){--accent:var(--c4);--info:var(--c4)}
+:root[data-accent=pink]:not([data-light]):not([data-dark]){--accent:var(--c5);--info:var(--c5)}
+:root[data-accent=slate]:not([data-light]):not([data-dark]){--accent:var(--c6-ink);--info:var(--c6-ink)}
+/* theme.width (not on a dashboard: kit.js leaves it unset there) */
+:root[data-width=prose]{--max:var(--w-prose)}
+:root[data-width=wide]{--max:var(--w-wide)}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--fg);font:var(--fs-body)/1.6 var(--font);overflow-wrap:anywhere}
@@ -627,13 +638,30 @@ main.dashboard{max-width:1160px;padding:12px}
 .dashboard ul.items li{padding-top:5px;padding-bottom:5px;font-size:.9rem;max-width:none}
 .dashboard ul.items .note{font-size:var(--fs-small)}
 
+/* theme.density: compact gives a report the dashboard's spacing and table density, without the panel chrome.
+   Screen only: print has its own table sizes. */
+@media screen{
+  main.compact{--sp-block:14px}
+  .compact .page-head{margin-bottom:14px}
+  .compact th,.compact td{padding:5px 8px;font-size:.85rem}
+  .compact thead th{padding:0}
+  .compact thead th>span,.compact thead th>button,.compact th button.sort{padding:5px 8px;min-height:0}
+  .compact td{min-width:5.5rem}
+  .compact td.long{min-width:10rem}
+  .compact td.num,.compact td.nowrap{min-width:0}
+  .compact ul.items li{padding-top:5px;padding-bottom:5px;font-size:.9rem}
+  .compact ul.items .note{font-size:var(--fs-small)}
+  .compact .tablist{margin-bottom:12px}
+}
+@media screen and (max-width:639px){.compact td.long{min-width:14rem}}
+
 /* print and PDF export: US Letter, always the light palette, nothing split or clipped */
 @page{size:letter;margin:.5in}
 @media print{
   :root{
     --bg:#fff;--fg:#1a1d21;--ink2:#3c434d;--muted:#5f6b7a;--card:#f5f7fa;--line:#dde2e8;
     --accent:#2563eb;--good:#15803d;--warn:#b45309;--bad:#b91c1c;--info:#2563eb;
-    --c1:#2563eb;--c2:#0f766e;--c3:#7c3aed;--c4:#c2410c;--c5:#be185d;--c6:#64748b;
+    --c1:#2563eb;--c2:#0f766e;--c3:#7c3aed;--c4:#c2410c;--c5:#be185d;--c6:#64748b;--c6-ink:#5b6b82;
     color-scheme:light;
   }
   *{box-shadow:none!important;text-shadow:none!important}
@@ -685,6 +713,9 @@ main.dashboard{max-width:1160px;padding:12px}
   .dashboard thead th{padding:4px 4px}
   .dashboard td,.dashboard td.long{min-width:0}
   td.long{min-width:0}
+  /* 7 or more visible columns: wrap, and set the type a step smaller, so the table fits the page width */
+  table.many th,table.many td{font-size:.68rem;padding:3px}
+  table.many td .badge,table.many td .chip{font-size:.62rem}
   th.pin,td.pin,thead th.pin{position:static;box-shadow:none}
   .table-controls,.count-note,.show-all{display:none}
   tr.tone-good td:first-child{border-left:3px solid var(--good)}
@@ -706,7 +737,8 @@ main.dashboard{max-width:1160px;padding:12px}
   /* links in a table cell print their text only: the url would bloat a narrow column */
   td a.ext::after{content:none}
   td a.ext{overflow-wrap:normal}
-  th button.sort::after{content:none}
+  th button.sort::after,th[aria-sort] button.sort::after{content:none}
+  .brk{break-before:page}
   pre{overflow:visible;white-space:pre-wrap;overflow-wrap:anywhere}
   /* a code block taller than a page may split; its lines wrap and are never clipped */
   pre.code{break-inside:auto}
@@ -1079,10 +1111,12 @@ main.dashboard{max-width:1160px;padding:12px}
   var COUNTED = ["list", "summary", "checklist", "table", "findings"];
   var SECTION_NO = ["span", "collapsed", "tab", "count"];
   Object.keys(SCHEMA).forEach(function (k) {
+    SCHEMA[k].break_before = { t: "bool" }; // every block, a section included: starts a new page in print
     if (k === "decisions" || k === "section") return; // decisions is hoisted, a section is a heading: no span, collapsed or tab
     Object.keys(COMMON).forEach(function (f) { SCHEMA[k][f] = COMMON[f]; });
     if (COUNTED.indexOf(k) >= 0) SCHEMA[k].count = { t: "bool" };
   });
+  var ACCENTS = ["blue", "teal", "violet", "orange", "pink", "slate"];
   var TOP = {
     kind: { t: "enum", req: 1, v: ["report", "dashboard", "comparison", "diagram"] },
     title: { t: "str", req: 1 }, summary: { t: "str" }, date: { t: "isodate" }, author: { t: "str" }, scope: { t: "str" },
@@ -1092,6 +1126,10 @@ main.dashboard{max-width:1160px;padding:12px}
     stale_after: { t: "stale" },
     compare: { t: "enum", v: ["previous"] },
     toc: { t: "enum", v: ["auto", "on", "off"] },
+    theme: { t: "obj", of: {
+      accent: { t: "enum", v: ACCENTS },
+      density: { t: "enum", v: ["comfortable", "compact"] },
+      width: { t: "enum", v: ["prose", "standard", "wide"] } } },
     // reserved: only `agentctl artifact render` writes it
     _meta: { t: "obj", of: {
       rev: { t: "posint" }, note: { t: "str" }, published: { t: "datetime" },
@@ -1454,6 +1492,10 @@ main.dashboard{max-width:1160px;padding:12px}
       errs.push(["collapsed", "needs a title: the title is the line left showing when the block is closed"]);
     if (b.count === true && (typeof b.title !== "string" || b.title.trim() === ""))
       errs.push(["count", "needs a title: the count is shown after it"]);
+    if (b.break_before === true) {
+      if (b.tab !== undefined) errs.push(["break_before", "a tabbed block cannot also be break_before: a tab panel is not a page"]);
+      else if (b.span === "half") errs.push(["break_before", "a span: half block cannot also be break_before: it shares its row with a neighbour"]);
+    }
     if (typeof b.tab === "string") {
       if (b.tab.trim() === "") errs.push(["tab", "must not be empty"]);
       else if (b.collapsed === true) errs.push(["tab", "a tabbed block cannot also be collapsed"]);
@@ -1518,6 +1560,7 @@ main.dashboard{max-width:1160px;padding:12px}
     return printing || !!(global.matchMedia && global.matchMedia("print").matches) ||
       /[?&]print=1(&|$)/.test((global.location && global.location.search) || "");
   }
+  function reducedMotion() { return !!(global.matchMedia && global.matchMedia("(prefers-reduced-motion: reduce)").matches); }
   function cssVar(n) { return getComputedStyle(doc.documentElement).getPropertyValue(n).trim(); }
   // A branded page pins its palette on the html element: data-light (the default) or data-dark, whatever the
   // device prefers. A dark brand stays dark in print too; everything else repaints light for print.
@@ -2139,6 +2182,7 @@ main.dashboard{max-width:1160px;padding:12px}
     var thead = h("thead"), hr = h("tr"), tbody = h("tbody");
     var totals = opts.totals || [];
     var vis = columns.filter(function (c) { return !c.hidden; });
+    if (vis.length >= 7) table.className = "many"; // print sets the type a step smaller so a wide table fits the page
     var sort = { c: null, dir: 1 };
     var ths = [];
     var filters = opts.filters || [], toggles = opts.toggles || [];
@@ -3000,7 +3044,7 @@ main.dashboard{max-width:1160px;padding:12px}
     s.append(card);
     if (b.note) s.append(h("p", "chart-note", b.note));
     (b.excluded || []).forEach(function (t) { s.append(h("p", "chart-note excluded", "Excluded: " + t)); });
-    var chart = null;
+    var chart = null, painted = false; // only the first draw animates: a repaint (scheme, breakpoint, resize) is instant
     function paint(Chart) {
       if (chart) chart.destroy();
       var pal = [1, 2, 3, 4, 5, 6].map(function (i) { return cssVar("--c" + i); });
@@ -3045,8 +3089,9 @@ main.dashboard{max-width:1160px;padding:12px}
       }
       var options = {
         responsive: true, maintainAspectRatio: false,
-        // printing (and PDF export) must not capture a half-drawn animation
-        animation: isPrint() ? false : undefined,
+        // printing (PDF export passes ?print=1) and reduced motion must not draw a chart in steps, or a capture
+        // taken mid-animation shows it half drawn
+        animation: painted || isPrint() || reducedMotion() ? false : undefined,
         plugins: {
           legend: { display: !dough && b.series.length > 1, position: "bottom", labels: { color: fg, usePointStyle: true, boxWidth: 8, boxHeight: 8 } },
           tooltip: { callbacks: {
@@ -3089,6 +3134,7 @@ main.dashboard{max-width:1160px;padding:12px}
         var x = c.ctx; x.save(); x.globalCompositeOperation = "destination-over"; x.fillStyle = cardBg; x.fillRect(0, 0, c.width, c.height); x.restore();
       } });
       chart = new Chart(cv, { type: type, data: { labels: shown, datasets: datasets }, options: options, plugins: plugins });
+      painted = true;
     }
     state.work.push(loadLib("chart").then(function (Chart) {
       paint(Chart);
@@ -3356,6 +3402,12 @@ main.dashboard{max-width:1160px;padding:12px}
         for (i = 0; i < secs.length; i++) if (secs[i].el.getBoundingClientRect().top < global.innerHeight) cur = i;
       } else {
         passed.forEach(function (p, k) { if (p) cur = k; });
+        // nothing has passed the 25% line yet (page top): the first tracked block in view is current, so a
+        // decisions box that opens the page is highlighted while it is on screen
+        if (cur < 0) for (i = 0; i < secs.length; i++) {
+          var el = secs[i].el, r = el && typeof el.getBoundingClientRect === "function" ? el.getBoundingClientRect() : null;
+          if (r && r.bottom > 0 && r.top < global.innerHeight) { cur = i; break; }
+        }
       }
       toc.links.forEach(function (l) {
         var on = cur >= 0 && l.id === secs[cur].id;
@@ -3389,6 +3441,18 @@ main.dashboard{max-width:1160px;padding:12px}
     goTo(id, main);
   }
 
+  // theme: CSS hooks only. data-accent and data-width go on the html element (kit.css maps them to the active
+  // scheme's palette, and ignores accent on a branded page); a compact page gets a class on main. Width does not
+  // apply to a dashboard, which has its own.
+  function applyTheme(spec, main) {
+    var root = doc.documentElement, t = isObj(spec.theme) ? spec.theme : {};
+    if (t.density === "compact") main.className = (main.className ? main.className + " " : "") + "compact";
+    if (!root || !root.setAttribute) return;
+    root.removeAttribute("data-accent"); root.removeAttribute("data-width");
+    if (ACCENTS.indexOf(t.accent) >= 0) root.setAttribute("data-accent", t.accent);
+    if ((t.width === "prose" || t.width === "wide") && spec.kind !== "dashboard") root.setAttribute("data-width", t.width); // a dashboard keeps its own width
+  }
+
   function render() {
     var main = doc.getElementById("kit-main") || doc.querySelector("main");
     if (!main) { main = doc.createElement("main"); doc.body.prepend(main); }
@@ -3406,6 +3470,7 @@ main.dashboard{max-width:1160px;padding:12px}
     if (!isObj(spec) || typeof spec.title !== "string") return Promise.resolve();
     doc.title = spec.title;
     if (spec.kind === "dashboard") main.className = "dashboard"; // CSS only: denser cards; no schema or structure change
+    applyTheme(spec, main);
     // relative columns measure from the spec's own date, never the viewer's clock
     if (typeof spec.date === "string" && !isNaN(Date.parse(spec.date))) { state.now = Date.parse(spec.date); state.nowDay = Date.parse(spec.date.slice(0, 10)); }
     var head = header(spec, Date.now());
@@ -3427,6 +3492,14 @@ main.dashboard{max-width:1160px;padding:12px}
     // Two consecutive half-width blocks share a row (kit.css stacks them on narrow screens and in print);
     // a lone half block, or one whose neighbour is a full block or an error card, takes the full width.
     var pending = null;
+    // break_before on the very first thing after the header (or on the first block under a section heading) would
+    // only leave a page holding a heading: it is dropped. A hoisted decisions box counts as something before it.
+    var hasDec = blocks.some(function (x) { return isObj(x) && x.type === "decisions"; });
+    function firstOnPage() {
+      if (pending || run) return false;
+      if (box === main) return main.children.length <= 1 && !hasDec;
+      return box.children.length <= (box.querySelector(":scope > .sec-intro") ? 2 : 1);
+    }
     function place(el, half) {
       if (half && !pending) { pending = el; return; }
       if (half) {
@@ -3456,6 +3529,7 @@ main.dashboard{max-width:1160px;padding:12px}
         flushRun();
         if (pending) { box.append(pending); pending = null; }
         var w = h("section", "sec");
+        if (b.break_before === true && !firstOnPage()) w.className += " brk";
         w.id = "s-" + sec.slug;
         var hd = h("h2", "sec-title");
         if (sec.num !== null) hd.append(h("span", "sec-n", String(sec.num)));
@@ -3484,6 +3558,8 @@ main.dashboard{max-width:1160px;padding:12px}
         try { el = b.collapsed ? collapse(R[b.type](b), b.title) : R[b.type](b); half = b.span === "half"; if (b.type === "sources") el.id = "sources"; }
         catch (e) { el = errorCard("Block " + i + " (" + b.type + ") failed to render", [["blocks[" + i + "]", String(e && e.message || e)]]); }
       }
+      // break_before starts a new page in print; the first block on the page has nothing to break from
+      if (!errs.length && b.break_before === true && b.type !== "decisions" && !firstOnPage()) el.classList.add("brk");
       if (isObj(b) && b.type === "decisions") {
         if (hoisted) el = errorCard("Block " + i + " (decisions)", [["blocks[" + i + "].type", "only one decisions block per spec"]]);
         else if (!errs.length) { hoisted = el; return; }
