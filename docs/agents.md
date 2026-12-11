@@ -9,7 +9,7 @@ agentctl is built by Claude Code sessions that agentctl itself dispatches. Each 
 | `brandon` | project (`.claude/agents/`) | Lead: triage, specs, dispatch, merge on verdict, install. Never writes code or reads diffs | no | merged PR + `just install` |
 | `go-engineer` | global | All Go, `web/` JS and tests. `--model opus` for hooks, dispatch, tmux, serve/auth, concurrency | yes | PR |
 | `code-reviewer` | global | Reviews every PR, works fixes out directly with the author | no | `REVIEW PR #N — VERDICT: ...` |
-| `ux-designer` | global | UI check for any hub, chrome bar, popup, HUD or phone change, from demo screenshots | no | prioritized change list |
+| `ux-designer` | global | Optional UI check for hub, chrome bar, popup, HUD or phone changes, from demo screenshots | no | prioritized change list |
 | `qa` | project (`.claude/agents/`) | After merge + install, shows the change works for real (CLI, demo harness, phone shots) | no | `QA PR #N — WORKS / PARTIAL / BROKEN` |
 | `tmux-man` | global | tmux debugging | rarely | diagnosis |
 | `researcher` | global | Prior art, internals, evidence for a decision | no | report in `/tmp` |
@@ -20,12 +20,12 @@ agentctl is built by Claude Code sessions that agentctl itself dispatches. Each 
 
 ## Pipeline
 
-Every change runs in this order. The lead does not skip steps other than the optional QA step; the only other shortcut is the lead's own true one-liners.
+Every change runs in this order. The lead does not skip steps other than the optional UI check and QA steps; the only other shortcut is the lead's own true one-liners.
 
 1. **Triage** (`brandon`). Ticket only for multi-PR work Brendan must review first (spec in the context store as `ticket-<N>-spec`); everything else is an ad-hoc dispatch.
 2. **Build** (`go-engineer`). The prompt names files, behavior, edge cases and tests. Engineers never write `docs/specs/`; the lead archives specs.
 3. **Review** (`code-reviewer`). Every PR. The reviewer applies the load-bearing rules in CLAUDE.md (detach/`os.Executable` stubs, `testenv` `TestMain`, `assets.go`, gated-command guards) and runs `just web-test` when `web/` or JS fixtures change.
-4. **UI check** (`ux-designer`). Only when the PR changes something a person sees in the hub, chrome bar, popups, HUD, statusline or phone. Feeds back through the reviewer before the verdict.
+4. **UI check** (`ux-designer`). Optional; the lead decides per PR, and only for PRs that change something a person sees in the hub, chrome bar, popups, HUD, statusline or phone. Run it for new screens, new layouts or interaction changes; skip it for small visual fixes (text, alignment, colors, follow-up nits) that the reviewer can judge from the demo screenshots. It runs on Opus; add `--model fable` only for a redesign or a new surface that needs a deeper design pass. Feeds back through the reviewer before the verdict. The lead says whether it ran and why.
 5. **Merge** (`brandon`). On `MERGE` / `MERGE-WITH-FOLLOWUPS` whose `Head:` is still the PR head with `CI: green` and `Mergeable: yes` (the reviewer waited for CI; re-run `gh pr checks` only if a push happened after the verdict, or when no review was used: workers claim green early). Follow-ups go to the lead's notes or a new dispatch.
 6. **Install** (`brandon`). `git pull origin main` in the main checkout, then `just install`. Never `just upgrade` / `just restart` without asking Brendan.
 7. **QA** (`qa`). Optional; the lead decides per PR. Run it when the change depends on live state that tests and the UI check's demo captures cannot reach (tmux, hooks, dispatch and approvals, serve and the phone, real ledgers or config, install and hot reload, mouse input). Skip it when review and the UI check already exercised the behavior, such as hub rendering verified in the demo harness. The lead says which it chose and why. `BROKEN` → a fix dispatch to the original engineer; live-only checks it could not do go to Brendan as one-minute steps.
