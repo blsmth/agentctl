@@ -388,3 +388,70 @@ test("a kit table on auto layout draws cards at phone width without sideways scr
   expect(m.sw).toBeLessThanOrEqual(m.vw);
   expect(m.wrapShown).toBe(false);
 });
+
+// Diagram zoom: a wide Mermaid diagram keeps its natural size in a scroll box, and every
+// diagram opens full screen inside the sandboxed viewer iframe. Needs the Mermaid CDN.
+test("a kit diagram opens full screen in the viewer iframe, zooms, and closes with Escape", async ({ page, control }) => {
+  const root = path.resolve(process.cwd(), "../../../plugin/skills/artifacts");
+  const wide = "flowchart LR\n  " + ["Merge request opened", "Run the full backend test suite", "Static analysis and linting", "Build container images", "Push to the staging registry", "Deploy to the canary environment", "Observe error budget for an hour", "Promote to production"].map((l, i) => `N${i}[${l}]`).join(" --> ");
+  const spec = {
+    kind: "diagram", title: "Zoom",
+    blocks: [
+      { type: "mermaid", title: "Wide", source: wide },
+      { type: "mermaid", title: "Small", source: "flowchart LR\n  A --> B" },
+    ],
+  };
+  const tpl = fs.readFileSync(path.join(root, "templates/diagram.html"), "utf8");
+  const html = tpl.replace(/(<script type="application\/json" id="spec">)[\s\S]*?(<\/script>)/, (_m, a, b) => a + JSON.stringify(spec).replace(/</g, "\\u003c") + b);
+  const [id] = await control.seedArtifacts([{ title: "Zoom page", agent: "a", ...shop, window_id: "@17", revisions: [{ files: { "index.html": html }, entry: "index.html" }] }]);
+  await page.goto(`/#/artifacts/${id}`);
+  const f = frame(page);
+  const diagrams = f.locator(".diagram");
+  const rendered = await diagrams.first().locator("svg").waitFor({ timeout: 20000 }).then(() => true, () => false);
+  test.skip(!rendered, "the Mermaid CDN is unreachable");
+
+  // the wide diagram keeps its natural size and scrolls; the small one fits
+  await expect(diagrams.nth(0)).toHaveClass(/natural/);
+  await expect(diagrams.nth(1)).not.toHaveClass(/natural/);
+  expect(await diagrams.nth(0).evaluate((e) => e.scrollWidth > e.clientWidth)).toBe(true);
+  await expect(f.getByRole("button", { name: "Open diagram full screen" })).toHaveCount(2);
+
+  // open the second, small one: focus goes to Close, the body stops scrolling
+  const trigger = diagrams.nth(1);
+  await trigger.click();
+  const overlay = f.locator(".diagram-overlay");
+  await expect(overlay).toBeVisible();
+  await expect(f.getByRole("button", { name: "Close" })).toBeFocused();
+  expect(await f.locator("body").evaluate((b) => getComputedStyle(b).overflow)).toBe("hidden");
+  const bar = await f.getByRole("button", { name: "Zoom in" }).boundingBox();
+  expect(bar!.width).toBeGreaterThanOrEqual(44);
+  expect(bar!.height).toBeGreaterThanOrEqual(44);
+  const w = () => overlay.locator("svg").evaluate((s) => s.getBoundingClientRect().width);
+  const w0 = await w();
+  await f.getByRole("button", { name: "Zoom in" }).click();
+  const w1 = await w();
+  expect(w1).toBeGreaterThan(w0 * 1.4);
+  await f.getByRole("button", { name: "Zoom out" }).click();
+  await f.getByRole("button", { name: "Zoom out" }).click();
+  expect(await w()).toBeLessThan(w0);
+  await f.getByRole("button", { name: "Zoom in" }).click();
+  await f.getByRole("button", { name: "Zoom in" }).click();
+  await f.getByRole("button", { name: "Zoom in" }).click();
+  await f.getByRole("button", { name: "Zoom in" }).click();
+  await f.getByRole("button", { name: "Fit" }).click();
+  expect(Math.abs((await w()) - w0)).toBeLessThan(2);
+
+  // Escape closes, focus returns to the diagram, scrolling comes back
+  await page.keyboard.press("Escape");
+  await expect(overlay).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  expect(await f.locator("body").evaluate((b) => getComputedStyle(b).overflow)).not.toBe("hidden");
+
+  // keyboard: Enter opens the wide one, Close closes it
+  await diagrams.nth(0).focus();
+  await page.keyboard.press("Enter");
+  await expect(overlay).toBeVisible();
+  await f.getByRole("button", { name: "Close" }).click();
+  await expect(overlay).toHaveCount(0);
+  await expect(diagrams.nth(0)).toBeFocused();
+});
