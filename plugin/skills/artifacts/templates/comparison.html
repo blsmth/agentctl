@@ -2997,6 +2997,15 @@ main.dashboard{max-width:1160px;padding:12px}
     close.focus();
   }
 
+  var mermaidSeq = 0, mermaidChain = Promise.resolve();
+  // Mermaid keeps global state while it lays out a diagram: run one at a time. A printed page waits for
+  // the fonts first, so labels are measured with the face they print in.
+  function queueMermaid(fn) {
+    var run = function () { return isPrint() && doc.fonts && doc.fonts.ready ? doc.fonts.ready.then(fn, fn) : fn(); };
+    mermaidChain = mermaidChain.then(run, run);
+    return mermaidChain;
+  }
+
   R.mermaid = function (b) {
     var s = section(b, "mermaid"), card = h("div", "card diagram");
     var pre = h("pre", "mermaid", b.source);
@@ -3010,24 +3019,37 @@ main.dashboard{max-width:1160px;padding:12px}
     s.append(note);
     var lib = null;
     function paint() {
-      pre.textContent = b.source;
-      pre.removeAttribute("data-processed");
-      lib.initialize({
-        startOnLoad: false, securityLevel: "strict", theme: "base",
-        themeVariables: {
-          darkMode: isDark(), background: cssVar("--bg"), fontFamily: cssVar("--font"),
-          primaryColor: cssVar("--card"), primaryTextColor: cssVar("--fg"), primaryBorderColor: cssVar("--muted"),
-          secondaryColor: cssVar("--card"), tertiaryColor: cssVar("--bg"),
-          lineColor: cssVar("--muted"), textColor: cssVar("--fg"), edgeLabelBackground: cssVar("--bg"), noteBkgColor: cssVar("--card"), noteTextColor: cssVar("--fg"),
-          actorBkg: cssVar("--card"), actorBorder: cssVar("--muted"), actorTextColor: cssVar("--fg"), signalColor: cssVar("--muted"), signalTextColor: cssVar("--fg")
-        }
-      });
-      return lib.run({ nodes: [pre] }).then(function () { diagramReady(card, frame, pre, b.title); }).catch(function (e) {
-        diagramFailed(card, frame);
-        pre.textContent = b.source;
-        pre.classList.add("plain");
-        note.textContent = "Mermaid could not render this diagram (" + (e && e.message ? e.message : e) + "); the source is shown instead.";
-        note.hidden = false;
+      return queueMermaid(function () {
+        lib.initialize({
+          startOnLoad: false, securityLevel: "strict", theme: "base", suppressErrorRendering: true,
+          themeVariables: {
+            darkMode: isDark(), background: cssVar("--bg"), fontFamily: cssVar("--font"),
+            primaryColor: cssVar("--card"), primaryTextColor: cssVar("--fg"), primaryBorderColor: cssVar("--muted"),
+            secondaryColor: cssVar("--card"), tertiaryColor: cssVar("--bg"),
+            lineColor: cssVar("--muted"), textColor: cssVar("--fg"), edgeLabelBackground: cssVar("--bg"), noteBkgColor: cssVar("--card"), noteTextColor: cssVar("--fg"),
+            actorBkg: cssVar("--card"), actorBorder: cssVar("--muted"), actorTextColor: cssVar("--fg"), signalColor: cssVar("--muted"), signalTextColor: cssVar("--fg")
+          }
+        });
+        // each diagram renders on its own id, one at a time, so a failure cannot draw into the next one's container
+        var id = "kit-mmd-" + (++mermaidSeq);
+        return Promise.resolve().then(function () { return lib.render(id, b.source); }).then(function (r) {
+          pre.innerHTML = r.svg;
+          pre.classList.remove("plain");
+          pre.setAttribute("data-processed", "true");
+          note.hidden = true;
+          if (r.bindFunctions) r.bindFunctions(pre);
+          diagramReady(card, frame, pre, b.title);
+        }).catch(function (e) {
+          diagramFailed(card, frame);
+          pre.textContent = b.source;
+          pre.removeAttribute("data-processed");
+          pre.classList.add("plain");
+          note.textContent = "Mermaid could not render this diagram (" + (e && e.message ? e.message : e) + "); the source is shown instead.";
+          note.hidden = false;
+        }).then(function () {
+          // Mermaid leaves its scratch element (and, on a parse error, an error SVG) in the body
+          [id, "d" + id].forEach(function (x) { var el = doc.getElementById(x); if (el && el.parentNode && !pre.contains(el)) el.parentNode.removeChild(el); });
+        });
       });
     }
     state.work.push(loadLib("mermaid").then(function (m) {

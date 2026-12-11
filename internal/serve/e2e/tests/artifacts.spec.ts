@@ -459,3 +459,42 @@ test("a kit diagram opens full screen in the viewer iframe, zooms, and closes wi
   await expect(overlay).toHaveCount(0);
   await expect(diagrams.nth(0)).toBeFocused();
 });
+
+// A broken diagram must not break the next one, and a printed page draws the diagrams in its inactive tabs.
+test("kit diagrams: a broken one shows its source and the next still renders; ?print=1 draws tabbed ones", async ({ page, control }) => {
+  const root = path.resolve(process.cwd(), "../../../plugin/skills/artifacts");
+  const spec = {
+    kind: "diagram", title: "Broken then good",
+    blocks: [
+      { type: "mermaid", title: "Broken", source: "flowchart LR\n  A -->" },
+      { type: "mermaid", title: "Good", source: "flowchart LR\n  A --> B" },
+      { type: "mermaid", title: "First tab", source: "flowchart LR\n  A --> B", tab: "One" },
+      { type: "mermaid", title: "Second tab", source: "flowchart LR\n  C --> D", tab: "Two" },
+    ],
+  };
+  const tpl = fs.readFileSync(path.join(root, "templates/diagram.html"), "utf8");
+  const html = tpl.replace(/(<script type="application\/json" id="spec">)[\s\S]*?(<\/script>)/, (_m, a, b) => a + JSON.stringify(spec).replace(/</g, "\\u003c") + b);
+  const [id] = await control.seedArtifacts([{ title: "Broken then good", agent: "a", ...shop, window_id: "@17", revisions: [{ files: { "index.html": html }, entry: "index.html" }] }]);
+  await page.goto(`/a/${id}/latest/`);
+  const good = page.locator(".diagram", { has: page.locator("svg") }).first();
+  const rendered = await good.waitFor({ timeout: 20000 }).then(() => true, () => false);
+  test.skip(!rendered, "the Mermaid CDN is unreachable");
+  const diagrams = page.locator(".diagram");
+  // Broken: source shown, no button, no Syntax error graphic; Good: an SVG and a button
+  await expect(diagrams.nth(0)).not.toHaveAttribute("role", "button");
+  await expect(diagrams.nth(0).locator("svg")).toHaveCount(0);
+  await expect(diagrams.nth(0)).toContainText("flowchart LR");
+  await expect(page.locator("main .chart-note", { hasText: "could not render" })).toHaveCount(1);
+  await expect(diagrams.nth(1).locator("svg")).toHaveCount(1);
+  await expect(diagrams.nth(1)).toHaveAttribute("role", "button");
+  await expect(page.getByText("Syntax error")).toHaveCount(0);
+
+  // ?print=1: both tab panels are drawn, not just the active one
+  await page.goto(`/a/${id}/latest/?print=1`);
+  await expect(page.locator(".diagram svg")).toHaveCount(3, { timeout: 20000 });
+  for (const n of [2, 3]) {
+    const box = await page.locator(".diagram").nth(n).locator("svg").boundingBox();
+    expect(box!.width).toBeGreaterThan(20);
+  }
+  await expect(page.locator(".diagram[role=button]")).toHaveCount(0);
+});
