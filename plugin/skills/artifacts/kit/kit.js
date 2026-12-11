@@ -182,6 +182,13 @@
         spark: { t: "nums" },
         breakdown: { t: "arr", of: { label: { t: "str", req: 1 }, value: { t: "strnum", req: 1, nul: 1 } } } } })
     },
+    before_after: {
+      title: S({ t: "str" }), before_label: S({ t: "str" }), after_label: S({ t: "str" }),
+      items: S({ t: "arr", req: 1, of: {
+        label: { t: "str", req: 1 }, before: { t: "strnum", req: 1, nul: 1 }, after: { t: "strnum", req: 1, nul: 1 },
+        format: { t: "enum", v: ["number", "percent", "currency", "duration", "text"] }, currency: { t: "cur" },
+        better: { t: "enum", v: ["lower", "higher"] }, note: { t: "str" } } })
+    },
     progress: {
       title: S({ t: "str" }),
       items: S({ t: "arr", req: 1, of: {
@@ -1703,6 +1710,52 @@
       ul.append(li);
     });
     s.append(ul);
+    return s;
+  };
+
+  // before_after: one row per metric, before → after and a change chip when both are numbers
+  function baPct(p) {
+    var a = Math.abs(p), r = a >= 10 ? Math.round(a) : Math.round(a * 10) / 10;
+    return (p < 0 ? "-" : "+") + NF.format(r) + "%";
+  }
+  // chip text and tone for one row: null when either side is not a number
+  function baChange(it, whole) {
+    if (!isNum(it.before) || !isNum(it.after)) return null;
+    var type = it.format || "number", d = it.after - it.before;
+    if (d === 0) return { text: "no change", tone: "none" };
+    var diff = type === "percent" ? (d > 0 ? "+" : "") + NF.format(d) + " pp" : fmt.signed(type === "text" ? "number" : type, d, it.currency, whole);
+    var text = diff;
+    if (it.before !== 0) text += " · " + baPct(d / Math.abs(it.before) * 100);
+    var tone = it.better ? ((d > 0) === (it.better === "higher") ? "good" : "bad") : "";
+    return { text: text, tone: tone };
+  }
+  R.before_after = function (b) {
+    var s = section(b, "before-after"), g = h("div", "ba");
+    var cur = [];
+    b.items.forEach(function (it) { if (it.format === "currency") cur.push(it.before, it.after, isNum(it.before) && isNum(it.after) ? it.after - it.before : null); });
+    var whole = fmt.allWhole(cur);
+    var hd = h("div", "ba-head");
+    hd.append(h("span", "ba-h-label"), h("span", "ba-h-before", b.before_label || "Before"), h("span", "ba-h-after", b.after_label || "After"), h("span", "ba-h-chip"));
+    g.append(hd);
+    b.items.forEach(function (it) {
+      var type = it.format || "number", row = h("div", "ba-row");
+      var lab = h("div", "ba-label");
+      lab.append(h("span", "ba-name", it.label));
+      if (it.note) lab.append(h("div", "ba-note", it.note));
+      var bf = h("span", "ba-before" + (isNil(it.before) ? " unknown" : ""), fmt.by(type, it.before, it.currency, whole));
+      var af = h("span", "ba-after");
+      af.append(h("span", "ba-arrow", "→"));
+      af.append(h("span", "ba-val" + (isNil(it.after) ? " unknown" : ""), fmt.by(type, it.after, it.currency, whole)));
+      row.append(lab, bf, af);
+      var ch = baChange(it, whole), chip = h("span", "ba-chip" + (ch ? " " + (ch.tone || "") : ""));
+      if (ch) {
+        chip.append(doc.createTextNode(ch.text));
+        if (ch.tone === "good" || ch.tone === "bad") chip.append(h("span", "sr", " (" + ch.tone + ")"));
+      }
+      row.append(chip);
+      g.append(row);
+    });
+    s.append(g);
     return s;
   };
 

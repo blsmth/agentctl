@@ -127,6 +127,28 @@ Tiles, drawn as one bordered strip with a hairline between tiles at every width 
 {"type": "kpis", "items": [{"label": "p95", "value": 0.48, "format": "duration", "delta": 0.17, "trend": "bad", "spark": [0.3, 0.31, null, 0.42, 0.48]}]}
 ```
 
+### `before_after`
+
+A baseline against a result, one row per metric (a Recheck report: four metrics, before and after the fix). Named `before_after`, not `compare`, so it is not confused with the top-level `compare: previous`. `title` optional; `before_label` and `after_label` (strings, defaults "Before" and "After") head the two value columns; `items` (required, non-empty) of:
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `label` | string | yes | |
+| `before` | string \| number \| null | yes | `null` renders "unknown" and no chip; a string is shown as given |
+| `after` | string \| number \| null | yes | same |
+| `format` | `number` \| `percent` \| `currency` \| `duration` \| `text` | no | as on `kpis` (`percent` takes 0.9 for 0.9%) |
+| `currency` | string | no | ISO code for `currency` format |
+| `better` | `lower` \| `higher` | no | colours the change chip `--good` or `--bad`; without it the chip is muted |
+| `note` | string | no | small line under the label |
+
+Each row reads `label · before → after · chip`. When both values are numbers the chip shows the signed difference and the relative change (`-1.67 · -54%`); a `before` of 0 shows the difference only, equal values show `no change` (muted), and a `percent` format shows the difference in percentage points (`+16.5 pp · +23%`). Good and bad chips carry a screen-reader word, and the signed numbers are the non-colour signal. Strings, mixed pairs and nulls get no chip. At 600 px and narrower the label is on its own line, with `before → after` and the chip on the line below. Currency amounts of one block are whole or two-decimal together, as in `kpis`. Rows do not split across pages in print.
+
+```json
+{"type": "before_after", "title": "After the fixes", "before_label": "Baseline", "after_label": "Post-fix", "items": [
+  {"label": "Lookups per dispatch", "before": 3.12, "after": 1.45, "better": "lower", "note": "95% CI 0.73 to 2.36"},
+  {"label": "Backup retention", "before": "35 days", "after": "7 days"}]}
+```
+
 ### `progress`
 
 Bars toward a target. `items` (required, non-empty) of `{label, value, max?, format?, currency?, tone?, note?}`:

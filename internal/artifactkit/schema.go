@@ -98,7 +98,7 @@ var metaSchema = []field{
 }
 
 // blockOrder is the closed set of block types, in SPEC.md order.
-var blockOrder = []string{"summary", "decisions", "list", "kpis", "progress", "chart", "table", "text", "note", "mermaid", "comparison", "timeline", "image", "code", "steps", "checklist", "findings", "risks", "facts", "quote", "html", "section", "sources"}
+var blockOrder = []string{"summary", "decisions", "list", "kpis", "before_after", "progress", "chart", "table", "text", "note", "mermaid", "comparison", "timeline", "image", "code", "steps", "checklist", "findings", "risks", "facts", "quote", "html", "section", "sources"}
 
 var blockSchemas = map[string][]field{
 	"summary": {
@@ -139,6 +139,18 @@ var blockSchemas = map[string][]field{
 			{name: "breakdown", t: tArr, of: []field{
 				{name: "label", t: tStr, req: true}, {name: "value", t: tStrNum, req: true, nul: true}}},
 		}},
+	},
+	"before_after": {
+		{name: "title", t: tStr},
+		{name: "before_label", t: tStr}, {name: "after_label", t: tStr},
+		{name: "items", t: tArr, req: true, of: []field{
+			{name: "label", t: tStr, req: true},
+			{name: "before", t: tStrNum, req: true, nul: true},
+			{name: "after", t: tStrNum, req: true, nul: true},
+			{name: "format", t: tEnum, enum: []string{"number", "percent", "currency", "duration", "text"}},
+			{name: "currency", t: tCur},
+			{name: "better", t: tEnum, enum: []string{"lower", "higher"}},
+			{name: "note", t: tStr}}},
 	},
 	"progress": {
 		{name: "title", t: tStr},
