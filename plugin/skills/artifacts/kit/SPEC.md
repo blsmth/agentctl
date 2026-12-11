@@ -262,7 +262,7 @@ One quiet line or paragraph for a caveat or an aside ("Nothing was changed; this
 
 ### `mermaid`
 
-`source` (required): Mermaid source. `caption` (optional). Themed from the tokens for light and dark; the source is shown if the CDN is unreachable or the diagram does not parse.
+`source` (required): Mermaid source. `caption` (optional). Themed from the tokens for light and dark; the source is shown if the CDN is unreachable or the diagram does not parse. A wide diagram that the page would shrink below 60% of its size keeps its natural size and scrolls sideways instead; tapping any diagram opens it full screen with zoom (−, +, Fit, Close; Escape closes).
 
 ```json
 {"type": "mermaid", "title": "Flow", "source": "flowchart LR\n  A --> B"}

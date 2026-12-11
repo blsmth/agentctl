@@ -2002,34 +2002,222 @@
     return s;
   };
 
+  // ---- diagram zoom: natural size when the fit would shrink it too far, and a full-screen overlay ----
+  var DIAGRAM_MIN_SCALE = 0.6; // below this the diagram keeps its natural size and scrolls
+  var ZOOM_MIN = 0.5, ZOOM_MAX = 4, ZOOM_HI = 2, ZOOM_STEP = 1.5;
+  var overlay = null;
+  function svgNaturalWidth(svg) {
+    var vb = svg.viewBox && svg.viewBox.baseVal;
+    if (vb && vb.width > 0) return vb.width;
+    var m = /([\d.]+)px/.exec(svg.style.maxWidth || "");
+    return m ? parseFloat(m[1]) : svg.getBoundingClientRect().width;
+  }
+  function svgNaturalHeight(svg) {
+    var vb = svg.viewBox && svg.viewBox.baseVal;
+    return vb && vb.height > 0 ? vb.height : svg.getBoundingClientRect().height;
+  }
+  // Measure how far the page fit shrank the diagram; below the minimum, switch to natural size in the scroll box.
+  function diagramFit(card) {
+    var svg = card.querySelector("svg");
+    if (!svg || card.clientWidth === 0) return; // hidden (collapsed, other tab): measured when it shows
+    card.classList.remove("natural", "more");
+    var nat = svgNaturalWidth(svg);
+    if (!(nat > 0)) return;
+    var shown = svg.getBoundingClientRect().width;
+    if (!isPrint() && shown / nat < DIAGRAM_MIN_SCALE) {
+      svg.style.setProperty("--nat", nat + "px");
+      card.classList.add("natural");
+    }
+    diagramEdges(card);
+  }
+  function diagramEdges(card) {
+    card.classList.toggle("more", card.scrollWidth - card.clientWidth - card.scrollLeft > 1);
+  }
+  function diagramFailed(card, frame) {
+    card.removeAttribute("role");
+    card.removeAttribute("tabindex");
+    card.removeAttribute("aria-label");
+    card.classList.remove("natural", "more", "zoomable");
+    var g = frame.querySelector(".diagram-expand");
+    if (g) g.remove();
+  }
+  function diagramReady(card, frame, pre, title) {
+    if (!card.querySelector("svg")) return;
+    if (!card.hasAttribute("data-wired")) {
+      card.setAttribute("data-wired", "");
+      var lastW = -1;
+      var fit = function () {
+        var w = card.clientWidth;
+        if (w === lastW) return;
+        lastW = w;
+        diagramFit(card);
+      };
+      if (typeof global.ResizeObserver === "function") new global.ResizeObserver(fit).observe(card);
+      card.addEventListener("scroll", function () { diagramEdges(card); });
+      card.addEventListener("click", function () { if (card.classList.contains("zoomable")) openDiagram(card, title); });
+      card.addEventListener("keydown", function (e) {
+        if ((e.key === "Enter" || e.key === " ") && e.target === card && card.classList.contains("zoomable")) { e.preventDefault(); openDiagram(card, title); }
+      });
+    }
+    diagramFit(card);
+    if (isPrint()) return;
+    card.classList.add("zoomable");
+    card.setAttribute("role", "button");
+    card.setAttribute("tabindex", "0");
+    card.setAttribute("aria-label", "Open diagram full screen");
+    if (!frame.querySelector(".diagram-expand")) {
+      var g = h("span", "diagram-expand");
+      g.setAttribute("aria-hidden", "true");
+      frame.append(g);
+    }
+  }
+  function openDiagram(trigger, title) {
+    if (overlay) return;
+    var src = trigger.querySelector("svg");
+    if (!src) return;
+    var svg = src.cloneNode(true);
+    svg.removeAttribute("width");
+    svg.removeAttribute("height");
+    svg.style.cssText = "";
+    var nat = svgNaturalWidth(src), natH = svgNaturalHeight(src);
+    var ov = h("div", "diagram-overlay");
+    ov.setAttribute("role", "dialog");
+    ov.setAttribute("aria-modal", "true");
+    ov.setAttribute("aria-label", title || "Diagram");
+    var bar = h("div", "diagram-bar"), scroller = h("div", "diagram-scroll");
+    scroller.tabIndex = -1;
+    function btn(label, text, aria) {
+      var x = h("button", "diagram-btn", text);
+      x.type = "button";
+      x.setAttribute("aria-label", aria || label);
+      bar.append(x);
+      return x;
+    }
+    var out = btn("Zoom out", "\u2212"), inn = btn("Zoom in", "+"), fitB = btn("Fit", "Fit"), close = btn("Close", "Close");
+    var level = h("span", "diagram-level");
+    level.setAttribute("aria-live", "polite");
+    bar.insertBefore(level, fitB);
+    scroller.append(svg);
+    ov.append(bar, scroller);
+    // The level is a multiple of the natural size (100% = natural width). Fit is the level that
+    // puts the whole diagram in the scroll box; the range is [min(fit, 0.5), max(4 x fit, 2)].
+    var z = 1, atFit = true;
+    function base() {
+      var cw = scroller.clientWidth - 24, ch = scroller.clientHeight - 24;
+      return Math.max(0.01, Math.min(cw / nat, ch / natH));
+    }
+    function apply(nz, keep) {
+      var f = base(), lo = Math.min(f, ZOOM_MIN), hi = Math.max(ZOOM_MAX * f, ZOOM_HI);
+      nz = Math.max(lo, Math.min(hi, nz));
+      var ow = svg.getBoundingClientRect().width || 1;
+      var cx = (scroller.scrollLeft + scroller.clientWidth / 2) / Math.max(ow, scroller.scrollWidth), cy = (scroller.scrollTop + scroller.clientHeight / 2) / Math.max(svg.getBoundingClientRect().height || 1, scroller.scrollHeight);
+      z = nz;
+      atFit = Math.abs(z - f) < 1e-6;
+      svg.style.width = Math.round(nat * z) + "px";
+      svg.style.maxWidth = "none";
+      svg.style.height = "auto";
+      level.textContent = Math.round(z * 100) + "%";
+      out.disabled = z <= lo + 1e-6;
+      inn.disabled = z >= hi - 1e-6;
+      if (keep) {
+        scroller.scrollLeft = cx * scroller.scrollWidth - scroller.clientWidth / 2;
+        scroller.scrollTop = cy * scroller.scrollHeight - scroller.clientHeight / 2;
+      }
+    }
+    out.addEventListener("click", function () { apply(z / ZOOM_STEP, true); });
+    inn.addEventListener("click", function () { apply(z * ZOOM_STEP, true); });
+    fitB.addEventListener("click", function () { apply(base(), false); scroller.scrollLeft = 0; scroller.scrollTop = 0; });
+    var inertEls = [], prevOverflow = doc.documentElement.style.overflow, prevBody = doc.body.style.overflow;
+    function onKey(e) {
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); shut(); return; }
+      if (e.key !== "Tab") return;
+      var els = Array.prototype.filter.call(bar.querySelectorAll("button"), function (x) { return !x.disabled; });
+      if (!els.length) return;
+      var first = els[0], last = els[els.length - 1], a = doc.activeElement;
+      if (e.shiftKey && (a === first || !ov.contains(a))) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && (a === last || !ov.contains(a))) { e.preventDefault(); first.focus(); }
+    }
+    function onResize() { apply(atFit ? base() : z, true); }
+    function shut() {
+      doc.removeEventListener("keydown", onKey, true);
+      global.removeEventListener("resize", onResize);
+      ov.remove();
+      overlay = null;
+      doc.documentElement.style.overflow = prevOverflow;
+      doc.body.style.overflow = prevBody;
+      inertEls.forEach(function (x) { x.removeAttribute("inert"); });
+      trigger.focus();
+    }
+    close.addEventListener("click", shut);
+    doc.body.append(ov);
+    overlay = ov;
+    doc.documentElement.style.overflow = "hidden";
+    doc.body.style.overflow = "hidden";
+    Array.prototype.forEach.call(doc.body.children, function (x) {
+      if (x !== ov && x.tagName !== "SCRIPT" && !x.hasAttribute("inert")) { x.setAttribute("inert", ""); inertEls.push(x); }
+    });
+    doc.addEventListener("keydown", onKey, true);
+    global.addEventListener("resize", onResize);
+    // a diagram that was shrunk past the minimum on the page opens at its natural size
+    // opens at natural size when the page shrank it past the minimum (the same rule as the page), else at fit
+    var f0 = base();
+    apply(f0 < DIAGRAM_MIN_SCALE ? 1 : f0, false);
+    close.focus();
+  }
+
+  var mermaidSeq = 0, mermaidChain = Promise.resolve();
+  // Mermaid keeps global state while it lays out a diagram: run one at a time. A printed page waits for
+  // the fonts first, so labels are measured with the face they print in.
+  function queueMermaid(fn) {
+    var run = function () { return isPrint() && doc.fonts && doc.fonts.ready ? doc.fonts.ready.then(fn, fn) : fn(); };
+    mermaidChain = mermaidChain.then(run, run);
+    return mermaidChain;
+  }
+
   R.mermaid = function (b) {
     var s = section(b, "mermaid"), card = h("div", "card diagram");
     var pre = h("pre", "mermaid", b.source);
     card.append(pre);
-    s.append(card);
+    var frame = h("div", "diagram-frame");
+    frame.append(card);
+    s.append(frame);
     if (b.caption) s.append(h("p", "chart-note", b.caption));
     var note = h("p", "chart-note", "Mermaid needs internet access to load; the diagram source is shown instead.");
     note.hidden = true;
     s.append(note);
     var lib = null;
     function paint() {
-      pre.textContent = b.source;
-      pre.removeAttribute("data-processed");
-      lib.initialize({
-        startOnLoad: false, securityLevel: "strict", theme: "base",
-        themeVariables: {
-          darkMode: isDark(), background: cssVar("--bg"), fontFamily: cssVar("--font"),
-          primaryColor: cssVar("--card"), primaryTextColor: cssVar("--fg"), primaryBorderColor: cssVar("--muted"),
-          secondaryColor: cssVar("--card"), tertiaryColor: cssVar("--bg"),
-          lineColor: cssVar("--muted"), textColor: cssVar("--fg"), edgeLabelBackground: cssVar("--bg"), noteBkgColor: cssVar("--card"), noteTextColor: cssVar("--fg"),
-          actorBkg: cssVar("--card"), actorBorder: cssVar("--muted"), actorTextColor: cssVar("--fg"), signalColor: cssVar("--muted"), signalTextColor: cssVar("--fg")
-        }
-      });
-      return lib.run({ nodes: [pre] }).catch(function (e) {
-        pre.textContent = b.source;
-        pre.classList.add("plain");
-        note.textContent = "Mermaid could not render this diagram (" + (e && e.message ? e.message : e) + "); the source is shown instead.";
-        note.hidden = false;
+      return queueMermaid(function () {
+        lib.initialize({
+          startOnLoad: false, securityLevel: "strict", theme: "base", suppressErrorRendering: true,
+          themeVariables: {
+            darkMode: isDark(), background: cssVar("--bg"), fontFamily: cssVar("--font"),
+            primaryColor: cssVar("--card"), primaryTextColor: cssVar("--fg"), primaryBorderColor: cssVar("--muted"),
+            secondaryColor: cssVar("--card"), tertiaryColor: cssVar("--bg"),
+            lineColor: cssVar("--muted"), textColor: cssVar("--fg"), edgeLabelBackground: cssVar("--bg"), noteBkgColor: cssVar("--card"), noteTextColor: cssVar("--fg"),
+            actorBkg: cssVar("--card"), actorBorder: cssVar("--muted"), actorTextColor: cssVar("--fg"), signalColor: cssVar("--muted"), signalTextColor: cssVar("--fg")
+          }
+        });
+        // each diagram renders on its own id, one at a time, so a failure cannot draw into the next one's container
+        var id = "kit-mmd-" + (++mermaidSeq);
+        return Promise.resolve().then(function () { return lib.render(id, b.source); }).then(function (r) {
+          pre.innerHTML = r.svg;
+          pre.classList.remove("plain");
+          pre.setAttribute("data-processed", "true");
+          note.hidden = true;
+          if (r.bindFunctions) r.bindFunctions(pre);
+          diagramReady(card, frame, pre, b.title);
+        }).catch(function (e) {
+          diagramFailed(card, frame);
+          pre.textContent = b.source;
+          pre.removeAttribute("data-processed");
+          pre.classList.add("plain");
+          note.textContent = "Mermaid could not render this diagram (" + (e && e.message ? e.message : e) + "); the source is shown instead.";
+          note.hidden = false;
+        }).then(function () {
+          // Mermaid leaves its scratch element (and, on a parse error, an error SVG) in the body
+          [id, "d" + id].forEach(function (x) { var el = doc.getElementById(x); if (el && el.parentNode && !pre.contains(el)) el.parentNode.removeChild(el); });
+        });
       });
     }
     state.work.push(loadLib("mermaid").then(function (m) {
