@@ -57,7 +57,7 @@ var (
 	imageWidths = []string{"full", "wide", "narrow"}
 	checkStates = []string{"done", "todo", "blocked", "skipped", "decided"}
 	kinds       = []string{"report", "dashboard", "comparison", "diagram"}
-	chartTypes  = []string{"line", "area", "bar", "stacked_bar", "doughnut", "scatter"}
+	chartTypes  = []string{"line", "area", "bar", "stacked_bar", "doughnut", "scatter", "bars"}
 	levels      = []string{"low", "medium", "high"}
 	spans       = []string{"full", "half"}
 
@@ -168,6 +168,8 @@ var blockSchemas = map[string][]field{
 		{name: "unit", t: tStr}, {name: "x_label", t: tStr}, {name: "y_label", t: tStr}, {name: "note", t: tStr},
 		{name: "excluded", t: tStrs},
 		{name: "horizontal", t: tBool}, {name: "x_axis", t: tEnum, enum: []string{"date"}},
+		{name: "values", t: tBool},
+		{name: "format", t: tEnum, enum: []string{"number", "currency", "percent", "duration"}}, {name: "currency", t: tCur},
 	},
 	"table": {
 		{name: "title", t: tStr},

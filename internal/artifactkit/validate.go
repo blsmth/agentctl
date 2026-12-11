@@ -608,6 +608,22 @@ func postChart(b map[string]any, errs *Errors) {
 			add(fmt.Sprintf("series[%d].values", i), fmt.Sprintf("has %d values but labels has %d", len(vals), len(labels)))
 		}
 	}
+	if typ != "bars" {
+		for _, k := range []string{"format", "currency"} {
+			if _, ok := b[k]; ok {
+				add(k, "only a bars chart takes "+k)
+			}
+		}
+	}
+	if typ != "bar" && typ != "stacked_bar" && typ != "doughnut" {
+		if _, ok := b["values"]; ok {
+			add("values", "a "+typ+" chart does not support this field")
+		}
+	}
+	if typ == "bars" {
+		postBars(b, series, add)
+		return
+	}
 	if typ == "area" && len(series) > 1 {
 		for i, s := range series {
 			vals, _ := s.(map[string]any)["values"].([]any)
@@ -643,6 +659,25 @@ func postChart(b map[string]any, errs *Errors) {
 	vals, _ := series[0].(map[string]any)["values"].([]any)
 	if slices.Contains(vals, nil) {
 		add("series[0].values", "a doughnut cannot contain null")
+	}
+}
+
+// postBars checks the ranked-bars chart: one series, no negatives, none of the axis fields.
+func postBars(b map[string]any, series []any, add func(path, msg string)) {
+	for _, k := range []string{"horizontal", "x_axis", "x_label", "y_label"} {
+		if _, ok := b[k]; ok {
+			add(k, "a bars chart does not support this field")
+		}
+	}
+	if len(series) != 1 {
+		add("series", "a bars chart needs exactly one series")
+		return
+	}
+	vals, _ := series[0].(map[string]any)["values"].([]any)
+	for j, v := range vals {
+		if n, ok := v.(float64); ok && n < 0 {
+			add(idx("series[0].values", j), "a bars chart cannot show a negative value")
+		}
 	}
 }
 
