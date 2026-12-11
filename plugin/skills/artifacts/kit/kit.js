@@ -2440,7 +2440,8 @@
       tabs.forEach(function (t, j) {
         t.setAttribute("aria-selected", j === n ? "true" : "false");
         t.tabIndex = j === n ? 0 : -1;
-        panels[j].hidden = j !== n;
+        // a printed page shows every panel, and a chart built in a hidden panel would be 0x0: with ?print=1 none is hidden
+        panels[j].hidden = j !== n && !isPrint();
       });
       if (focus && tabs[n].focus) tabs[n].focus();
       state.resizers.forEach(function (f) { f(); });
@@ -2797,6 +2798,11 @@
   if (global.matchMedia) {
     var wmq = global.matchMedia("(min-width: 900px)");
     if (wmq.addEventListener) wmq.addEventListener("change", onPrintLayout); else if (wmq.addListener) wmq.addListener(onPrintLayout);
+  }
+  // Chrome's print-to-PDF applies the print media type without firing beforeprint: size the charts then too
+  if (global.matchMedia) {
+    var pmq = global.matchMedia("print");
+    if (pmq.addEventListener) pmq.addEventListener("change", onPrintLayout); else if (pmq.addListener) pmq.addListener(onPrintLayout);
   }
   if (global.addEventListener) {
     global.addEventListener("beforeprint", function () {

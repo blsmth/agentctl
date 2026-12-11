@@ -215,4 +215,16 @@ const byClass = (el, cls) => { const out = []; (function walk(e) { e.children.fo
   }
 }
 
+// printing: a chart built in a hidden tab panel would be 0x0 and print as an empty box, so with the print
+// media type no panel is hidden, and clicking a tab keeps them all shown
+{
+  const { main, Kit } = setup(example, { on: true });
+  Kit.render();
+  const panels = byClass(main, "tabpanel");
+  eq("print: no tab panel hidden", panels.map((p) => !!p.hidden), [false, false]);
+  const tabs = main.all("button").filter((b) => b.className === "tab");
+  tabs[1].fire("click");
+  eq("print: still none hidden after a click", panels.map((p) => !!p.hidden), [false, false]);
+}
+
 process.stdout.write(JSON.stringify(bad));

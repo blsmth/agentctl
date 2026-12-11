@@ -76,15 +76,15 @@ a{color:var(--accent)}
   .status.warn{background:color-mix(in srgb,var(--warn) 8%,var(--bg));border-color:color-mix(in srgb,var(--warn) 30%,var(--line))}
   .status.bad{background:color-mix(in srgb,var(--bad) 8%,var(--bg));border-color:color-mix(in srgb,var(--bad) 30%,var(--line))}
 }
-.stale{margin:0 0 12px;padding:8px 12px;border-radius:var(--r);font-size:var(--fs-small);line-height:1.45;background:var(--card);border:1px solid var(--line)}
+.page-head .stale{margin:0 0 12px;padding:8px 12px;border-radius:var(--r);font-size:var(--fs-small);line-height:1.45;background:var(--card);border:1px solid var(--line)}
 @supports(background:color-mix(in srgb,red 10%,white)){
-  .stale{background:color-mix(in srgb,var(--warn) 8%,var(--bg));border-color:color-mix(in srgb,var(--warn) 30%,var(--line))}
+  .page-head .stale{background:color-mix(in srgb,var(--warn) 8%,var(--bg));border-color:color-mix(in srgb,var(--warn) 30%,var(--line))}
 }
 /* a time is two spans: local on screen, UTC in print (and ?print=1, which renders only the UTC one) */
 .t-utc{display:none}
 .t-utc.show{display:inline}
 /* a branded page is client-facing: no revision line, age or stale banner */
-:root[data-light] .rev,:root[data-light] .age,:root[data-light] .stale,:root[data-dark] .rev,:root[data-dark] .age,:root[data-dark] .stale{display:none}
+:root[data-light] .rev,:root[data-light] .age,:root[data-light] .page-head .stale,:root[data-dark] .rev,:root[data-dark] .age,:root[data-dark] .page-head .stale{display:none}
 
 /* section */
 .block{margin:0 0 var(--sp-block);min-width:0}
@@ -667,7 +667,7 @@ main.dashboard{max-width:1160px;padding:12px}
   *{box-shadow:none!important;text-shadow:none!important}
   .t-local{display:none}
   .t-utc{display:inline}
-  .age,.stale{display:none}
+  .age,.page-head .stale{display:none}
   html,body{background:#fff}
   body{font-size:11pt;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   main{max-width:none;padding:0}

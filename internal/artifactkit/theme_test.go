@@ -126,3 +126,36 @@ func TestValidateThemeAndBreakBefore(t *testing.T) {
 		})
 	}
 }
+
+// TestStaleHidingScopedToBanner: the page-head banner is the only `.stale`
+// that print and branded pages hide. A stale table cell (td.stale) and a
+// stale row card (.rowcard .stale) are data and must still show.
+func TestStaleHidingScopedToBanner(t *testing.T) {
+	seen := 0
+	for _, line := range strings.Split(kit.CSS, "\n") {
+		if !strings.Contains(line, ".stale") {
+			continue
+		}
+		seen++
+		banner := strings.Contains(line, ".page-head .stale")
+		cell := strings.Contains(line, "td.stale") || strings.Contains(line, ".rowcard .stale")
+		if cell && banner {
+			t.Errorf("rule mixes the banner and a cell: %s", line)
+		}
+		for _, sel := range strings.Split(strings.SplitN(line, "{", 2)[0], ",") {
+			sel = strings.TrimSpace(sel)
+			if !strings.Contains(sel, ".stale") || strings.HasPrefix(sel, "td.stale") || strings.HasPrefix(sel, ".rowcard .stale") {
+				continue
+			}
+			if !strings.HasSuffix(sel, ".page-head .stale") {
+				t.Errorf("selector %q reaches table cells: scope it to .page-head .stale (%s)", sel, line)
+			}
+		}
+		if strings.Contains(line, "display:none") && cell {
+			t.Errorf("a cell is hidden: %s", line)
+		}
+	}
+	if seen < 4 {
+		t.Errorf("found %d .stale rules, expected the banner, branded, print and cell rules", seen)
+	}
+}
