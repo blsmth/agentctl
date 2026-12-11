@@ -1,0 +1,18 @@
+{
+ "kind": "report",
+ "title": "Recheck",
+ "date": "2026-12-10",
+ "blocks": [
+  {"type": "before_after", "title": "After the fixes", "before_label": "Baseline", "after_label": "Post-fix", "items": [
+   {"label": "Lookups per dispatch", "before": 3.12, "after": 1.45, "better": "lower", "note": "95% CI 0.73 to 2.36"},
+   {"label": "Cache hit rate", "format": "percent", "before": 71.5, "after": 88, "better": "higher"},
+   {"label": "Monthly cost", "format": "currency", "currency": "USD", "before": 1200, "after": 900, "better": "lower"},
+   {"label": "Backup retention", "before": "35 days", "after": "7 days"},
+   {"label": "Open incidents", "before": 4, "after": 4, "better": "lower"},
+   {"label": "Errors", "before": 0, "after": 3, "better": "lower"},
+   {"label": "Net change", "before": -5, "after": -2},
+   {"label": "p95 latency", "format": "duration", "before": null, "after": 0.42, "better": "lower"}]},
+  {"type": "before_after", "title": "Defaults", "span": "half", "items": [{"label": "A", "before": 1, "after": 2}]},
+  {"type": "sources", "items": [{"label": "log"}]}
+ ]
+}

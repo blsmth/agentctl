@@ -16,6 +16,10 @@
       {"name": "Managed queue", "description": "Cloud queue service.",
        "pros": ["No servers to run"], "cons": ["Per-message cost", "Vendor lock-in"], "effort": "About 3 days"}
     ], "recommendation": "Current load is about 4 jobs per second, so Postgres has 10x headroom and keeps enqueue in the same transaction as the write. Switch to Redis if sustained load passes 50 jobs per second."},
+    {"type": "before_after", "title": "Measured on the spike", "before_label": "Postgres", "after_label": "Redis", "items": [
+      {"label": "Enqueue p95", "format": "duration", "before": 0.012, "after": 0.004, "better": "lower"},
+      {"label": "Jobs per second", "before": 48, "after": 410, "better": "higher", "note": "single worker pool, 8 vCPU"},
+      {"label": "Extra infrastructure", "before": "none", "after": "1 Redis node"}]},
     {"type": "sources", "items": [
       {"label": "Job volume, last 30 days", "note": "peak 4.2 jobs/s from the app logs"},
       {"label": "PostgreSQL docs: SELECT ... FOR UPDATE SKIP LOCKED", "url": "https://www.postgresql.org/docs/current/sql-select.html"}

@@ -219,6 +219,34 @@ a.badge:hover,a.badge:focus-visible{text-decoration:underline;text-underline-off
 .kpi .delta.bad{color:var(--bad)}
 .kpi .delta.none{color:var(--muted)}
 .kpi .note{color:var(--muted);font-size:var(--fs-micro);line-height:1.4}
+/* before_after: one grid for the block so every row's columns line up (subgrid); the chip says good or bad by `better` */
+.ba{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;column-gap:16px;font-variant-numeric:tabular-nums}
+.ba-head,.ba-row{display:grid;grid-template-columns:subgrid;grid-column:1/-1;align-items:baseline}
+.ba-head{color:var(--muted);font-size:var(--fs-micro);line-height:1.4;padding:0 0 6px}
+.ba-row{padding:10px 0;border-top:1px solid var(--line);break-inside:avoid}
+.ba-label{min-width:0;overflow-wrap:anywhere}
+.ba-note{color:var(--muted);font-size:var(--fs-small);line-height:1.45}
+.ba-before,.ba-after{max-width:14rem;overflow-wrap:anywhere}
+.ba-before{color:var(--muted)}
+.ba-after{color:var(--fg);font-weight:650}
+.ba-arrow{color:var(--muted);font-weight:400;margin-right:6px}
+.ba-before.unknown,.ba-val.unknown{font-weight:400}
+.ba-chip{font-size:var(--fs-small);white-space:nowrap;text-align:right;color:var(--muted)}
+.ba-chip.good{color:var(--good)}
+.ba-chip.bad{color:var(--bad)}
+@media(max-width:600px){
+  .ba{grid-template-columns:auto auto minmax(5.5rem,1fr);column-gap:12px}
+  .ba-before,.ba-after{max-width:8.5rem}
+  .ba-chip{white-space:normal}
+  .ba-h-label,.ba-h-chip{display:none}
+  .ba-h-before{grid-column:1}
+  .ba-h-after{grid-column:2}
+  .ba-label{grid-column:1/-1}
+  .ba-before{grid-column:1}
+  .ba-after{grid-column:2}
+  .ba-chip{grid-column:3}
+  .ba-row{row-gap:2px}
+}
 .kpi .breakdown{list-style:none;margin:8px 0 0;padding:8px 0 0;border-top:1px solid var(--line);font-size:var(--fs-small)}
 .kpi .breakdown li{display:flex;justify-content:space-between;gap:12px;padding:2px 0}
 .kpi .breakdown .lab{color:var(--muted);min-width:0;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal;word-break:normal;hyphens:none}
