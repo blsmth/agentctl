@@ -1,0 +1,1 @@
+{"kind":"report","title":"Page breaks","blocks":[{"type":"text","title":"First","text":"x","break_before":true},{"type":"section","title":"Part two","break_before":true},{"type":"text","title":"Second","text":"y","break_before":true},{"type":"sources", "items": [{"label": "Run log"}]}]}

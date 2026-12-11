@@ -928,6 +928,14 @@ func checkCommon(m map[string]any, errs *Errors) {
 			*errs = append(*errs, Error{"count", "needs a title: the count is shown after it"})
 		}
 	}
+	if m["break_before"] == true {
+		switch {
+		case has(m, "tab"):
+			*errs = append(*errs, Error{"break_before", "a tabbed block cannot also be break_before: a tab panel is not a page"})
+		case m["span"] == "half":
+			*errs = append(*errs, Error{"break_before", "a span: half block cannot also be break_before: it shares its row with a neighbour"})
+		}
+	}
 	tab, ok := m["tab"].(string)
 	if !ok {
 		return

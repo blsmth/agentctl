@@ -72,7 +72,7 @@ func tokens(re *regexp.Regexp) (names []string, vals map[string]string) {
 // palette: sizes, measure, spacing, radii and widths. A brand sheet restating
 // them would sit after kit.css's responsive and print overrides and cancel them.
 func layoutToken(name string) bool {
-	for _, p := range []string{"--fs-", "--measure", "--sp-", "--r", "--gap", "--tap", "--max"} {
+	for _, p := range []string{"--fs-", "--measure", "--sp-", "--r", "--gap", "--tap", "--max", "--w-"} {
 		if strings.HasPrefix(name, p) {
 			return true
 		}
@@ -195,6 +195,7 @@ func pagedCSS(b *artifactbrand.Brand, font, muted, line string) string {
 .cover-for{font-size:1.1rem;margin:.4in 0 0;font-weight:600}
 .cover-date{color:var(--muted);margin:0}
 .brand-foot{display:none}
+.page-head h1,.page-head .lede,.page-head .prepared{display:none}
 }
 @page{margin:.5in .5in .75in;@bottom-left{content:%s;%s;text-align:left;border-top:.5pt solid %s}@bottom-right{content:"Page " counter(page) " of " counter(pages);%s;text-align:right;border-top:.5pt solid %s}}
 @page :first{margin:.5in;@bottom-left{content:none;border:0}@bottom-right{content:none;border:0}}

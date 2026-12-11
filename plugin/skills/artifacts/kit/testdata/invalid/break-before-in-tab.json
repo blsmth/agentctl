@@ -1,0 +1,1 @@
+{"kind":"report","title":"Tabs","blocks":[{"type":"text","title":"A","tab":"One","text":"x","break_before":true},{"type":"text","title":"B","tab":"Two","text":"y"},{"type":"sources", "items": [{"label": "Run log"}]}]}

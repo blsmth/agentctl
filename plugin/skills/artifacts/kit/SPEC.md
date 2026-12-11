@@ -27,17 +27,19 @@ Rules for the whole spec:
 | `stale_after` | string | no | How often a fresh snapshot is expected: a whole number and `h` or `d` (`36h`, `7d`). When the viewer's clock says the page is older, a warning banner reads "This snapshot is 2 days old. It is expected every 36h." Needs a `date` that is a datetime (error at `stale_after` otherwise). Screen only: print and branded pages never show it |
 | `compare` | `previous` | no | Asks `render` to compare this revision with the previous one of the same artifact (deltas, sparks, new rows). The kit only accepts it; `render` acts on it |
 | `toc` | `auto` (default) \| `on` \| `off` | no | The contents list for `section` blocks. `auto` shows it with 4 or more sections on a page that is not a dashboard; `on` with any section; `off` never. With no section there is no contents list whatever `toc` says |
+| `theme` | `{accent?, density?, width?}` | no | Small look changes, nothing else (an unknown subfield or value is an error). `accent`: `blue` \| `teal` \| `violet` \| `orange` \| `pink` \| `slate`, the active scheme's chart colour 1 to 6, used as the accent (links, active tab, focus, `info` tone) in light and dark; every one has at least 4.5:1 on the page and card colours (light slate uses `#5b6b82`; the chart colour itself is unchanged). Ignored on a branded page: the brand's accent wins, no error. `density`: `comfortable` (default) \| `compact`, which gives a report the dashboard's tighter spacing and table cells without the panel boxes (screen only). `width`: `prose` (760px) \| `standard` (960px, default) \| `wide` (1160px); ignored on a dashboard, and in print the page always fills the sheet |
 | `_meta` | object | no | Reserved: only `agentctl artifact render` writes it, never author it. Known keys: `rev` (positive integer), `note` (string), `published` (datetime), `compare` (`{rev, date}`, date a date or datetime), `sparks` (array of string), `tables` (object of `{new: string[], changed: string[], gone: number}`). An unknown key is an error |
 | `blocks` | array of block | yes | Rendered in order |
 
 Page header, top to bottom, each part skipped when empty: the stale banner (`role="status"`), the label and status chip, `<h1>`, `summary`, "Prepared for", the meta line, the revision line. The meta line is `date · author · scope`; a datetime `date` shows date and time in the viewer's zone (`Dec 9, 2026, 07:33`) and a date-only one the date alone. After it, on screen only, comes the age from the viewer's clock (" · 9 h ago", the one place the viewer's clock is used), then " · compared with Dec 8, 07:33" when `_meta.compare` exists. The revision line `Rev 5 · Dec 9, 14:07 · "note"` comes from `_meta` and shows only when `_meta.rev` is 2 or more or there is a note. A branded page hides the revision line, age and banner (the page is client-facing). Print and `?print=1` hide the age and banner and show times in UTC (`Dec 9, 2026, 07:33 UTC`) so a PDF is the same everywhere; the revision line stays on an unbranded page.
 
-Every block has `type` (required) and `title` (optional string, shown as the section heading; `sources` defaults to "Sources"), plus three optional layout fields (a `section` takes none of them):
+Every block has `type` (required) and `title` (optional string, shown as the section heading; `sources` defaults to "Sources"), plus optional layout fields (a `section` takes only `break_before`):
 
 | Field | Type | Notes |
 |---|---|---|
 | `span` | `full` (default) \| `half` | Two consecutive `half` blocks sit side by side from 900px wide and stack below that. With `span: half`, give both halves a title or neither. A lone `half` block (the neighbour is a `full` block, an error card, or the end of the page) takes the full width. A third consecutive half starts a new row. Charts inside halves resize with the row. In print halves stack |
 | `collapsed` | boolean | Wraps the block in `<details>`: the `title` is the summary line and the block starts closed. Needs an explicit `title` (a `collapsed` block without one is an error, `sources` included). Always expanded in print and in a PDF |
+| `break_before` | boolean | Starts a new page in print and in a PDF; no effect on screen. An error together with `tab` or `span: half` (a tab panel or a half row is not a page). Dropped on the first thing after the header, so no blank first page; on a `section` it starts the section on a new page. Allowed on every block including `section` and `decisions` |
 | `tab` | non-empty string | A run of consecutive blocks that carry `tab` forms one tab strip; the value is the tab label. Blocks with the same label within a run share one panel (in spec order). A run needs at least 2 distinct labels, else an error at the run's first block (`blocks[i].tab`). The first tab is active; tabs are buttons (arrow keys move between them). A block without `tab` ends the run, so two strips can follow each other with an untabbed block between. A tabbed block may not also be `collapsed` or `span: half` (an error at `tab`): the panel owns the width, and a title on the block is its heading inside the panel. In print and in a PDF the strip is hidden and every panel shows, each under its label as a heading. A block with an error card keeps its place in its panel |
 
 `count: true` (allowed on `list`, `summary`, `checklist`, `findings` and `table` only) shows a muted "(N)" after the block title: the number of items, or for a table the visible rows, so it follows filters, search and toggles (in print every row). It needs a `title` (else an error at `count`), and a collapsed block keeps it on its summary line.
@@ -387,6 +389,17 @@ Footer list. `items` (required, non-empty) of `{label, url?, note?}`; `url` must
 ```json
 {"type": "sources", "items": [{"label": "Grafana, checkout dashboard", "url": "https://grafana.example.com/d/x", "note": "1-23 Nov"}]}
 ```
+
+## Print and PDF
+
+`agentctl artifact pdf` loads the page with `?print=1` and prints it on US Letter in the light palette (a dark brand stays dark). The rules, all in `kit.css`:
+
+- Nothing interactive is needed: collapsed blocks, tabs, capped lists, tables and findings show everything; controls, sort arrows, filters, search, toggles and every "Show more" button are hidden.
+- Charts draw without animation (`?print=1`, the print media type and `prefers-reduced-motion`), so a capture is never half drawn.
+- A table with 7 or more visible columns prints a step smaller (about 8pt) and wraps, so it fits the page width. Rows never split.
+- `break_before` starts a block or section on a new page. Findings, callouts, rows and other items never split across pages, but a list of them may break between items.
+- A branded page has a cover page, so its page header drops the title, summary and "Prepared for" (the cover shows them) and keeps the meta line.
+- Times print in UTC; `theme.width` and `theme.density` do not apply.
 
 ## Formatters
 

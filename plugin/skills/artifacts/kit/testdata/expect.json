@@ -172,5 +172,8 @@
   "bars-horizontal": {"path": "blocks[0].horizontal"},
   "format-on-line-chart": {"path": "blocks[0].format"},
   "before-after-missing-after": {"path": "blocks[0].items[0].after"},
-  "before-after-bad-better": {"path": "blocks[0].items[0].better"}
+  "before-after-bad-better": {"path": "blocks[0].items[0].better"},
+  "theme-bad-accent": {"path": "theme.accent"},
+  "theme-unknown-key": {"path": "theme.font"},
+  "break-before-in-tab": {"path": "blocks[0].break_before"}
 }

@@ -50,16 +50,17 @@ type field struct {
 }
 
 var (
-	tones       = []string{"info", "good", "warn", "bad"}
-	badgeTones  = []string{"good", "warn", "bad", "info", "neutral"}
-	toggleModes = []string{"only", "include"}
-	colTypes    = []string{"number", "percent", "currency", "duration", "date", "datetime", "text", "status", "boolean", "badges", "tags", "link"}
-	imageWidths = []string{"full", "wide", "narrow"}
-	checkStates = []string{"done", "todo", "blocked", "skipped", "decided"}
-	kinds       = []string{"report", "dashboard", "comparison", "diagram"}
-	chartTypes  = []string{"line", "area", "bar", "stacked_bar", "doughnut", "scatter", "bars"}
-	levels      = []string{"low", "medium", "high"}
-	spans       = []string{"full", "half"}
+	tones        = []string{"info", "good", "warn", "bad"}
+	badgeTones   = []string{"good", "warn", "bad", "info", "neutral"}
+	toggleModes  = []string{"only", "include"}
+	colTypes     = []string{"number", "percent", "currency", "duration", "date", "datetime", "text", "status", "boolean", "badges", "tags", "link"}
+	imageWidths  = []string{"full", "wide", "narrow"}
+	checkStates  = []string{"done", "todo", "blocked", "skipped", "decided"}
+	kinds        = []string{"report", "dashboard", "comparison", "diagram"}
+	chartTypes   = []string{"line", "area", "bar", "stacked_bar", "doughnut", "scatter", "bars"}
+	levels       = []string{"low", "medium", "high"}
+	spans        = []string{"full", "half"}
+	themeAccents = []string{"blue", "teal", "violet", "orange", "pink", "slate"}
 
 	decisionStates = []string{"open", "decided"}
 
@@ -81,6 +82,10 @@ var topSchema = []field{
 	{name: "stale_after", t: tStale},
 	{name: "compare", t: tEnum, enum: []string{"previous"}},
 	{name: "toc", t: tEnum, enum: []string{"auto", "on", "off"}},
+	{name: "theme", t: tObj, of: []field{
+		{name: "accent", t: tEnum, enum: themeAccents},
+		{name: "density", t: tEnum, enum: []string{"comfortable", "compact"}},
+		{name: "width", t: tEnum, enum: []string{"prose", "standard", "wide"}}}},
 	{name: "_meta", t: tObj, hide: true, of: metaSchema},
 	{name: "blocks", t: tArr, req: true},
 }
@@ -285,6 +290,7 @@ func init() {
 		if typ != "decisions" && typ != "section" { // decisions is hoisted and section is a heading: no span, collapsed or tab
 			fs = append(fs[:len(fs):len(fs)], commonFields...)
 		}
+		fs = append(fs[:len(fs):len(fs)], field{name: "break_before", t: tBool}) // every block, a section included
 		if slices.Contains(countTypes, typ) {
 			fs = append(fs, field{name: "count", t: tBool})
 		}
