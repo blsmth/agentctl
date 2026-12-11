@@ -81,7 +81,7 @@ const part = (row, cls) => byClass(row, cls)[0];
 {
   const { main } = setup(mk({ type: "chart", chart: "doughnut", unit: "runs", labels: ["Pass", "Fail", "Skip"], series: [{ name: "s", values: [3, 0, 1] }] }));
   const li = byTag(byClass(main, "dough-legend")[0], "li");
-  eq("legend rows", li.map((x) => x.textContent), ["Pass3 runs · 75%", "Fail0 runs · 0%", "Skip1 runs · 25%"]);
+  eq("legend rows", li.map((x) => x.textContent), ["Pass3 runs · 75.0%", "Fail0 runs · 0.0%", "Skip1 runs · 25.0%"]);
 }
 
 // validation

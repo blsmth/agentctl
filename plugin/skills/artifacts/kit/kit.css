@@ -360,6 +360,7 @@ ul.bars .track{display:block;min-width:0}
 ul.bars .fill{display:block;height:8px;border-radius:4px;background:var(--c1)}
 ul.bars .num{font-weight:600;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
 ul.bars .none .num{color:var(--muted);font-weight:400}
+@media(max-width:600px){ul.bars .bar-row{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"lab num" "track track";row-gap:4px;padding:6px 0}ul.bars .lab{grid-area:lab}ul.bars .num{grid-area:num}ul.bars .track{grid-area:track}}
 /* doughnut legend: Name  value · share% */
 ul.dough-legend{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:6px 18px;font-size:var(--fs-small)}
 ul.dough-legend li{display:flex;align-items:baseline;gap:6px;min-width:0}

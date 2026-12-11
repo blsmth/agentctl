@@ -2146,7 +2146,7 @@
       b.labels.forEach(function (l, j) {
         var v = b.series[0].values[j], li = h("li"), sw = h("span", "sw");
         sw.style.background = "var(--c" + (j % 6 + 1) + ")";
-        li.append(sw, h("span", "nm", String(l)), h("span", "vl", fmt.withUnit(v, b.unit) + " \u00b7 " + fmt.percent(total > 0 ? v / total * 100 : 0)));
+        li.append(sw, h("span", "nm", String(l)), h("span", "vl", fmt.withUnit(v, b.unit) + " \u00b7 " + (total > 0 ? v / total * 100 : 0).toFixed(1) + "%"));
         legend.append(li);
       });
       card.append(legend);
