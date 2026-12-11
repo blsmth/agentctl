@@ -8,7 +8,7 @@
   var TYPES = ["number", "percent", "currency", "duration", "date", "datetime", "text", "status", "link", "boolean", "badges", "tags"];
   var UNKNOWN = "unknown";
   var CHECK_STATUSES = ["done", "todo", "blocked", "skipped", "decided"];
-  var CHARTS = ["line", "area", "bar", "stacked_bar", "doughnut", "scatter"];
+  var CHARTS = ["line", "area", "bar", "stacked_bar", "doughnut", "scatter", "bars"];
   var STACK_NULL = "a stacked area cannot contain null (unknown values would misstate the stack)";
   var LEVELS = ["low", "medium", "high"];
   var SEVERITIES = ["critical", "high", "medium", "low", "info"];
@@ -196,7 +196,9 @@
       series: S({ t: "arr", req: 1, of: { name: { t: "str", req: 1 }, values: { t: "nums", req: 1 }, x: { t: "nums" } } }),
       unit: S({ t: "str" }), x_label: S({ t: "str" }), y_label: S({ t: "str" }), note: S({ t: "str" }),
       excluded: S({ t: "strs" }),
-      horizontal: S({ t: "bool" }), x_axis: S({ t: "enum", v: ["date"] })
+      horizontal: S({ t: "bool" }), x_axis: S({ t: "enum", v: ["date"] }),
+      values: S({ t: "bool" }),
+      format: S({ t: "enum", v: ["number", "currency", "percent", "duration"] }), currency: S({ t: "cur" })
     },
     table: {
       title: S({ t: "str" }),
@@ -507,6 +509,21 @@
         else if (s.values.length !== labels.length)
           errs.push(["series[" + i + "].values", "has " + s.values.length + " values but labels has " + labels.length]);
       });
+      if (b.chart !== "bars") ["format", "currency"].forEach(function (k) {
+        if (Object.prototype.hasOwnProperty.call(b, k)) errs.push([k, "only a bars chart takes " + k]);
+      });
+      if (["bar", "stacked_bar", "doughnut"].indexOf(b.chart) < 0 && Object.prototype.hasOwnProperty.call(b, "values"))
+        errs.push(["values", "a " + b.chart + " chart does not support this field"]);
+      if (b.chart === "bars") {
+        ["horizontal", "x_axis", "x_label", "y_label"].forEach(function (k) {
+          if (Object.prototype.hasOwnProperty.call(b, k)) errs.push([k, "a bars chart does not support this field"]);
+        });
+        if (b.series.length !== 1) errs.push(["series", "a bars chart needs exactly one series"]);
+        else if (isObj(b.series[0]) && Array.isArray(b.series[0].values)) b.series[0].values.forEach(function (v, j) {
+          if (typeof v === "number" && v < 0) errs.push(["series[0].values[" + j + "]", "a bars chart cannot show a negative value"]);
+        });
+        return;
+      }
       if (b.chart === "area" && b.series.length > 1) b.series.forEach(function (s, i) {
         if (isObj(s) && Array.isArray(s.values)) s.values.forEach(function (v, j) {
           if (v === null) errs.push(["series[" + i + "].values[" + j + "]", STACK_NULL]);
@@ -1964,12 +1981,14 @@
   // ---- chart helpers ----
   var NARROW_MQ = "(max-width: 600px)";
   var MANY_LABELS = 8;
+  var LONG_LABEL = 12; // a phone-width bar chart with a longer label draws horizontal so no label is skipped
+  var VALUES_DEFAULT_MAX = 12; // a single-series bar chart with this many points or fewer prints its values by default
   function isNarrow() { return !isPrint() && !!(global.matchMedia && global.matchMedia(NARROW_MQ).matches); }
   // Bars go horizontal when asked to, or when a phone-width chart has too many categories to label.
   function isHorizontal(b) {
     if (b.chart !== "bar" && b.chart !== "stacked_bar") return false;
     if (typeof b.horizontal === "boolean") return b.horizontal;
-    return b.labels.length > MANY_LABELS && isNarrow();
+    return isNarrow() && (b.labels.length > MANY_LABELS || b.labels.some(function (l) { return String(l).length > LONG_LABEL; }));
   }
   // "2026-11-24" -> "Nov 24" in the viewer's locale; the year is added when the labels span years.
   function dateFormatter(labels, opts) {
@@ -2035,13 +2054,103 @@
     };
   }
 
+  // Value labels: each value printed on its bar (above or beside it), inside a stacked segment or a doughnut slice.
+  // A label that does not fit its slot is skipped rather than overlapped.
+  function valueLabelPlugin(kind, horiz, text, fg, bg) {
+    return {
+      id: "kitValues",
+      afterDatasetsDraw: function (chart) {
+        var ctx = chart.ctx, font = "11px " + cssVar("--font");
+        ctx.save();
+        ctx.font = font; ctx.fillStyle = fg; ctx.strokeStyle = bg; ctx.lineJoin = "round"; ctx.lineWidth = 3;
+        var single = chart.data.datasets.length === 1;
+        chart.data.datasets.forEach(function (ds, di) {
+          if (!chart.isDatasetVisible(di)) return;
+          var meta = chart.getDatasetMeta(di);
+          ds.data.forEach(function (v, i) {
+            if (v === null || v === undefined) return;
+            var el = meta.data[i];
+            if (!el) return;
+            var t = text(v), w = ctx.measureText(t).width;
+            var p = el.getProps(kind === "doughnut" ? ["x", "y", "startAngle", "endAngle", "innerRadius", "outerRadius"] : ["x", "y", "base", "width", "height"]);
+            var x, y, fit = true, inside = false;
+            if (kind === "doughnut") {
+              var a = (p.startAngle + p.endAngle) / 2, r = (p.innerRadius + p.outerRadius) / 2;
+              x = p.x + Math.cos(a) * r; y = p.y + Math.sin(a) * r;
+              fit = (p.endAngle - p.startAngle) * r >= w + 4 && p.outerRadius - p.innerRadius >= 14;
+              inside = true;
+              ctx.textAlign = "center"; ctx.textBaseline = "middle";
+            } else if (!isFinite(p.x) || !isFinite(p.y)) return;
+            else if (kind === "stacked") {
+              inside = true;
+              ctx.textAlign = "center"; ctx.textBaseline = "middle";
+              if (horiz) { x = (p.x + p.base) / 2; y = p.y; fit = Math.abs(p.x - p.base) >= w + 6 && p.height >= 12; }
+              else { x = p.x; y = (p.y + p.base) / 2; fit = p.width >= w + 6 && Math.abs(p.y - p.base) >= 14; }
+            } else if (horiz) {
+              x = p.x + 5; y = p.y; ctx.textAlign = "left"; ctx.textBaseline = "middle";
+              fit = x + w <= chart.width;
+            } else {
+              x = p.x; y = p.y - 5; ctx.textAlign = "center"; ctx.textBaseline = "bottom";
+              var slot = single && meta.data.length > 1 ? Math.abs(meta.data[1].x - meta.data[0].x) : p.width + 6;
+              fit = w <= slot - 2 && y - 11 >= 0;
+            }
+            if (!fit) return;
+            if (inside) ctx.strokeText(t, x, y);
+            ctx.fillText(t, x, y);
+          });
+        });
+        ctx.restore();
+      }
+    };
+  }
+
+  // The ranked-bars chart: one series drawn as HTML rows (label, track, value), no Chart.js, so it needs no CDN
+  // and prints as is. The fill is value / the series max; null is "unknown" with no fill.
+  function barsList(b) {
+    var se = b.series[0], type = b.format || "number";
+    var nums = se.values.filter(isNum), max = nums.length ? Math.max.apply(null, nums) : 0;
+    var whole = type === "currency" ? fmt.allWhole(se.values) : false;
+    var ul = h("ul", "bars");
+    se.values.forEach(function (v, i) {
+      var li = h("li", "bar-row" + (isNum(v) ? "" : " none")), name = String(b.labels[i]);
+      var text = !isNum(v) ? UNKNOWN : type === "number" && b.unit ? fmt.withUnit(v, b.unit) : fmt.by(type, v, b.currency, whole) + (b.unit && !pctUnit(b.unit) ? " " + b.unit : "");
+      var track = h("span", "track"), fill = h("span", "fill");
+      fill.style.width = isNum(v) && max > 0 ? Math.min(100, v / max * 100) + "%" : "0";
+      track.append(fill);
+      li.append(h("span", "lab", name), track, h("span", "num", text));
+      li.setAttribute("aria-label", name + ": " + text);
+      ul.append(li);
+    });
+    return ul;
+  }
+
   R.chart = function (b) {
     var s = section(b, "chart"), card = h("div", "card");
+    if (b.chart === "bars") {
+      card.append(barsList(b));
+      s.append(card);
+      if (b.note) s.append(h("p", "chart-note", b.note));
+      (b.excluded || []).forEach(function (t) { s.append(h("p", "chart-note excluded", "Excluded: " + t)); });
+      return s;
+    }
     var box = h("div", "chart-box"), cv = h("canvas");
     cv.setAttribute("role", "img");
     cv.setAttribute("aria-label", b.title || "Chart");
     box.append(cv);
     card.append(box);
+    var legend = null;
+    if (b.chart === "doughnut") {
+      // an HTML legend: Name  value · share%, so a slice is readable without hover; it wraps and prints
+      legend = h("ul", "dough-legend");
+      var total = b.series[0].values.reduce(function (a, v) { return a + v; }, 0);
+      b.labels.forEach(function (l, j) {
+        var v = b.series[0].values[j], li = h("li"), sw = h("span", "sw");
+        sw.style.background = "var(--c" + (j % 6 + 1) + ")";
+        li.append(sw, h("span", "nm", String(l)), h("span", "vl", fmt.withUnit(v, b.unit) + " \u00b7 " + fmt.percent(total > 0 ? v / total * 100 : 0)));
+        legend.append(li);
+      });
+      card.append(legend);
+    }
     s.append(card);
     if (b.note) s.append(h("p", "chart-note", b.note));
     (b.excluded || []).forEach(function (t) { s.append(h("p", "chart-note excluded", "Excluded: " + t)); });
@@ -2093,7 +2202,7 @@
         // printing (and PDF export) must not capture a half-drawn animation
         animation: isPrint() ? false : undefined,
         plugins: {
-          legend: { display: dough || b.series.length > 1, position: "bottom", labels: { color: fg, usePointStyle: true, boxWidth: 8, boxHeight: 8 } },
+          legend: { display: !dough && b.series.length > 1, position: "bottom", labels: { color: fg, usePointStyle: true, boxWidth: 8, boxHeight: 8 } },
           tooltip: { callbacks: {
             title: function (items) { return scatter ? "" : isDate && items.length ? longDate(b.labels[items[0].dataIndex]) : items.length ? items[0].label : ""; },
             label: function (c) {
@@ -2122,6 +2231,13 @@
         options.interaction = { mode: "index", intersect: false, axis: horiz ? "y" : "x" };
         if (type === "bar") plugins.push(nullBarPlugin(horiz, stacked, pal, muted));
       } else options.cutout = "60%";
+      var showValues = typeof b.values === "boolean" ? b.values : b.chart === "bar" && b.series.length === 1 && b.labels.length <= VALUES_DEFAULT_MAX;
+      if (showValues && !scatter && !area && b.chart !== "line") {
+        var vtext = function (v) { return pctUnit(b.unit) ? fmt.percent(v) : fmt.number(v); };
+        plugins.push(valueLabelPlugin(dough ? "doughnut" : stacked ? "stacked" : "bar", horiz, vtext, fg, cssVar("--bg")));
+        // headroom so the label above (or beside) the longest bar stays inside the plot
+        if (!dough && !stacked) options.scales[horiz ? "x" : "y"].grace = horiz ? "12%" : "10%";
+      }
       // Chrome prints a canvas as an opaque image, so transparent pixels turn white in a PDF: a dark-brand page fills its own background in.
       if (doc.documentElement.hasAttribute("data-dark")) plugins.push({ id: "cardBg", beforeDraw: function (c) {
         var x = c.ctx; x.save(); x.globalCompositeOperation = "destination-over"; x.fillStyle = cardBg; x.fillRect(0, 0, c.width, c.height); x.restore();

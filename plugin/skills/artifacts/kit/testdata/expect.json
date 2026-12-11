@@ -166,5 +166,9 @@
   "toc-bad": {"path": "toc"},
   "list-limit-zero": {"path": "blocks[0].limit"},
   "note-missing-text": {"path": "blocks[0].text"},
-  "risks-sort-bad": {"path": "blocks[0].sort"}
+  "risks-sort-bad": {"path": "blocks[0].sort"},
+  "bars-two-series": {"path": "blocks[0].series"},
+  "bars-negative": {"path": "blocks[0].series[0].values[1]"},
+  "bars-horizontal": {"path": "blocks[0].horizontal"},
+  "format-on-line-chart": {"path": "blocks[0].format"}
 }

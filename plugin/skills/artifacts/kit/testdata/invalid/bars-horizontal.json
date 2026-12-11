@@ -1,0 +1,1 @@
+{"kind":"comparison","title":"T","blocks":[{"type":"chart","chart":"bars","horizontal":true,"labels":["a"],"series":[{"name":"x","values":[1]}]}]}

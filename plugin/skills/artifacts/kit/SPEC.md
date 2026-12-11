@@ -153,16 +153,27 @@ Chart.js via CDN, colours from the CSS tokens, redrawn when the colour scheme ch
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| `chart` | `line` \| `area` \| `bar` \| `stacked_bar` \| `doughnut` \| `scatter` | yes | `area` is a `line` with the area under it filled; with more than one series the areas are stacked, and then no series may contain `null` (an unknown value would misstate the stack); a single series keeps `null` as a gap. `scatter` plots points on a numeric x axis |
+| `chart` | `line` \| `area` \| `bar` \| `stacked_bar` \| `doughnut` \| `scatter` \| `bars` | yes | `bars` is a ranked list of one series drawn in HTML (see below); `area` is a `line` with the area under it filled; with more than one series the areas are stacked, and then no series may contain `null` (an unknown value would misstate the stack); a single series keeps `null` as a gap. `scatter` plots points on a numeric x axis |
 | `labels` | array of string | yes, except `scatter` | one per data point. Not allowed on `scatter` |
 | `series` | array of `{name, values, x?}` | yes | `name` string; `values` array of number or `null` (gap), same length as `labels`. A doughnut takes exactly one series and no `null`. A `scatter` series needs `x`: an array of numbers (no `null`) the same length as `values`; the point `(x[i], values[i])` is skipped when `values[i]` is `null`. `x` is an error on any other chart |
 | `unit` | string | no | shown in the y-axis title "(unit)" and in tooltips |
 | `x_label` | string | no | x-axis title |
 | `y_label` | string | no | y-axis title, before the unit |
 | `note` | string | no | caption under the chart |
-| `horizontal` | boolean | no | `bar`/`stacked_bar` only (ignored by `line` and `area`). `true`/`false` forces horizontal/vertical bars. Unset: horizontal when there are more than 8 labels and the viewport is 600px or narrower, so every label stays readable. Not allowed on a doughnut or scatter |
+| `horizontal` | boolean | no | `bar`/`stacked_bar` only (ignored by `line` and `area`). `true`/`false` forces horizontal/vertical bars. Unset: horizontal when the viewport is 600px or narrower and there are more than 8 labels or any label is longer than 12 characters, so no label is skipped. Not allowed on a doughnut or scatter |
 | `x_axis` | `date` | no | `date`: every label must be an ISO date `YYYY-MM-DD`; labels are shown short in the viewer locale (e.g. "Nov 24") and ticks are thinned, not rotated. No date adapter: the axis is categorical, so unevenly spaced dates are not spaced by time. Not allowed on a doughnut or scatter |
+| `values` | boolean | no | `bar`, `stacked_bar` and `doughnut` only: print each value (11px, `--fg`) above or beside its bar, inside a stacked segment or doughnut slice; a label that does not fit is skipped, not overlapped. Unset: on for a single-series `bar` with 12 or fewer points, otherwise off. Value labels print |
+| `format` | `number` \| `currency` \| `percent` \| `duration` | no | `bars` only (an error on any other chart). How each value is shown; a `percent` value is already in percent (`0.9` is `0.9%`, as in a KPI). Default `number`; `unit` is appended |
+| `currency` | 3-letter ISO code | no | `bars` only, with `format: "currency"` (default USD) |
 | `excluded` | array of string | no | what the chart leaves out (e.g. "3 failed runs without a duration"); each is shown under the chart as "Excluded: ..." |
+
+A doughnut always has an HTML legend under the canvas, `Name  value · share%`, so a slice reads without hover; it wraps and prints.
+
+`chart: "bars"` is for one ranked series (prices, counts per option). It takes exactly one series, requires `labels`, and draws without Chart.js (so it needs no CDN and never uses the fallback table): per row the label (wraps in a column of `minmax(6rem, 30%)`), an 8px `--c1` track whose width is value / the series maximum, then the formatted value with `unit`. `null` shows "unknown" with no bar; a negative value is an error; a maximum of 0 draws zero-width bars. `horizontal`, `x_axis`, `x_label` and `y_label` are errors (the layout is fixed). It reads well at 390px with long labels.
+
+```json
+{"type": "chart", "title": "Price per 1M tokens", "chart": "bars", "format": "currency", "currency": "USD", "labels": ["Model A", "Model B"], "series": [{"name": "Price", "values": [30, 3]}]}
+```
 
 ```json
 {"type": "chart", "title": "Requests per day", "chart": "line", "unit": "requests", "labels": ["Mon", "Tue"], "series": [{"name": "This week", "values": [120, null]}]}
