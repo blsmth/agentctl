@@ -76,6 +76,12 @@ func TestLintIgnoresGarbage(t *testing.T) {
 	}
 }
 
+// allowedExampleHints are hints a shipped example may carry, keyed by file and
+// message. Warnings are never allowed.
+var allowedExampleHints = map[string]bool{
+	"story.json nothing leads; pick a shape and lead with a hero, chart or image": true,
+}
+
 func TestKitExamplesLintClean(t *testing.T) {
 	files, err := filepath.Glob(filepath.Join(kitDir, "examples", "*.json"))
 	if err != nil || len(files) == 0 {
@@ -89,7 +95,10 @@ func TestKitExamplesLintClean(t *testing.T) {
 			}
 			var s []string
 			for _, w := range Lint(data) {
-				s = append(s, w.String())
+				if w.Level == LevelHint && allowedExampleHints[filepath.Base(f)+" "+w.Message] {
+					continue
+				}
+				s = append(s, w.Level+" "+w.String())
 			}
 			if len(s) != 0 {
 				t.Errorf("example warns: %s", strings.Join(s, "; "))

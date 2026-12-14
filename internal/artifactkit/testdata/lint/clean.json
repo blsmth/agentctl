@@ -1,12 +1,12 @@
 {
- "kind": "report",
+ "shape": "briefing",
  "title": "T",
  "blocks": [
   {
    "type": "summary",
    "items": [
     {
-     "text": "short"
+     "text": "one two three four five six seven"
     }
    ]
   },
