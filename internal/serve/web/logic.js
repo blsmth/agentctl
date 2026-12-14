@@ -804,9 +804,14 @@ export function windowHash(session, windowId) {
   return `#/w/${encodeURIComponent(session)}/${encodeURIComponent(windowId)}`;
 }
 
-/** dispatchHash is the Dispatch route with a project dir preselected. */
-export function dispatchHash(dir) {
-  return `#/dispatch/${encodeURIComponent(dir)}`;
+/**
+ * dispatchHash is the Dispatch route with a project dir preselected. context,
+ * when non-empty, rides in a hash query (client-only, never sent to the
+ * server): the Dispatch screen appends it to the prompt box.
+ */
+export function dispatchHash(dir, context = "") {
+  const base = dir ? `#/dispatch/${encodeURIComponent(dir)}` : "#/dispatch";
+  return context ? `${base}?context=${encodeURIComponent(context)}` : base;
 }
 
 /** terminalHash is the app route for a window's live terminal. */
@@ -848,14 +853,15 @@ export function parseRoute(hash) {
     return { name: "approvals", id };
   }
   if (parts[0] === "dispatch") {
-    if (parts.length >= 2) {
-      try {
-        return { name: "dispatch", dir: decodeURIComponent(parts[1]) };
-      } catch {
-        return { name: "dispatch" };
-      }
+    const route = { name: "dispatch" };
+    try {
+      if (parts.length >= 2) route.dir = decodeURIComponent(parts[1]);
+    } catch {
+      /* a malformed dir is no preselection */
     }
-    return { name: "dispatch" };
+    const context = new URLSearchParams(query).get("context");
+    if (context) route.context = context;
+    return route;
   }
   if (parts[0] === "schedules") return parseSchedulesRoute(parts.slice(1));
   if (parts[0] === "settings") return { name: "settings" };
@@ -3152,6 +3158,53 @@ export function artifactFeedbackFrom(event, frameWindow) {
   if (!d || typeof d !== "object" || d.type !== ARTIFACT_FEEDBACK_TYPE || typeof d.text !== "string") return null;
   const text = [...d.text.trim()].slice(0, ARTIFACT_FEEDBACK_MAX).join("").trim();
   return text || null;
+}
+
+/** ARTIFACT_CONTEXT_TITLE_MAX caps the title quoted in an artifact's context paragraph. */
+export const ARTIFACT_CONTEXT_TITLE_MAX = 120;
+
+/**
+ * artifactContextParagraph is the context line "New session" appends to the
+ * Dispatch prompt: the artifact's title (control characters and newlines
+ * folded to spaces, double quotes to single, capped), id and revision, and
+ * how to read it. The id is a capability, so this text only ever lives in the
+ * client-side hash and the prompt box the person can read and edit.
+ */
+export function artifactContextParagraph(a, rev) {
+  const title = [...String(a?.title ?? "").replace(/[\p{Cc}\p{Cf}\u2028\u2029]+/gu, " ").replace(/"/g, "'").replace(/\s+/g, " ").trim()]
+    .slice(0, ARTIFACT_CONTEXT_TITLE_MAX)
+    .join("")
+    .trim();
+  const n = rev || a?.latest;
+  return `Context: artifact "${title}" (id ${a?.id}${n ? `, rev ${n}` : ""}). Read it with: agentctl artifact show ${a?.id}`;
+}
+
+/** artifactDispatchHash is the Dispatch route for "New session" from artifact a at revision rev. */
+export function artifactDispatchHash(a, rev) {
+  return dispatchHash(a?.project_dir || "", artifactContextParagraph(a, rev));
+}
+
+/**
+ * dispatchPromptPrefill is the prompt box's starting text for a route context:
+ * two blank lines (room for the person's own words) then the context.
+ */
+export function dispatchPromptPrefill(context) {
+  return context ? `\n\n${context}` : "";
+}
+
+/**
+ * dispatchPromptReady is true when the prompt holds something besides the
+ * untouched context paragraph: the person's own words are required.
+ */
+export function dispatchPromptReady(text, context = "") {
+  const t = String(text ?? "").trim();
+  return t !== "" && t !== String(context ?? "").trim();
+}
+
+/** agentHint is the one-line hint under the agent picker: what mode this agent starts. */
+export function agentHint(agent, orchestrators) {
+  if (!agent) return "";
+  return orchestrators.has(agent) ? "Conversation: starts an interactive session with your prompt as its first message" : "Worker (opens a PR)";
 }
 
 /** artifactCommentToast is the toast for a POST …/comments response: [message, kind]. */

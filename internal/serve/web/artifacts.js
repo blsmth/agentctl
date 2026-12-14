@@ -28,6 +28,7 @@ import {
   saveCollapsedSet,
   artifactCommentStatus,
   artifactCommentToast,
+  artifactDispatchHash,
   artifactFeedbackFrom,
   artifactHash,
   artifactIcon,
@@ -520,6 +521,12 @@ function mountViewer(root, ctx, route) {
   const revSlot = h("span", { class: "artifact-revslot" });
   const more = h("button", { class: "btn icon", type: "button", "aria-label": "More actions", hidden: true, onclick: () => moreSheet() }, "⋯");
   const commentBtn = h("button", { class: "btn icon", type: "button", "aria-label": "Send feedback to the agent", hidden: true, onclick: () => composer("") }, "\u{1F4AC}");
+  // New session: opens the Dispatch screen with this artifact as context. It
+  // only navigates; a person still writes the task and confirms the dispatch.
+  const newSession = () => {
+    location.hash = artifactDispatchHash({ ...detail, id }, revNumber());
+  };
+  const newBtn = h("button", { class: "btn icon", type: "button", "aria-label": "New session about this artifact", hidden: true, onclick: newSession }, "\uFF0B");
   const frame = h("iframe", {
     class: "artifact-frame",
     sandbox: SANDBOX,
@@ -531,7 +538,7 @@ function mountViewer(root, ctx, route) {
   const view = h(
     "div",
     { class: "artifact-view" },
-    h("header", { class: "bar artifact-bar" }, h("a", { class: "btn icon", href: "#/artifacts", "aria-label": "Back to artifacts" }, "‹"), title, revSlot, commentBtn, more),
+    h("header", { class: "bar artifact-bar" }, h("a", { class: "btn icon", href: "#/artifacts", "aria-label": "Back to artifacts" }, "‹"), title, revSlot, commentBtn, newBtn, more),
     message,
     frame,
   );
@@ -549,6 +556,7 @@ function mountViewer(root, ctx, route) {
   function showMessage(text, backLabel = "Back to artifacts") {
     more.hidden = true;
     commentBtn.hidden = true;
+    newBtn.hidden = true;
     clear(revSlot);
     frame.hidden = true;
     frameSrc = "";
@@ -623,6 +631,7 @@ function mountViewer(root, ctx, route) {
     }
     more.hidden = false;
     commentBtn.hidden = !canComment;
+    newBtn.hidden = !write;
   }
 
   let composerEl = null;
@@ -756,6 +765,7 @@ function mountViewer(root, ctx, route) {
               ),
             )
           : null,
+        write ? h("button", { class: "btn", type: "button", onclick: () => { close(); newSession(); } }, "New session") : null,
         write
           ? h("button", { class: "btn", type: "button", onclick: () => { close(); togglePin(); } }, detail.pinned ? "Unpin" : "Pin")
           : null,

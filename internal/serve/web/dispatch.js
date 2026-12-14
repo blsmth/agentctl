@@ -2,11 +2,11 @@
 import { ApiError, get, send, uploadImages } from "./api.js";
 import { imagePicker } from "./attach.js";
 import {
-  DISPATCH_UPLOAD_PATH, buildDispatchRequest, choiceLabel, confirmLines, agentGroups, defaultAgentFor, launchOptionsPath, modelPicker, templateFill, templateLabel, templatesPath, windowHash,
+  DISPATCH_UPLOAD_PATH, agentHint, buildDispatchRequest, dispatchPromptPrefill, dispatchPromptReady, choiceLabel, confirmLines, agentGroups, defaultAgentFor, launchOptionsPath, modelPicker, templateFill, templateLabel, templatesPath, windowHash,
 } from "./logic.js";
 import { clear, confirmSheet, h, toast } from "./ui.js";
 
-export function mountDispatch(root, ctx, { dir } = {}) {
+export function mountDispatch(root, ctx, { dir, context = "" } = {}) {
   const agent = h("select", { "aria-label": "Agent" });
   const project = h("select", { "aria-label": "Project" });
   const prompt = h("textarea", { rows: "8", placeholder: "What should the agent do?" });
@@ -24,7 +24,12 @@ export function mountDispatch(root, ctx, { dir } = {}) {
   const skipReview = h("input", { type: "checkbox", "aria-label": "Skip code review" });
   const skipReviewRow = h("label", { class: "skip-review", hidden: true }, skipReview, " Skip code review");
   const orchestrators = new Set();
+  const agentHintEl = h("p", { class: "muted agent-hint" });
+  const syncHint = () => {
+    agentHintEl.textContent = agentHint(agent.value, orchestrators);
+  };
   const syncSkipReview = () => {
+    syncHint();
     const show = withSkipReview && orchestrators.has(agent.value);
     skipReviewRow.hidden = !show;
     if (!show) skipReview.checked = false;
@@ -41,6 +46,10 @@ export function mountDispatch(root, ctx, { dir } = {}) {
   // Attaching a screenshot needs writes and the dispatch upload route.
   const att = ctx.hasFeature("write") && ctx.hasFeature("dispatch-upload") ? imagePicker() : null;
   if (att) att.bindPaste(prompt);
+  // A context paragraph from the route (e.g. "New session" in the artifact
+  // viewer) is plain editable text in the box; the person's own words are
+  // still required before anything can be sent.
+  if (context) prompt.value = dispatchPromptPrefill(context);
   root.append(
     h("header", { class: "bar" }, h("a", { class: "btn", href: "#/" }, "‹ Fleet"), h("h1", {}, "Dispatch")),
     h(
@@ -48,6 +57,7 @@ export function mountDispatch(root, ctx, { dir } = {}) {
       { class: "form", onsubmit: (e) => e.preventDefault() },
       h("label", {}, "Project", project),
       h("label", {}, "Agent", agent),
+      agentHintEl,
       withOptions ? launchBox : null,
       withTemplates ? templateRow : null,
       h("label", {}, "Prompt", prompt),
@@ -157,6 +167,10 @@ export function mountDispatch(root, ctx, { dir } = {}) {
       fillAgents();
       applyDefaultAgent();
       syncSkipReview();
+      if (context) {
+        prompt.focus();
+        prompt.setSelectionRange(0, 0);
+      }
       submit.disabled = !ctx.hasFeature("write");
       loadTemplates();
       return loadOptions();
@@ -165,7 +179,7 @@ export function mountDispatch(root, ctx, { dir } = {}) {
 
   submit.addEventListener("click", async () => {
     const text = prompt.value.trim();
-    if (!agent.value || !project.value || !text) {
+    if (!agent.value || !project.value || !dispatchPromptReady(text, context)) {
       toast("Pick an agent and project, and write a prompt", "error");
       return;
     }

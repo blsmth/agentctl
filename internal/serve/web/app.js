@@ -87,7 +87,7 @@ function route() {
   else if (r.name === "handle") cleanup = mountHandle(root, ctx, r);
   else if (r.name === "terminal" && ctx.hasFeature("terminal")) cleanup = mountTerminal(root, ctx, r);
   else if (r.name === "approvals" && ctx.hasFeature("approvals")) cleanup = mountApprovals(root, ctx, r);
-  else if (r.name === "dispatch") cleanup = mountDispatch(root, ctx, { dir: r.dir });
+  else if (r.name === "dispatch") cleanup = mountDispatch(root, ctx, { dir: r.dir, context: r.context });
   else if (r.name === "schedules" && ctx.hasFeature("schedules")) cleanup = mountSchedules(root, ctx, r);
   else if (r.name === "artifacts" && ctx.hasFeature("artifacts")) cleanup = mountArtifacts(root, ctx, r);
   else if (r.name === "host") cleanup = mountHost(root, ctx);

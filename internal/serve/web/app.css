@@ -516,6 +516,7 @@ body.term-open nav { display: none; }
 @keyframes artifact-flash { 0%, 35% { background: color-mix(in srgb, var(--accent) 22%, var(--card)); } }
 .win-head .artifact-chip { align-self: flex-start; text-decoration: none; }
 .btn.icon { padding: 0; min-width: 44px; font-size: 1.4rem; line-height: 1; }
+.agent-hint { margin: -.5rem 0 0; font-size: .85rem; }
 body.nav-hidden { padding-bottom: env(safe-area-inset-bottom); }
 body.nav-hidden nav { display: none; }
 .artifact-view { display: flex; flex-direction: column;
