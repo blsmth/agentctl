@@ -229,7 +229,7 @@ a{color:var(--accent)}
 }
 
 /* side by side: two consecutive span:half blocks share a row from 900px; stacked below that and in print.
-   .cols3 is third third third, .cols21 is two_thirds third, .cols12 third two_thirds; a row that is not full leaves its columns empty */, .cols12 is two_thirds third (.rev: third two_thirds); a row that is not full leaves its columns empty */
+   .cols3 is third third third, .cols21 is two_thirds third, .cols12 third two_thirds; a row that is not full leaves its columns empty */
 .pair{display:grid;grid-template-columns:minmax(0,1fr);gap:0 var(--gap);margin:0 0 var(--sp-block);min-width:0}
 .pair>.block{margin:0 0 var(--sp-block)}
 .pair>.block:last-child{margin-bottom:0}
