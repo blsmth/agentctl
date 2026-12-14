@@ -18,12 +18,17 @@
   --measure:68ch;--sp-section:40px;--sp-block:20px;--sp-head:24px;
   --font:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
   --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --ui:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --serif:ui-serif,"New York","Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
+  --font-title:var(--font);--font-label:var(--ui);--title-w:680;--title-ls:-.022em;--title-lh:1.15;
+  --on-accent:#fff;
   color-scheme:light dark;
 }
 @media(prefers-color-scheme:dark){:root{
   --bg:#0f1216;--fg:#e8ebef;--ink2:#c3cad3;--muted:#9aa5b4;--card:#181d24;--line:#2a313a;
   --accent:#6ea8ff;--good:#4ade80;--warn:#fbbf24;--bad:#f87171;--info:#6ea8ff;
   --c1:#6ea8ff;--c2:#2dd4bf;--c3:#a78bfa;--c4:#fb923c;--c5:#f472b6;--c6:#94a3b8;--c6-ink:#94a3b8;
+  --on-accent:#0f1216;
 }}
 /* kit.js sets data-print on beforeprint, before the print media type applies, so charts repaint light */
 :root[data-print]:not([data-light]):not([data-dark]){
@@ -32,6 +37,54 @@
   --c1:#2563eb;--c2:#0f766e;--c3:#7c3aed;--c4:#c2410c;--c5:#be185d;--c6:#64748b;--c6-ink:#5b6b82;
   color-scheme:light;
 }
+/* theme.style (kit.js sets data-style on html for the four non-quiet presets; quiet is the kit above). Each preset has a
+   layout group (scale, spacing, radii, width: always applies) and a look group (palette, accent, fonts: skipped on a
+   branded page, like data-accent). The accent rules below come after, so an explicit theme.accent beats a preset. */
+:root[data-style=editorial]{
+  --title-w:600;--title-ls:-.018em;--title-lh:1.06;
+  --fs-title:3rem;--fs-lede:1.3rem;--fs-section:1.65rem;--fs-block:1.2rem;--fs-body:1.0625rem;
+  --measure:62ch;--max:720px;--sp-section:56px;--sp-block:24px;--r:2px;--r-sm:2px;
+}
+@media(max-width:600px){:root[data-style=editorial]{--fs-title:2.05rem;--fs-lede:1.125rem;--fs-section:1.4rem;--sp-section:40px}}
+:root[data-style=editorial]:not([data-light]):not([data-dark]){
+  --bg:#fbfaf6;--fg:#1c1b18;--ink2:#3d3a33;--muted:#6a655a;--card:#f6f4ee;--line:#ddd8ca;--accent:#9a3412;--info:#9a3412;
+  --font:var(--serif);--font-title:var(--serif);
+}
+@media(prefers-color-scheme:dark){:root[data-style=editorial]:not([data-light]):not([data-dark]){
+  --bg:#151412;--fg:#ece8df;--ink2:#cfc9bc;--muted:#a39d90;--card:#1e1c19;--line:#37332c;--accent:#f0a36b;--info:#f0a36b;
+}}
+:root[data-style=technical]{
+  --title-w:650;--title-ls:-.012em;
+  --fs-title:1.45rem;--fs-lede:.95rem;--fs-section:.8rem;--fs-block:.95rem;--fs-body:.9rem;
+  --sp-section:28px;--sp-block:14px;--sp-head:16px;--r:3px;--r-sm:2px;
+}
+@media(max-width:600px){:root[data-style=technical]{--fs-title:1.25rem;--fs-body:.9375rem}}
+:root[data-style=technical]:not([data-light]):not([data-dark]){
+  --card:#f3f5f6;--line:#d3d8dd;--accent:#0f766e;--info:#0f766e;--font-label:var(--mono);
+}
+@media(prefers-color-scheme:dark){:root[data-style=technical]:not([data-light]):not([data-dark]){
+  --bg:#0b0d10;--card:#13171c;--line:#262c34;--accent:#2dd4bf;--info:#2dd4bf;
+}}
+:root[data-style=poster]{
+  --title-w:800;--title-ls:-.042em;--title-lh:.98;
+  --fs-title:4.4rem;--fs-lede:1.3rem;--fs-section:2rem;--fs-block:1.25rem;--fs-body:1.0625rem;
+  --sp-section:64px;--sp-block:28px;--r:0px;--r-sm:0px;--max:1040px;
+}
+@media(max-width:600px){:root[data-style=poster]{--fs-title:2.5rem;--fs-lede:1.125rem;--fs-section:1.6rem;--sp-section:44px}}
+:root[data-style=memo]{
+  --title-w:700;--title-ls:-.01em;--title-lh:1.25;
+  --fs-title:1.4rem;--fs-lede:1rem;--fs-section:1.05rem;--fs-block:1rem;--fs-body:1rem;
+  --measure:66ch;--max:680px;--sp-section:28px;--sp-block:16px;--r:0px;--r-sm:0px;
+}
+@media(max-width:600px){:root[data-style=memo]{--fs-title:1.3rem}}
+:root[data-style=memo]:not([data-light]):not([data-dark]){--accent:var(--fg);--info:var(--ink2)}
+/* print and PDF: every preset is on white paper with dark ink; fonts, weights, radii and rules stay */
+@media print{:root[data-style]:not([data-light]):not([data-dark]){--bg:#fff;--fg:#1a1d21;--ink2:#3c434d;--muted:#5f6b7a;--card:#f5f7fa;--line:#dde2e8}}
+:root[data-print][data-style]:not([data-light]):not([data-dark]){--bg:#fff;--fg:#1a1d21;--ink2:#3c434d;--muted:#5f6b7a;--card:#f5f7fa;--line:#dde2e8}
+@media print{:root[data-style=editorial]:not([data-light]):not([data-dark]){--accent:#9a3412;--info:#9a3412}}
+:root:where([data-print])[data-style=editorial]:not([data-light]):not([data-dark]){--accent:#9a3412;--info:#9a3412}
+@media print{:root[data-style=technical]:not([data-light]):not([data-dark]){--accent:#0f766e;--info:#0f766e}}
+:root:where([data-print])[data-style=technical]:not([data-light]):not([data-dark]){--accent:#0f766e;--info:#0f766e}
 /* theme.accent (kit.js sets data-accent on html): the active scheme's chart colour becomes the accent. A branded
    page pins data-light or data-dark and keeps its brand accent. slate uses --c6-ink: --c6 itself is 4.4:1 on --card in light */
 :root[data-accent=blue]:not([data-light]):not([data-dark]){--accent:var(--c1);--info:var(--c1)}
@@ -48,11 +101,11 @@ html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--fg);font:var(--fs-body)/1.6 var(--font);overflow-wrap:anywhere}
 @media(min-width:900px){:root{--fs-body:.9375rem}}
 main{max-width:var(--max);margin:0 auto;padding:16px}
-h1{font-size:var(--fs-title);line-height:1.15;font-weight:680;letter-spacing:-.022em;margin:.2em 0}
+h1{font-family:var(--font-title);font-size:var(--fs-title);line-height:var(--title-lh);font-weight:var(--title-w);letter-spacing:var(--title-ls);margin:.2em 0}
 h2{font-size:var(--fs-block);line-height:1.3;font-weight:650;margin:0 0 .5em}
 h3{font-size:var(--fs-block-sm);line-height:1.35;font-weight:650;margin:0}
 @media(max-width:600px){:root{--fs-title:var(--fs-title-sm);--fs-lede:1rem;--fs-section:1.2rem;--sp-section:32px}}
-@media(max-width:600px){h1{line-height:1.2}}
+@media(max-width:600px){:root{--title-lh:1.2}}
 p{margin:.5em 0}
 a{color:var(--accent)}
 .muted{color:var(--muted)}
@@ -92,7 +145,7 @@ a{color:var(--accent)}
 
 /* sections: a heading that groups the blocks after it; block titles inside are one level down */
 .sec{margin:var(--sp-section) 0 var(--sp-block);border-top:1px solid var(--line);padding-top:18px;scroll-margin-top:12px;min-width:0}
-.sec-title{font-size:var(--fs-section);line-height:1.25;font-weight:680;letter-spacing:-.015em;margin:0 0 .5em}
+.sec-title{font-family:var(--font-title);font-size:var(--fs-section);line-height:1.25;font-weight:var(--title-w);letter-spacing:-.015em;margin:0 0 .5em}
 .sec-n{margin-right:10px;font-size:var(--fs-small);font-weight:500;color:var(--muted);font-variant-numeric:tabular-nums}
 .sec-intro{margin:0 0 var(--sp-block);max-width:var(--measure);color:var(--ink2)}
 .sec>.block:last-child,.sec>.pair:last-child,.sec>.tabs-block:last-child{margin-bottom:0}
@@ -804,6 +857,49 @@ main.dashboard{max-width:1160px;padding:12px}
   .dashboard .table-wrap{overflow:visible}
   .dashboard .block:not(.block-kpis):not(.block-sources){overflow:visible}
 }
+
+/* theme.style components: the parts of each preset that are rules, not tokens. The selectors start at the html
+   element's data-style, so they apply on a branded page too (fonts there resolve to the brand's, see brand.go). */
+[data-style=editorial] body{line-height:1.65}
+[data-style=editorial] :is(.meta,.eyebrow,.kpis,table,.badge,.status,.dec-btn,.dec-head,.dec-meta,.finding-sev,.finding-meta,.fix-label,.sec-n,.sources,ul.progress,.when,dl.facts,button,figcaption,.kicker,.byline,.hero-label,.hero-delta,.askchip,.ba,ul.checklist .meta,.mx-opt dt,.mx-labels,.mx-tag){font-family:var(--font-label)}
+[data-style=editorial] .sec{border-top:0;padding-top:0}
+[data-style=editorial] .sec-title{font-weight:600}
+[data-style=editorial] .sec-n{display:block;margin:0 0 4px;font-size:var(--fs-micro);font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--accent)}
+[data-style=editorial] .block>h2{font-family:var(--font-title);font-weight:600}
+
+[data-style=technical] .sec{border-top:1px solid var(--fg);padding-top:8px}
+[data-style=technical] .sec-title{font-family:var(--font-label);font-weight:600;text-transform:uppercase;letter-spacing:.08em}
+[data-style=technical] :is(.eyebrow,.meta,.kpi .label,.dec-head,.finding-sev,.when,.hero-label,dl.facts dt,.mx-opt dt,.mx-labels,.mx-tag,.phase){font-family:var(--font-label)}
+[data-style=technical] :is(.kpi .value,.hero-value){font-family:var(--font-label);font-weight:600;letter-spacing:-.04em}
+[data-style=technical] .kpi .label{text-transform:uppercase;letter-spacing:.05em;font-size:.6875rem}
+[data-style=technical] .block>h2{font-size:var(--fs-small);font-family:var(--font-label);text-transform:uppercase;letter-spacing:.06em;font-weight:600;color:var(--muted)}
+
+[data-style=poster] .sec{border-top:4px solid var(--fg);padding-top:14px}
+[data-style=poster] .sec-title{font-weight:800;letter-spacing:-.03em;line-height:1.05}
+[data-style=poster] .sec-n{display:none}
+[data-style=poster] .block>h2{font-weight:800;letter-spacing:-.02em}
+[data-style=poster] .kpi .value{font-size:2.3rem;font-weight:800;letter-spacing:-.04em}
+[data-style=poster] .kpis{border:2px solid var(--fg);border-left-width:0;border-right-width:0}
+[data-style=poster] .dec-btn{font-weight:700;border-width:2px}
+
+[data-style=memo] body{line-height:1.65}
+[data-style=memo] a{text-decoration-thickness:1px;text-underline-offset:3px}
+[data-style=memo] .sec{border-top:0;padding-top:0}
+[data-style=memo] .sec-title{font-weight:700;letter-spacing:0}
+[data-style=memo] .sec-n{color:var(--fg);font-size:inherit;font-weight:700;margin-right:8px}
+[data-style=memo] .sec-n::after{content:"."}
+[data-style=memo] .decisions.open{background:none;border:0;border-top:2px solid var(--fg);border-bottom:1px solid var(--fg);border-radius:0;padding:14px 0}
+[data-style=memo] .decisions.open .dec-head{color:var(--fg)}
+[data-style=memo] .dec-list>.dec-item::before{color:var(--fg)}
+[data-style=memo] .dec-list>.dec-item{border-top-color:var(--line)}
+[data-style=memo] .table-wrap{border-width:1px 0;border-radius:0}
+[data-style=memo] thead th{background:none;border-bottom:1px solid var(--fg)}
+
+@media print{
+  [data-style=editorial] h1{font-size:26pt}
+  [data-style=poster] h1{font-size:30pt}
+  [data-style=poster] .sec-title{font-size:18pt}
+}
 /* kit:css:end */
 </style>
 </head>
@@ -1133,6 +1229,7 @@ main.dashboard{max-width:1160px;padding:12px}
     if (COUNTED.indexOf(k) >= 0) SCHEMA[k].count = { t: "bool" };
   });
   var ACCENTS = ["blue", "teal", "violet", "orange", "pink", "slate"];
+  var STYLES = ["quiet", "editorial", "technical", "poster", "memo"];
   var TOP = {
     kind: { t: "enum", req: 1, v: ["report", "dashboard", "comparison", "diagram"] },
     title: { t: "str", req: 1 }, summary: { t: "str" }, date: { t: "isodate" }, author: { t: "str" }, scope: { t: "str" },
@@ -1143,6 +1240,7 @@ main.dashboard{max-width:1160px;padding:12px}
     compare: { t: "enum", v: ["previous"] },
     toc: { t: "enum", v: ["auto", "on", "off"] },
     theme: { t: "obj", of: {
+      style: { t: "enum", v: STYLES },
       accent: { t: "enum", v: ACCENTS },
       density: { t: "enum", v: ["comfortable", "compact"] },
       width: { t: "enum", v: ["prose", "standard", "wide"] } } },
@@ -3699,14 +3797,16 @@ main.dashboard{max-width:1160px;padding:12px}
     goTo(id, main);
   }
 
-  // theme: CSS hooks only. data-accent and data-width go on the html element (kit.css maps them to the active
+  // theme: CSS hooks only. data-style, data-accent and data-width go on the html element (kit.css maps them to the active
   // scheme's palette, and ignores accent on a branded page); a compact page gets a class on main. Width does not
   // apply to a dashboard, which has its own.
   function applyTheme(spec, main) {
     var root = doc.documentElement, t = isObj(spec.theme) ? spec.theme : {};
-    if (t.density === "compact") main.className = (main.className ? main.className + " " : "") + "compact";
+    // a technical page is compact unless the author asks for comfortable
+    if (t.density === "compact" || (t.style === "technical" && t.density !== "comfortable")) main.className = (main.className ? main.className + " " : "") + "compact";
     if (!root || !root.setAttribute) return;
-    root.removeAttribute("data-accent"); root.removeAttribute("data-width");
+    root.removeAttribute("data-accent"); root.removeAttribute("data-width"); root.removeAttribute("data-style");
+    if (STYLES.indexOf(t.style) > 0) root.setAttribute("data-style", t.style); // quiet is the kit with no attribute
     if (ACCENTS.indexOf(t.accent) >= 0) root.setAttribute("data-accent", t.accent);
     if ((t.width === "prose" || t.width === "wide") && spec.kind !== "dashboard") root.setAttribute("data-width", t.width); // a dashboard keeps its own width
   }

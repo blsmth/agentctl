@@ -50,7 +50,7 @@ Generated from the schema (`agentctl artifact blocks` prints the same text); eve
 ```text
 Spec = JSON object. Closed: unknown fields and block types are errors. `*` required, `a|b` enum, `[...]` array of objects, `T[]` array of T, `~` supports **bold** `code` [label](url).
 Types: str (default), num, bool, sn = str or number, cur = ISO code (USD), date = YYYY-MM-DD or RFC 3339 datetime, url = http(s), img = local path/https/data URI, nums = numbers or null, rows = objects of scalar cells keyed by column key. `?` after a type: null = unknown allowed.
-top: kind*:report|dashboard|comparison|diagram, title*, blocks*[], summary, date:date, author, scope, brand, client, label:str<=40, status{text*:str<=40, tone:good|warn|bad|info|neutral}, stale_after:36h|7d, compare:previous, toc:auto|on|off, theme{accent:blue|teal|violet|orange|pink|slate, density:comfortable|compact, width:prose|standard|wide}
+top: kind*:report|dashboard|comparison|diagram, title*, blocks*[], summary, date:date, author, scope, brand, client, label:str<=40, status{text*:str<=40, tone:good|warn|bad|info|neutral}, stale_after:36h|7d, compare:previous, toc:auto|on|off, theme{style:quiet|editorial|technical|poster|memo, accent:blue|teal|violet|orange|pink|slate, density:comfortable|compact, width:prose|standard|wide}
 every block: type* (one of the names below), span:full|half, collapsed:bool, tab (not decisions)
 summary: items*[text*:~, tone:info|good|warn|bad, title], title, break_before:bool, count:bool
 decisions: items*[text*:~, detail:~, owner, due:date, options:str[], recommended, status:open|decided, answer], title, break_before:bool

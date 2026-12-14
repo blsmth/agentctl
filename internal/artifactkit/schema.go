@@ -60,6 +60,7 @@ var (
 	chartTypes   = []string{"line", "area", "bar", "stacked_bar", "doughnut", "scatter", "bars"}
 	levels       = []string{"low", "medium", "high"}
 	spans        = []string{"full", "half"}
+	themeStyles  = []string{"quiet", "editorial", "technical", "poster", "memo"}
 	themeAccents = []string{"blue", "teal", "violet", "orange", "pink", "slate"}
 
 	decisionStates = []string{"open", "decided"}
@@ -83,6 +84,7 @@ var topSchema = []field{
 	{name: "compare", t: tEnum, enum: []string{"previous"}},
 	{name: "toc", t: tEnum, enum: []string{"auto", "on", "off"}},
 	{name: "theme", t: tObj, of: []field{
+		{name: "style", t: tEnum, enum: themeStyles},
 		{name: "accent", t: tEnum, enum: themeAccents},
 		{name: "density", t: tEnum, enum: []string{"comfortable", "compact"}},
 		{name: "width", t: tEnum, enum: []string{"prose", "standard", "wide"}}}},
