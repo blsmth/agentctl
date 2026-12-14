@@ -6,9 +6,9 @@
   "label": "Security review",
   "author": "R. Okafor",
   "scope": "Larkspur Clinics sign-in service",
+  "to": "Priya and Tom",
+  "theme": {"style": "editorial", "header": "masthead"},
   "blocks": [
-    {"type": "decisions", "items": [
-      {"text": "Close the admin console to everything but the VPN this week?", "detail": "Half a day of work. Admins off the VPN lose access until they connect.", "owner": "Dana", "due": "2026-12-18", "options": ["Yes, this week", "Wait for the upgrade"], "recommended": "Yes, this week"}]},
     {"type": "text", "text": "Every clinic app sends its users through one sign-in service. We read its configuration, its firewall rules and its build pipeline, and tried its public addresses from an ordinary home connection. Ten things came up. Two of them matter this week."},
     {"type": "section", "title": "The admin console answers anyone"},
     {"type": "text", "text": "The console that controls every account is meant to be reachable only over the VPN. It is not. It answered from a home connection, and the firewall rule that should block it allows it by name.\n\nBehind it is a single account called `admin`, guarded by a password. There is no second factor, no lockout after wrong guesses and no rule about how strong the password must be."},
@@ -28,6 +28,8 @@
       {"severity": "high", "title": "Admin console reachable from the internet", "ref": "F-01"},
       {"severity": "high", "title": "Any branch can read the admin secret in CI", "ref": "F-02"},
       {"severity": "medium", "title": "Version no longer gets security fixes", "ref": "F-03"}]},
+    {"type": "decisions", "place": "end", "items": [
+      {"text": "Close the admin console to everything but the VPN this week?", "detail": "Half a day of work. Admins off the VPN lose access until they connect.", "owner": "Dana", "due": "2026-12-18", "options": ["Yes, this week", "Wait for the upgrade"], "recommended": "Yes, this week"}]},
     {"type": "sources", "items": [
       {"label": "Realm configuration repository at commit 0e35b5c"},
       {"label": "Firewall rules, lines 1687 to 1862"},

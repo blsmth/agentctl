@@ -1,7 +1,10 @@
 package artifactkit
 
 import (
+	"fmt"
+	"math"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -78,6 +81,11 @@ func TestThemeStylesContrast(t *testing.T) {
 						t.Errorf("%s: %s %s on %s %s: %.2f:1, need 4.5:1", name, tok, resolve(vals, tok), bgTok, resolve(vals, bgTok), r)
 					}
 				}
+			}
+			// the ask chip and the open decisions box sit on a warn tint over the page colour
+			tint := mixHex(resolve(vals, "--warn"), resolve(vals, "--bg"), 0.08)
+			if r := contrastRatio(resolve(vals, "--warn"), tint); r < 4.5 {
+				t.Errorf("%s: --warn %s on its 8%% tint %s: %.2f:1, need 4.5:1", name, resolve(vals, "--warn"), tint, r)
 			}
 			accents := []string{"--accent", "--c1", "--c2", "--c3", "--c4", "--c5", "--c6-ink"}
 			for _, tok := range accents {
@@ -157,4 +165,17 @@ func TestMemoIgnoresAccent(t *testing.T) {
 	if last := strings.LastIndex(kit.CSS, ":root[data-accent=slate]"); i < last {
 		t.Error("the memo+accent rule must follow the data-accent rules")
 	}
+}
+
+// mixHex is color-mix(in srgb, a pct%, b) for two #rrggbb colours.
+func mixHex(a, b string, pct float64) string {
+	ch := func(h string, i int) float64 {
+		n, _ := strconv.ParseUint(h[i:i+2], 16, 8)
+		return float64(n)
+	}
+	out := "#"
+	for _, i := range []int{1, 3, 5} {
+		out += fmt.Sprintf("%02x", int(math.Round(ch(a, i)*pct+ch(b, i)*(1-pct))))
+	}
+	return out
 }

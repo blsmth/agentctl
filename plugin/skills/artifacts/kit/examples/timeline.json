@@ -7,10 +7,8 @@
   "status": {"text": "12 of 18 shipped", "tone": "info"},
   "author": "J. Abara",
   "scope": "Week 4 of 8",
+  "theme": {"style": "technical", "header": "compact"},
   "blocks": [
-    {"type": "decisions", "items": [
-      {"text": "Ship the last six changes two at a time?", "detail": "Pairs touch the same code, so the second waits on the first. It has cost one day so far.", "options": ["Two at a time", "One at a time"], "recommended": "Two at a time"},
-      {"text": "Switch every customer over on Jan 12?", "detail": "Jan 26 avoids the month-end invoice run but keeps two systems alive two weeks longer.", "options": ["Jan 12", "Jan 26"], "recommended": "Jan 12"}]},
     {"type": "progress", "title": "Changes shipped", "items": [{"label": "All changes", "value": 12, "max": 18}]},
     {"type": "timeline", "title": "Phase 1: data model, done", "items": [
       {"date": "2026-11-17", "title": "Work starts", "text": "18 changes planned across three areas.", "tone": "good"},
@@ -25,6 +23,9 @@
     {"type": "timeline", "title": "Phase 3: customer portal, not started", "items": [
       {"date": "2027-01-05", "title": "Invoice history and card update page"},
       {"date": "2027-01-12", "title": "Every customer switched; old system off", "text": "Proposed. See the second decision."}]},
+    {"type": "decisions", "place": "end", "items": [
+      {"text": "Ship the last six changes two at a time?", "detail": "Pairs touch the same code, so the second waits on the first. It has cost one day so far.", "options": ["Two at a time", "One at a time"], "recommended": "Two at a time"},
+      {"text": "Switch every customer over on Jan 12?", "detail": "Jan 26 avoids the month-end invoice run but keeps two systems alive two weeks longer.", "options": ["Jan 12", "Jan 26"], "recommended": "Jan 12"}]},
     {"type": "sources", "items": [{"label": "Migration tracker, Dec 14, 2026"}, {"label": "Incident note, Dec 10, 2026"}]}
   ]
 }

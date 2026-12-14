@@ -6,6 +6,7 @@
   "label": "Daily health",
   "status": {"text": "1 incident open", "tone": "bad"},
   "author": "ops status script",
+  "theme": {"style": "poster", "header": "band"},
   "blocks": [
     {"type": "kpis", "title": "Checkout errors, last 24 hours", "items": [
       {"label": "Error rate", "value": 0.9, "format": "percent", "delta": "+0.5 pt", "trend": "bad", "tone": "bad", "note": "target under 0.5%"},
@@ -14,7 +15,7 @@
     {"type": "chart", "title": "Checkout error rate by day", "chart": "line", "unit": "%", "x_label": "Day",
      "labels": ["Dec 1", "Dec 3", "Dec 5", "Dec 7", "Dec 9", "Dec 11", "Dec 13", "Today"],
      "series": [{"name": "Error rate", "values": [0.42, 0.4, 0.43, 0.41, 0.4, 0.42, 0.4, 0.9]}, {"name": "Target", "values": [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5]}]},
-    {"type": "decisions", "items": [
+    {"type": "decisions", "place": "inline", "items": [
       {"text": "Roll back release 12.13-2 or ship a hotfix?", "detail": "The fix is one line but needs a full release.", "due": "2026-12-14T12:00:00Z", "options": ["Roll back now", "Hotfix today"], "recommended": "Roll back now"}]},
     {"type": "section", "title": "Everything else is steady"},
     {"type": "kpis", "items": [

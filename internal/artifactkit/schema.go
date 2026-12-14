@@ -67,8 +67,10 @@ var (
 	levels       = []string{"low", "medium", "high"}
 	spans        = []string{"full", "half"}
 	themeStyles  = []string{"quiet", "editorial", "technical", "poster", "memo"}
+	themeHeaders = []string{"standard", "compact", "masthead", "band", "memo"}
 	themeAccents = []string{"blue", "teal", "violet", "orange", "pink", "slate"}
 
+	decisionPlaces = []string{"top", "inline", "end"}
 	decisionStates = []string{"open", "decided"}
 
 	findingSeverities = []string{"critical", "high", "medium", "low", "info"}
@@ -82,6 +84,7 @@ var topSchema = []field{
 	{name: "date", t: tISODate},
 	{name: "author", t: tStr},
 	{name: "scope", t: tStr},
+	{name: "to", t: tStr, max: 80},
 	{name: "brand", t: tStr},
 	{name: "client", t: tStr},
 	{name: "label", t: tStr, max: 40},
@@ -94,7 +97,8 @@ var topSchema = []field{
 		{name: "style", t: tEnum, enum: themeStyles},
 		{name: "accent", t: tEnum, enum: themeAccents},
 		{name: "density", t: tEnum, enum: []string{"comfortable", "compact"}},
-		{name: "width", t: tEnum, enum: []string{"prose", "standard", "wide"}}}},
+		{name: "width", t: tEnum, enum: []string{"prose", "standard", "wide"}},
+		{name: "header", t: tEnum, enum: themeHeaders}}},
 	{name: "_meta", t: tObj, hide: true, of: metaSchema},
 	{name: "blocks", t: tArr, req: true},
 }
@@ -122,6 +126,7 @@ var blockSchemas = map[string][]field{
 	},
 	"decisions": {
 		{name: "title", t: tStr},
+		{name: "place", t: tEnum, enum: decisionPlaces},
 		{name: "items", t: tArr, req: true, of: []field{
 			{name: "text", t: tStr, req: true, inline: true}, {name: "detail", t: tStr, inline: true},
 			{name: "owner", t: tStr}, {name: "due", t: tISODate},

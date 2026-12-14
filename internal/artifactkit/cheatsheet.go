@@ -12,10 +12,10 @@ import (
 // and printed by `agentctl artifact blocks`.
 func Cheatsheet() string {
 	var b strings.Builder
-	b.WriteString("Spec = JSON object. Closed: unknown fields and block types are errors. `*` required, `a|b` enum, `[...]` array of objects, `T[]` array of T, `~` supports **bold** `code` [label](url).\n")
-	b.WriteString("Types: str (default), num, bool, sn = str or number, cur = ISO code (USD), date = YYYY-MM-DD or RFC 3339 datetime, url = http(s), img = local path/https/data URI, nums = numbers or null, rows = objects of scalar cells keyed by column key. `?` after a type: null = unknown allowed.\n")
+	b.WriteString("Spec: JSON object. Closed: unknown fields/types are errors. `*` required, `a|b` enum, `[...]` array of objects, `T[]` array of T, `~` supports **bold** `code` [label](url).\n")
+	b.WriteString("Types: str (default), num, bool, sn = str/num, cur = ISO code, date = YYYY-MM-DD or RFC 3339, url = http(s), img = path/https/data URI, nums = numbers/null, rows = objects keyed by column. `?` after a type: null ok.\n")
 	b.WriteString("top: " + fieldList(topSchema, nil) + "\n")
-	b.WriteString("every block: type* (one of the names below), " + fieldList(commonFields, nil) + " (not decisions)\n")
+	b.WriteString("every block: type* (a name below), " + fieldList(commonFields, nil) + " (not decisions)\n")
 	for _, typ := range blockOrder {
 		b.WriteString(typ + ": " + fieldList(blockSchemas[typ], commonFields) + "\n")
 	}

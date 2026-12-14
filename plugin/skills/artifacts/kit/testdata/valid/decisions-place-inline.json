@@ -1,0 +1,1 @@
+{"shape":"scorecard","title":"T","blocks":[{"type":"text","text":"x"},{"type":"decisions","items":[{"text":"Go?","options":["Yes","No"]}],"place":"inline"},{"type":"sources","items":[{"label":"s"}]}]}

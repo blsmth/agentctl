@@ -179,5 +179,8 @@
   "theme-bad-accent": {"path": "theme.accent"},
   "theme-style-bad": {"path": "theme.style"},
   "theme-unknown-key": {"path": "theme.font"},
-  "break-before-in-tab": {"path": "blocks[0].break_before"}
+  "break-before-in-tab": {"path": "blocks[0].break_before"},
+  "theme-header-bad": {"path": "theme.header"},
+  "decisions-place-bad": {"path": "blocks[0].place"},
+  "to-too-long": {"path": "to"}
 }

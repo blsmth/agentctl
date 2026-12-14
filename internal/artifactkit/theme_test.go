@@ -137,7 +137,7 @@ func TestStaleHidingScopedToBanner(t *testing.T) {
 			continue
 		}
 		seen++
-		banner := strings.Contains(line, ".page-head .stale")
+		banner := strings.Contains(line, ".page-head .stale") || strings.Contains(line, ".head-stale .stale")
 		cell := strings.Contains(line, "td.stale") || strings.Contains(line, ".rowcard .stale")
 		if cell && banner {
 			t.Errorf("rule mixes the banner and a cell: %s", line)
@@ -147,7 +147,7 @@ func TestStaleHidingScopedToBanner(t *testing.T) {
 			if !strings.Contains(sel, ".stale") || strings.HasPrefix(sel, "td.stale") || strings.HasPrefix(sel, ".rowcard .stale") {
 				continue
 			}
-			if !strings.HasSuffix(sel, ".page-head .stale") {
+			if !bannerSelector(sel) {
 				t.Errorf("selector %q reaches table cells: scope it to .page-head .stale (%s)", sel, line)
 			}
 		}
@@ -158,4 +158,15 @@ func TestStaleHidingScopedToBanner(t *testing.T) {
 	if seen < 4 {
 		t.Errorf("found %d .stale rules, expected the banner, branded, print and cell rules", seen)
 	}
+}
+
+// bannerSelector reports whether sel ends in a header's stale banner: the
+// standard header or one of the variants, or the band's banner in main.
+func bannerSelector(sel string) bool {
+	for _, tail := range []string{".page-head .stale", ".head-compact .stale", ".head-masthead .stale", ".head-memo .stale", ".head-stale .stale"} {
+		if strings.HasSuffix(sel, tail) {
+			return true
+		}
+	}
+	return false
 }

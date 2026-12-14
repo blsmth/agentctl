@@ -1,0 +1,1 @@
+{"shape":"story","title":"T","blocks":[{"type":"text","text":"x"},{"type":"decisions","items":[{"text":"Go?","options":["Yes","No"]}],"place":"end"},{"type":"sources","items":[{"label":"s"}]}]}

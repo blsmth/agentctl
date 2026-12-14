@@ -48,12 +48,12 @@ Generated from the schema (`agentctl artifact blocks` prints the same text); eve
 
 <!-- blocks:begin -->
 ```text
-Spec = JSON object. Closed: unknown fields and block types are errors. `*` required, `a|b` enum, `[...]` array of objects, `T[]` array of T, `~` supports **bold** `code` [label](url).
-Types: str (default), num, bool, sn = str or number, cur = ISO code (USD), date = YYYY-MM-DD or RFC 3339 datetime, url = http(s), img = local path/https/data URI, nums = numbers or null, rows = objects of scalar cells keyed by column key. `?` after a type: null = unknown allowed.
-top: shape*:briefing|story|scorecard|comparison|board|timeline|gallery, title*, blocks*[], kind:report|dashboard|comparison|diagram (old name of shape), summary, date:date, author, scope, brand, client, label:str<=40, status{text*:str<=40, tone:good|warn|bad|info|neutral}, stale_after:36h|7d, compare:previous, toc:auto|on|off, theme{style:quiet|editorial|technical|poster|memo, accent:blue|teal|violet|orange|pink|slate, density:comfortable|compact, width:prose|standard|wide}
-every block: type* (one of the names below), span:full|half, collapsed:bool, tab (not decisions)
+Spec: JSON object. Closed: unknown fields/types are errors. `*` required, `a|b` enum, `[...]` array of objects, `T[]` array of T, `~` supports **bold** `code` [label](url).
+Types: str (default), num, bool, sn = str/num, cur = ISO code, date = YYYY-MM-DD or RFC 3339, url = http(s), img = path/https/data URI, nums = numbers/null, rows = objects keyed by column. `?` after a type: null ok.
+top: shape*:briefing|story|scorecard|comparison|board|timeline|gallery, title*, blocks*[], kind:report|dashboard|comparison|diagram (old name of shape), summary, date:date, author, scope, to:str<=80, brand, client, label:str<=40, status{text*:str<=40, tone:good|warn|bad|info|neutral}, stale_after:36h|7d, compare:previous, toc:auto|on|off, theme{style:quiet|editorial|technical|poster|memo, accent:blue|teal|violet|orange|pink|slate, density:comfortable|compact, width:prose|standard|wide, header:standard|compact|masthead|band|memo}
+every block: type* (a name below), span:full|half, collapsed:bool, tab (not decisions)
 summary: items*[text*:~, tone:info|good|warn|bad, title], title, break_before:bool, count:bool
-decisions: items*[text*:~, detail:~, owner, due:date, options:str[], recommended, status:open|decided, answer], title, break_before:bool
+decisions: items*[text*:~, detail:~, owner, due:date, options:str[], recommended, status:open|decided, answer], title, place:top|inline|end, break_before:bool
 list: items*[text*:~, note:~, tone:info|good|warn|bad, group], title, limit:int, empty, break_before:bool, count:bool
 kpis: items*[label*, value*:sn?, url:url, format:number|percent|currency|duration|text, currency:cur, delta:sn, trend:good|bad|neutral, better:lower|higher, tone:info|good|warn|bad, note, spark:nums, breakdown[label*, value*:sn?]], title, break_before:bool
 before_after: items*[label*, before*:sn?, after*:sn?, format:number|percent|currency|duration|text, currency:cur, better:lower|higher, note], title, before_label, after_label, break_before:bool
