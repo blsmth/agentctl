@@ -178,6 +178,13 @@ a.ext{text-underline-offset:2px;overflow-wrap:anywhere}
 .dec-answer{margin:0;color:var(--ink2)}
 .dec-body{min-width:0}
 @media(max-width:600px){.dec-btn{min-height:44px}.dec-btns{flex-direction:row}}
+.send-fallback{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start;margin-top:8px}
+.send-text{flex:1 1 280px;min-width:0;box-sizing:border-box;padding:8px 10px;background:var(--card);border:1px solid var(--line);border-radius:var(--r-sm);color:var(--fg);font:inherit;font-size:var(--fs-small);resize:none}
+.send-copy{min-height:var(--tap);padding:0 16px;border-radius:var(--r-sm);border:1px solid var(--line);background:var(--bg);color:var(--fg);font:inherit;font-weight:600;cursor:pointer}
+.send-copy:hover{border-color:var(--fg)}
+.send-text:focus-visible,.send-copy:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.send-open{flex-basis:100%;margin:0;font-size:var(--fs-small);color:var(--muted)}
+@media(max-width:600px){.send-fallback{flex-direction:column;align-items:stretch}.send-copy{min-height:44px}.send-text{flex-basis:auto}}
 :root[data-light] .dec-btns,:root[data-dark] .dec-btns{display:none}
 :root[data-light] .dec-line.alt,:root[data-dark] .dec-line.alt{display:block}
 
@@ -680,6 +687,7 @@ main.dashboard{max-width:1160px;padding:12px}
 /* print and PDF export: US Letter, always the light palette, nothing split or clipped */
 @page{size:letter;margin:.5in}
 @media print{
+  .send-fallback{display:none}
   :root{
     --bg:#fff;--fg:#1a1d21;--ink2:#3c434d;--muted:#5f6b7a;--card:#f5f7fa;--line:#dde2e8;
     --accent:#2563eb;--good:#15803d;--warn:#b45309;--bad:#b91c1c;--info:#2563eb;
@@ -802,6 +810,7 @@ body{display:flex;flex-direction:column;min-height:100vh;min-height:100dvh}
 .topbar .brand{font-weight:650;flex:1}
 .mockbadge{border-color:var(--warn);color:var(--warn);font-weight:600;letter-spacing:.04em;text-transform:uppercase}
 main{flex:1;width:100%}
+.send-fallback.sheet{position:fixed;left:0;right:0;bottom:0;margin:0;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line);z-index:5}
 .screen{display:none}.screen.on{display:block}
 .tabs{display:flex;position:sticky;bottom:0;background:var(--bg);border-top:1px solid var(--line)}
 .tabs a{flex:1;text-align:center;padding:12px 4px;text-decoration:none;color:var(--muted)}
@@ -846,7 +855,7 @@ input,select,textarea{width:100%;padding:10px;border-radius:8px;border:1px solid
     <p><button class="btn" type="submit">Save</button> <a class="btn ghost" href="#detail">Cancel</a></p>
   </form>
   <!-- "Send my choice": opens the viewer's feedback sheet prefilled; the human reviews it and taps Send. -->
-  <p><button class="btn ghost" type="button" onclick="sendChoice('Name: ' + name.value + ', kind: ' + kind.value)">Send my choice</button></p>
+  <p><button class="btn ghost" type="button" onclick="sendChoice('Name: ' + document.getElementById('name').value + ', kind: ' + document.getElementById('kind').value)">Send my choice</button></p>
 </section>
 
 <section class="screen" id="settings">
@@ -863,11 +872,33 @@ input,select,textarea{width:100%;padding:10px;border-radius:8px;border:1px solid
 </nav>
 
 <script>
-// Propose feedback to the agent that made this mockup. The viewer opens its
-// feedback sheet prefilled with the text; nothing is sent until the human
-// taps Send. Outside the viewer (opened directly) this does nothing.
+// Propose feedback to the agent that made this mockup. In the viewer it opens
+// the feedback sheet prefilled with the text; nothing is sent until the human
+// taps Send. Opened directly, nobody listens, so a sheet at the bottom shows
+// the text to copy and a link to open this page in the app.
 function sendChoice(text) {
-  parent.postMessage({ type: "agentctl:feedback", text }, "*");
+  if (parent !== window) { parent.postMessage({ type: "agentctl:feedback", text }, "*"); return; }
+  let box = document.querySelector(".send-fallback");
+  if (!box) { box = document.createElement("div"); box.className = "send-fallback sheet"; document.body.append(box); }
+  const ta = document.createElement("textarea");
+  ta.className = "send-text"; ta.readOnly = true; ta.value = text;
+  ta.rows = Math.max(2, Math.min(6, Math.ceil(text.length / 48)));
+  ta.setAttribute("aria-label", "Text to copy");
+  const copy = document.createElement("button");
+  copy.type = "button"; copy.className = "send-copy"; copy.textContent = "Copy";
+  const done = () => { copy.textContent = "Copied"; setTimeout(() => { copy.textContent = "Copy"; }, 2000); };
+  const legacy = () => { ta.select(); try { if (document.execCommand("copy")) done(); } catch (e) {} };
+  copy.onclick = () => navigator.clipboard ? navigator.clipboard.writeText(text).then(done, legacy) : legacy();
+  const close = document.createElement("button");
+  close.type = "button"; close.className = "send-copy"; close.textContent = "Close"; close.onclick = () => box.remove();
+  box.replaceChildren(ta, copy, close);
+  const m = /^\/a\/t\/[^/]+\/([^/]+)\//.exec(location.pathname) || /^\/a\/([^/]+)\//.exec(location.pathname);
+  if (m) {
+    const p = document.createElement("p"); p.className = "send-open"; p.append("Open in the app to send: ");
+    const a = document.createElement("a"); a.href = location.origin + "/#/artifacts/" + m[1];
+    a.target = "_blank"; a.rel = "noopener"; a.textContent = "this page in the app"; p.append(a); box.append(p);
+  }
+  ta.focus(); ta.select();
 }
 
 // Hash router: show the screen named by location.hash (default: first screen).

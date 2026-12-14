@@ -178,6 +178,13 @@ a.ext{text-underline-offset:2px;overflow-wrap:anywhere}
 .dec-answer{margin:0;color:var(--ink2)}
 .dec-body{min-width:0}
 @media(max-width:600px){.dec-btn{min-height:44px}.dec-btns{flex-direction:row}}
+.send-fallback{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start;margin-top:8px}
+.send-text{flex:1 1 280px;min-width:0;box-sizing:border-box;padding:8px 10px;background:var(--card);border:1px solid var(--line);border-radius:var(--r-sm);color:var(--fg);font:inherit;font-size:var(--fs-small);resize:none}
+.send-copy{min-height:var(--tap);padding:0 16px;border-radius:var(--r-sm);border:1px solid var(--line);background:var(--bg);color:var(--fg);font:inherit;font-weight:600;cursor:pointer}
+.send-copy:hover{border-color:var(--fg)}
+.send-text:focus-visible,.send-copy:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.send-open{flex-basis:100%;margin:0;font-size:var(--fs-small);color:var(--muted)}
+@media(max-width:600px){.send-fallback{flex-direction:column;align-items:stretch}.send-copy{min-height:44px}.send-text{flex-basis:auto}}
 :root[data-light] .dec-btns,:root[data-dark] .dec-btns{display:none}
 :root[data-light] .dec-line.alt,:root[data-dark] .dec-line.alt{display:block}
 
@@ -680,6 +687,7 @@ main.dashboard{max-width:1160px;padding:12px}
 /* print and PDF export: US Letter, always the light palette, nothing split or clipped */
 @page{size:letter;margin:.5in}
 @media print{
+  .send-fallback{display:none}
   :root{
     --bg:#fff;--fg:#1a1d21;--ink2:#3c434d;--muted:#5f6b7a;--card:#f5f7fa;--line:#dde2e8;
     --accent:#2563eb;--good:#15803d;--warn:#b45309;--bad:#b91c1c;--info:#2563eb;
@@ -1735,12 +1743,63 @@ main.dashboard{max-width:1160px;padding:12px}
     });
     return n;
   }
-  // Buttons need the viewer to receive the message: not standalone, not branded (client-facing), not print.
   // the viewer's message type, split so a branded page's source never names the tool
   var FEEDBACK_TYPE = "agent" + "ctl:feedback";
+  // Buttons: not branded (client-facing), not print. Outside the viewer they fall back to a copy box (sendFeedback).
   function decisionButtons() {
     var root = doc.documentElement;
-    return !isPrint() && global.parent !== global && !(root.hasAttribute("data-light") || root.hasAttribute("data-dark"));
+    return !isPrint() && !(root.hasAttribute("data-light") || root.hasAttribute("data-dark"));
+  }
+  // The app's link to this artifact, from the page's own path (/a/<id>/... or /a/t/<token>/<id>/...); "" for any other path.
+  function appLink(loc) {
+    var m = /^\/a\/t\/[^\/]+\/([^\/]+)\//.exec(loc.pathname || "") || /^\/a\/([^\/]+)\//.exec(loc.pathname || "");
+    return m ? loc.origin + "/#/artifacts/" + m[1] : "";
+  }
+  // Propose text to the viewer's feedback composer. Outside the viewer nobody listens, so show the text to copy
+  // in a box right after anchor, with a link to open the page in the app.
+  function sendFeedback(text, anchor) {
+    if (global.parent !== global) { global.parent.postMessage({ type: FEEDBACK_TYPE, text: text }, "*"); return; }
+    var box = anchor.nextSibling;
+    if (!box || String(box.className).split(" ").indexOf("send-fallback") < 0) {
+      box = h("div", "send-fallback");
+      anchor.parentNode.insertBefore(box, anchor.nextSibling);
+    }
+    var ta = h("textarea", "send-text");
+    ta.readOnly = true;
+    ta.setAttribute("readonly", "");
+    ta.setAttribute("aria-label", "Text to copy");
+    ta.rows = Math.max(2, Math.min(6, Math.ceil(text.length / 48)));
+    ta.value = text;
+    var copy = h("button", "send-copy", "Copy");
+    copy.type = "button";
+    var status = h("span", "sr");
+    status.setAttribute("role", "status");
+    function done() {
+      copy.textContent = "Copied";
+      status.textContent = "Copied to clipboard";
+      global.setTimeout(function () { copy.textContent = "Copy"; status.textContent = ""; }, 2000);
+    }
+    function legacy() {
+      ta.select();
+      try { if (doc.execCommand("copy")) done(); } catch (e) { /* the text stays selected */ }
+    }
+    copy.addEventListener("click", function () {
+      var cb = global.navigator && global.navigator.clipboard;
+      if (cb && cb.writeText) cb.writeText(text).then(done, legacy); else legacy();
+    });
+    box.replaceChildren(ta, copy, status);
+    var url = appLink(global.location || {});
+    if (url) {
+      var p = h("p", "send-open", "Open in the app to send: ");
+      var a = h("a", "", "this page in the app");
+      a.href = url;
+      a.target = "_blank";
+      a.rel = "noopener";
+      p.append(a);
+      box.append(p);
+    }
+    ta.focus();
+    ta.select();
   }
   R.decisions = function (b) {
     var items = b.items, open = items.filter(function (it) { return it.status !== "decided"; });
@@ -1783,7 +1842,7 @@ main.dashboard{max-width:1160px;padding:12px}
             btn.type = "button";
             if (o === it.recommended) btn.append(h("span", "sr", " (recommended)"));
             btn.addEventListener("click", function () {
-              global.parent.postMessage({ type: FEEDBACK_TYPE, text: decisionMessage(i + 1, it.text, o) }, "*");
+              sendFeedback(decisionMessage(i + 1, it.text, o), row);
             });
             row.append(btn);
           });
@@ -3819,7 +3878,7 @@ main.dashboard{max-width:1160px;padding:12px}
     });
   }
 
-  var Kit = { version: 1, render: render, calloutLayout: calloutLayout, validate: validateSpec, validateBlock: validateBlock, fmt: fmt, visibleRows: visibleRows, rowKey: rowKey, compareMarks: compareMarks, compareNote: compareNote, tableCards: tableCards, primaryColumn: primaryColumn, rowCap: ROW_CAP, cardCap: CARD_CAP, relativeText: relativeText, sortRows: sortRows, isDark: isDark, decisionMessage: decisionMessage, openDecisions: openDecisions, freshness: freshness, inline: inl, inlineTokens: inlineTokens, inlineProblem: inlineProblem, outline: outline, slugify: slugify, showToc: showToc, blockTypes: Object.keys(SCHEMA) };
+  var Kit = { version: 1, render: render, calloutLayout: calloutLayout, validate: validateSpec, validateBlock: validateBlock, fmt: fmt, visibleRows: visibleRows, rowKey: rowKey, compareMarks: compareMarks, compareNote: compareNote, tableCards: tableCards, primaryColumn: primaryColumn, rowCap: ROW_CAP, cardCap: CARD_CAP, relativeText: relativeText, sortRows: sortRows, isDark: isDark, decisionMessage: decisionMessage, appLink: appLink, openDecisions: openDecisions, freshness: freshness, inline: inl, inlineTokens: inlineTokens, inlineProblem: inlineProblem, outline: outline, slugify: slugify, showToc: showToc, blockTypes: Object.keys(SCHEMA) };
   global.Kit = Kit;
 
   if (global.matchMedia) {
