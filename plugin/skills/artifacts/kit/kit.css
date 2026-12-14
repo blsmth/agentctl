@@ -84,6 +84,8 @@
 :root[data-accent=orange]:not([data-light]):not([data-dark]){--accent:var(--c4);--info:var(--c4)}
 :root[data-accent=pink]:not([data-light]):not([data-dark]){--accent:var(--c5);--info:var(--c5)}
 :root[data-accent=slate]:not([data-light]):not([data-dark]){--accent:var(--c6-ink);--info:var(--c6-ink)}
+/* memo has no accent: theme.accent is valid there and has no effect (one more attribute, so it out-specifies the rules above) */
+:root[data-style=memo][data-accent]:not([data-light]):not([data-dark]){--accent:var(--fg);--info:var(--ink2)}
 /* theme.width (not on a dashboard: kit.js leaves it unset there) */
 :root[data-width=prose]{--max:var(--w-prose)}
 :root[data-width=wide]{--max:var(--w-wide)}

@@ -144,3 +144,17 @@ func TestQuietDefaultsKeepTodaysLook(t *testing.T) {
 		}
 	}
 }
+
+// TestMemoIgnoresAccent: memo has no accent, so a theme.accent must not
+// recolour it. The memo+accent rule has to come after, and out-specify, the
+// data-accent rules.
+func TestMemoIgnoresAccent(t *testing.T) {
+	const rule = ":root[data-style=memo][data-accent]:not([data-light]):not([data-dark]){--accent:var(--fg);--info:var(--ink2)}"
+	i := strings.Index(kit.CSS, rule)
+	if i < 0 {
+		t.Fatal("kit.css has no memo+accent rule")
+	}
+	if last := strings.LastIndex(kit.CSS, ":root[data-accent=slate]"); i < last {
+		t.Error("the memo+accent rule must follow the data-accent rules")
+	}
+}
