@@ -1,16 +1,48 @@
 {
   "shape": "gallery",
-  "title": "Settings page redesign: before and after",
-  "summary": "Three screens from the redesign, each shown at the width it was reviewed at.",
+  "title": "Which settings layout should ship?",
+  "summary": "Three layouts for the settings page, each shown at the width it was reviewed at.",
   "date": "2026-12-14",
   "label": "Design review",
-  "author": "agent",
-  "scope": "settings, 3 screens",
+  "author": "M. Reyes",
+  "scope": "settings, 3 layouts",
   "blocks": [
-    {"type": "image", "title": "Overview", "src": "img/overview.png", "alt": "Placeholder: the settings overview screen", "caption": "The overview groups settings into four cards.", "width": "wide"},
-    {"type": "image", "title": "Detail and result", "images": [
-      {"src": "img/detail.png", "alt": "Placeholder: the detail screen", "caption": "Detail: one setting per row."},
-      {"src": "img/result.png", "alt": "Placeholder: the saved state", "caption": "Result: a saved setting shows its new value."}]},
-    {"type": "text", "title": "Notes", "text": "- The three images are placeholders: replace them with real screenshots.\n- Each image keeps its aspect ratio and shrinks to the page width."}
+    {
+      "type": "decisions",
+      "items": [
+        {
+          "text": "Which layout should ship?",
+          "options": [
+            "A: four cards",
+            "B: one list",
+            "C: tabs"
+          ],
+          "recommended": "A: four cards"
+        }
+      ]
+    },
+    {
+      "type": "image",
+      "title": "A: four cards",
+      "src": "img/overview.png",
+      "alt": "Layout A: settings in four cards",
+      "caption": "Groups settings into four cards; one tap to each group."
+    },
+    {
+      "type": "image",
+      "title": "B and C",
+      "images": [
+        {
+          "src": "img/detail.png",
+          "alt": "Layout B: every setting in one list",
+          "caption": "B: one list. Every setting on one scrolling page."
+        },
+        {
+          "src": "img/result.png",
+          "alt": "Layout C: settings in tabs",
+          "caption": "C: tabs. One tab per group; the saved value shows inline."
+        }
+      ]
+    }
   ]
 }

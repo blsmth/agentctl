@@ -1,6 +1,6 @@
 {
   "shape": "scorecard",
-  "title": "Northwind Shop: production",
+  "title": "Harbor & Pine: production",
   "summary": "Checkout errors doubled four minutes after last night's release. Orders, revenue, speed and uptime are steady.",
   "date": "2026-12-14T03:00:00Z",
   "label": "Daily health",
@@ -8,7 +8,9 @@
   "author": "ops status script",
   "blocks": [
     {"type": "kpis", "title": "Checkout errors, last 24 hours", "items": [
-      {"label": "Error rate", "value": 0.9, "format": "percent", "delta": "+0.5 pt", "trend": "bad", "tone": "bad", "note": "target under 0.5%"}]},
+      {"label": "Error rate", "value": 0.9, "format": "percent", "delta": "+0.5 pt", "trend": "bad", "tone": "bad", "note": "target under 0.5%"},
+      {"label": "Failed checkouts", "value": 212, "delta": "+118", "trend": "bad"},
+      {"label": "Since", "value": "23:10", "note": "4 min after release 12.13-2"}]},
     {"type": "chart", "title": "Checkout error rate by day", "chart": "line", "unit": "%", "x_label": "Day",
      "labels": ["Dec 1", "Dec 3", "Dec 5", "Dec 7", "Dec 9", "Dec 11", "Dec 13", "Today"],
      "series": [{"name": "Error rate", "values": [0.42, 0.4, 0.43, 0.41, 0.4, 0.42, 0.4, 0.9]}, {"name": "Target", "values": [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5]}]},
@@ -24,6 +26,6 @@
       {"text": "Checkout 5xx above target since 23:10", "tone": "bad"},
       {"text": "Payment webhook retries up 3x", "tone": "warn"},
       {"text": "Search node disk at 81%", "tone": "info"}]},
-    {"type": "sources", "items": [{"label": "Ops status script, run Dec 14 at 03:00"}, {"label": "Release log"}]}
+    {"type": "sources", "items": [{"label": "Ops status script, nightly run"}, {"label": "Release log"}]}
   ]
 }
