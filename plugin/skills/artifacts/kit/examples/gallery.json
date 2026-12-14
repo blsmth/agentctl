@@ -23,15 +23,13 @@
     },
     {
       "type": "image",
-      "title": "A: four cards",
-      "src": "img/overview.png",
-      "alt": "Layout A: settings in four cards",
-      "caption": "Groups settings into four cards; one tap to each group."
-    },
-    {
-      "type": "image",
-      "title": "B and C",
+      "title": "The three layouts",
       "images": [
+        {
+          "src": "img/overview.png",
+          "alt": "Layout A: settings in four cards",
+          "caption": "A: four cards. Groups settings into four cards; one tap to each group."
+        },
         {
           "src": "img/detail.png",
           "alt": "Layout B: every setting in one list",
