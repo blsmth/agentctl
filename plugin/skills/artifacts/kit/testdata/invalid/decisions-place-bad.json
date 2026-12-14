@@ -1,0 +1,1 @@
+{"shape":"briefing","title":"T","blocks":[{"type":"decisions","items":[{"text":"Go?","options":["Yes","No"]}],"place":"bottom"},{"type":"sources","items":[{"label":"s"}]}]}

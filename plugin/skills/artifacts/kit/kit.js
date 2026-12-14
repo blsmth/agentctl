@@ -154,6 +154,8 @@
   }
 
   // ---- schema: closed set of block types, flat fields ----
+  var HEADERS = ["standard", "compact", "masthead", "band", "memo"];
+  var PLACES = ["top", "inline", "end"];
   var S = function (o) { return o; };
   var SCHEMA = {
     summary: {
@@ -163,6 +165,7 @@
     },
     decisions: {
       title: S({ t: "str" }),
+      place: S({ t: "enum", v: PLACES }),
       items: S({ t: "arr", req: 1, of: {
         text: { t: "str", req: 1, inl: 1 }, detail: { t: "str", inl: 1 }, owner: { t: "str" }, due: { t: "isodate" },
         options: { t: "strs" }, recommended: { t: "str" }, status: { t: "enum", v: ["open", "decided"] }, answer: { t: "str" } } })
@@ -323,11 +326,25 @@
     if (!shape) return KIND_DEFAULTS.briefing;
     return SHAPES.indexOf(spec.shape) >= 0 ? SHAPE_DEFAULTS[shape] : KIND_DEFAULTS[shape];
   }
+  // Where the decisions box sits when the block does not say. Only an explicit shape picks a default; a spec with just
+  // the older kind keeps the box at the top, as it always did.
+  var SHAPE_PLACE = { briefing: "top", board: "top", scorecard: "inline", comparison: "inline", story: "end", timeline: "end", gallery: "end" };
+  function decisionsPlace(spec, b) {
+    if (isObj(b) && PLACES.indexOf(b.place) >= 0) return b.place;
+    return isObj(spec) && SHAPES.indexOf(spec.shape) >= 0 ? SHAPE_PLACE[spec.shape] : "top";
+  }
+  var STYLE_HEADER = { quiet: "standard", technical: "compact", editorial: "masthead", poster: "band", memo: "memo" };
+  // The header variant: theme.header, else the style's own (quiet when there is none).
+  function headerVariant(spec) {
+    var t = isObj(spec) && isObj(spec.theme) ? spec.theme : {};
+    if (HEADERS.indexOf(t.header) >= 0) return t.header;
+    return STYLE_HEADER[STYLES.indexOf(t.style) >= 0 ? t.style : "quiet"];
+  }
   var STAT_BLOCKS = ["kpis", "chart", "before_after", "progress"];
   var TOP = {
     shape: { t: "enum", v: SHAPES },
     kind: { t: "enum", v: ["report", "dashboard", "comparison", "diagram"] }, // the older name for shape
-    title: { t: "str", req: 1 }, summary: { t: "str" }, date: { t: "isodate" }, author: { t: "str" }, scope: { t: "str" },
+    title: { t: "str", req: 1 }, summary: { t: "str" }, date: { t: "isodate" }, author: { t: "str" }, scope: { t: "str" }, to: { t: "str", max: 80 },
     brand: { t: "str" }, client: { t: "str" },
     label: { t: "str", max: 40 },
     status: { t: "obj", of: { text: { t: "str", req: 1, max: 40 }, tone: { t: "enum", v: BADGE_TONES } } },
@@ -338,7 +355,8 @@
       style: { t: "enum", v: STYLES },
       accent: { t: "enum", v: ACCENTS },
       density: { t: "enum", v: ["comfortable", "compact"] },
-      width: { t: "enum", v: ["prose", "standard", "wide"] } } },
+      width: { t: "enum", v: ["prose", "standard", "wide"] },
+      header: { t: "enum", v: HEADERS } } },
     // reserved: only `agentctl artifact render` writes it
     _meta: { t: "obj", of: {
       rev: { t: "posint" }, note: { t: "str" }, published: { t: "datetime" },
@@ -2650,48 +2668,173 @@
     parent.append(h("span", pr ? "t-utc show" : "t-utc", stamp(iso, long, true) + " UTC"));
   }
 
+  // The ask chip: a link in the header to a decisions box that sits below the top. Pure: render adds the rule that
+  // a branded page and print show none. null when there is nothing to say.
+  function askChip(spec) {
+    if (!isObj(spec) || !Array.isArray(spec.blocks)) return null;
+    var idx = -1;
+    spec.blocks.some(function (b, i) {
+      if (!isObj(b) || b.type !== "decisions" || !Array.isArray(b.items)) return false;
+      idx = i;
+      return true;
+    });
+    if (idx < 0 || validateBlock(spec.blocks[idx]).length) return null;
+    var n = openDecisions(spec), place = decisionsPlace(spec, spec.blocks[idx]);
+    if (!n || place === "top") return null;
+    // how many blocks come before it on the page: an end box follows every content block
+    var pos = place === "end" ? spec.blocks.filter(function (x) { return isObj(x) && x.type !== "decisions" && x.type !== "sources"; }).length : idx;
+    if (pos < 2) return null;
+    return { n: n, text: n + (n === 1 ? " decision" : " decisions") + " for you" };
+  }
+
   function header(spec, now) {
-    var hd = h("header", "page-head"), fr = freshness(spec, now), pr = isPrint(), meta0 = isObj(spec._meta) ? spec._meta : {};
+    var variant = headerVariant(spec), fr = freshness(spec, now), pr = isPrint(), meta0 = isObj(spec._meta) ? spec._meta : {};
+    var root = doc.documentElement, branded = !!(root && root.hasAttribute && (root.hasAttribute("data-light") || root.hasAttribute("data-dark")));
+    var tag = h("header", variant === "standard" ? "page-head" : "head-" + variant), hd = tag; // hd: where the parts go
+    var stale = null;
     if (fr.stale && !pr) {
-      var st = h("div", "stale", fr.stale);
-      st.setAttribute("role", "status");
-      hd.append(st);
+      stale = h("div", "stale", fr.stale);
+      stale.setAttribute("role", "status");
     }
     var hasLabel = typeof spec.label === "string" && spec.label !== "", hasStatus = isObj(spec.status) && typeof spec.status.text === "string" && spec.status.text !== "";
-    var nDec = hasStatus ? 0 : openDecisions(spec), stat = hasStatus ? spec.status : nDec ? { text: nDec + (nDec === 1 ? " decision needed" : " decisions needed"), tone: "warn" } : null;
+    var ask = !pr && !branded ? askChip(spec) : null;
+    var nDec = hasStatus || ask ? 0 : openDecisions(spec), stat = hasStatus ? spec.status : nDec ? { text: nDec + (nDec === 1 ? " decision needed" : " decisions needed"), tone: "warn" } : null;
     hasStatus = !!stat;
-    if (hasLabel || hasStatus) {
-      var eb = h("div", "eyebrow");
-      if (hasLabel) eb.append(h("span", "label", spec.label));
-      if (hasStatus) {
-        var chip = h("span", "status " + (BADGE_TONES.indexOf(stat.tone) >= 0 ? stat.tone : "neutral"));
-        chip.append(h("span", "dot"), doc.createTextNode(stat.text));
-        eb.append(chip);
+    function chipEl() {
+      var chip = h("span", "status " + (BADGE_TONES.indexOf(stat.tone) >= 0 ? stat.tone : "neutral"));
+      chip.append(h("span", "dot"), doc.createTextNode(stat.text));
+      return chip;
+    }
+    function askEl() {
+      var a = h("a", "askchip", ask.text + " ");
+      a.href = "#decisions";
+      var ar = h("span", "", "↓");
+      ar.setAttribute("aria-hidden", "true");
+      a.append(ar);
+      return a;
+    }
+    // date, author, "for <to>", scope, the age, the comparison: the facts line every variant but the memo shows
+    function metaParts(metaEl, skip) {
+      var parts = [];
+      function sep() { if (parts.length) metaEl.append(doc.createTextNode(" · ")); parts.push(1); }
+      if (spec.date && skip.indexOf("date") < 0) { sep(); when(metaEl, spec.date, true); }
+      if (spec.author && skip.indexOf("author") < 0) { sep(); metaEl.append(doc.createTextNode(spec.author)); }
+      if (spec.to && skip.indexOf("to") < 0) { sep(); metaEl.append(doc.createTextNode("for " + spec.to)); }
+      if (spec.scope && skip.indexOf("scope") < 0) { sep(); metaEl.append(doc.createTextNode(spec.scope)); }
+      if (fr.age && !pr && skip.indexOf("age") < 0) metaEl.append(h("span", "age", (parts.length ? " · " : "") + fr.age)); // the separator is inside so hiding the age hides it too
+      if (isObj(meta0.compare) && typeof meta0.compare.date === "string" && skip.indexOf("compare") < 0) {
+        sep(); metaEl.append(doc.createTextNode("compared with "));
+        when(metaEl, meta0.compare.date, false);
       }
-      hd.append(eb);
+      return parts.length > 0 || (fr.age && !pr && skip.indexOf("age") < 0);
     }
-    hd.append(h("h1", "", spec.title));
-    if (spec.summary) hd.append(h("p", "lede", spec.summary));
-    if (spec.client) hd.append(h("p", "prepared", "Prepared for " + spec.client));
-    var parts = [], metaEl = h("p", "meta");
-    function sep() { if (parts.length) metaEl.append(doc.createTextNode(" · ")); parts.push(1); }
-    if (spec.date) { sep(); when(metaEl, spec.date, true); }
-    if (spec.author) { sep(); metaEl.append(doc.createTextNode(spec.author)); }
-    if (spec.scope) { sep(); metaEl.append(doc.createTextNode(spec.scope)); }
-    if (fr.age && !pr) metaEl.append(h("span", "age", " · " + fr.age)); // the separator is inside so hiding the age hides it too
-    if (isObj(meta0.compare) && typeof meta0.compare.date === "string") {
-      sep(); metaEl.append(doc.createTextNode("compared with "));
-      when(metaEl, meta0.compare.date, false);
-    }
-    if (parts.length) hd.append(metaEl);
-    if (typeof meta0.rev === "number" && (meta0.rev >= 2 || meta0.note)) {
+    function revLine() {
+      if (typeof meta0.rev !== "number" || !(meta0.rev >= 2 || meta0.note)) return null;
       var rv = h("p", "rev"), rn = h("span", "rev-n", "Rev " + meta0.rev);
       rv.append(rn);
       if (typeof meta0.published === "string") { rv.append(doc.createTextNode(" · ")); when(rv, meta0.published, false); }
-      if (meta0.note) rv.append(doc.createTextNode(" · \u201c" + meta0.note + "\u201d"));
-      hd.append(rv);
+      if (meta0.note) rv.append(doc.createTextNode(" · “" + meta0.note + "”"));
+      return rv;
     }
-    return hd;
+    function prepared() { return spec.client ? h("p", "prepared", "Prepared for " + spec.client) : null; }
+    function add(parent, el) { if (el) parent.append(el); }
+    var title = spec.title;
+    if (variant === "standard") {
+      if (hasLabel || hasStatus || ask) {
+        var eb = h("div", "eyebrow");
+        if (hasLabel) eb.append(h("span", "label", spec.label));
+        if (hasStatus) eb.append(chipEl());
+        if (ask) eb.append(askEl());
+        hd.append(eb);
+      }
+      hd.append(h("h1", "", title));
+      if (spec.summary) hd.append(h("p", "lede", spec.summary));
+      add(hd, prepared());
+      var pm = h("p", "meta");
+      if (metaParts(pm, [])) hd.append(pm);
+      add(hd, revLine());
+    } else if (variant === "compact") {
+      // the label leads the title unless the title already says it
+      if (hasLabel && title.toLowerCase().indexOf(spec.label.toLowerCase()) < 0) title = spec.label + ": " + title;
+      hd.append(h("h1", "", title));
+      if (hasStatus) hd.append(chipEl());
+      var cm = h("span", "meta");
+      if (metaParts(cm, [])) hd.append(cm);
+      if (spec.summary) hd.append(h("p", "lede", spec.summary));
+      add(hd, prepared());
+      if (ask) hd.append(askEl());
+      add(hd, revLine());
+    } else if (variant === "masthead") {
+      if (hasLabel) hd.append(h("div", "kicker", spec.label));
+      hd.append(h("h1", "", title));
+      if (spec.summary) hd.append(h("p", "lede", spec.summary));
+      add(hd, prepared());
+      var by = h("p", "byline"), bits = 0;
+      if (hasStatus) { by.append(chipEl()); bits++; }
+      var facts = h("span", "byline-facts");
+      if (metaParts(facts, ["scope", "compare"])) { by.append(facts); bits++; }
+      if (bits) hd.append(by);
+      var by2 = h("p", "byline"), sc = h("span", "byline-facts"), by2n = 0;
+      if (spec.scope) { sc.append(doc.createTextNode(spec.scope)); by2.append(sc); by2n++; }
+      var cmp = h("span", "byline-facts");
+      if (isObj(meta0.compare) && typeof meta0.compare.date === "string") {
+        cmp.append(doc.createTextNode((spec.scope ? " · " : "") + "compared with "));
+        when(cmp, meta0.compare.date, false);
+        by2.append(cmp); by2n++;
+      }
+      if (by2n) hd.append(by2);
+      add(hd, revLine());
+      if (ask) hd.append(askEl());
+    } else if (variant === "band") {
+      var inner = h("div", "inner");
+      if (hasLabel || hasStatus || ask) {
+        var be = h("div", "eyebrow");
+        if (hasLabel) be.append(h("span", "label", spec.label));
+        if (hasStatus) be.append(chipEl());
+        if (ask) be.append(askEl());
+        inner.append(be);
+      }
+      inner.append(h("h1", "", title));
+      if (spec.summary) inner.append(h("p", "lede", spec.summary));
+      add(inner, prepared());
+      var bm = h("p", "meta");
+      if (metaParts(bm, [])) inner.append(bm);
+      add(inner, revLine());
+      hd.append(inner);
+    } else { // memo
+      hd.append(h("div", "memo-word", hasLabel ? spec.label : "Memo"));
+      var dl = h("dl");
+      function row(k, fill, cls) {
+        var dt = h("dt", cls || "", k), dd = h("dd", cls || "");
+        fill(dd);
+        dl.append(dt, dd);
+      }
+      if (spec.to) row("To", function (dd) { dd.append(doc.createTextNode(spec.to)); });
+      if (spec.author) row("From", function (dd) { dd.append(doc.createTextNode(spec.author)); });
+      if (spec.date) row("Date", function (dd) {
+        when(dd, spec.date, true);
+        if (fr.age && !pr) dd.append(h("span", "age", " · " + fr.age));
+      });
+      if (spec.scope) row("Scope", function (dd) { dd.append(doc.createTextNode(spec.scope)); });
+      row("Re", function (dd) { dd.append(h("h1", "", title)); }, "re");
+      hd.append(dl);
+      if (hasStatus || ask) {
+        var act = h("div", "memo-flags");
+        if (hasStatus) act.append(chipEl());
+        if (ask) act.append(askEl());
+        hd.append(act);
+      }
+      if (spec.summary) hd.append(h("p", "lede", spec.summary));
+      add(hd, prepared());
+      if (isObj(meta0.compare) && typeof meta0.compare.date === "string") {
+        var cp = h("p", "meta", "compared with ");
+        when(cp, meta0.compare.date, false);
+        hd.append(cp);
+      }
+      add(hd, revLine());
+    }
+    if (stale && variant !== "band") tag.prepend(stale); // the banner sits above every variant; a band is outside main, so render puts its banner in main
+    return { el: tag, stale: stale, band: variant === "band" };
   }
 
   // A collapsed block: the title becomes the summary line of a details element. It is closed on screen and
@@ -2931,10 +3074,19 @@
     applyTheme(spec, main);
     // relative columns measure from the spec's own date, never the viewer's clock
     if (typeof spec.date === "string" && !isNaN(Date.parse(spec.date))) { state.now = Date.parse(spec.date); state.nowDay = Date.parse(spec.date.slice(0, 10)); }
-    var head = header(spec, Date.now());
-    main.append(head);
+    var hdr = header(spec, Date.now()), head = hdr.el;
+    var oldBand = doc.querySelector ? doc.querySelector("header.head-band") : null;
+    if (oldBand && oldBand.parentNode) oldBand.parentNode.removeChild(oldBand);
+    if (hdr.band) {
+      // a band is full width, so it sits before main; the stale banner stays in main's width, above the page
+      main.parentNode.insertBefore(head, main);
+      if (hdr.stale) main.append(hdr.stale);
+    } else main.append(head);
+    var headEnd = main.children.length; // what is in main before the first block
+    var topNode = hdr.band ? hdr.stale : head; // the toc and a top decisions box follow it
+    function afterTop() { return topNode ? topNode.nextSibling : main.firstChild; }
     state.specDay = typeof spec.date === "string" && isDateOnly(spec.date.slice(0, 10)) ? spec.date.slice(0, 10) : "";
-    var hoisted = null; // the decisions block renders directly under the header, wherever it sits in the spec
+    var hoisted = null, decPlace = "top", decAt = -1, endDec = null; // the decisions box: top (under the header), inline or end
 
     var blocks = Array.isArray(spec.blocks) ? spec.blocks : [];
     // _meta.tables is keyed by the block's index in the spec (not its place in the page), so blocks render with
@@ -2952,10 +3104,10 @@
     var pending = null;
     // break_before on the very first thing after the header (or on the first block under a section heading) would
     // only leave a page holding a heading: it is dropped. A hoisted decisions box counts as something before it.
-    var hasDec = blocks.some(function (x) { return isObj(x) && x.type === "decisions"; });
+    var hasDec = blocks.some(function (x) { return isObj(x) && x.type === "decisions" && decisionsPlace(spec, x) === "top"; });
     function firstOnPage() {
       if (pending || run) return false;
-      if (box === main) return main.children.length <= 1 && !hasDec;
+      if (box === main) return main.children.length <= headEnd && !hasDec;
       return box.children.length <= (box.querySelector(":scope > .sec-intro") ? 2 : 1);
     }
     function place(el, half) {
@@ -3006,6 +3158,7 @@
         if (pending) { box.append(pending); pending = null; }
         box = main;
         state.inSec = false;
+        if (endDec) { main.append(endDec); endDec = null; } // an end box comes before the sources
       }
       if (errs.length) {
         el = errorCard("Block " + i + (isObj(b) && typeof b.type === "string" ? " (" + b.type + ")" : ""),
@@ -3020,7 +3173,12 @@
       if (!errs.length && b.break_before === true && b.type !== "decisions" && !firstOnPage()) el.classList.add("brk");
       if (isObj(b) && b.type === "decisions") {
         if (hoisted) el = errorCard("Block " + i + " (decisions)", [["blocks[" + i + "].type", "only one decisions block per spec"]]);
-        else if (!errs.length) { hoisted = el; return; }
+        else if (!errs.length) {
+          hoisted = el; hoisted.id = "decisions"; decPlace = decisionsPlace(spec, b); decAt = i;
+          if (decPlace === "top") return;
+          if (decPlace === "end") { endDec = el; return; }
+          // inline: placed where it sits, below
+        }
       }
       if (!r) { flushRun(); place(el, half); return; }
       if (!run || run.r !== r) { flushRun(); run = { r: r, labels: r.labels, items: [] }; }
@@ -3029,22 +3187,32 @@
     flushRun();
     if (pending) { box.append(pending); pending = null; }
     box = main;
-    if (hoisted) { hoisted.id = "decisions"; main.insertBefore(hoisted, head.nextSibling); }
+    if (endDec) main.append(endDec);
+    if (hoisted && decPlace === "top") main.insertBefore(hoisted, afterTop());
     // The contents list goes right after the header, after the decisions box when there is one (after the cover
     // on a branded page, which is a separate page before main). "Decisions needed" with its open count leads the
     // entries; it is built after the blocks because the decisions block reports its count while it renders.
     if (tocWanted) {
       var ents = [];
-      if (hoisted && state.decisions) ents.push({ id: "decisions", num: null, title: state.decisions.title, count: state.decisions.open });
-      outl.forEach(function (o) { ents.push({ id: "s-" + o.slug, num: o.num, title: o.title }); });
+      var decEnt = hoisted && state.decisions ? { id: "decisions", num: null, title: state.decisions.title, count: state.decisions.open } : null;
+      if (decEnt && decPlace === "top") { ents.push(decEnt); decEnt = null; }
+      outl.forEach(function (o) {
+        if (decEnt && decPlace === "inline" && decAt < o.index) { ents.push(decEnt); decEnt = null; }
+        ents.push({ id: "s-" + o.slug, num: o.num, title: o.title });
+      });
+      if (decEnt) ents.push(decEnt); // an end box, or an inline one after the last section
       if (srcOk) ents.push({ id: "sources", num: null, title: "Sources" });
       toc = buildToc(ents, main, outl.length);
-      var after = hoisted ? hoisted.nextSibling : head.nextSibling;
+      var after = hoisted && decPlace === "top" ? hoisted.nextSibling : afterTop();
       main.insertBefore(toc.details, after);
       main.insertBefore(toc.rail, after);
     }
     if (toc) {
-      var tracked = (hoisted && state.decisions ? [{ id: "decisions", el: hoisted }] : []).concat(secs), srcEl = srcOk ? doc.getElementById("sources") : null;
+      var tracked = secs.slice(), srcEl = srcOk ? doc.getElementById("sources") : null;
+      if (hoisted && state.decisions) {
+        var dAt = decPlace === "top" ? 0 : decPlace === "end" ? tracked.length : tracked.filter(function (t) { return outl.some(function (o) { return "s-" + o.slug === t.id && o.index < decAt; }); }).length;
+        tracked.splice(dAt, 0, { id: "decisions", el: hoisted });
+      }
       if (srcEl) tracked.push({ id: "sources", el: srcEl });
       trackToc(toc, tracked);
     }
@@ -3062,7 +3230,7 @@
     });
   }
 
-  var Kit = { version: 1, render: render, calloutLayout: calloutLayout, validate: validateSpec, validateBlock: validateBlock, fmt: fmt, visibleRows: visibleRows, rowKey: rowKey, compareMarks: compareMarks, compareNote: compareNote, tableCards: tableCards, primaryColumn: primaryColumn, rowCap: ROW_CAP, cardCap: CARD_CAP, relativeText: relativeText, sortRows: sortRows, isDark: isDark, decisionMessage: decisionMessage, appLink: appLink, openDecisions: openDecisions, freshness: freshness, inline: inl, inlineTokens: inlineTokens, inlineProblem: inlineProblem, outline: outline, slugify: slugify, showToc: showToc, resolveShape: resolveShape, blockTypes: Object.keys(SCHEMA) };
+  var Kit = { version: 1, render: render, calloutLayout: calloutLayout, validate: validateSpec, validateBlock: validateBlock, fmt: fmt, visibleRows: visibleRows, rowKey: rowKey, compareMarks: compareMarks, compareNote: compareNote, tableCards: tableCards, primaryColumn: primaryColumn, rowCap: ROW_CAP, cardCap: CARD_CAP, relativeText: relativeText, sortRows: sortRows, isDark: isDark, decisionMessage: decisionMessage, appLink: appLink, openDecisions: openDecisions, freshness: freshness, inline: inl, inlineTokens: inlineTokens, inlineProblem: inlineProblem, outline: outline, slugify: slugify, showToc: showToc, resolveShape: resolveShape, headerVariant: headerVariant, decisionsPlace: decisionsPlace, askChip: askChip, blockTypes: Object.keys(SCHEMA) };
   global.Kit = Kit;
 
   if (global.matchMedia) {
