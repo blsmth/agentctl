@@ -1,0 +1,1 @@
+{"shape":"briefing","title":"T","blocks":[{"type":"hero","variant":"stat","items":[{"value":0.9,"format":"percent","delta":0.5,"better":"lower","trend":"bad","tone":"bad","spark":[0.4,null,0.4,0.9]}],"size":"md"},{"type":"sources","items":[{"label":"log"}]}]}

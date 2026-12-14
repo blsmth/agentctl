@@ -1,0 +1,1 @@
+{"shape":"briefing","title":"T","blocks":[{"type":"hero","variant":"stat","items":[{"value":312480,"format":"currency","currency":"USD","delta":4200,"trend":"good","tone":"good"}],"label":"Error rate","note":"Doubled **after** release."},{"type":"sources","items":[{"label":"log"}]}]}

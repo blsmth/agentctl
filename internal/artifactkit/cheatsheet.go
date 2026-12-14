@@ -15,9 +15,10 @@ func Cheatsheet() string {
 	b.WriteString("Spec: JSON object. Closed: unknown fields/types are errors. `*` required, `a|b` enum, `[...]` array of objects, `T[]` array of T, `~` supports **bold** `code` [label](url).\n")
 	b.WriteString("Types: str (default), num, bool, sn = str/num, cur = ISO code, date = YYYY-MM-DD or RFC 3339, url = http(s), img = path/https/data URI, nums = numbers/null, rows = objects keyed by column. `?` after a type: null ok.\n")
 	b.WriteString("top: " + fieldList(topSchema, nil) + "\n")
-	b.WriteString("every block: type* (a name below), " + fieldList(commonFields, nil) + " (not decisions)\n")
+	b.WriteString("every block: type* (a name below), break_before:bool, " + fieldList(commonFields, nil) + " (span, collapsed, tab: not decisions or section; a hero takes span only)\n")
+	skip := append(slices.Clone(commonFields), field{name: "break_before"})
 	for _, typ := range blockOrder {
-		b.WriteString(typ + ": " + fieldList(blockSchemas[typ], commonFields) + "\n")
+		b.WriteString(typ + ": " + fieldList(blockSchemas[typ], skip) + "\n")
 	}
 	return b.String()
 }

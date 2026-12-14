@@ -51,31 +51,32 @@ Generated from the schema (`agentctl artifact blocks` prints the same text); eve
 Spec: JSON object. Closed: unknown fields/types are errors. `*` required, `a|b` enum, `[...]` array of objects, `T[]` array of T, `~` supports **bold** `code` [label](url).
 Types: str (default), num, bool, sn = str/num, cur = ISO code, date = YYYY-MM-DD or RFC 3339, url = http(s), img = path/https/data URI, nums = numbers/null, rows = objects keyed by column. `?` after a type: null ok.
 top: shape*:briefing|story|scorecard|comparison|board|timeline|gallery, title*, blocks*[], kind:report|dashboard|comparison|diagram (old name of shape), summary, date:date, author, scope, to:str<=80, brand, client, label:str<=40, status{text*:str<=40, tone:good|warn|bad|info|neutral}, stale_after:36h|7d, compare:previous, toc:auto|on|off, theme{style:quiet|editorial|technical|poster|memo, accent:blue|teal|violet|orange|pink|slate, density:comfortable|compact, width:prose|standard|wide, header:standard|compact|masthead|band|memo}
-every block: type* (a name below), span:full|half, collapsed:bool, tab (not decisions)
-summary: items*[text*:~, tone:info|good|warn|bad, title], title, break_before:bool, count:bool
-decisions: items*[text*:~, detail:~, owner, due:date, options:str[], recommended, status:open|decided, answer], title, place:top|inline|end, break_before:bool
-list: items*[text*:~, note:~, tone:info|good|warn|bad, group], title, limit:int, empty, break_before:bool, count:bool
-kpis: items*[label*, value*:sn?, url:url, format:number|percent|currency|duration|text, currency:cur, delta:sn, trend:good|bad|neutral, better:lower|higher, tone:info|good|warn|bad, note, spark:nums, breakdown[label*, value*:sn?]], title, break_before:bool
-before_after: items*[label*, before*:sn?, after*:sn?, format:number|percent|currency|duration|text, currency:cur, better:lower|higher, note], title, before_label, after_label, break_before:bool
-progress: items*[label*, value*:num, max:num, format:number|currency|duration, currency:cur, tone:info|good|warn|bad, note], title, break_before:bool
-chart: chart*:line|area|bar|stacked_bar|doughnut|scatter|bars, series*[name*, values*:nums, x:nums], title, labels:str[], unit, x_label, y_label, note, excluded:str[], horizontal:bool, x_axis:date, values:bool, format:number|currency|percent|duration, currency:cur, break_before:bool
-table: columns*[key*, label*, type:number|percent|currency|duration|date|datetime|text|status|boolean|badges|tags|link, currency:cur, hidden:bool, relative:bool, empty, tone_after:num, primary:bool], rows*:rows, title, layout:auto|table|cards, totals:str[], totals_label, sortable:bool, sort_by, sort_dir:asc|desc, note, filters:str[], search:bool, toggles[label*, column*, default:bool, mode:only|include], row_tone, row_key, break_before:bool, count:bool
-text: text*:~, title, break_before:bool
-note: text*:~, title, tone:info|good|warn|bad, break_before:bool
-mermaid: source*, title, caption, break_before:bool
-comparison: options*[name*, description, pros:str[], cons:str[], effort, recommended:bool], title, recommendation:~, break_before:bool
-timeline: items*[date*, title*, text:~, tone:info|good|warn|bad], title, break_before:bool
-image: title, src:img, alt(req with src), images[src*:img, alt*, caption], caption, width:full|wide|narrow, break_before:bool
-code: code*, title, language, caption, line_numbers:bool, break_before:bool
-steps: items*[title*, text:~, code, language], title, break_before:bool
-checklist: items*[text*:~, status:done|todo|blocked|skipped|decided, owner, due:date], title, break_before:bool, count:bool
-findings: items*[title*, severity*:critical|high|medium|low|info, detail:~, fix:~, ref:~, status], title, limit:int, break_before:bool, count:bool
-risks: items*[risk*, likelihood*:low|medium|high, impact*:low|medium|high, owner, mitigation, status], title, sort:severity|none, break_before:bool
-facts: items*[label*, value*:sn?], title, break_before:bool
-quote: text*, title, attribution, break_before:bool
-html: html*, title, break_before:bool
-section: title*, text:~, numbered:bool, break_before:bool
-sources: items*[label*, url:url, note], title, break_before:bool
+every block: type* (a name below), break_before:bool, span:full|half, collapsed:bool, tab (span, collapsed, tab: not decisions or section; a hero takes span only)
+hero: variant*:stat|statement|figure, label, items[value*:sn?, label, unit:str<=12, format:number|percent|currency|duration|text, currency:cur, delta:sn, trend:good|bad|neutral, better:lower|higher, tone:info|good|warn|bad, spark:nums], note:~, size:lg|md, text:~, src:img, alt, caption
+summary: items*[text*:~, tone:info|good|warn|bad, title], title, count:bool
+decisions: items*[text*:~, detail:~, owner, due:date, options:str[], recommended, status:open|decided, answer], title, place:top|inline|end
+list: items*[text*:~, note:~, tone:info|good|warn|bad, group], title, limit:int, empty, count:bool
+kpis: items*[label*, value*:sn?, url:url, format:number|percent|currency|duration|text, currency:cur, delta:sn, trend:good|bad|neutral, better:lower|higher, tone:info|good|warn|bad, note, spark:nums, breakdown[label*, value*:sn?]], title
+before_after: items*[label*, before*:sn?, after*:sn?, format:number|percent|currency|duration|text, currency:cur, better:lower|higher, note], title, before_label, after_label
+progress: items*[label*, value*:num, max:num, format:number|currency|duration, currency:cur, tone:info|good|warn|bad, note], title
+chart: chart*:line|area|bar|stacked_bar|doughnut|scatter|bars, series*[name*, values*:nums, x:nums], title, labels:str[], unit, x_label, y_label, note, excluded:str[], horizontal:bool, x_axis:date, values:bool, format:number|currency|percent|duration, currency:cur
+table: columns*[key*, label*, type:number|percent|currency|duration|date|datetime|text|status|boolean|badges|tags|link, currency:cur, hidden:bool, relative:bool, empty, tone_after:num, primary:bool], rows*:rows, title, layout:auto|table|cards, totals:str[], totals_label, sortable:bool, sort_by, sort_dir:asc|desc, note, filters:str[], search:bool, toggles[label*, column*, default:bool, mode:only|include], row_tone, row_key, count:bool
+text: text*:~, title
+note: text*:~, title, tone:info|good|warn|bad
+mermaid: source*, title, caption
+comparison: options*[name*, description, pros:str[], cons:str[], effort, recommended:bool], title, recommendation:~
+timeline: items*[date*, title*, text:~, tone:info|good|warn|bad], title
+image: title, src:img, alt(req with src), images[src*:img, alt*, caption], caption, width:full|wide|narrow
+code: code*, title, language, caption, line_numbers:bool
+steps: items*[title*, text:~, code, language], title
+checklist: items*[text*:~, status:done|todo|blocked|skipped|decided, owner, due:date], title, count:bool
+findings: items*[title*, severity*:critical|high|medium|low|info, detail:~, fix:~, ref:~, status], title, limit:int, count:bool
+risks: items*[risk*, likelihood*:low|medium|high, impact*:low|medium|high, owner, mitigation, status], title, sort:severity|none
+facts: items*[label*, value*:sn?], title
+quote: text*, title, attribution
+html: html*, title
+section: title*, text:~, numbered:bool
+sources: items*[label*, url:url, note], title
 ```
 <!-- blocks:end -->
 

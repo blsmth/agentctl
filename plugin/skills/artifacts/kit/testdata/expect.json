@@ -182,5 +182,11 @@
   "break-before-in-tab": {"path": "blocks[0].break_before"},
   "theme-header-bad": {"path": "theme.header"},
   "decisions-place-bad": {"path": "blocks[0].place"},
-  "to-too-long": {"path": "to"}
+  "to-too-long": {"path": "to"},
+  "hero-no-variant": {"path": "blocks[0].variant"},
+  "hero-stat-four-items": {"path": "blocks[0].items"},
+  "hero-statement-with-items": {"path": "blocks[0].items"},
+  "hero-spark-two-items": {"path": "blocks[0].items[0].spark"},
+  "hero-figure-no-alt": {"path": "blocks[0].alt"},
+  "hero-collapsed": {"path": "blocks[0].collapsed"}
 }

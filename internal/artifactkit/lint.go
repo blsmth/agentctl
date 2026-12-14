@@ -116,7 +116,7 @@ func LintWithBrand(data []byte, brandOverride string) []Warning {
 			leads = true
 		case "hero":
 			leads = true
-			if str(m, "size") == "lg" {
+			if str(m, "size") != "md" { // lg is the default; a statement and a figure are always large
 				largeHeroes++
 				if largeHeroes == 2 {
 					hint(fmt.Sprintf("blocks[%d]", i), "one large hero per page")

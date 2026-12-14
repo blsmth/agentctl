@@ -1,0 +1,1 @@
+{"shape":"briefing","title":"T","blocks":[{"type":"hero","variant":"stat","label":"Findings by severity","items":[{"label":"High","value":2,"unit":"high","tone":"bad"},{"label":"Medium","value":4,"unit":"medium","tone":"warn"},{"label":"Low","value":null,"unit":"low"}]},{"type":"sources","items":[{"label":"log"}]}]}
