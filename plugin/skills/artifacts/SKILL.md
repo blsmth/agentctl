@@ -28,7 +28,7 @@ Use `--kind` only to override the extension.
 
 **Write a spec; HTML only for mockups.** Set the page shape in the top-level `shape` field (the older `kind` still works: report, dashboard, comparison, diagram).
 
-1. Write `/tmp/<slug>/spec.json` from the block reference below, or copy an example (`${CLAUDE_PLUGIN_ROOT}/skills/artifacts/kit/examples/<name>.json` (report, story, scorecard, comparison, dashboard, timeline, diagram, gallery)) and edit it. Read plugin files with the Read tool, never `cd`/`cat`/`grep` chains. `${CLAUDE_PLUGIN_ROOT}/skills/artifacts/kit/SPEC.md` is only for edge cases (formatting rules, per-block behavior); `agentctl artifact blocks <type>` lists one block's fields with types.
+1. Write `/tmp/<slug>/spec.json` from the block reference below, or copy an example (`${CLAUDE_PLUGIN_ROOT}/skills/artifacts/kit/examples/<name>.json` (report, story, scorecard, comparison, dashboard, timeline, diagram, gallery)) and edit it. Read plugin files with the Read tool. `${CLAUDE_PLUGIN_ROOT}/skills/artifacts/kit/SPEC.md` is only for edge cases (formatting rules, per-block behavior); `agentctl artifact blocks <type>` lists one block's fields with types.
 2. `agentctl artifact render /tmp/<slug>/spec.json` validates it, builds the page and publishes it. Every error names its JSON path (`blocks[3].series[0].values`); fix them and rerun, nothing is published until the spec is valid. It takes `--title`, `--description`, `--pin`, `--no-notify`, `--json`, and `--out page.html` (write the file only). For a recurring page (a daily status), use `--key <key>` instead of tracking an id: the first run publishes, every later run with the same key adds a revision and prints its URL (`--pin`, `--no-notify` and `--description` only apply on the first run; `--note` labels a revision).
 3. Send the human the direct link (and the one-line conclusion). Keep the id. Treat the link like a password: never post it in issues, PRs or commits. If serve is not running it says so; the URL is valid once it starts.
 4. To change it, edit the spec and run `agentctl artifact render spec.json --update <id> --note "what changed"`. Never publish a second artifact for the same thing.
@@ -81,7 +81,7 @@ sources: items*[label*, url:url, note], title, break_before:bool
 
 ## Dashboards
 
-A dashboard is a `"shape": "board"` spec built from the usual blocks: `kpis` with `tone`, `table` (filters, search, toggles, badges, link and relative-date columns), `list` for "needs you" and "what changed", `count: true` for panel counts, `tab` for tabs. The shape only adds a denser card style. Start from `${CLAUDE_PLUGIN_ROOT}/skills/artifacts/kit/examples/dashboard.json` and have a script generate the spec from your data. Refresh daily with `agentctl artifact render spec.json --key <key> --pin --no-notify`. Your producer script computes "Changed since last snapshot" (today's data against the last snapshot it saved) and writes it into a `list`. For the rest, set top-level `compare: "previous"` and a `row_key` (the identifier column) on each table: render fills KPI `delta`s and `spark`s and marks new or changed rows. The top-level `date` keeps relative columns ("3 days") the same in every revision.
+A `"shape": "board"` spec also uses `table` (filters, search, toggles, badges, link and relative-date columns), `count: true` for panel counts and `tab` for tabs. Start from `${CLAUDE_PLUGIN_ROOT}/skills/artifacts/kit/examples/dashboard.json` and have a script generate the spec from your data. Refresh daily with `agentctl artifact render spec.json --key <key> --pin --no-notify`. Your script computes "Changed since last snapshot" and writes it into a `list`. Set top-level `compare: "previous"` and a `row_key` (the identifier column) on each table: render fills KPI `delta`s and `spark`s and marks new or changed rows. Top-level `date` keeps relative columns the same in every revision.
 
 ## Write for the reader
 
@@ -99,17 +99,32 @@ What will the reader do with it? Decide: Briefing (Comparison when the decision 
 
 What is your strongest single thing? A number or sentence: lead with it. A contrast: put the sides next to each other. A sequence: `timeline`. A picture: show it first. Nothing stands out: Briefing.
 
-| Shape | Block order | Leaves out |
-|---|---|---|
-| Briefing | verdict title, `decisions`, the evidence that matters most, `section`s, `sources` | background; collapse it |
-| Story | title, opening `text`, 3 to 5 `section`s each with one `image`, `mermaid` or `quote`, `decisions`, detail `collapsed`, `sources` | KPI strips, lists standing in for reasoning |
-| Scorecard | `kpis` with 1 to 3 items, `decisions`, at most 3 supporting blocks, `sources` | sections, tables, method; 8 blocks at most |
-| Comparison | the question as title, `comparison`, `decisions`, a 3-item `list` of why, `sources` | history, anything equal across options |
-| Board | `shape: board`: `kpis` worst first with `delta`, "Needs you", "Changed since", `span: half` pairs, tables | prose, sections |
-| Timeline | title, `timeline`, `decisions`, `sources` | a separate checklist of what is left |
-| Gallery | the question, `image` blocks with captions, `decisions` with one option per image | tables, KPIs |
+Set `shape` (not `kind`, its older name) on new specs:
+
+| Shape | `shape` | Block order | Leaves out |
+|---|---|---|---|
+| Briefing | `briefing` | verdict title, `decisions`, the evidence that matters most, `section`s, `sources` | background; collapse it |
+| Story | `story` | title, opening `text`, 3 to 5 `section`s each with one `image`, `mermaid` or `quote`, `decisions`, detail `collapsed`, `sources` | KPI strips, lists standing in for reasoning |
+| Scorecard | `scorecard` | `kpis` with 1 to 3 items, `decisions`, at most 3 supporting blocks, `sources` | sections, tables, method; 8 blocks at most |
+| Comparison | `comparison` | the question as title, `comparison`, `decisions`, a 3-item `list` of why, `sources` | history, anything equal across options |
+| Board | `board` | `kpis` worst first with `delta`, "Needs you", "Changed since", `span: half` pairs, tables | prose, sections |
+| Timeline | `timeline` | title, `timeline`, `decisions`, `sources` | a separate checklist of what is left |
+| Gallery | `gallery` | the question, `image` blocks with captions, `decisions` with one option per image | tables, KPIs |
 
 Board: show failing and stale rows and hide passing ones behind a toggle; `empty: ""` on mostly-unknown columns; `date` is a full datetime. Header: `status` (`text` plus `tone`) is the one-glance verdict, `label` a short tag such as the project, `stale_after` (`36h`, `7d`) flags a recurring page that stopped refreshing.
+
+### Choose a style
+
+`theme.style` sets the look. First match wins:
+
+1. Client-facing: set `brand`; the style then only changes layout.
+2. Story: `editorial`.
+3. Board, Timeline, audits and reviews: `technical`.
+4. Scorecard: `poster`.
+5. A recommendation written to named people: `memo`.
+6. Anything else: leave `theme.style` out (quiet).
+
+Do not choose a style to be different. `theme.accent`, `density` and `width` still work and override the style; memo has no accent.
 
 Rules that stay:
 
@@ -119,48 +134,46 @@ Rules that stay:
 - Client-facing: `brand`, `client`, a person as `author`, no first person, a URL on every source the client can open.
 - `--note` says what changed in the reader's words; when a revision changes the conclusion, change the summary.
 - Budget: six phone screens (about 5,000 px at 390 wide). Method, samples and caveats go in a block titled "Method" with `collapsed: true`; link a second artifact for reference material.
-- Group a long report with `section` blocks (the kit numbers them and builds contents; `toc: "on"|"off"` overrides). Never number titles by hand. Never `checklist` for decisions already made; use a `list` with `tone: good`.
-- Before sending, look at the 390 px render: can you read the ask and every number without sideways scrolling?
+- Group a long report with `section` blocks (the kit numbers them and builds contents; `toc: "on"|"off"` overrides). Never number titles by hand. Decisions already made: a `list` with `tone: good`, not a `checklist`.
 
 ## Style guide
 
-- Colour only for meaning (good/warn/bad); never decorate.
+- Colour only for meaning (good/warn/bad).
 - Reports and dashboards need a `sources` entry for every number; the page warns if it is missing.
 - Unknown values are `null` (shown as "unknown"), never 0 or a guess.
 - Raw numbers plus `unit`/`format`, so units and formatting stay consistent; the kit formats them.
 - Code, logs and diffs go in `code` (`language: "diff"` colours +/- lines), runbooks in `steps`, action items in `checklist`, config details in `facts`, quotes in `quote`, targets in `progress`, a risk register in `risks`, a KPI trend in `spark`, totals in a table's `totals`, screenshots in `image` (local file, inlined by `render`). Not an `html` block for these.
 - Long optional detail: `collapsed: true` (needs a `title`); two small related blocks side by side: `span: "half"` on both. Scatter/area series take an `x` array and no `labels`.
-- Kit first. An `html` block is fine for one visual the kit cannot draw: use kit tokens, check it at 390 px and in print, and name it in your report so the kit can grow.
-- `list`: `limit` shows the first N with a "Show more" button; item `group` puts consecutive items under a sub-heading. `note` is one quiet line with a tone: use it for a caveat, not a `summary` callout.
-- `text`: lines starting `1. ` form a numbered list; a line starting `### ` is a sub-heading.
-- `risks` sort by severity; `sort: "none"` keeps your order. `checklist` status `decided` marks a choice already made inside a to-do list.
+- Kit first. An `html` block is fine for one visual the kit cannot draw: use kit tokens, check it at 390 px and in print, and name it in your report.
+- `list`: `limit` shows the first N with a "Show more" button; item `group` puts consecutive items under a sub-heading. `note` is one quiet line with a tone: use it for a caveat.
+- `text`: `1. ` lines form a numbered list; `### ` starts a sub-heading.
+- `risks` sort by severity; `sort: "none"` keeps your order.
 - `chart: "bars"` for a ranked comparison of one series (no canvas, every label readable on a phone); `values: true` prints numbers on bars; `format` works on it. `before_after` for baseline against result; set `better`.
-- `theme` (`accent`, `density`, `width`); `break_before` starts a block on a new PDF page.
-- `format: "percent"` takes the number as written: `0.9` shows 0.9%, not 90%.
+- `break_before` starts a block on a new PDF page.
+- `format: "percent"` takes the number as written (`0.9` shows 0.9%).
 - Before the first `--key` render, run `render --out /tmp/<slug>/page.html` and look at it. A bad revision cannot be removed and stays in every KPI spark and delta after it.
 
 ## Hard rules
 
-- Prefer one self-contained file: inline CSS and JS. For several files, use a directory with `index.html` and **relative paths only** (`./app.js`, never `/app.js`).
+- Prefer one self-contained file: inline CSS and JS. For several files, use a directory with `index.html` and **relative paths only** (`./app.js`).
 - **No secrets**: no tokens, keys, env values, credentials, private URLs or personal data in content, data or comments. Anyone with the link can read it.
 - **Mobile first**: design for 390 px, include `<meta name="viewport" content="width=device-width, initial-scale=1">`, cap content width on desktop. Wide tables scroll inside their own container; nothing scrolls the page sideways. Tap targets at least 40 px.
-- Respect `prefers-color-scheme`; use the kit's CSS variables, not hard-coded colours.
-- No external fonts. Use the system font stack.
-- Keep it small, a few MB at most: downscale images, summarise big datasets.
+- Respect `prefers-color-scheme`; use kit CSS variables. No external fonts.
+- Keep it to a few MB: downscale images.
 - No `localStorage`, cookies or `fetch` to agentctl (no origin in the sandbox); keep state in the URL hash or memory.
 - Links to other sites need `target="_blank" rel="noopener"`.
-- Pin CDN libraries to an exact version (with SRI) and show a fallback when the CDN is unreachable.
-- Plain facts, labelled assumptions. A chart needs a title and axis labels or units.
+- Pin CDN libraries to an exact version (with SRI), with a fallback.
+- Label assumptions. A chart needs a title and axis labels or units.
 
 ## Feedback from the human
 
 The viewer has a comment button. What Brendan writes there arrives in your session as a message: `Feedback on artifact "<title>" (<id>, rev N) from Brendan: <text>`, followed by `Update it with: agentctl artifact update <id> <file>`. Treat it as his instruction: change the artifact and update it (`render --update <id>` for a spec, `update` for a file; do not publish a new one). If your window was busy the message is queued; if it was closed, the comment is only stored and `agentctl artifact comments <id>` lists it (`artifact show <id>` lists them too).
 
-An interactive mockup can offer "send my choice" buttons. Call `parent.postMessage({type: "agentctl:feedback", text: "Option B, blue header"}, "*")` from the page's script (the `mockup.html` template has a `sendChoice(text)` helper). The viewer does not send it: it opens the feedback sheet prefilled with that text and Brendan taps Send. Only `type` and a plain-text `text` (up to 4000 characters) are read; put the whole choice in the text, in words you can act on. Outside the viewer the page shows the text to copy and a link to open it in the app.
+An interactive mockup can offer "send my choice" buttons. Call `parent.postMessage({type: "agentctl:feedback", text: "Option B, blue header"}, "*")` from the page's script (the `mockup.html` template has a `sendChoice(text)` helper). The viewer opens the feedback sheet prefilled with that text and Brendan taps Send. Only `type` and a plain-text `text` (up to 4000 characters) are read; put the whole choice in it, in words you can act on. Outside the viewer the page shows the text to copy.
 
 ## Check that it renders
 
-If the `playwright-cli` skill is available, look at the page at 390x844 and 1280x800, light and dark (`--color-scheme`): sideways page scroll, clipped text, unreadable contrast, console errors. If it is not available, skip this; install nothing.
+If the `playwright-cli` skill is available, look at the page at 390x844 and 1280x800, light and dark (`--color-scheme`): sideways page scroll, clipped text, unreadable contrast, console errors. Otherwise skip this.
 
 ## Example
 
