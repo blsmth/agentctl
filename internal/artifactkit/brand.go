@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"html"
+	"math"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -72,7 +74,7 @@ func tokens(re *regexp.Regexp) (names []string, vals map[string]string) {
 // palette: sizes, measure, spacing, radii and widths. A brand sheet restating
 // them would sit after kit.css's responsive and print overrides and cancel them.
 func layoutToken(name string) bool {
-	for _, p := range []string{"--fs-", "--measure", "--sp-", "--r", "--gap", "--tap", "--max", "--w-"} {
+	for _, p := range []string{"--fs-", "--measure", "--sp-", "--title-", "--r", "--gap", "--tap", "--max", "--w-"} {
 		if strings.HasPrefix(name, p) {
 			return true
 		}
@@ -112,6 +114,11 @@ func brandCSS(b *artifactbrand.Brand) string {
 	for i, c := range b.Colors.Chart {
 		override(fmt.Sprintf("--c%d", i+1), c)
 	}
+
+	// the text on an accent fill (the poster band): white or near-black, whichever reads better on the brand accent
+	vals["--on-accent"] = onAccent(vals["--accent"])
+	// theme.style: labels and titles on a branded page use the brand's typeface, never the style's
+	vals["--font-label"] = "var(--font)"
 
 	var css strings.Builder
 	f := b.Font
@@ -271,4 +278,47 @@ func brandCover(b *artifactbrand.Brand, spec map[string]any) string {
 
 func brandFooter(b *artifactbrand.Brand) string {
 	return `<footer class="brand-foot">` + html.EscapeString(footerText(b)) + "</footer>\n"
+}
+
+// onAccent picks the text colour for a filled accent: white or #0f1216,
+// whichever has the higher contrast against accent (a #rgb or #rrggbb hex).
+// Anything else gets white.
+func onAccent(accent string) string {
+	const dark = "#0f1216"
+	a := hexLuminance(accent)
+	if a < 0 {
+		return "#fff"
+	}
+	contrast := func(l float64) float64 { return (max(a, l) + 0.05) / (min(a, l) + 0.05) }
+	if contrast(hexLuminance(dark)) > contrast(1) {
+		return dark
+	}
+	return "#fff"
+}
+
+// hexLuminance is the WCAG relative luminance of a #rgb or #rrggbb colour, or
+// -1 when s is neither.
+func hexLuminance(s string) float64 {
+	s = strings.TrimPrefix(strings.TrimSpace(s), "#")
+	if len(s) == 3 {
+		s = string([]byte{s[0], s[0], s[1], s[1], s[2], s[2]})
+	}
+	if len(s) != 6 {
+		return -1
+	}
+	var l float64
+	for i, w := range []float64{0.2126, 0.7152, 0.0722} {
+		n, err := strconv.ParseUint(s[2*i:2*i+2], 16, 8)
+		if err != nil {
+			return -1
+		}
+		c := float64(n) / 255
+		if c <= 0.03928 {
+			c /= 12.92
+		} else {
+			c = math.Pow((c+0.055)/1.055, 2.4)
+		}
+		l += w * c
+	}
+	return l
 }

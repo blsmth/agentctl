@@ -179,8 +179,10 @@ func TestKitPrintTokensSkipBrandedPages(t *testing.T) {
 	if !strings.Contains(kit.CSS, ":root[data-print]:not([data-light]):not([data-dark])") {
 		t.Error("kit.css data-print rule is not scoped with :not([data-light])")
 	}
-	if strings.Contains(strings.ReplaceAll(kit.CSS, ":root[data-print]:not([data-light]):not([data-dark])", ""), "[data-print]") {
-		t.Error("kit.css has an unscoped [data-print] rule")
+	for line := range strings.SplitSeq(kit.CSS, "\n") {
+		if strings.Contains(line, "[data-print]") && !strings.Contains(line, ":not([data-light]):not([data-dark])") {
+			t.Errorf("kit.css has an unscoped [data-print] rule: %s", line)
+		}
 	}
 }
 

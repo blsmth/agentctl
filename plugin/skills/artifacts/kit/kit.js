@@ -292,6 +292,7 @@
     if (COUNTED.indexOf(k) >= 0) SCHEMA[k].count = { t: "bool" };
   });
   var ACCENTS = ["blue", "teal", "violet", "orange", "pink", "slate"];
+  var STYLES = ["quiet", "editorial", "technical", "poster", "memo"];
   var TOP = {
     kind: { t: "enum", req: 1, v: ["report", "dashboard", "comparison", "diagram"] },
     title: { t: "str", req: 1 }, summary: { t: "str" }, date: { t: "isodate" }, author: { t: "str" }, scope: { t: "str" },
@@ -302,6 +303,7 @@
     compare: { t: "enum", v: ["previous"] },
     toc: { t: "enum", v: ["auto", "on", "off"] },
     theme: { t: "obj", of: {
+      style: { t: "enum", v: STYLES },
       accent: { t: "enum", v: ACCENTS },
       density: { t: "enum", v: ["comfortable", "compact"] },
       width: { t: "enum", v: ["prose", "standard", "wide"] } } },
@@ -2858,14 +2860,16 @@
     goTo(id, main);
   }
 
-  // theme: CSS hooks only. data-accent and data-width go on the html element (kit.css maps them to the active
+  // theme: CSS hooks only. data-style, data-accent and data-width go on the html element (kit.css maps them to the active
   // scheme's palette, and ignores accent on a branded page); a compact page gets a class on main. Width does not
   // apply to a dashboard, which has its own.
   function applyTheme(spec, main) {
     var root = doc.documentElement, t = isObj(spec.theme) ? spec.theme : {};
-    if (t.density === "compact") main.className = (main.className ? main.className + " " : "") + "compact";
+    // a technical page is compact unless the author asks for comfortable
+    if (t.density === "compact" || (t.style === "technical" && t.density !== "comfortable")) main.className = (main.className ? main.className + " " : "") + "compact";
     if (!root || !root.setAttribute) return;
-    root.removeAttribute("data-accent"); root.removeAttribute("data-width");
+    root.removeAttribute("data-accent"); root.removeAttribute("data-width"); root.removeAttribute("data-style");
+    if (STYLES.indexOf(t.style) > 0) root.setAttribute("data-style", t.style); // quiet is the kit with no attribute
     if (ACCENTS.indexOf(t.accent) >= 0) root.setAttribute("data-accent", t.accent);
     if ((t.width === "prose" || t.width === "wide") && spec.kind !== "dashboard") root.setAttribute("data-width", t.width); // a dashboard keeps its own width
   }
