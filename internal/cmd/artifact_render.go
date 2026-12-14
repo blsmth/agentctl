@@ -25,6 +25,9 @@ type ArtifactRenderOptions struct {
 	// Brand names a brand profile; it overrides the spec's "brand".
 	Brand               string
 	NoNotify, Pin, JSON bool
+	// Restyle lets a --key render change the shape or style the page was
+	// published with (otherwise refused). It is not approval-gated.
+	Restyle bool
 }
 
 // RunArtifactRender validates a kit spec, builds its page and publishes it.
@@ -45,6 +48,10 @@ func (e artifactEnv) render(w io.Writer, o ArtifactRenderOptions) error {
 		return errors.New("--out only writes the file; it cannot be combined with --key")
 	case o.Key != "" && !artifacts.ValidKey(o.Key):
 		return fmt.Errorf("invalid --key %q: use 1-64 characters of a-z, 0-9, '.', '_' or '-', starting with a letter or digit", o.Key)
+	case o.Restyle && o.Out != "":
+		return errors.New("--restyle changes a published page's style; it cannot be combined with --out")
+	case o.Restyle && o.Key == "":
+		return errors.New("--restyle changes a keyed page's shape or style; it needs --key")
 	case o.Note != "" && o.Update == "" && o.Key == "":
 		return errors.New("--note describes a revision; it needs --update <id> or --key")
 	case o.Update != "" && (o.Pin || o.NoNotify || o.Description != ""):
@@ -66,7 +73,7 @@ func (e artifactEnv) render(w io.Writer, o ArtifactRenderOptions) error {
 	}
 	warnings := artifactkit.LintWithBrand(data, o.Brand)
 	for _, wn := range warnings {
-		fmt.Fprintf(e.errw, "warning: %s\n", wn)
+		fmt.Fprintf(e.errw, "%s: %s\n", wn.Level, wn)
 	}
 	if !o.JSON {
 		return e.renderPage(w, o, data)
@@ -101,6 +108,11 @@ func (e artifactEnv) renderPage(w io.Writer, o ArtifactRenderOptions, data []byt
 		meta, prev, err := e.nextMeta(o)
 		if err != nil {
 			return err
+		}
+		if o.Key != "" && !o.Restyle {
+			if err := e.checkStyleLock(data, prev); err != nil {
+				return err
+			}
 		}
 		if artifactkit.WantsCompare(data) {
 			var cmp artifactkit.Meta
@@ -173,6 +185,48 @@ type prevRevision struct {
 	rev       int
 }
 
+// previousSpec reads the embedded spec of the revision a render follows. The
+// error text says why it could not, for a "skipped" note.
+func (e artifactEnv) previousSpec(prev *prevRevision) ([]byte, error) {
+	c, err := e.store().Open(prev.id, prev.rev, prev.entry)
+	if err != nil {
+		return nil, fmt.Errorf("cannot open revision %d: %v", prev.rev, err)
+	}
+	defer c.Close()
+	page, err := io.ReadAll(io.LimitReader(c, artifacts.MaxRevBytes+1))
+	if err != nil || int64(len(page)) > artifacts.MaxRevBytes {
+		return nil, fmt.Errorf("cannot read revision %d", prev.rev)
+	}
+	spec, err := artifactkit.SpecFromPage(page)
+	if err != nil {
+		return nil, fmt.Errorf("revision %d: %v", prev.rev, err)
+	}
+	return spec, nil
+}
+
+// checkStyleLock refuses a keyed render whose shape or theme.style differs from
+// the revision it follows; the previous revision's embedded spec is the lock,
+// so there is no stored state. With no previous revision, a previous page that
+// is not a kit page or whose spec does not parse, it only prints a note.
+func (e artifactEnv) checkStyleLock(data []byte, prev *prevRevision) error {
+	if prev == nil {
+		fmt.Fprintln(e.errw, "style lock: skipped, there is no previous revision")
+		return nil
+	}
+	old, err := e.previousSpec(prev)
+	if err != nil {
+		fmt.Fprintf(e.errw, "style lock: skipped, %v\n", err)
+		return nil
+	}
+	oldShape, oldStyle := artifactkit.StyleOf(old)
+	shape, style := artifactkit.StyleOf(data)
+	if shape == oldShape && style == oldStyle {
+		return nil
+	}
+	return fmt.Errorf("this page is published as shape %q, style %q (rev %d); a keyed page keeps them. Got shape %q, style %q. Pass --restyle to change it",
+		oldShape, oldStyle, prev.rev, shape, style)
+}
+
 // compareWithPrevious applies artifactkit.Compare against the latest stored
 // revision. With no previous revision, or one that is not a kit page, it
 // returns the spec unchanged and a note saying why.
@@ -180,18 +234,9 @@ func (e artifactEnv) compareWithPrevious(data []byte, prev *prevRevision) ([]byt
 	if prev == nil {
 		return data, artifactkit.Meta{}, []string{"compare: skipped, there is no previous revision"}
 	}
-	c, err := e.store().Open(prev.id, prev.rev, prev.entry)
+	spec, err := e.previousSpec(prev)
 	if err != nil {
-		return data, artifactkit.Meta{}, []string{fmt.Sprintf("compare: skipped, cannot open revision %d: %v", prev.rev, err)}
-	}
-	defer c.Close()
-	page, err := io.ReadAll(io.LimitReader(c, artifacts.MaxRevBytes+1))
-	if err != nil || int64(len(page)) > artifacts.MaxRevBytes {
-		return data, artifactkit.Meta{}, []string{fmt.Sprintf("compare: skipped, cannot read revision %d", prev.rev)}
-	}
-	spec, err := artifactkit.SpecFromPage(page)
-	if err != nil {
-		return data, artifactkit.Meta{}, []string{fmt.Sprintf("compare: skipped, revision %d: %v", prev.rev, err)}
+		return data, artifactkit.Meta{}, []string{fmt.Sprintf("compare: skipped, %v", err)}
 	}
 	return artifactkit.Compare(data, spec, prev.rev)
 }
