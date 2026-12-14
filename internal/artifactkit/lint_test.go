@@ -136,3 +136,35 @@ func TestLintListLongQuietWithLimit(t *testing.T) {
 		})
 	}
 }
+
+// TestLintSpanRows: a third or two_thirds run that leaves a column empty gets
+// the span-incomplete hint on its last block; a full row gets nothing.
+func TestLintSpanRows(t *testing.T) {
+	tests := []struct {
+		fixture string
+		path    string // "" means no finding
+	}{
+		{"span-incomplete-third", "blocks[0]"},
+		{"span-incomplete-thirds", "blocks[1]"},
+		{"span-incomplete-two-thirds", "blocks[0]"},
+		{"span-complete-thirds", ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.fixture, func(t *testing.T) {
+			data := lintFixture(t, tc.fixture)
+			if errs := Validate(data); errs != nil {
+				t.Fatalf("fixture must be valid: %v", errs)
+			}
+			got := Lint(data)
+			if tc.path == "" {
+				if len(got) != 0 {
+					t.Errorf("got %+v, want none", got)
+				}
+				return
+			}
+			if len(got) != 1 || got[0].Path != tc.path || got[0].Level != LevelHint || got[0].Message != "this row has an empty column" {
+				t.Errorf("got %+v, want hint at %s", got, tc.path)
+			}
+		})
+	}
+}

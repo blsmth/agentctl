@@ -74,6 +74,7 @@
       {"text": "Confirm p95 on production traffic", "owner": "Priya", "due": "2026-11-30"},
       {"text": "Raise the SLO review", "status": "blocked", "owner": "Alex"}
     ]},
+    {"type": "text", "title": "Method", "emphasis": "quiet", "text": "Timings come from the gateway request log over the seven days to the snapshot date, p95 per day, health checks excluded. The cache change was measured on one canary host, so treat the size of the gain as an estimate."},
     {"type": "quote", "text": "Checkout felt slow all week.", "attribution": "Support ticket, 2026-11-20"},
     {"type": "sources", "items": [
       {"label": "Grafana, checkout-api latency dashboard", "url": "https://grafana.example.com/d/checkout", "note": "p95, 1-23 Nov"},

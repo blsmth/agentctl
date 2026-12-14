@@ -206,7 +206,7 @@ a{color:var(--accent)}
 .sec-title{font-family:var(--font-title);font-size:var(--fs-section);line-height:1.25;font-weight:var(--title-w);letter-spacing:-.015em;margin:0 0 .5em}
 .sec-n{margin-right:10px;font-size:var(--fs-small);font-weight:500;color:var(--muted);font-variant-numeric:tabular-nums}
 .sec-intro{margin:0 0 var(--sp-block);max-width:var(--measure);color:var(--ink2)}
-.sec>.block:last-child,.sec>.pair:last-child,.sec>.tabs-block:last-child{margin-bottom:0}
+.sec>.block:last-child,.sec>.pair:last-child,.sec>.cols3:last-child,.sec>.cols21:last-child,.sec>.tabs-block:last-child{margin-bottom:0}
 #sources{scroll-margin-top:12px}
 .block>h3{font-size:var(--fs-block-sm);line-height:1.35;font-weight:650;margin:0 0 .6em}
 
@@ -237,13 +237,21 @@ a{color:var(--accent)}
   .toc-rail .toc-n{color:var(--muted);font-weight:500}
 }
 
-/* side by side: two consecutive span:half blocks share a row from 900px; stacked below that and in print */
+/* side by side: two consecutive span:half blocks share a row from 900px; stacked below that and in print.
+   .cols3 is third third third, .cols21 is two_thirds third (.rev: third two_thirds); a row that is not full leaves its columns empty */
 .pair{display:grid;grid-template-columns:minmax(0,1fr);gap:0 var(--gap);margin:0 0 var(--sp-block);min-width:0}
 .pair>.block{margin:0 0 var(--sp-block)}
 .pair>.block:last-child{margin-bottom:0}
+.cols3,.cols21{display:grid;grid-template-columns:minmax(0,1fr);gap:0 var(--gap);margin:0 0 var(--sp-block);min-width:0}
+.cols3>.block,.cols21>.block{margin:0 0 var(--sp-block)}
+.cols3>.block:last-child,.cols21>.block:last-child{margin-bottom:0}
 @media(min-width:900px){
   .pair{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
   .pair>.block{margin-bottom:0}
+  .cols3{grid-template-columns:repeat(3,minmax(0,1fr));gap:0 28px;align-items:start}
+  .cols21{grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:0 40px;align-items:start}
+  .cols21.rev{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}
+  .cols3>.block,.cols21>.block{margin-bottom:0}
 }
 
 /* inline markup in text: bold, code and links */
@@ -413,7 +421,7 @@ a.badge:hover,a.badge:focus-visible{text-decoration:underline;text-underline-off
 .hero .spark .bridge{stroke:var(--fg);stroke-width:3.5;vector-effect:non-scaling-stroke}
 .hero .spark-range{font-size:var(--fs-small);margin-top:6px}
 /* side by side only when the block is 640px or wider; the number's column grows to fit it, the line takes the rest */
-@container (min-width:640px){.hero-grid{display:grid;grid-template-columns:minmax(max-content,1.05fr) minmax(0,1fr);gap:0 48px;align-items:end}.hero-grid>.spark-wrap{margin-top:0}.hero-grid .hero-value{font-size:clamp(3.6rem,8.5vw,5.5rem)}}
+@container (min-width:640px){.hero-grid{display:grid;grid-template-columns:minmax(max-content,1.05fr) minmax(0,1fr);gap:0 48px;align-items:end}.hero-grid>.spark-wrap{margin-top:0}.hero:not(.center) .hero-grid .hero-value{font-size:clamp(3.6rem,8.5vw,5.5rem)}}
 .hero.center{text-align:center}
 .hero.center .hero-statement,.hero.center .hero-note{margin-left:auto;margin-right:auto}
 .hero.center .hero-row{justify-content:center}
@@ -781,7 +789,7 @@ ul.items[hidden],.list-group[hidden]{display:none}
 .tab{background:none;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;padding:6px 14px;min-height:var(--tap);color:var(--muted);font:inherit;font-weight:600;white-space:nowrap;cursor:pointer}
 .tab[aria-selected=true]{color:var(--fg);border-bottom-color:var(--accent)}
 .tab:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
-.tabpanel>.block:last-child,.tabpanel>.pair:last-child{margin-bottom:0}
+.tabpanel>.block:last-child,.tabpanel>.pair:last-child,.tabpanel>.cols3:last-child,.tabpanel>.cols21:last-child{margin-bottom:0}
 .tab-label{display:none}
 
 /* kind: dashboard adds the dashboard class on main: denser spacing, each block a card panel with a header
@@ -796,8 +804,9 @@ main.dashboard{max-width:1160px;padding:12px}
 .dashboard .block>h2,.dashboard .block>h3{margin:0 0 12px;padding:8px 14px;font-size:var(--fs-small);font-weight:650;line-height:1.4;color:var(--fg);border-bottom:1px solid var(--line);background:var(--bg);display:flex;justify-content:space-between;align-items:baseline;gap:12px}
 .dashboard .block>h2 .count,.dashboard .block>h3 .count{margin-left:auto}
 .dashboard .block-sources>h2{background:none;border:0;padding:0;text-transform:none;letter-spacing:0}
-.dashboard .pair{gap:14px;margin-bottom:var(--sp-block)}
-.dashboard .pair>.block{margin-bottom:0}
+.dashboard .pair,.dashboard .cols3,.dashboard .cols21{gap:0 14px;margin-bottom:var(--sp-block)}
+.dashboard .pair>.block,.dashboard .cols3>.block,.dashboard .cols21>.block{margin-bottom:0}
+@media(max-width:899px){.dashboard .cols3>.block,.dashboard .cols21>.block{margin-bottom:var(--sp-block)}.dashboard .cols3>.block:last-child,.dashboard .cols21>.block:last-child{margin-bottom:0}}
 @media(max-width:699px){
   .dashboard .kpi{padding:8px 10px}
   .dashboard .kpi .value{font-size:1.25rem}
@@ -881,7 +890,8 @@ main.dashboard{max-width:1160px;padding:12px}
   .hero-md .hero-value,.hero-md .hero-row .hero-value{font-size:2.4rem}
   .hero .hero-grid{display:block}
   .hero-grid>.spark-wrap{margin-top:12pt;max-width:100%}
-  .hero .spark{max-height:120pt}
+  .hero .spark{width:auto;height:auto;max-width:100%;max-height:120pt}
+  .hero.center .spark-wrap{text-align:left}
   .hero-figure img{max-height:6.5in;width:auto;max-width:100%;margin:0 auto}
   .kpi .label a::after{display:none}
   .dashboard .kpi{padding:12px 16px}
@@ -947,9 +957,9 @@ main.dashboard{max-width:1160px;padding:12px}
   a{color:inherit}
   a.ext{text-decoration:underline}
   a.ext::after{content:" (" attr(href) ")";font-size:.85em;color:var(--muted);overflow-wrap:anywhere}
-  .pair{display:block}
-  .pair>.block{margin:0 0 var(--sp-block)}
-  .pair>.block:last-child{margin-bottom:0}
+  .pair,.cols3,.cols21{display:block}
+  .pair>.block,.cols3>.block,.cols21>.block{margin:0 0 var(--sp-block)}
+  .pair>.block:last-child,.cols3>.block:last-child,.cols21>.block:last-child{margin-bottom:0}
   details.collapsible{border:0;padding:0;background:none;break-inside:auto}
   details.collapsible>summary::after{display:none}
   details.collapsible>summary{display:block;min-height:0;border:0;margin:0 0 .5em;font-size:1.2rem;font-weight:700;break-after:avoid}
@@ -1016,6 +1026,18 @@ main.dashboard{max-width:1160px;padding:12px}
   [data-style=poster] .kpis:has(.kpi:nth-child(4)) .kpi .value{font-size:20pt}
   [data-style=technical] .sec-title{font-size:10pt}
 }
+
+/* emphasis: strong is the one block that must not be missed (a heavy rule and a section-sized title, no fill:
+   the decisions box stays the only tinted box); quiet is method and caveats (small, muted; tones and numbers keep their colour) */
+.block.em-strong{border-top:3px solid var(--fg);padding-top:12px}
+.block.em-strong>:is(h2,h3){font-family:var(--font-title);font-size:var(--fs-section);font-weight:var(--title-w);letter-spacing:var(--title-ls);line-height:var(--title-lh);text-transform:none;color:var(--fg)}
+:root[data-style=technical]:not([data-light]):not([data-dark]) .block.em-strong>:is(h2,h3):not(.dec-head){color:var(--fg)}
+.block.em-quiet,.block.em-quiet .text p,.block.em-quiet .text li,.block.em-quiet ul.items li,.block.em-quiet .note{color:var(--muted);font-size:var(--fs-small);line-height:1.5}
+.block.em-quiet>:is(h2,h3){font-family:var(--ui);font-size:var(--fs-micro);font-weight:650;letter-spacing:.08em;line-height:1.4;text-transform:uppercase;color:var(--muted)}
+/* in a dashboard panel strong thickens the panel's own top border instead of adding a second rule */
+.dashboard .block.em-strong,.dashboard .block.em-strong:not(.block-kpis):not(.block-sources){padding-top:0;border-top:3px solid var(--fg)}
+.dashboard .block.em-strong>:is(h2,h3){font-family:inherit;font-size:var(--fs-small);font-weight:650;letter-spacing:0;line-height:1.4}
+.dashboard .block.em-quiet>:is(h2,h3){background:none;color:var(--muted)}
 /* kit:css:end */
 /* mockup-only styles */
 body{display:flex;flex-direction:column;min-height:100vh;min-height:100dvh}

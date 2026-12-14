@@ -66,7 +66,7 @@ var (
 	shapes       = []string{"briefing", "story", "scorecard", "comparison", "board", "timeline", "gallery"}
 	chartTypes   = []string{"line", "area", "bar", "stacked_bar", "doughnut", "scatter", "bars"}
 	levels       = []string{"low", "medium", "high"}
-	spans        = []string{"full", "half"}
+	spans        = []string{"full", "half", "third", "two_thirds"}
 	themeStyles  = []string{"quiet", "editorial", "technical", "poster", "memo"}
 	themeHeaders = []string{"standard", "compact", "masthead", "band", "memo"}
 	themeAccents = []string{"blue", "teal", "violet", "orange", "pink", "slate"}
@@ -318,6 +318,10 @@ var commonFields = []field{
 	{name: "tab", t: tStr},
 }
 
+// emphasisField is the weight a block asks for; decisions, section, hero and
+// sources do not take it.
+var emphasisField = field{name: "emphasis", t: tEnum, enum: []string{"strong", "quiet"}}
+
 // countTypes are the blocks that can show a "(N)" after their title.
 var countTypes = []string{"list", "summary", "checklist", "table", "findings"}
 
@@ -327,6 +331,9 @@ func init() {
 			fs = append(fs[:len(fs):len(fs)], field{name: "span", t: tEnum, enum: spans})
 		} else if typ != "decisions" && typ != "section" { // decisions is hoisted and section is a heading: no span, collapsed or tab
 			fs = append(fs[:len(fs):len(fs)], commonFields...)
+		}
+		if !slices.Contains([]string{"hero", "decisions", "section", "sources"}, typ) {
+			fs = append(fs[:len(fs):len(fs)], emphasisField)
 		}
 		fs = append(fs[:len(fs):len(fs)], field{name: "break_before", t: tBool}) // every block, a section included
 		if slices.Contains(countTypes, typ) {

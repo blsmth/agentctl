@@ -328,8 +328,9 @@ func TestArtifactSkillCheatsheet(t *testing.T) {
 	}
 	src := string(data)
 	want := "```text\n" + artifactkit.Cheatsheet() + "```\n"
-	if len(want) > 4096 {
-		t.Errorf("cheat sheet is %d bytes, want <= 4096", len(want))
+	// 6144: span and emphasis grew the sheet past 4096; the SKILL.md prose is trimmed elsewhere, not the fields
+	if len(want) > 6144 {
+		t.Errorf("cheat sheet is %d bytes, want <= 6144", len(want))
 	}
 	start, stop, ok := kitRegion(src, begin, end)
 	if !ok {
