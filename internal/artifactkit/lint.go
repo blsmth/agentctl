@@ -220,7 +220,7 @@ func allShortCallouts(items []any) bool {
 }
 
 // spanWidth is a block's width in twelfths of a row, or 0 when it is not part
-// of a multi-column run. third and two_thirds are inert until the kit has them.
+// of a multi-column run.
 func spanWidth(m map[string]any) int {
 	switch s, _ := m["span"].(string); s {
 	case "half":

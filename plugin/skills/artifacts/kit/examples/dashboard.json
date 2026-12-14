@@ -58,7 +58,7 @@
    "type": "list",
    "title": "Needs you",
    "count": true,
-   "span": "half",
+   "span": "third",
    "items": [
     {
      "text": "Review [!409](https://gitlab.example.com/acme/platform/-/merge_requests/409)",
@@ -81,7 +81,7 @@
    "type": "list",
    "title": "Changed since last snapshot",
    "count": true,
-   "span": "half",
+   "span": "third",
    "items": [
     {
      "text": "PLAT-88 moved to Done",
@@ -102,6 +102,23 @@
      "note": "Tighten CI cache keys"
     }
    ]
+  },
+  {
+   "type": "list",
+   "title": "Stale and out of sync",
+   "count": true,
+   "limit": 8,
+   "items": [
+    {
+     "text": "[!377](https://gitlab.example.com/acme/platform/-/merge_requests/377) has had no activity for a month",
+     "tone": "warn"
+    },
+    {
+     "text": "[#198](https://gitlab.example.com/acme/platform/-/issues/198) is labelled infra but has no board item",
+     "tone": "warn"
+    }
+   ],
+   "span": "third"
   },
   {
    "type": "table",
@@ -611,22 +628,6 @@
    "row_tone": "tone",
    "sort_by": "updated",
    "sort_dir": "desc"
-  },
-  {
-   "type": "list",
-   "title": "Stale and out of sync",
-   "count": true,
-   "limit": 8,
-   "items": [
-    {
-     "text": "[!377](https://gitlab.example.com/acme/platform/-/merge_requests/377) has had no activity for a month",
-     "tone": "warn"
-    },
-    {
-     "text": "[#198](https://gitlab.example.com/acme/platform/-/issues/198) is labelled infra but has no board item",
-     "tone": "warn"
-    }
-   ]
   },
   {
    "type": "sources",

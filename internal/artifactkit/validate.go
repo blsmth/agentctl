@@ -932,6 +932,11 @@ func checkRelativeNeedsDate(blocks []any, errs *Errors) {
 // title to sit beside, and a tabbed block cannot also be collapsed or half
 // width (the tab panel owns its heading and its full width).
 func checkCommon(m map[string]any, errs *Errors) {
+	if typ, _ := m["type"].(string); m["emphasis"] == "strong" && !slices.Contains([]string{"hero", "decisions", "section", "sources"}, typ) {
+		if title, _ := m["title"].(string); strings.TrimSpace(title) == "" {
+			*errs = append(*errs, Error{"emphasis", "emphasis: strong needs a title"})
+		}
+	}
 	if m["count"] == true {
 		if title, _ := m["title"].(string); strings.TrimSpace(title) == "" {
 			*errs = append(*errs, Error{"count", "needs a title: the count is shown after it"})
@@ -941,8 +946,8 @@ func checkCommon(m map[string]any, errs *Errors) {
 		switch {
 		case has(m, "tab"):
 			*errs = append(*errs, Error{"break_before", "a tabbed block cannot also be break_before: a tab panel is not a page"})
-		case m["span"] == "half":
-			*errs = append(*errs, Error{"break_before", "a span: half block cannot also be break_before: it shares its row with a neighbour"})
+		case isRowSpan(m["span"]):
+			*errs = append(*errs, Error{"break_before", fmt.Sprintf("a span: %s block cannot also be break_before: it shares its row with a neighbour", m["span"])})
 		}
 	}
 	tab, ok := m["tab"].(string)
@@ -954,13 +959,19 @@ func checkCommon(m map[string]any, errs *Errors) {
 		*errs = append(*errs, Error{"tab", "must not be empty"})
 	case m["collapsed"] == true:
 		*errs = append(*errs, Error{"tab", "a tabbed block cannot also be collapsed"})
-	case m["span"] == "half":
-		*errs = append(*errs, Error{"tab", "a tabbed block cannot also be span: half"})
+	case isRowSpan(m["span"]):
+		*errs = append(*errs, Error{"tab", fmt.Sprintf("a tabbed block cannot also be span: %s", m["span"])})
 	}
 }
 
 // sectionNoFields are the layout fields a section rejects with a pointed message.
-var sectionNoFields = []string{"span", "collapsed", "tab", "count"}
+var sectionNoFields = []string{"span", "collapsed", "tab", "count", "emphasis"}
+
+// isRowSpan reports whether a span value shares a row with its neighbours.
+func isRowSpan(v any) bool {
+	s, _ := v.(string)
+	return s == "half" || s == "third" || s == "two_thirds"
+}
 
 // checkTabRuns flags every run of consecutive tabbed blocks that has fewer
 // than two distinct labels: one tab is just a block with a heading.

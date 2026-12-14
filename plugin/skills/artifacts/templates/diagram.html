@@ -206,7 +206,7 @@ a{color:var(--accent)}
 .sec-title{font-family:var(--font-title);font-size:var(--fs-section);line-height:1.25;font-weight:var(--title-w);letter-spacing:-.015em;margin:0 0 .5em}
 .sec-n{margin-right:10px;font-size:var(--fs-small);font-weight:500;color:var(--muted);font-variant-numeric:tabular-nums}
 .sec-intro{margin:0 0 var(--sp-block);max-width:var(--measure);color:var(--ink2)}
-.sec>.block:last-child,.sec>.pair:last-child,.sec>.tabs-block:last-child{margin-bottom:0}
+.sec>.block:last-child,.sec>.pair:last-child,.sec>.cols3:last-child,.sec>.cols21:last-child,.sec>.cols12:last-child,.sec>.tabs-block:last-child{margin-bottom:0}
 #sources{scroll-margin-top:12px}
 .block>h3{font-size:var(--fs-block-sm);line-height:1.35;font-weight:650;margin:0 0 .6em}
 
@@ -237,13 +237,21 @@ a{color:var(--accent)}
   .toc-rail .toc-n{color:var(--muted);font-weight:500}
 }
 
-/* side by side: two consecutive span:half blocks share a row from 900px; stacked below that and in print */
+/* side by side: two consecutive span:half blocks share a row from 900px; stacked below that and in print.
+   .cols3 is third third third, .cols21 is two_thirds third, .cols12 third two_thirds; a row that is not full leaves its columns empty */
 .pair{display:grid;grid-template-columns:minmax(0,1fr);gap:0 var(--gap);margin:0 0 var(--sp-block);min-width:0}
 .pair>.block{margin:0 0 var(--sp-block)}
 .pair>.block:last-child{margin-bottom:0}
+.cols3,.cols21,.cols12{display:grid;grid-template-columns:minmax(0,1fr);gap:0 var(--gap);margin:0 0 var(--sp-block);min-width:0}
+.cols3>.block,.cols21>.block,.cols12>.block{margin:0 0 var(--sp-block)}
+.cols3>.block:last-child,.cols21>.block:last-child,.cols12>.block:last-child{margin-bottom:0}
 @media(min-width:900px){
   .pair{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
   .pair>.block{margin-bottom:0}
+  .cols3{grid-template-columns:repeat(3,minmax(0,1fr));gap:0 28px;align-items:start}
+  .cols21{grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:0 40px;align-items:start}
+  .cols12{grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:0 40px;align-items:start}
+  .cols3>.block,.cols21>.block,.cols12>.block{margin-bottom:0}
 }
 
 /* inline markup in text: bold, code and links */
@@ -413,7 +421,7 @@ a.badge:hover,a.badge:focus-visible{text-decoration:underline;text-underline-off
 .hero .spark .bridge{stroke:var(--fg);stroke-width:3.5;vector-effect:non-scaling-stroke}
 .hero .spark-range{font-size:var(--fs-small);margin-top:6px}
 /* side by side only when the block is 640px or wider; the number's column grows to fit it, the line takes the rest */
-@container (min-width:640px){.hero-grid{display:grid;grid-template-columns:minmax(max-content,1.05fr) minmax(0,1fr);gap:0 48px;align-items:end}.hero-grid>.spark-wrap{margin-top:0}.hero-grid .hero-value{font-size:clamp(3.6rem,8.5vw,5.5rem)}}
+@container (min-width:640px){.hero-grid{display:grid;grid-template-columns:minmax(max-content,1.05fr) minmax(0,1fr);gap:0 48px;align-items:end}.hero-grid>.spark-wrap{margin-top:0}.hero:not(.center) .hero-grid .hero-value{font-size:clamp(3.6rem,8.5vw,5.5rem)}}
 .hero.center{text-align:center}
 .hero.center .hero-statement,.hero.center .hero-note{margin-left:auto;margin-right:auto}
 .hero.center .hero-row{justify-content:center}
@@ -781,7 +789,7 @@ ul.items[hidden],.list-group[hidden]{display:none}
 .tab{background:none;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;padding:6px 14px;min-height:var(--tap);color:var(--muted);font:inherit;font-weight:600;white-space:nowrap;cursor:pointer}
 .tab[aria-selected=true]{color:var(--fg);border-bottom-color:var(--accent)}
 .tab:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
-.tabpanel>.block:last-child,.tabpanel>.pair:last-child{margin-bottom:0}
+.tabpanel>.block:last-child,.tabpanel>.pair:last-child,.tabpanel>.cols3:last-child,.tabpanel>.cols21:last-child,.tabpanel>.cols12:last-child{margin-bottom:0}
 .tab-label{display:none}
 
 /* kind: dashboard adds the dashboard class on main: denser spacing, each block a card panel with a header
@@ -796,8 +804,9 @@ main.dashboard{max-width:1160px;padding:12px}
 .dashboard .block>h2,.dashboard .block>h3{margin:0 0 12px;padding:8px 14px;font-size:var(--fs-small);font-weight:650;line-height:1.4;color:var(--fg);border-bottom:1px solid var(--line);background:var(--bg);display:flex;justify-content:space-between;align-items:baseline;gap:12px}
 .dashboard .block>h2 .count,.dashboard .block>h3 .count{margin-left:auto}
 .dashboard .block-sources>h2{background:none;border:0;padding:0;text-transform:none;letter-spacing:0}
-.dashboard .pair{gap:14px;margin-bottom:var(--sp-block)}
-.dashboard .pair>.block{margin-bottom:0}
+.dashboard .pair,.dashboard .cols3,.dashboard .cols21,.dashboard .cols12{gap:0 14px;margin-bottom:var(--sp-block)}
+.dashboard .pair>.block,.dashboard .cols3>.block,.dashboard .cols21>.block,.dashboard .cols12>.block{margin-bottom:0}
+@media(max-width:899px){.dashboard .cols3>.block,.dashboard .cols21>.block,.dashboard .cols12>.block{margin-bottom:var(--sp-block)}.dashboard .cols3>.block:last-child,.dashboard .cols21>.block:last-child,.dashboard .cols12>.block:last-child{margin-bottom:0}}
 @media(max-width:699px){
   .dashboard .kpi{padding:8px 10px}
   .dashboard .kpi .value{font-size:1.25rem}
@@ -881,7 +890,8 @@ main.dashboard{max-width:1160px;padding:12px}
   .hero-md .hero-value,.hero-md .hero-row .hero-value{font-size:2.4rem}
   .hero .hero-grid{display:block}
   .hero-grid>.spark-wrap{margin-top:12pt;max-width:100%}
-  .hero .spark{max-height:120pt}
+  .hero .spark{width:auto;height:auto;max-width:100%;max-height:120pt}
+  .hero.center .spark-wrap{text-align:left}
   .hero-figure img{max-height:6.5in;width:auto;max-width:100%;margin:0 auto}
   .kpi .label a::after{display:none}
   .dashboard .kpi{padding:12px 16px}
@@ -947,9 +957,9 @@ main.dashboard{max-width:1160px;padding:12px}
   a{color:inherit}
   a.ext{text-decoration:underline}
   a.ext::after{content:" (" attr(href) ")";font-size:.85em;color:var(--muted);overflow-wrap:anywhere}
-  .pair{display:block}
-  .pair>.block{margin:0 0 var(--sp-block)}
-  .pair>.block:last-child{margin-bottom:0}
+  .pair,.cols3,.cols21,.cols12{display:block}
+  .pair>.block,.cols3>.block,.cols21>.block,.cols12>.block{margin:0 0 var(--sp-block)}
+  .pair>.block:last-child,.cols3>.block:last-child,.cols21>.block:last-child,.cols12>.block:last-child{margin-bottom:0}
   details.collapsible{border:0;padding:0;background:none;break-inside:auto}
   details.collapsible>summary::after{display:none}
   details.collapsible>summary{display:block;min-height:0;border:0;margin:0 0 .5em;font-size:1.2rem;font-weight:700;break-after:avoid}
@@ -1016,6 +1026,21 @@ main.dashboard{max-width:1160px;padding:12px}
   [data-style=poster] .kpis:has(.kpi:nth-child(4)) .kpi .value{font-size:20pt}
   [data-style=technical] .sec-title{font-size:10pt}
 }
+
+/* emphasis: strong is the one block that must not be missed (a heavy rule and a section-sized title, no fill:
+   the decisions box stays the only tinted box); quiet is method and caveats (small, muted; tones and numbers keep their colour) */
+.block.em-strong{border-top:3px solid var(--fg);padding-top:12px}
+.block.em-strong>:is(h2,h3){font-family:var(--font-title);font-size:var(--fs-section);font-weight:var(--title-w);letter-spacing:var(--title-ls);line-height:var(--title-lh);text-transform:none}
+:root[data-style=technical]:not([data-light]):not([data-dark]) .block.em-strong>:is(h2,h3):not(.dec-head){color:var(--fg)}
+.block.em-quiet,.block.em-quiet .text p,.block.em-quiet .text li,.block.em-quiet ul.items li,.block.em-quiet .note,.block.em-quiet .note-body{color:var(--muted);font-size:var(--fs-small);line-height:1.5}
+.block.em-quiet>:is(h2,h3){font-family:var(--ui);font-size:var(--fs-micro);font-weight:650;letter-spacing:.08em;line-height:1.4;text-transform:uppercase;color:var(--muted)}
+.block.em-quiet .kpi .value:not([class*=tone-]){color:var(--fg)}
+[data-style=technical] .block.em-strong>:is(h2,h3){font-size:1.1rem}
+@media print{[data-style=technical] .block.em-strong>:is(h2,h3){font-size:12pt}}
+/* in a dashboard panel strong thickens the panel's own top border instead of adding a second rule */
+.dashboard .block.em-strong,.dashboard .block.em-strong:not(.block-kpis):not(.block-sources){padding-top:0;border-top:3px solid var(--fg)}
+.dashboard .block.em-strong>:is(h2,h3){font-family:inherit;font-size:var(--fs-small);letter-spacing:0;line-height:1.4}
+.dashboard .block.em-quiet>:is(h2,h3){background:none;color:var(--muted)}
 /* kit:css:end */
 </style>
 </head>
@@ -1345,16 +1370,19 @@ main.dashboard{max-width:1160px;padding:12px}
   };
   // accepted on every block: span sits it beside a neighbour, collapsed folds it under its title
   // tab puts it in a tab strip with its neighbouring tabbed blocks; count shows "(N)" after the title
-  var COMMON = { span: { t: "enum", v: ["full", "half"] }, collapsed: { t: "bool" }, tab: { t: "str" } };
+  var SPANS = ["full", "half", "third", "two_thirds"];
+  var COMMON = { span: { t: "enum", v: SPANS }, collapsed: { t: "bool" }, tab: { t: "str" } };
   var COUNTED = ["list", "summary", "checklist", "table", "findings"];
-  var SECTION_NO = ["span", "collapsed", "tab", "count"];
+  var SECTION_NO = ["span", "collapsed", "tab", "count", "emphasis"];
   Object.keys(SCHEMA).forEach(function (k) {
     SCHEMA[k].break_before = { t: "bool" }; // every block, a section included: starts a new page in print
     if (k === "hero") { SCHEMA[k].span = COMMON.span; return; } // a hero takes span and break_before only
     if (k === "decisions" || k === "section") return; // decisions is hoisted, a section is a heading: no span, collapsed or tab
     Object.keys(COMMON).forEach(function (f) { SCHEMA[k][f] = COMMON[f]; });
     if (COUNTED.indexOf(k) >= 0) SCHEMA[k].count = { t: "bool" };
+    if (k !== "sources") SCHEMA[k].emphasis = { t: "enum", v: ["strong", "quiet"] }; // not on decisions, section, hero (returned above) or sources
   });
+  var ROWSPAN = ["half", "third", "two_thirds"];
   var ACCENTS = ["blue", "teal", "violet", "orange", "pink", "slate"];
   var STYLES = ["quiet", "editorial", "technical", "poster", "memo"];
   var SHAPES = ["briefing", "story", "scorecard", "comparison", "board", "timeline", "gallery"];
@@ -1803,13 +1831,15 @@ main.dashboard{max-width:1160px;padding:12px}
       errs.push(["count", "needs a title: the count is shown after it"]);
     if (b.break_before === true) {
       if (b.tab !== undefined) errs.push(["break_before", "a tabbed block cannot also be break_before: a tab panel is not a page"]);
-      else if (b.span === "half") errs.push(["break_before", "a span: half block cannot also be break_before: it shares its row with a neighbour"]);
+      else if (ROWSPAN.indexOf(b.span) >= 0) errs.push(["break_before", "a span: " + b.span + " block cannot also be break_before: it shares its row with a neighbour"]);
     }
     if (typeof b.tab === "string") {
       if (b.tab.trim() === "") errs.push(["tab", "must not be empty"]);
       else if (b.collapsed === true) errs.push(["tab", "a tabbed block cannot also be collapsed"]);
-      else if (b.span === "half") errs.push(["tab", "a tabbed block cannot also be span: half"]);
+      else if (ROWSPAN.indexOf(b.span) >= 0) errs.push(["tab", "a tabbed block cannot also be span: " + b.span]);
     }
+    if (b.emphasis === "strong" && Object.prototype.hasOwnProperty.call(schema, "emphasis") && (typeof b.title !== "string" || b.title.trim() === ""))
+      errs.push(["emphasis", "emphasis: strong needs a title"]);
     if (!errs.length && POST[b.type]) POST[b.type](b, errs);
     return errs;
   }
@@ -4238,45 +4268,53 @@ main.dashboard{max-width:1160px;padding:12px}
     var box = main, secs = [], tocWanted = showToc(spec, outl.length);
     if (outl.length) main.className = (main.className ? main.className + " " : "") + "has-sections" + (tocWanted ? " has-toc" : "");
     var toc = null, srcOk = blocks.some(function (b) { return isObj(b) && b.type === "sources" && !validateBlock(b).length; });
-    // Two consecutive half-width blocks share a row (kit.css stacks them on narrow screens and in print);
-    // a lone half block, or one whose neighbour is a full block or an error card, takes the full width.
-    var pending = null;
+    // Consecutive spanned blocks share a row (kit.css stacks them on narrow screens and in print). A row is
+    // half half, third third third, two_thirds third or third two_thirds; blocks are grouped greedily. A lone
+    // half block, or one whose neighbour is a full block or an error card, takes the full width; a run of
+    // thirds that does not fill a row keeps its grid with the remaining column empty.
+    var pending = [];
+    function flushPending() {
+      var sp = pending.map(function (x) { return x.span; }).join(" "), els = pending.map(function (x) { return x.el; });
+      pending = [];
+      if (!els.length) return;
+      if (sp === "half") { box.append(els[0]); return; }
+      var row = h("div", sp.indexOf("half") >= 0 ? "pair" : sp.indexOf("two_thirds") < 0 ? "cols3" : sp === "third two_thirds" ? "cols12" : "cols21");
+      row.append.apply(row, els);
+      box.append(row);
+    }
     // break_before on the very first thing after the header (or on the first block under a section heading) would
     // only leave a page holding a heading: it is dropped. A hoisted decisions box counts as something before it.
     var hasDec = blocks.some(function (x) { return isObj(x) && x.type === "decisions" && decisionsPlace(spec, x) === "top"; });
     function firstOnPage() {
-      if (pending || run) return false;
+      if (pending.length || run) return false;
       if (box === main) return main.children.length <= headEnd && !hasDec;
       return box.children.length <= (box.querySelector(":scope > .sec-intro") ? 2 : 1);
     }
-    function place(el, half) {
-      if (half && !pending) { pending = el; return; }
-      if (half) {
-        var row = h("div", "pair");
-        row.append(pending, el);
-        pending = null;
-        box.append(row);
-        return;
-      }
-      if (pending) { box.append(pending); pending = null; }
-      box.append(el);
+    var ROWS = ["half half", "third third third", "two_thirds third", "third two_thirds"];
+    function place(el, span) {
+      if (ROWSPAN.indexOf(span) < 0) { flushPending(); box.append(el); return; }
+      var cur = pending.map(function (x) { return x.span; });
+      var next = cur.concat([span]).join(" ");
+      if (!ROWS.some(function (r) { return r.indexOf(next) === 0; })) { flushPending(); next = span; }
+      pending.push({ el: el, span: span });
+      if (ROWS.indexOf(next) >= 0) flushPending();
     }
     // a run of tabbed blocks with 2+ distinct labels becomes one tab strip; fewer is a spec problem (reported
     // above) and the blocks render untabbed
     var run = null, runs = tabRuns(blocks).filter(function (r) { return r.labels.length >= 2; });
     function flushRun() {
       if (!run) return;
-      place(tabStrip(run.labels, run.items), false);
+      place(tabStrip(run.labels, run.items), "");
       run = null;
     }
     blocks.forEach(function (b, i) {
       var r = runs.filter(function (x) { return i >= x.start && i <= x.end; })[0];
-      var el, half = false, errs = validateBlock(b);
+      var el, span = "", errs = validateBlock(b);
       var sec = secAt[i];
       if (sec) {
         // a section closes whatever is open, then starts a wrapper that takes the blocks that follow
         flushRun();
-        if (pending) { box.append(pending); pending = null; }
+        flushPending();
         var w = h("section", "sec");
         if (b.break_before === true && !firstOnPage()) w.className += " brk";
         w.id = "s-" + sec.slug;
@@ -4294,7 +4332,7 @@ main.dashboard{max-width:1160px;padding:12px}
       if (b.type === "sources" && !errs.length) {
         // sources is never numbered and sits outside the last section
         flushRun();
-        if (pending) { box.append(pending); pending = null; }
+        flushPending();
         box = main;
         state.inSec = false;
         if (endDec) { main.append(endDec); endDec = null; } // an end box comes before the sources
@@ -4305,10 +4343,11 @@ main.dashboard{max-width:1160px;padding:12px}
       } else {
         if (b.type === "sources") hasSources = true;
         state.at = i;
-        try { el = b.collapsed ? collapse(R[b.type](b), b.title) : R[b.type](b); half = b.span === "half"; if (b.type === "sources") el.id = "sources"; }
+        try { el = b.collapsed ? collapse(R[b.type](b), b.title) : R[b.type](b); span = b.span; if (b.type === "sources") el.id = "sources"; }
         catch (e) { el = errorCard("Block " + i + " (" + b.type + ") failed to render", [["blocks[" + i + "]", String(e && e.message || e)]]); }
       }
       // break_before starts a new page in print; the first block on the page has nothing to break from
+      if (!errs.length && (b.emphasis === "strong" || b.emphasis === "quiet")) el.classList.add("em-" + b.emphasis);
       if (!errs.length && b.break_before === true && b.type !== "decisions" && !firstOnPage()) el.classList.add("brk");
       // under a masthead header, a hero straight after it is centred like the header
       if (!errs.length && b.type === "hero" && headerVariant(spec) === "masthead" && firstOnPage()) el.classList.add("center");
@@ -4321,12 +4360,12 @@ main.dashboard{max-width:1160px;padding:12px}
           // inline: placed where it sits, below
         }
       }
-      if (!r) { flushRun(); place(el, half); return; }
+      if (!r) { flushRun(); place(el, span); return; }
       if (!run || run.r !== r) { flushRun(); run = { r: r, labels: r.labels, items: [] }; }
       run.items.push({ label: b.tab, el: el, title: isObj(b) && typeof b.title === "string" ? b.title : "" });
     });
     flushRun();
-    if (pending) { box.append(pending); pending = null; }
+    flushPending();
     box = main;
     if (endDec) main.append(endDec);
     if (hoisted && decPlace === "top") main.insertBefore(hoisted, afterTop());

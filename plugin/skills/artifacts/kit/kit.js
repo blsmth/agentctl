@@ -300,16 +300,19 @@
   };
   // accepted on every block: span sits it beside a neighbour, collapsed folds it under its title
   // tab puts it in a tab strip with its neighbouring tabbed blocks; count shows "(N)" after the title
-  var COMMON = { span: { t: "enum", v: ["full", "half"] }, collapsed: { t: "bool" }, tab: { t: "str" } };
+  var SPANS = ["full", "half", "third", "two_thirds"];
+  var COMMON = { span: { t: "enum", v: SPANS }, collapsed: { t: "bool" }, tab: { t: "str" } };
   var COUNTED = ["list", "summary", "checklist", "table", "findings"];
-  var SECTION_NO = ["span", "collapsed", "tab", "count"];
+  var SECTION_NO = ["span", "collapsed", "tab", "count", "emphasis"];
   Object.keys(SCHEMA).forEach(function (k) {
     SCHEMA[k].break_before = { t: "bool" }; // every block, a section included: starts a new page in print
     if (k === "hero") { SCHEMA[k].span = COMMON.span; return; } // a hero takes span and break_before only
     if (k === "decisions" || k === "section") return; // decisions is hoisted, a section is a heading: no span, collapsed or tab
     Object.keys(COMMON).forEach(function (f) { SCHEMA[k][f] = COMMON[f]; });
     if (COUNTED.indexOf(k) >= 0) SCHEMA[k].count = { t: "bool" };
+    if (k !== "sources") SCHEMA[k].emphasis = { t: "enum", v: ["strong", "quiet"] }; // not on decisions, section, hero (returned above) or sources
   });
+  var ROWSPAN = ["half", "third", "two_thirds"];
   var ACCENTS = ["blue", "teal", "violet", "orange", "pink", "slate"];
   var STYLES = ["quiet", "editorial", "technical", "poster", "memo"];
   var SHAPES = ["briefing", "story", "scorecard", "comparison", "board", "timeline", "gallery"];
@@ -758,13 +761,15 @@
       errs.push(["count", "needs a title: the count is shown after it"]);
     if (b.break_before === true) {
       if (b.tab !== undefined) errs.push(["break_before", "a tabbed block cannot also be break_before: a tab panel is not a page"]);
-      else if (b.span === "half") errs.push(["break_before", "a span: half block cannot also be break_before: it shares its row with a neighbour"]);
+      else if (ROWSPAN.indexOf(b.span) >= 0) errs.push(["break_before", "a span: " + b.span + " block cannot also be break_before: it shares its row with a neighbour"]);
     }
     if (typeof b.tab === "string") {
       if (b.tab.trim() === "") errs.push(["tab", "must not be empty"]);
       else if (b.collapsed === true) errs.push(["tab", "a tabbed block cannot also be collapsed"]);
-      else if (b.span === "half") errs.push(["tab", "a tabbed block cannot also be span: half"]);
+      else if (ROWSPAN.indexOf(b.span) >= 0) errs.push(["tab", "a tabbed block cannot also be span: " + b.span]);
     }
+    if (b.emphasis === "strong" && Object.prototype.hasOwnProperty.call(schema, "emphasis") && (typeof b.title !== "string" || b.title.trim() === ""))
+      errs.push(["emphasis", "emphasis: strong needs a title"]);
     if (!errs.length && POST[b.type]) POST[b.type](b, errs);
     return errs;
   }
@@ -3193,45 +3198,53 @@
     var box = main, secs = [], tocWanted = showToc(spec, outl.length);
     if (outl.length) main.className = (main.className ? main.className + " " : "") + "has-sections" + (tocWanted ? " has-toc" : "");
     var toc = null, srcOk = blocks.some(function (b) { return isObj(b) && b.type === "sources" && !validateBlock(b).length; });
-    // Two consecutive half-width blocks share a row (kit.css stacks them on narrow screens and in print);
-    // a lone half block, or one whose neighbour is a full block or an error card, takes the full width.
-    var pending = null;
+    // Consecutive spanned blocks share a row (kit.css stacks them on narrow screens and in print). A row is
+    // half half, third third third, two_thirds third or third two_thirds; blocks are grouped greedily. A lone
+    // half block, or one whose neighbour is a full block or an error card, takes the full width; a run of
+    // thirds that does not fill a row keeps its grid with the remaining column empty.
+    var pending = [];
+    function flushPending() {
+      var sp = pending.map(function (x) { return x.span; }).join(" "), els = pending.map(function (x) { return x.el; });
+      pending = [];
+      if (!els.length) return;
+      if (sp === "half") { box.append(els[0]); return; }
+      var row = h("div", sp.indexOf("half") >= 0 ? "pair" : sp.indexOf("two_thirds") < 0 ? "cols3" : sp === "third two_thirds" ? "cols12" : "cols21");
+      row.append.apply(row, els);
+      box.append(row);
+    }
     // break_before on the very first thing after the header (or on the first block under a section heading) would
     // only leave a page holding a heading: it is dropped. A hoisted decisions box counts as something before it.
     var hasDec = blocks.some(function (x) { return isObj(x) && x.type === "decisions" && decisionsPlace(spec, x) === "top"; });
     function firstOnPage() {
-      if (pending || run) return false;
+      if (pending.length || run) return false;
       if (box === main) return main.children.length <= headEnd && !hasDec;
       return box.children.length <= (box.querySelector(":scope > .sec-intro") ? 2 : 1);
     }
-    function place(el, half) {
-      if (half && !pending) { pending = el; return; }
-      if (half) {
-        var row = h("div", "pair");
-        row.append(pending, el);
-        pending = null;
-        box.append(row);
-        return;
-      }
-      if (pending) { box.append(pending); pending = null; }
-      box.append(el);
+    var ROWS = ["half half", "third third third", "two_thirds third", "third two_thirds"];
+    function place(el, span) {
+      if (ROWSPAN.indexOf(span) < 0) { flushPending(); box.append(el); return; }
+      var cur = pending.map(function (x) { return x.span; });
+      var next = cur.concat([span]).join(" ");
+      if (!ROWS.some(function (r) { return r.indexOf(next) === 0; })) { flushPending(); next = span; }
+      pending.push({ el: el, span: span });
+      if (ROWS.indexOf(next) >= 0) flushPending();
     }
     // a run of tabbed blocks with 2+ distinct labels becomes one tab strip; fewer is a spec problem (reported
     // above) and the blocks render untabbed
     var run = null, runs = tabRuns(blocks).filter(function (r) { return r.labels.length >= 2; });
     function flushRun() {
       if (!run) return;
-      place(tabStrip(run.labels, run.items), false);
+      place(tabStrip(run.labels, run.items), "");
       run = null;
     }
     blocks.forEach(function (b, i) {
       var r = runs.filter(function (x) { return i >= x.start && i <= x.end; })[0];
-      var el, half = false, errs = validateBlock(b);
+      var el, span = "", errs = validateBlock(b);
       var sec = secAt[i];
       if (sec) {
         // a section closes whatever is open, then starts a wrapper that takes the blocks that follow
         flushRun();
-        if (pending) { box.append(pending); pending = null; }
+        flushPending();
         var w = h("section", "sec");
         if (b.break_before === true && !firstOnPage()) w.className += " brk";
         w.id = "s-" + sec.slug;
@@ -3249,7 +3262,7 @@
       if (b.type === "sources" && !errs.length) {
         // sources is never numbered and sits outside the last section
         flushRun();
-        if (pending) { box.append(pending); pending = null; }
+        flushPending();
         box = main;
         state.inSec = false;
         if (endDec) { main.append(endDec); endDec = null; } // an end box comes before the sources
@@ -3260,10 +3273,11 @@
       } else {
         if (b.type === "sources") hasSources = true;
         state.at = i;
-        try { el = b.collapsed ? collapse(R[b.type](b), b.title) : R[b.type](b); half = b.span === "half"; if (b.type === "sources") el.id = "sources"; }
+        try { el = b.collapsed ? collapse(R[b.type](b), b.title) : R[b.type](b); span = b.span; if (b.type === "sources") el.id = "sources"; }
         catch (e) { el = errorCard("Block " + i + " (" + b.type + ") failed to render", [["blocks[" + i + "]", String(e && e.message || e)]]); }
       }
       // break_before starts a new page in print; the first block on the page has nothing to break from
+      if (!errs.length && (b.emphasis === "strong" || b.emphasis === "quiet")) el.classList.add("em-" + b.emphasis);
       if (!errs.length && b.break_before === true && b.type !== "decisions" && !firstOnPage()) el.classList.add("brk");
       // under a masthead header, a hero straight after it is centred like the header
       if (!errs.length && b.type === "hero" && headerVariant(spec) === "masthead" && firstOnPage()) el.classList.add("center");
@@ -3276,12 +3290,12 @@
           // inline: placed where it sits, below
         }
       }
-      if (!r) { flushRun(); place(el, half); return; }
+      if (!r) { flushRun(); place(el, span); return; }
       if (!run || run.r !== r) { flushRun(); run = { r: r, labels: r.labels, items: [] }; }
       run.items.push({ label: b.tab, el: el, title: isObj(b) && typeof b.title === "string" ? b.title : "" });
     });
     flushRun();
-    if (pending) { box.append(pending); pending = null; }
+    flushPending();
     box = main;
     if (endDec) main.append(endDec);
     if (hoisted && decPlace === "top") main.insertBefore(hoisted, afterTop());
