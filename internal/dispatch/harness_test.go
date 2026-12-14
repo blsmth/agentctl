@@ -9,6 +9,8 @@ import (
 
 	"github.com/blsmth/agentctl/internal/config"
 	"github.com/blsmth/agentctl/internal/harness"
+	"github.com/blsmth/agentctl/internal/hooks"
+	"github.com/blsmth/agentctl/internal/paths"
 	"github.com/blsmth/agentctl/internal/tmux/launchtest"
 	"github.com/blsmth/agentctl/internal/windowstate"
 )
@@ -292,5 +294,60 @@ func TestRestore_PiKeepsBackend(t *testing.T) {
 	l := rec.Only()
 	if argv := fields(t, l.AgentCommand()); !slices.Contains(argv, "agentctl-local") || l.Env[EnvBackend] != "local" || l.Env[harness.EnvPiProvider] == "" {
 		t.Errorf("restore = %q env %v", argv, l.Env)
+	}
+}
+
+// ApplyHarnessEnv is the one step every launch path shares (dispatch,
+// improve, restore, resume, fork), so it is where shell-prefix.sh is made
+// current: restored and resumed windows otherwise pointed
+// CLAUDE_CODE_SHELL_PREFIX at a script nothing had written.
+func TestApplyHarnessEnvWritesShellPrefix(t *testing.T) {
+	tests := []struct {
+		name  string
+		stale bool
+	}{
+		{name: "missing script is written"},
+		{name: "stale script is rewritten", stale: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("HOME", t.TempDir())
+			rt := filepath.Join(t.TempDir(), ".agentctl")
+			if err := os.MkdirAll(rt, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(paths.Bind(rt))
+			script := filepath.Join(rt, "shell-prefix.sh")
+			if tt.stale {
+				if err := os.WriteFile(script, []byte("#!/bin/sh\n# old binary\n"), 0o700); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			env := map[string]string{}
+			ApplyHarnessEnv(env, harness.For(""), "", harness.Prepared{})
+
+			got, err := os.ReadFile(script)
+			if err != nil {
+				t.Fatalf("shell-prefix.sh not written: %v", err)
+			}
+			if want := hooks.ShellPrefixScriptContent(""); string(got) != want {
+				t.Errorf("script content is not current:\n%s", got)
+			}
+			if env["CLAUDE_CODE_SHELL_PREFIX"] != script {
+				t.Errorf("CLAUDE_CODE_SHELL_PREFIX = %q, want %q", env["CLAUDE_CODE_SHELL_PREFIX"], script)
+			}
+		})
+	}
+}
+
+// A launch with no runtime dir cannot write the script; it still gets its
+// env rather than failing.
+func TestApplyHarnessEnvShellPrefixFailureIsNotFatal(t *testing.T) {
+	t.Cleanup(paths.Bind(""))
+	env := map[string]string{}
+	ApplyHarnessEnv(env, harness.For("pi"), "", harness.Prepared{})
+	if env[harness.EnvHarness] != "pi" {
+		t.Errorf("env = %v, want the harness name set", env)
 	}
 }

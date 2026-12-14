@@ -4,11 +4,13 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/blsmth/agentctl/internal/paths"
 	"github.com/blsmth/agentctl/internal/registry"
+	"github.com/blsmth/agentctl/internal/tmux"
 )
 
 // ---------------------------------------------------------------------------
@@ -329,5 +331,31 @@ func writeRecordToDir(t *testing.T, dir string, rec Record) {
 	defer f.Close()
 	if _, err := f.Write(append(line, '\n')); err != nil {
 		t.Fatalf("write %s: %v", path, err)
+	}
+}
+
+// TestAllProjectAuditDirs_SessionRegisteredAtStart covers a project whose
+// only registry entry is the one its session start writes (no monitor):
+// --all-projects must still reach its audit dir.
+func TestAllProjectAuditDirs_SessionRegisteredAtStart(t *testing.T) {
+	isolateRegistry(t)
+	t.Cleanup(paths.ResetForTest)
+	other := filepath.Join(t.TempDir(), "other", ".agentctl")
+	unbind := paths.Bind(other)
+	prev := tmux.SessionName
+	tmux.SessionName = "agentctl-other"
+	tmux.RegisterSession()
+	tmux.SessionName = prev
+	unbind()
+
+	cur := filepath.Join(t.TempDir(), "cur", ".agentctl")
+	t.Cleanup(paths.Bind(cur))
+	dirs, err := AllProjectAuditDirs()
+	if err != nil {
+		t.Fatalf("AllProjectAuditDirs: %v", err)
+	}
+	want := filepath.Join(other, "audit")
+	if !slices.Contains(dirs, want) {
+		t.Fatalf("dirs = %v, want it to include %s", dirs, want)
 	}
 }

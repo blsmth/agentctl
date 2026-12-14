@@ -1,12 +1,13 @@
-// Package registry tracks live agentctl sessions on the machine so the fleet
-// hub (a future central aggregator) can discover every project's state.json
-// without a shared, contended file.
+// Package registry tracks agentctl sessions on the machine so readers that
+// must not fork tmux (hook handle lookups, audit, cost titles) can find every
+// project's runtime dir without a shared, contended file.
 //
-// Each session's monitor owns one JSON file at
+// Each session has one JSON file at
 // ~/.local/state/agentctl/registry/<session-name>.json, written atomically
 // (tmp+rename), mirroring how internal/windowstate avoids write contention
-// across concurrent writers — N monitors registering/heartbeating concurrently
-// must never corrupt each other's entries or block on a lock.
+// across concurrent writers. A session is registered when it starts
+// (tmux applyConfig), on apply-config and by the janitor when its entry is
+// missing; liveness is decided from tmux (Prune), not from heartbeats.
 package registry
 
 import (
@@ -22,21 +23,20 @@ import (
 	"github.com/blsmth/agentctl/internal/config"
 )
 
-// StaleAfter is the maximum time a registry entry may go without a heartbeat
-// before it's considered stale. The monitor heartbeats well within this
-// window (see internal/cli/monitor.go's heartbeat throttle), so the hub can safely prune
-// entries whose LastSeen is older than this.
+// StaleAfter was the heartbeat age past which Prune dropped an entry. Prune is
+// liveness-only now; only the monitor's heartbeat comment still names it.
+// Removed with Heartbeat in PR10b.
 const StaleAfter = 30 * time.Second
 
 // Entry describes one live agentctl session.
 type Entry struct {
 	SessionName string `json:"session_name"` // tmux session, e.g. "agentctl-myproject"
 	ProjectDir  string `json:"project_dir"`  // project root (parent of .agentctl/)
-	RuntimeDir  string `json:"runtime_dir"`  // where state.json lives
+	RuntimeDir  string `json:"runtime_dir"`  // the project's .agentctl runtime dir
 	Host        string `json:"host"`         // "local" for now; Phase 3 remote seam
-	PID         int    `json:"pid"`          // monitor pid, for diagnostics
+	PID         int    `json:"pid"`          // legacy monitor pid, 0 when registered by the session itself
 	StartedAt   int64  `json:"started_at"`   // unix seconds
-	LastSeen    int64  `json:"last_seen"`    // unix seconds, heartbeat
+	LastSeen    int64  `json:"last_seen"`    // unix seconds, last write
 }
 
 // dirOverride lets tests (and, in principle, an env-based override) redirect
@@ -115,6 +115,16 @@ func readEntry(sessionName string) (Entry, error) {
 	return e, nil
 }
 
+// Get returns sessionName's entry. ok is false when there is none or it
+// cannot be parsed.
+func Get(sessionName string) (Entry, bool) {
+	e, err := readEntry(sessionName)
+	if err != nil {
+		return Entry{}, false
+	}
+	return e, true
+}
+
 // Register writes/overwrites this session's entry file.
 func Register(e Entry) error {
 	if e.SessionName == "" {
@@ -181,24 +191,22 @@ func List() ([]Entry, error) {
 	return out, nil
 }
 
-// Prune removes entries whose LastSeen is older than maxAge, or whose
-// session name is absent from live, and returns the surviving entries. A nil
-// live map skips the liveness check (age-only pruning). live is supplied by
-// the caller so this package stays free of any tmux dependency.
-func Prune(live map[string]bool, maxAge time.Duration) ([]Entry, error) {
+// Prune removes entries whose session name is absent from live and returns
+// the surviving entries. A nil live map prunes nothing. live is supplied by
+// the caller so this package stays free of any tmux dependency; a caller whose
+// tmux listing failed must not call Prune at all (an empty live map
+// deregisters every entry).
+func Prune(live map[string]bool) ([]Entry, error) {
 	entries, err := List()
 	if err != nil {
 		return nil, err
 	}
-
-	now := time.Now().Unix()
+	if live == nil {
+		return entries, nil
+	}
 	var surviving []Entry
 	for _, e := range entries {
-		if now-e.LastSeen > int64(maxAge.Seconds()) {
-			Deregister(e.SessionName) //nolint:errcheck
-			continue
-		}
-		if live != nil && !live[e.SessionName] {
+		if !live[e.SessionName] {
 			Deregister(e.SessionName) //nolint:errcheck
 			continue
 		}

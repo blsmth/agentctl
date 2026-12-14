@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/blsmth/agentctl/internal/logging"
 	"github.com/blsmth/agentctl/internal/registry"
 	"github.com/blsmth/agentctl/internal/state"
 	"github.com/blsmth/agentctl/internal/tmux"
@@ -131,24 +132,48 @@ func Load() ([]Group, error) { return load(false) }
 // and the other readers use Load and never see them.
 func LoadWithShells() ([]Group, error) { return load(true) }
 
+// listSessionsFn lists the live tmux sessions; a var so tests can fail it.
+var listSessionsFn = tmux.ListSessionsWithPathsErr
+
 func load(shells bool) ([]Group, error) {
-	live := make(map[string]bool)
-	for _, s := range tmux.ListSessions() {
-		live[s] = true
-	}
-
-	entries, err := registry.Prune(live, registry.StaleAfter)
+	sessions, entries, err := liveEntries()
 	if err != nil {
-		return nil, fmt.Errorf("pruning registry: %w", err)
+		return nil, err
 	}
 
-	merged := MergeSessions(tmux.ListSessionsWithPaths(), entries)
+	merged := MergeSessions(sessions, entries)
 
 	groups := make([]Group, 0, len(merged))
 	for _, e := range merged {
 		groups = append(groups, loadGroup(e, shells))
 	}
 	return OrderGroupsBy(groups, LoadGroupOrder()), nil
+}
+
+// liveEntries lists the tmux sessions and the registry, deregistering entries
+// whose session tmux no longer reports. When the listing fails the registry
+// is read but not pruned: a transient tmux error is not "every session is
+// gone", and registration is register-once, so a wrongful prune would hide
+// other projects from hook handle lookups until they next register.
+func liveEntries() ([]tmux.SessionInfo, []registry.Entry, error) {
+	sessions, lerr := listSessionsFn()
+	if lerr != nil {
+		logging.Log("fleet: %v; registry not pruned", lerr)
+		entries, err := registry.List()
+		if err != nil {
+			return nil, nil, fmt.Errorf("reading registry: %w", err)
+		}
+		return nil, entries, nil
+	}
+	live := make(map[string]bool, len(sessions))
+	for _, s := range sessions {
+		live[s.Name] = true
+	}
+	entries, err := registry.Prune(live)
+	if err != nil {
+		return nil, nil, fmt.Errorf("pruning registry: %w", err)
+	}
+	return sessions, entries, nil
 }
 
 // MergeSessions combines tmux's live agentctl-* sessions — the primary

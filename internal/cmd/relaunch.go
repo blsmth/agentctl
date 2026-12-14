@@ -7,7 +7,9 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/blsmth/agentctl/internal/logging"
 	"github.com/blsmth/agentctl/internal/pidfile"
+	"github.com/blsmth/agentctl/internal/registry"
 	"github.com/blsmth/agentctl/internal/tmux"
 )
 
@@ -50,6 +52,11 @@ func RunRelaunchPrep() error {
 	// Windows are still alive: record what restore needs before killing them.
 	tmux.SaveRestoreIn(session, filepath.Join(root, ".agentctl"))
 	_ = exec.Command("tmux", "kill-session", "-t", "="+session).Run()
+	// The new session registers itself on start; until then readers that
+	// skip tmux should not list the dead one.
+	if err := registry.Deregister(session); err != nil {
+		logging.Log("relaunch-prep: registry.Deregister %s: %v", session, err)
+	}
 	fmt.Printf("relaunch-prep: root=%s session=%s\n", root, session)
 	return nil
 }

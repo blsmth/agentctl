@@ -22,6 +22,7 @@ import (
 	"github.com/blsmth/agentctl/internal/metricsproc"
 	"github.com/blsmth/agentctl/internal/paths"
 	"github.com/blsmth/agentctl/internal/pidfile"
+	"github.com/blsmth/agentctl/internal/registry"
 	"github.com/blsmth/agentctl/internal/selfpath"
 	"github.com/blsmth/agentctl/internal/shellquote"
 	"github.com/blsmth/agentctl/internal/state"
@@ -822,7 +823,8 @@ func buildNewWindowArgs(session, windowName, workDir string, focus, left bool, e
 }
 
 // ShellPrefixScriptPath is the shell-prefix.sh EnsureShellPrefixScript writes
-// into the runtime dir (monitor start, init, dispatch). Claude windows point
+// into the runtime dir (every harness launch through dispatch.ApplyHarnessEnv,
+// plus init, dispatch and improve). Claude windows point
 // CLAUDE_CODE_SHELL_PREFIX at it so audit logging runs for every command.
 func ShellPrefixScriptPath() string {
 	return filepath.Join(paths.RuntimeDir(), "shell-prefix.sh")
@@ -999,7 +1001,8 @@ func saveRestoreFor(session, runtimeDir string, records map[string]windowstate.W
 	return len(agents)
 }
 
-// KillSession destroys the entire agentctl tmux session.
+// KillSession destroys the entire agentctl tmux session and removes its
+// fleet registry entry.
 // It mirrors KillWindow/KillAgent: pane PIDs are collected across the whole
 // session BEFORE the kill, and sigTermPaneGroups is called AFTER a successful
 // kill to SIGTERM every pane's process group. This reaches headless Claude
@@ -1017,7 +1020,17 @@ func KillSession() error {
 	// SIGTERM each pane's process group to clean up shells and children,
 	// including headless Claude subprocesses with no controlling TTY.
 	sigTermPaneGroups(string(paneOut))
+	deregisterSession(SessionName)
 	return nil
+}
+
+// deregisterSession removes a killed session's fleet registry entry, so
+// readers that never consult tmux (hook handles, audit, cost titles) stop
+// listing it at once instead of at the next fleet.Load prune.
+func deregisterSession(session string) {
+	if err := registry.Deregister(session); err != nil {
+		logging.Log("registry: deregister %s: %v", session, err)
+	}
 }
 
 // KillAgent closes the window for the given agent.
@@ -1720,6 +1733,9 @@ func applyConfig() {
 	// directory regardless of which pane is active when applyConfig runs.
 	projectRoot := filepath.Dir(pidDir)
 	restartMonitor(config.Load().MonitorEnabled(), pidDir, exe, projectRoot, pidfile.Kill, StartMonitor)
+	// Register after the kill above: a replaced monitor deregisters on its
+	// way out, which would otherwise delete the entry just written.
+	RegisterSession()
 	// Restore agents from previous session in the background
 	qexe := FormatEscape(shellquote.Quote(exe))
 	_ = exec.Command("tmux", "run-shell", "-b", "-c", projectRoot, qexe+" restore").Run()
@@ -1741,7 +1757,8 @@ func applyConfig() {
 // ApplyConfigLive re-applies the session hooks, options and keybindings to the
 // running session so it picks up changes from a newer binary without a
 // relaunch. Unlike applyConfig it never touches the monitor, restores nothing
-// and launches no windows. It also applies the chrome_bar switch to the
+// and launches no windows; it registers the session in the fleet registry
+// only if the entry is missing. It also applies the chrome_bar switch to the
 // windows already open: off kills their chrome bars and turns the native
 // status line on, on turns it off and launches bars where one is missing.
 func ApplyConfigLive() {
@@ -1750,9 +1767,49 @@ func ApplyConfigLive() {
 	chromeBar := chromeBarEnabled()
 	applyStatusLine(chromeBar)
 	pidDir := paths.RuntimeDir()
+	EnsureSessionRegistered()
 	installSessionHooks(exe, pidDir, filepath.Dir(pidDir))
 	applyStylingAndKeybindings(exe)
 	syncChromeBars(chromeBar, chromeSyncDeps())
+}
+
+// RegisterSession writes this project's fleet registry entry (session name,
+// project and runtime dir), replacing any earlier one. applyConfig runs it
+// when the session starts; readers that must not fork tmux (hook handle
+// lookups, audit --all-projects, cost titles) find other projects through
+// it, and fleet.Load deregisters it once tmux no longer lists the session.
+// Best-effort: a failure is logged.
+func RegisterSession() {
+	if err := registerSession(time.Now()); err != nil {
+		logging.Log("registry: register %s: %v", SessionName, err)
+	}
+}
+
+// EnsureSessionRegistered is RegisterSession for a session that is already
+// running: it writes the entry only when it is missing or names another
+// runtime dir, so StartedAt keeps the session's start rather than the last
+// apply-config or janitor pass.
+func EnsureSessionRegistered() {
+	if e, ok := registry.Get(SessionName); ok && e.RuntimeDir == paths.RuntimeDir() {
+		return
+	}
+	RegisterSession()
+}
+
+func registerSession(now time.Time) error {
+	rd := paths.RuntimeDir()
+	if rd == "" {
+		return nil
+	}
+	ts := now.Unix()
+	return registry.Register(registry.Entry{
+		SessionName: SessionName,
+		ProjectDir:  filepath.Dir(rd),
+		RuntimeDir:  rd,
+		Host:        "local",
+		StartedAt:   ts,
+		LastSeen:    ts,
+	})
 }
 
 // installSessionHooks sets every session-scoped hook agentctl relies on.

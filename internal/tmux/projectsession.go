@@ -78,8 +78,8 @@ func groupedViewers(out, session string) []string {
 
 // KillProjectSession destroys a project session and everything running in
 // it, like KillSession does for this process's own session: pane PIDs are
-// collected first and their process groups get SIGTERM after the kill.
-// Viewer sessions grouped with it go first, since a window shared with a
+// collected first and their process groups get SIGTERM after the kill, and
+// its fleet registry entry is removed. Viewer sessions grouped with it go first, since a window shared with a
 // viewer would otherwise survive. It never targets the hub or a viewer.
 // Callers capture the tmux server PID beforehand to reap leftovers.
 func KillProjectSession(session string) error {
@@ -99,5 +99,6 @@ func KillProjectSession(session string) error {
 		return fmt.Errorf("killing %s: %w", session, err)
 	}
 	projectSigPanes(panes)
+	deregisterSession(session)
 	return nil
 }

@@ -35,9 +35,9 @@ const HubSessionName = "agentctl-hub"
 const FleetListWindowName = "fleet-list"
 
 // ListSessions returns the names of every tmux session on the local server.
-// Returns an empty slice (not an error) when no tmux server is running, since
-// this is the liveness input for registry.Prune and "no server" simply means
-// "no live sessions" — never abort a caller's whole aggregation over it.
+// Returns an empty slice when no tmux server is running and also when the
+// query fails, so it must not feed registry.Prune: use
+// ListSessionsWithPathsErr there, which tells a failure from "no sessions".
 func ListSessions() []string {
 	out, err := exec.Command("tmux", "list-sessions", "-F", "#{session_name}").Output()
 	if err != nil {

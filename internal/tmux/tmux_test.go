@@ -12,6 +12,7 @@ import (
 	"mvdan.cc/sh/v3/shell"
 
 	"github.com/blsmth/agentctl/internal/paths"
+	"github.com/blsmth/agentctl/internal/registry"
 	"github.com/blsmth/agentctl/internal/shellquote"
 )
 
@@ -1361,5 +1362,57 @@ func TestSwitchClientArgs(t *testing.T) {
 func TestCountUniqueLines(t *testing.T) {
 	if got := countUniqueLines("@1\n@2\n@1\n\n@3\n"); got != 3 {
 		t.Errorf("got %d, want 3", got)
+	}
+}
+
+// registerTestSession points paths and the registry at temp dirs and names
+// the session, for the registration tests below.
+func registerTestSession(t *testing.T) (runtimeDir string) {
+	t.Helper()
+	paths.ResetForTest()
+	t.Cleanup(paths.ResetForTest)
+	paths.Init(filepath.Join(t.TempDir(), "proj"))
+	registry.SetDirForTest(t.TempDir())
+	t.Cleanup(func() { registry.SetDirForTest("") })
+	prev := SessionName
+	SessionName = "agentctl-proj"
+	t.Cleanup(func() { SessionName = prev })
+	return paths.RuntimeDir()
+}
+
+func TestApplyConfigRegistersSession(t *testing.T) {
+	rt := registerTestSession(t)
+	// A leftover entry from an earlier run of this session is replaced.
+	if err := registry.Register(registry.Entry{SessionName: SessionName, RuntimeDir: rt, StartedAt: 1}); err != nil {
+		t.Fatal(err)
+	}
+	applyConfig()
+	e, ok := registry.Get(SessionName)
+	if !ok {
+		t.Fatal("applyConfig left no registry entry")
+	}
+	if e.RuntimeDir != rt || e.ProjectDir != filepath.Dir(rt) || e.Host != "local" || e.PID != 0 {
+		t.Errorf("entry = %+v, want runtime %s, project %s, local, pid 0", e, rt, filepath.Dir(rt))
+	}
+	if e.StartedAt <= 1 {
+		t.Errorf("StartedAt = %d, want a fresh start time", e.StartedAt)
+	}
+}
+
+func TestApplyConfigLiveRegistersOnlyWhenMissing(t *testing.T) {
+	rt := registerTestSession(t)
+	ApplyConfigLive()
+	e, ok := registry.Get(SessionName)
+	if !ok || e.RuntimeDir != rt {
+		t.Fatalf("ApplyConfigLive entry = %+v, %v; want one for %s", e, ok, rt)
+	}
+
+	// A second pass keeps the existing entry (and its StartedAt).
+	if err := registry.Register(registry.Entry{SessionName: SessionName, RuntimeDir: rt, StartedAt: 7}); err != nil {
+		t.Fatal(err)
+	}
+	ApplyConfigLive()
+	if e, _ := registry.Get(SessionName); e.StartedAt != 7 {
+		t.Errorf("StartedAt = %d after a second apply-config, want 7 (kept)", e.StartedAt)
 	}
 }

@@ -328,12 +328,7 @@ func Launch(req Request) (Result, error) {
 		logCmd = fmt.Sprintf("%s <prompt elided, %d bytes>", logCmd, len(userMessage))
 	}
 
-	// 12. Launch tmux window.
-	// Ensure shell-prefix.sh is on disk so audit logging works from the first command.
-	if err := hooks.EnsureShellPrefixScript(); err != nil {
-		logging.Log("dispatch: EnsureShellPrefixScript: %v", err)
-		// Non-fatal — continue launch without shell-prefix if the write failed.
-	}
+	// 12. Launch tmux window. ApplyHarnessEnv below writes shell-prefix.sh.
 	logPath := h.LaunchLogPath(acct.Dir, workDir, sessionID)
 	extraEnv := buildDispatchEnv(req, ac, workDir, repoDir, ownBranch, inWorktree)
 	for k, v := range backendEnv {

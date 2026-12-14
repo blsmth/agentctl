@@ -38,8 +38,9 @@ func withResolvedShebang(script, bashPath string) string {
 }
 
 // EnsureShellPrefixScript creates (or overwrites) .agentctl/shell-prefix.sh
-// and ensures the plugin directories exist. It is called at monitor startup and
-// during agentctl init so the script is always current.
+// and ensures the plugin directories exist. dispatch.ApplyHarnessEnv calls it
+// on every agent launch (dispatch, improve, restore, resume, fork), and
+// agentctl init calls it, so the script is always current.
 func EnsureShellPrefixScript() error {
 	// Plugin dirs live in the shared home (~/.claude/agents is symlinked
 	// into every account dir), not the per-account config dir.

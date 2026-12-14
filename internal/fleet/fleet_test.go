@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/blsmth/agentctl/internal/registry"
@@ -743,5 +744,55 @@ func TestToWindowTrustActivity(t *testing.T) {
 	w := ToWindow(r, m)
 	if w.Activity != "waiting on folder trust: /repo" || w.PendingTool != windowstate.PendingTrust || w.PendingToolDetail != "/repo" {
 		t.Errorf("window = activity %q pending %q/%q", w.Activity, w.PendingTool, w.PendingToolDetail)
+	}
+}
+
+func TestLoadPrunesOnlyOnSuccessfulListing(t *testing.T) {
+	tests := []struct {
+		name     string
+		sessions []tmux.SessionInfo
+		listErr  error
+		want     []string // registry entries left after Load
+	}{
+		{
+			name:    "failed listing prunes nothing",
+			listErr: errors.New("tmux list-sessions: exit status 1"),
+			want:    []string{"agentctl-a", "agentctl-b"},
+		},
+		{
+			name:     "successful listing drops dead sessions",
+			sessions: []tmux.SessionInfo{{Name: "agentctl-a", Path: "/a"}},
+			want:     []string{"agentctl-a"},
+		},
+		{
+			name: "no server means no live sessions",
+			want: nil,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			registry.SetDirForTest(t.TempDir())
+			t.Cleanup(func() { registry.SetDirForTest("") })
+			for _, n := range []string{"agentctl-a", "agentctl-b"} {
+				if err := registry.Register(registry.Entry{SessionName: n, RuntimeDir: t.TempDir(), Host: "local"}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			prev := listSessionsFn
+			listSessionsFn = func() ([]tmux.SessionInfo, error) { return tt.sessions, tt.listErr }
+			t.Cleanup(func() { listSessionsFn = prev })
+
+			if _, err := Load(); err != nil {
+				t.Fatalf("Load: %v", err)
+			}
+			left, _ := registry.List()
+			var got []string
+			for _, e := range left {
+				got = append(got, e.SessionName)
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("registry after Load = %v, want %v", got, tt.want)
+			}
+		})
 	}
 }
