@@ -35,9 +35,9 @@ const HubSessionName = "agentctl-hub"
 const FleetListWindowName = "fleet-list"
 
 // ListSessions returns the names of every tmux session on the local server.
-// Returns an empty slice (not an error) when no tmux server is running, since
-// this is the liveness input for registry.Prune and "no server" simply means
-// "no live sessions" — never abort a caller's whole aggregation over it.
+// Returns an empty slice when no tmux server is running and also when the
+// query fails, so it must not feed registry.Prune: use
+// ListSessionsWithPathsErr there, which tells a failure from "no sessions".
 func ListSessions() []string {
 	out, err := exec.Command("tmux", "list-sessions", "-F", "#{session_name}").Output()
 	if err != nil {
@@ -95,16 +95,21 @@ func ListSessionsWithPathsErr() ([]SessionInfo, error) {
 }
 
 // noServer reports whether err is tmux saying there is no server (so no
-// sessions) rather than a real failure.
+// sessions) rather than a real failure. tmux prints "error connecting to
+// <socket> (<strerror>)" for every connect failure but ECONNREFUSED, so that
+// form counts only when the socket is missing or refuses connections; a
+// permission error is a failure, not an empty server.
 func noServer(err error) bool {
-	var ee *exec.ExitError
-	if !errors.As(err, &ee) {
+	ee, ok := errors.AsType[*exec.ExitError](err)
+	if !ok {
 		return false
 	}
 	msg := string(ee.Stderr)
-	return strings.Contains(msg, "no server running") ||
-		strings.Contains(msg, "error connecting to") ||
-		strings.Contains(msg, "no sessions")
+	if strings.Contains(msg, "no server running") || strings.Contains(msg, "no sessions") {
+		return true
+	}
+	return strings.Contains(msg, "error connecting to") &&
+		(strings.Contains(msg, "No such file or directory") || strings.Contains(msg, "Connection refused"))
 }
 
 // parseSessionsWithPaths parses the output of

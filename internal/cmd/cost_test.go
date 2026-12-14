@@ -15,7 +15,9 @@ import (
 	"github.com/blsmth/agentctl/internal/claudehome"
 	"github.com/blsmth/agentctl/internal/closedlog"
 	"github.com/blsmth/agentctl/internal/paths"
+	"github.com/blsmth/agentctl/internal/registry"
 	"github.com/blsmth/agentctl/internal/sessions"
+	"github.com/blsmth/agentctl/internal/tmux"
 	"github.com/blsmth/agentctl/internal/tokens"
 	"github.com/blsmth/agentctl/internal/windowstate"
 )
@@ -349,5 +351,32 @@ func TestPricedRowSplitsImproveSessions(t *testing.T) {
 		if got := pricedRow(tt.s, sum, nil).Agent; got != tt.want {
 			t.Errorf("agent for %s = %q, want %q", tt.s.ID, got, tt.want)
 		}
+	}
+}
+
+// TestLoadCostTitlesSessionRegisteredAtStart covers another project known
+// only through the registry entry its session start writes.
+func TestLoadCostTitlesSessionRegisteredAtStart(t *testing.T) {
+	registry.SetDirForTest(t.TempDir())
+	t.Cleanup(func() { registry.SetDirForTest("") })
+	other := filepath.Join(t.TempDir(), "other", ".agentctl")
+	unbind := paths.Bind(other)
+	prev := tmux.SessionName
+	tmux.SessionName = "agentctl-other"
+	tmux.RegisterSession()
+	tmux.SessionName = prev
+	unbind()
+	t.Cleanup(paths.Bind(t.TempDir()))
+
+	winDir := windowstate.WindowsDirFor(other)
+	if err := os.MkdirAll(winDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ws := `{"session_id":"sess-other","short_title":{"title":"Other project"}}`
+	if err := os.WriteFile(filepath.Join(winDir, "@4.json"), []byte(ws), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := loadCostTitles(24 * time.Hour)("sess-other"); got != "Other project" {
+		t.Errorf("title = %q, want %q", got, "Other project")
 	}
 }

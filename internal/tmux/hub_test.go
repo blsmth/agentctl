@@ -1,6 +1,8 @@
 package tmux
 
 import (
+	"errors"
+	"os/exec"
 	"strings"
 	"testing"
 )
@@ -237,5 +239,35 @@ func TestSendKeyToWindow(t *testing.T) {
 	want := []string{"send-keys", "-t", "s:@1", "--", "-X"}
 	if got := sendKeyArgs("s:@1", "-X"); strings.Join(got, " ") != strings.Join(want, " ") {
 		t.Errorf("sendKeyArgs = %q, want %q", got, want)
+	}
+}
+
+func TestNoServer(t *testing.T) {
+	tests := []struct {
+		name   string
+		err    error
+		stderr string
+		want   bool
+	}{
+		{name: "no server running", stderr: "no server running on /tmp/tmux-501/default\n", want: true},
+		{name: "no sessions", stderr: "no sessions\n", want: true},
+		{name: "socket missing", stderr: "error connecting to /tmp/tmux-501/default (No such file or directory)\n", want: true},
+		{name: "connection refused", stderr: "error connecting to /tmp/tmux-501/default (Connection refused)\n", want: true},
+		// A permission error is a failure: treating it as "no sessions" would
+		// let fleet.Load prune every registry entry.
+		{name: "permission denied", stderr: "error connecting to /var/root/sock (Permission denied)\n", want: false},
+		{name: "other tmux error", stderr: "server exited unexpectedly\n", want: false},
+		{name: "not an exit error", err: errors.New("exec: \"tmux\": executable file not found in $PATH"), want: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := tt.err
+			if err == nil {
+				err = &exec.ExitError{Stderr: []byte(tt.stderr)}
+			}
+			if got := noServer(err); got != tt.want {
+				t.Errorf("noServer(%q) = %v, want %v", tt.stderr, got, tt.want)
+			}
+		})
 	}
 }

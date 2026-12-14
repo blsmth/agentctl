@@ -380,7 +380,7 @@ The pattern is always: read stdin JSON → resolve window ID → update the wind
 
 ## CLAUDE_CODE_SHELL_PREFIX and the bash 3.2 heredoc trap
 
-`CLAUDE_CODE_SHELL_PREFIX` is wired to `.agentctl/shell-prefix.sh` for every launched agent (see `internal/hooks/shell-prefix.sh`). Claude Code passes each Bash tool call's entire command as one string, and the prefix script runs it via `eval "$@"` so that sourced `env.d`/`shell-hooks.d` state (env overrides, pre-exec hooks) actually applies to the executed command — a plain subprocess exec would not see that state.
+`CLAUDE_CODE_SHELL_PREFIX` is wired to `.agentctl/shell-prefix.sh` for every launched agent (see `internal/hooks/shell-prefix.sh`). Every launch path (dispatch, improve, restore, resume, fork) rewrites the script first through `dispatch.ApplyHarnessEnv`, so it exists and names the current binary. Claude Code passes each Bash tool call's entire command as one string, and the prefix script runs it via `eval "$@"` so that sourced `env.d`/`shell-hooks.d` state (env overrides, pre-exec hooks) actually applies to the executed command — a plain subprocess exec would not see that state.
 
 macOS's system `/bin/bash` is **3.2.57 (2007)**, whose parser mis-handles a quoted-delimiter heredoc nested inside command substitution when the heredoc body contains an apostrophe — e.g. `git commit -m "$(cat <<'EOF' ... EOF )"` where the message contains a word like `don't`. The failure surfaces as `unexpected EOF while looking for matching '`, and the reported line number refers to the **evaluated string**, not to `shell-prefix.sh` itself — easy to misdiagnose as an agentctl bug in `eval "$@"`.
 

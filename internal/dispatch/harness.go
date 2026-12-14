@@ -9,6 +9,7 @@ import (
 	"github.com/blsmth/agentctl/internal/claudehome"
 	"github.com/blsmth/agentctl/internal/config"
 	"github.com/blsmth/agentctl/internal/harness"
+	"github.com/blsmth/agentctl/internal/hooks"
 	"github.com/blsmth/agentctl/internal/logging"
 	"github.com/blsmth/agentctl/internal/paths"
 	"github.com/blsmth/agentctl/internal/shellquote"
@@ -221,7 +222,16 @@ func baseInvocation(agentName, sessionName string, ac config.AgentConfig, prep h
 // ApplyHarnessEnv adds h's launch env, the env prep needs, and (for a
 // non-default harness) its name to extraEnv. Keys the caller already set win
 // over h's launch env, as they did when it was built inside tmux.LaunchAgent.
+//
+// It first rewrites shell-prefix.sh (hooks.EnsureShellPrefixScript), which
+// the launch env points CLAUDE_CODE_SHELL_PREFIX at, so every launch path
+// (dispatch, improve, restore, resume and fork) starts with a script that is
+// present and names the current binary. A failure is logged and the launch
+// goes on without it.
 func ApplyHarnessEnv(extraEnv map[string]string, h harness.Harness, permissionMode string, prep harness.Prepared) {
+	if err := hooks.EnsureShellPrefixScript(); err != nil {
+		logging.Log("launch: EnsureShellPrefixScript: %v", err)
+	}
 	for k, v := range h.LaunchEnv(harness.EnvParams{
 		PermissionMode:    permissionMode,
 		ShellPrefixScript: tmux.ShellPrefixScriptPath(),

@@ -15,7 +15,6 @@ import (
 	"github.com/blsmth/agentctl/internal/dispatch"
 	"github.com/blsmth/agentctl/internal/dispatchplan"
 	"github.com/blsmth/agentctl/internal/harness"
-	"github.com/blsmth/agentctl/internal/hooks"
 	"github.com/blsmth/agentctl/internal/ids"
 	"github.com/blsmth/agentctl/internal/improverun"
 	"github.com/blsmth/agentctl/internal/launchwatch"
@@ -498,16 +497,11 @@ func Launch(opts Options) (Result, error) {
 	// the monitor can track this window without scanning.
 	logPath := h.LaunchLogPath(acctDir, workDir, sessionID)
 
-	// Ensure shell-prefix.sh is on disk so audit logging works from the first command.
-	if err := hooks.EnsureShellPrefixScript(); err != nil {
-		logging.Log("improve: EnsureShellPrefixScript: %v", err)
-		// Non-fatal — continue launch without shell-prefix if the write failed.
-	}
-
 	extraEnv["AGENTCTL_MODE"] = "improve"
 	extraEnv[improverun.EnvRun] = runID
 	// Record who asked, so the window shows as a child row and closes with it.
 	dispatch.ApplySpawnedBy(extraEnv)
+	// Also writes shell-prefix.sh, so audit logging works from the first command.
 	dispatch.ApplyHarnessEnv(extraEnv, h, permissionMode, prep)
 
 	// Snapshot every history store before the session can edit anything.

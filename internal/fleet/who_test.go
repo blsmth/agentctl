@@ -4,11 +4,13 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/blsmth/agentctl/internal/registry"
 	"testing"
 	"time"
 
+	"github.com/blsmth/agentctl/internal/paths"
+	"github.com/blsmth/agentctl/internal/registry"
 	"github.com/blsmth/agentctl/internal/state"
+	"github.com/blsmth/agentctl/internal/tmux"
 	"github.com/blsmth/agentctl/internal/windowstate"
 )
 
@@ -64,6 +66,34 @@ func TestLoadHandleIndexNeedsNoTmux(t *testing.T) {
 	ix := LoadHandleIndex()
 	s, err := ix.Resolve("a3f9")
 	if err != nil || s.Row.WindowID != "@5" {
+		t.Fatalf("resolve = %+v, %v", s, err)
+	}
+}
+
+// A project registered only the way a session start registers it (no
+// monitor, no heartbeat) resolves through LoadHandleIndex.
+func TestLoadHandleIndexSeesSessionRegisteredAtStart(t *testing.T) {
+	registry.SetDirForTest(t.TempDir())
+	t.Cleanup(func() { registry.SetDirForTest("") })
+	paths.ResetForTest()
+	t.Cleanup(paths.ResetForTest)
+	paths.Init(filepath.Join(t.TempDir(), "other"))
+	prev := tmux.SessionName
+	tmux.SessionName = "agentctl-other"
+	t.Cleanup(func() { tmux.SessionName = prev })
+	tmux.RegisterSession()
+
+	dir := windowstate.WindowsDirFor(paths.RuntimeDir())
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	body := []byte(`{"session_id":"b7e2c0de-0001","agent_name":"qa"}`)
+	if err := os.WriteFile(filepath.Join(dir, "@9.json"), body, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ix := LoadHandleIndex()
+	s, err := ix.Resolve("b7e2")
+	if err != nil || s.Row.WindowID != "@9" || s.Row.Session != "agentctl-other" {
 		t.Fatalf("resolve = %+v, %v", s, err)
 	}
 }

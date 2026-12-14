@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/blsmth/agentctl/internal/metrics/events"
+	"github.com/blsmth/agentctl/internal/registry"
 	"github.com/blsmth/agentctl/internal/windowstate"
 )
 
@@ -237,5 +238,58 @@ func TestHousekeepRetriesFailedAgentSnapshot(t *testing.T) {
 	Housekeep(d)
 	if snaps != 3 {
 		t.Fatalf("snapshots after success = %d, want 3", snaps)
+	}
+}
+
+func TestHousekeepRegistersSession(t *testing.T) {
+	tests := []struct {
+		name         string
+		existing     *registry.Entry
+		live         bool
+		wantRegister bool
+		wantProbe    bool
+	}{
+		{name: "missing entry, live session", live: true, wantRegister: true, wantProbe: true},
+		{name: "missing entry, has-session fails", live: false, wantRegister: false, wantProbe: true},
+		{
+			name:      "entry present: no tmux probe, no rewrite",
+			existing:  &registry.Entry{SessionName: "agentctl-p", StartedAt: 1},
+			live:      true,
+			wantProbe: false,
+		},
+		{
+			name:         "entry for another runtime dir",
+			existing:     &registry.Entry{SessionName: "agentctl-p", RuntimeDir: "/elsewhere/.agentctl"},
+			live:         true,
+			wantRegister: true,
+			wantProbe:    true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			registry.SetDirForTest(t.TempDir())
+			t.Cleanup(func() { registry.SetDirForTest("") })
+			rt := t.TempDir()
+			if tt.existing != nil {
+				e := *tt.existing
+				if e.RuntimeDir == "" {
+					e.RuntimeDir = rt
+				}
+				if err := registry.Register(e); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var probed, registered bool
+			Housekeep(HousekeepingDeps{
+				RuntimeDir:      rt,
+				Now:             time.Now,
+				Session:         "agentctl-p",
+				SessionLive:     func() bool { probed = true; return tt.live },
+				RegisterSession: func() { registered = true },
+			})
+			if probed != tt.wantProbe || registered != tt.wantRegister {
+				t.Fatalf("probed=%v registered=%v, want %v/%v", probed, registered, tt.wantProbe, tt.wantRegister)
+			}
+		})
 	}
 }

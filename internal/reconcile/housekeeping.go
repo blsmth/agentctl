@@ -14,6 +14,7 @@ import (
 	"github.com/blsmth/agentctl/internal/metrics/events"
 	"github.com/blsmth/agentctl/internal/paths"
 	"github.com/blsmth/agentctl/internal/reaper"
+	"github.com/blsmth/agentctl/internal/registry"
 	"github.com/blsmth/agentctl/internal/stamp"
 	"github.com/blsmth/agentctl/internal/tmux"
 	"github.com/blsmth/agentctl/internal/uploads"
@@ -59,6 +60,17 @@ type HousekeepingDeps struct {
 	// SnapshotAgents commits drift in the agent definition history
 	// (agenthistory.SnapshotAll). Nil skips it.
 	SnapshotAgents func(now time.Time) bool
+	// Session is this project's tmux session name, the key of its fleet
+	// registry entry.
+	Session string
+	// SessionLive reports whether Session exists in tmux (has-session). It
+	// is asked only when the registry entry is missing.
+	SessionLive func() bool
+	// RegisterSession writes Session's registry entry (tmux.RegisterSession).
+	// Housekeep calls it only when the entry is missing or names another
+	// runtime dir and SessionLive is true, which covers sessions started
+	// before registration moved out of the monitor. Nil skips it.
+	RegisterSession func()
 }
 
 // AgentHistoryInterval is how often housekeeping snapshots agent definitions.
@@ -74,9 +86,12 @@ const LLMUsagePruneInterval = 24 * time.Hour
 // the current session.
 func DefaultHousekeepingDeps(runtimeDir string) HousekeepingDeps {
 	return HousekeepingDeps{
-		RuntimeDir:  runtimeDir,
-		Now:         time.Now,
-		ReapOrphans: func() { reaper.ReapOrphans(tmux.SessionName, paths.SettingsDir()) },
+		RuntimeDir:      runtimeDir,
+		Now:             time.Now,
+		Session:         tmux.SessionName,
+		SessionLive:     tmux.SessionExists,
+		RegisterSession: tmux.RegisterSession,
+		ReapOrphans:     func() { reaper.ReapOrphans(tmux.SessionName, paths.SettingsDir()) },
 		PruneSessionLogs: func(protected []string) (int, error) {
 			return logging.PruneSessionLogs(logging.MaxSessionLogAge, protected)
 		},
@@ -119,6 +134,23 @@ func DefaultHousekeepingDeps(runtimeDir string) HousekeepingDeps {
 	}
 }
 
+// ensureRegistered re-creates this session's registry entry when it is
+// missing (or points at another runtime dir) and tmux still has the session.
+// The file check comes first, so a registered session costs no tmux fork, and
+// an existing entry is never rewritten (its StartedAt is the session's start).
+func ensureRegistered(d HousekeepingDeps) {
+	if d.RegisterSession == nil || d.SessionLive == nil || d.Session == "" {
+		return
+	}
+	if e, ok := registry.Get(d.Session); ok && e.RuntimeDir == d.RuntimeDir {
+		return
+	}
+	if !d.SessionLive() {
+		return
+	}
+	d.RegisterSession()
+}
+
 // Housekeep runs the janitor's periodic work: orphan reaping (every run, the
 // janitor itself is throttled to about a minute), approval-marker GC, and the
 // upload and session-log sweeps, each behind its own PruneInterval stamp so
@@ -128,6 +160,7 @@ func Housekeep(d HousekeepingDeps) {
 		return
 	}
 	now := d.Now()
+	ensureRegistered(d)
 	if d.ReapOrphans != nil {
 		d.ReapOrphans()
 	}

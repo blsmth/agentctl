@@ -5,6 +5,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/blsmth/agentctl/internal/registry"
 )
 
 // fakeProjectTmux records tmux invocations and answers from canned output.
@@ -43,8 +45,19 @@ func TestProjectSessionRefusesHubAndViewers(t *testing.T) {
 	}
 }
 
+// registerForKill gives session a registry entry in a temp registry dir.
+func registerForKill(t *testing.T, session string) {
+	t.Helper()
+	registry.SetDirForTest(t.TempDir())
+	t.Cleanup(func() { registry.SetDirForTest("") })
+	if err := registry.Register(registry.Entry{SessionName: session, RuntimeDir: "/p/.agentctl"}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestKillProjectSession(t *testing.T) {
 	f := installFakeProjectTmux(t)
+	registerForKill(t, "agentctl-proj")
 	f.out["list-panes"] = "101\n102"
 	f.out["list-sessions"] = strings.Join([]string{
 		"agentctl-hub\t",
@@ -70,17 +83,24 @@ func TestKillProjectSession(t *testing.T) {
 	if !reflect.DeepEqual(f.sigOuts, []string{"101\n102"}) {
 		t.Errorf("signaled panes %v", f.sigOuts)
 	}
+	if _, ok := registry.Get("agentctl-proj"); ok {
+		t.Error("registry entry survived the kill")
+	}
 }
 
 func TestKillProjectSessionFailureSignalsNothing(t *testing.T) {
 	f := installFakeProjectTmux(t)
 	f.out["list-panes"] = "101"
 	f.err["kill-session"] = errors.New("can't find session")
+	registerForKill(t, "agentctl-proj")
 	if err := KillProjectSession("agentctl-proj"); err == nil {
 		t.Fatal("want error")
 	}
 	if len(f.sigOuts) != 0 {
 		t.Errorf("signaled after a failed kill: %v", f.sigOuts)
+	}
+	if _, ok := registry.Get("agentctl-proj"); !ok {
+		t.Error("registry entry removed although the kill failed")
 	}
 }
 

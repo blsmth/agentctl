@@ -3,6 +3,7 @@ package registry
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 )
@@ -176,55 +177,78 @@ func TestListSkipsCorruptFile(t *testing.T) {
 }
 
 func TestPrune(t *testing.T) {
-	isolate(t)
-
 	now := time.Now().Unix()
-	fresh := Entry{SessionName: "agentctl-fresh", LastSeen: now}
-	stale := Entry{SessionName: "agentctl-stale", LastSeen: now - 3600}
-	deadButRecent := Entry{SessionName: "agentctl-dead", LastSeen: now}
-
-	for _, e := range []Entry{fresh, stale, deadButRecent} {
-		if err := Register(e); err != nil {
-			t.Fatalf("Register %s: %v", e.SessionName, err)
-		}
+	tests := []struct {
+		name string
+		live map[string]bool
+		want []string
+	}{
+		{
+			// An entry registered once and never heartbeated survives as long
+			// as its tmux session does: there is no age arm.
+			name: "liveness only, old LastSeen kept",
+			live: map[string]bool{"agentctl-fresh": true, "agentctl-old": true},
+			want: []string{"agentctl-fresh", "agentctl-old"},
+		},
+		{
+			name: "dead session dropped",
+			live: map[string]bool{"agentctl-fresh": true},
+			want: []string{"agentctl-fresh"},
+		},
+		{
+			name: "nil live prunes nothing",
+			live: nil,
+			want: []string{"agentctl-dead", "agentctl-fresh", "agentctl-old"},
+		},
 	}
-
-	t.Run("age and liveness", func(t *testing.T) {
-		live := map[string]bool{"agentctl-fresh": true, "agentctl-stale": true}
-		surviving, err := Prune(live, 30*time.Second)
-		if err != nil {
-			t.Fatalf("Prune: %v", err)
-		}
-		if len(surviving) != 1 || surviving[0].SessionName != "agentctl-fresh" {
-			t.Errorf("Prune surviving = %+v, want only agentctl-fresh (stale by age, dead by liveness)", surviving)
-		}
-
-		entries, _ := List()
-		if len(entries) != 1 {
-			t.Errorf("List after Prune returned %d entries, want 1", len(entries))
-		}
-	})
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			isolate(t)
+			for _, e := range []Entry{
+				{SessionName: "agentctl-fresh", LastSeen: now},
+				{SessionName: "agentctl-old", LastSeen: now - 7*24*3600},
+				{SessionName: "agentctl-dead", LastSeen: now},
+			} {
+				if err := Register(e); err != nil {
+					t.Fatalf("Register %s: %v", e.SessionName, err)
+				}
+			}
+			surviving, err := Prune(tt.live)
+			if err != nil {
+				t.Fatalf("Prune: %v", err)
+			}
+			if got := names(surviving); !slices.Equal(got, tt.want) {
+				t.Errorf("Prune surviving = %v, want %v", got, tt.want)
+			}
+			listed, _ := List()
+			if got := names(listed); !slices.Equal(got, tt.want) {
+				t.Errorf("List after Prune = %v, want %v", got, tt.want)
+			}
+		})
+	}
 }
 
-func TestPruneNilLiveSkipsLivenessCheck(t *testing.T) {
+func TestGet(t *testing.T) {
 	isolate(t)
+	if _, ok := Get("agentctl-missing"); ok {
+		t.Fatal("Get on a missing entry reported ok")
+	}
+	want := Entry{SessionName: "agentctl-x", RuntimeDir: "/p/.agentctl", StartedAt: 42}
+	if err := Register(want); err != nil {
+		t.Fatal(err)
+	}
+	got, ok := Get("agentctl-x")
+	if !ok || got != want {
+		t.Fatalf("Get = %+v, %v; want %+v, true", got, ok, want)
+	}
+}
 
-	now := time.Now().Unix()
-	fresh := Entry{SessionName: "agentctl-fresh2", LastSeen: now}
-	stale := Entry{SessionName: "agentctl-stale2", LastSeen: now - 3600}
-	for _, e := range []Entry{fresh, stale} {
-		if err := Register(e); err != nil {
-			t.Fatalf("Register %s: %v", e.SessionName, err)
-		}
+func names(es []Entry) []string {
+	out := make([]string, 0, len(es))
+	for _, e := range es {
+		out = append(out, e.SessionName)
 	}
-
-	surviving, err := Prune(nil, 30*time.Second)
-	if err != nil {
-		t.Fatalf("Prune: %v", err)
-	}
-	if len(surviving) != 1 || surviving[0].SessionName != "agentctl-fresh2" {
-		t.Errorf("Prune(nil live) surviving = %+v, want only agentctl-fresh2 (age-only pruning)", surviving)
-	}
+	return out
 }
 
 func TestDirCreatedOnWrite(t *testing.T) {
