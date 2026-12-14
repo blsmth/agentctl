@@ -31,7 +31,6 @@ const brandChromeCSS = `.brand-bar{max-width:var(--max);margin:0 auto;padding:16
 .brand-logo{display:block;width:auto;height:auto;max-width:200px;max-height:44px}
 .brand-firm{font-weight:650;font-size:1.1rem}
 h1,.sec-title,.block>h2,.block>h3,details.collapsible>summary{color:var(--accent)}
-.sec details.collapsible>summary{color:inherit}
 .brand-foot{max-width:var(--max);margin:8px auto 0;padding:16px;border-top:1px solid var(--line);color:var(--muted);font-size:.8rem}
 @media print{.brand-bar,.brand-foot{max-width:none;padding-left:0;padding-right:0}.brand-foot{break-inside:avoid}}
 `

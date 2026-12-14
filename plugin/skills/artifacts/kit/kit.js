@@ -3075,15 +3075,21 @@
     // relative columns measure from the spec's own date, never the viewer's clock
     if (typeof spec.date === "string" && !isNaN(Date.parse(spec.date))) { state.now = Date.parse(spec.date); state.nowDay = Date.parse(spec.date.slice(0, 10)); }
     var hdr = header(spec, Date.now()), head = hdr.el;
-    var oldBand = doc.querySelector ? doc.querySelector("header.head-band") : null;
-    if (oldBand && oldBand.parentNode) oldBand.parentNode.removeChild(oldBand);
+    ["header.head-band", "div.head-stale"].forEach(function (sel) { // a re-render drops the last band and its banner
+      var old = doc.querySelector ? doc.querySelector(sel) : null;
+      if (old && old.parentNode && old !== main) old.parentNode.removeChild(old);
+    });
     if (hdr.band) {
       // a band is full width, so it sits before main; the stale banner stays in main's width, above the page
       main.parentNode.insertBefore(head, main);
-      if (hdr.stale) main.append(hdr.stale);
+      if (hdr.stale) { // the stale banner sits above the band, in the page column's width
+        var sw = h("div", "head-stale");
+        sw.append(hdr.stale);
+        main.parentNode.insertBefore(sw, head);
+      }
     } else main.append(head);
     var headEnd = main.children.length; // what is in main before the first block
-    var topNode = hdr.band ? hdr.stale : head; // the toc and a top decisions box follow it
+    var topNode = hdr.band ? null : head; // the toc and a top decisions box follow it
     function afterTop() { return topNode ? topNode.nextSibling : main.firstChild; }
     state.specDay = typeof spec.date === "string" && isDateOnly(spec.date.slice(0, 10)) ? spec.date.slice(0, 10) : "";
     var hoisted = null, decPlace = "top", decAt = -1, endDec = null; // the decisions box: top (under the header), inline or end

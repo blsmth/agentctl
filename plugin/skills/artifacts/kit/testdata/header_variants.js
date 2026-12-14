@@ -37,7 +37,7 @@ function setup(spec, hash) {
   const location = { search: "", hash: hash || "" };
   const document = {
     getElementById: (id) => { if (id === "spec") return specEl; if (id === "kit-main") return main; let f = null; walk(main, (e) => { if (e.id === id && !f) f = e; }); return f; },
-    querySelector: (sel) => (sel === "header.head-band" ? (body.children.find((c) => c.tag === "header" && c.className === "head-band") || null) : main),
+    querySelector: (sel) => { const m = /^(\w+)\.([\w-]+)$/.exec(sel); return m ? body.children.find((c) => c.tag === m[1] && c.className === m[2]) || null : main; },
     querySelectorAll: () => [],
     createElement: (t) => new El(t),
     createElementNS: (ns, t) => new El(t),
@@ -200,8 +200,13 @@ const order = (main) => main.children.map((c) => (c.className.includes("decision
     const { main } = render(mk(Object.assign({ theme: { header: hd } }, old)));
     eq("stale first in " + hd, cls(main.children[0].children[0]), "stale");
   });
-  const { main } = render(mk(Object.assign({ theme: { header: "band" } }, old)));
-  eq("stale first in main under a band", cls(main.children[0]), "stale");
+  const { main, body } = render(mk(Object.assign({ theme: { header: "band" } }, old)));
+  eq("stale banner sits above the band, outside main", body.children.map((c) => c.tag + "." + cls(c)), ["div.head-stale", "header.head-band", "main."]);
+  eq("the banner is in the wrapper", cls(body.children[0].children[0]), "stale");
+  eq("main starts with the page", main.children.some((c) => cls(c) === "stale"), false);
+  const again = render(mk(Object.assign({ theme: { header: "band" } }, old)));
+  again.Kit.render();
+  eq("a second render leaves one banner", again.body.children.filter((c) => cls(c) === "head-stale").length, 1);
 }
 
 process.stdout.write(JSON.stringify(bad));

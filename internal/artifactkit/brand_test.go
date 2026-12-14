@@ -351,7 +351,7 @@ func TestLightBrandUnchanged(t *testing.T) {
 // A branded page colours section titles and block titles alike, the h3 block
 // titles inside a section included.
 func TestBrandChromeColoursSectionTitles(t *testing.T) {
-	for _, want := range []string{"h1,.sec-title,.block>h2,.block>h3,details.collapsible>summary{color:var(--accent)}", ".sec details.collapsible>summary{color:inherit}"} {
+	for _, want := range []string{"h1,.sec-title,.block>h2,.block>h3,details.collapsible>summary{color:var(--accent)}"} {
 		if !strings.Contains(brandChromeCSS, want) {
 			t.Errorf("brandChromeCSS lacks %q", want)
 		}
