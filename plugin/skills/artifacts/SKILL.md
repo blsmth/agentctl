@@ -5,17 +5,13 @@ description: Publish a report, summary, table, chart, dashboard, comparison, moc
 
 # Artifacts
 
-`agentctl artifact add` publishes a file and prints a direct link (`https://<host>:<port>/a/<id>/latest/`) plus the phone app link. The direct link opens in any browser on the LAN or VPN with no pairing: the id is the credential, so anyone with the link can view it. It is served by `agentctl serve` at `/a/<id>/<rev>/` inside a sandbox: scripts run, but there are no cookies and no access to any API. `https:` CDNs work (Chart.js, Mermaid, Tailwind CDN); the phone then needs internet.
+`agentctl artifact add` publishes a file and prints a direct link (`https://<host>:<port>/a/<id>/latest/`) plus the phone app link. The direct link opens in any browser on the LAN or VPN with no pairing: anyone with the link can view it. It is served by `agentctl serve` at `/a/<id>/<rev>/` inside a sandbox: scripts run, but there are no cookies and no access to any API. `https:` CDNs work (Chart.js, Mermaid, Tailwind CDN); the phone then needs internet.
 
 ## Artifact or text?
 
-Publish when the output is:
-- a table with more than ~5 rows or 3 columns, a comparison, a chart or a dashboard
-- a report or summary longer than ~30 lines, or one the human will want to scroll, sort or revisit
-- a diagram, a mock website or UI, a layout or design option
-- anything the human is asked to judge visually
+Publish when the output is a table over ~5 rows or 3 columns, a comparison, chart or dashboard; a report over ~30 lines or one to scroll, sort or revisit; a diagram, mockup or design option; or anything the human judges visually.
 
-Answer in text when it is a short answer, a yes/no, a status line, a code snippet or a diff. Never publish just to look thorough, and still say the one-line conclusion in chat.
+Answer in text when it is a short answer, a yes/no, a status line, a code snippet or a diff. Never publish to look thorough; still say the one-line conclusion in chat.
 
 ## Pick the kind
 
@@ -30,23 +26,21 @@ Use `--kind` only to override the extension.
 
 ## Workflow
 
-**report, dashboard, comparison, diagram: write a spec, never HTML.**
+**report, dashboard, comparison, diagram: write a spec; HTML only for mockups.**
 
-1. Write `/tmp/<slug>/spec.json` from the block reference below, or copy an example (`${CLAUDE_PLUGIN_ROOT}/skills/artifacts/kit/examples/<kind>.json`) and edit it. Read plugin files with the Read tool on the `${CLAUDE_PLUGIN_ROOT}/...` path, never with `cd`/`cat`/`head`/`grep` chains. `${CLAUDE_PLUGIN_ROOT}/skills/artifacts/kit/SPEC.md` is only for edge cases (formatting rules, per-block behavior); `agentctl artifact blocks <type>` lists one block's fields with types.
-2. `agentctl artifact render /tmp/<slug>/spec.json` validates it, builds the page and publishes it. Every error names its JSON path (`blocks[3].series[0].values`); fix them and rerun, nothing is published until the spec is valid. It takes `--title`, `--description`, `--pin`, `--no-notify`, `--json`, and `--out page.html` to only write the file. For a recurring page (a daily status), use `--key <key>` instead of tracking an id: the first run publishes, every later run with the same key adds a revision and prints its URL (`--pin`, `--no-notify` and `--description` only apply on the first run; `--note` labels a revision).
-3. Send the human the direct link (and the one-line conclusion). Keep the id. Treat the link like a password: do not post it anywhere public (issues, PRs, commits). If serve is not running it says so; the URL is still valid once it starts.
+1. Write `/tmp/<slug>/spec.json` from the block reference below, or copy an example (`${CLAUDE_PLUGIN_ROOT}/skills/artifacts/kit/examples/<kind>.json`) and edit it. Read plugin files with the Read tool, never `cd`/`cat`/`grep` chains. `${CLAUDE_PLUGIN_ROOT}/skills/artifacts/kit/SPEC.md` is only for edge cases (formatting rules, per-block behavior); `agentctl artifact blocks <type>` lists one block's fields with types.
+2. `agentctl artifact render /tmp/<slug>/spec.json` validates it, builds the page and publishes it. Every error names its JSON path (`blocks[3].series[0].values`); fix them and rerun, nothing is published until the spec is valid. It takes `--title`, `--description`, `--pin`, `--no-notify`, `--json`, and `--out page.html` (write the file only). For a recurring page (a daily status), use `--key <key>` instead of tracking an id: the first run publishes, every later run with the same key adds a revision and prints its URL (`--pin`, `--no-notify` and `--description` only apply on the first run; `--note` labels a revision).
+3. Send the human the direct link (and the one-line conclusion). Keep the id. Treat the link like a password: never post it in issues, PRs or commits. If serve is not running it says so; the URL is valid once it starts.
 4. To change it, edit the spec and run `agentctl artifact render spec.json --update <id> --note "what changed"`. Never publish a second artifact for the same thing.
 
-**Client-facing reports are branded.** When a report is for a client or names one, set top-level `"brand"` (a profile from `agentctl artifact brand list`) and `"client"` (shown as "Prepared for <client>") in the spec, and set `author` to a person. Branded pages show the firm's logo, colours, font and footer, use the brand's palette (light, or dark when the brand says so), and never name agentctl, so keep tool names and internal jargon out of the content too. Hand it over as a PDF: `agentctl artifact pdf <id> --out /tmp/<slug>/<slug>.pdf` (cover page, footer with page numbers), and check the pages before sending. Never create or edit brand files; if the brand is missing or `agentctl artifact brand check <name>` fails, say so.
+**Client-facing reports are branded.** When a report is for a client or names one, set top-level `"brand"` (a profile from `agentctl artifact brand list`) and `"client"` (shown as "Prepared for <client>") in the spec, and set `author` to a person. Branded pages show the firm's logo, colours, font and footer, and never name agentctl, so keep tool names and internal jargon out of the content too. Hand it over as a PDF: `agentctl artifact pdf <id> --out /tmp/<slug>/<slug>.pdf`, and check the pages before sending. Never create or edit brand files; if the brand is missing or `agentctl artifact brand check <name>` fails, say so.
 
 **mockups, markdown, images, anything else:** write the file yourself.
 
-- `${CLAUDE_PLUGIN_ROOT}/skills/artifacts/templates/mockup.html`: free-form clickable multi-screen UI (hash routing, `sendChoice`); shares the kit tokens. `report.md`: markdown report (fenced `mermaid` blocks allowed).
+- `${CLAUDE_PLUGIN_ROOT}/skills/artifacts/templates/mockup.html`: clickable multi-screen UI (hash routing, `sendChoice`), kit tokens. `report.md`: markdown report (fenced `mermaid` allowed).
 - `agentctl artifact add <file> --title "Short title"`, then `agentctl artifact update <id> <file> --note "what changed"`. `add` takes `--pin`, `--no-notify`, `--json`; with stdin (`-`) pass `--entry report.html`.
 
-Other commands: `artifact list`, `show <id>`, `url <id>`, `open <id>` (laptop browser), `pin <id>` (exempt from the 30-day cleanup), `rm <id>`.
-
-Limits: 25 MB and 500 files per revision, 20 revisions per artifact.
+Other commands: `artifact list`, `show <id>`, `url <id>`, `open <id>`, `pin <id>` (exempt from the 30-day cleanup), `rm <id>`. Limits: 25 MB and 500 files per revision, 20 revisions per artifact.
 
 ## Block reference
 
@@ -87,45 +81,76 @@ sources: items*[label*, url:url, note], title, break_before:bool
 
 ## Dashboards
 
-A dashboard is a spec with `"kind": "dashboard"` built from the same blocks as any report: `kpis` with `tone`, `table` (filters, search, toggles, badges, link and relative-date columns), `list` for "needs you" and "what changed", `count: true` for panel counts, and `tab` to put consecutive blocks under tabs. The kind only adds a denser card style; no block needs it. Start from `${CLAUDE_PLUGIN_ROOT}/skills/artifacts/kit/examples/dashboard.json` and have a script generate the spec from your data. Refresh it daily with `agentctl artifact render spec.json --key <key> --pin --no-notify` (first run publishes, later runs add a revision). "Changed since last snapshot" is computed by your producer script (compare today's data with the last snapshot it saved) and written into a `list` block. For the rest, set top-level `compare: "previous"` and a `row_key` (the identifier column) on each table: render fills KPI `delta`s and `spark`s and marks new or changed rows from the last revision. The top-level `date` keeps relative columns ("3 days") the same in every revision.
+A dashboard is a `"kind": "dashboard"` spec built from the usual blocks: `kpis` with `tone`, `table` (filters, search, toggles, badges, link and relative-date columns), `list` for "needs you" and "what changed", `count: true` for panel counts, `tab` for tabs. The kind only adds a denser card style. Start from `${CLAUDE_PLUGIN_ROOT}/skills/artifacts/kit/examples/dashboard.json` and have a script generate the spec from your data. Refresh daily with `agentctl artifact render spec.json --key <key> --pin --no-notify`. Your producer script computes "Changed since last snapshot" (today's data against the last snapshot it saved) and writes it into a `list`. For the rest, set top-level `compare: "previous"` and a `row_key` (the identifier column) on each table: render fills KPI `delta`s and `spark`s and marks new or changed rows. The top-level `date` keeps relative columns ("3 days") the same in every revision.
 
 ## Write for the reader
 
-1. Summary: one sentence, 30 words at most, containing the number or the verdict. Scope: 12 words at most. Method, samples and caveats go in a block titled "Method" with `collapsed: true`.
-2. If the reader must decide or do something, use a `decisions` block, one item per decision with `recommended` set (and `options` when the answer is a choice). It renders first on the page and the reader can answer from the phone. Other asks go in a `list` titled "Needs you", `tone: warn`. If nothing is needed, the summary says "No action needed".
-3. A table cell holds 12 words at most; longer content is `risks`, `list` or `steps`. Findings go in `findings` (`severity`, `fix`, `status`), not tables or severity-named lists. Column 1 is the identifier, column 2 the number that matters (a phone shows those two). At most 5 visible columns in a report.
-4. A `summary` block has 2 to 4 items of 25 words at most; the explanation goes in a `text` block.
-5. Budget: six phone screens (about 5,000 px at 390 wide). Collapse reference material or publish it as a second artifact and link it.
-6. Dashboards, in this order: `kpis` with `delta` against the last snapshot, "Needs you", "Changed since", then the rest. Show failing and stale rows; hide passing rows behind a toggle. `empty: ""` on mostly-unknown columns. `date` is a full datetime.
-7. Group a long report with `section` blocks (the kit numbers them and builds a contents list; `toc: "on"|"off"` overrides). Never number titles by hand. Never use `checklist` for decisions already made; use a `list` with `tone: good`.
-8. A chart needs 5 or more points or a trend; 2 to 4 numbers are `kpis` or a table column.
-9. Client-facing: `brand`, `client`, a person as `author`, no first person, a URL on every source the client can open.
-10. `--note` says what changed in the reader's words; when a revision changes the conclusion, change the summary.
-11. Header: `status` (`text` plus `tone`) is the one-glance verdict, `label` a short tag such as the project, `stale_after` (`36h`, `7d`) flags a recurring page that stopped refreshing. On a table, `layout: "cards"` and `primary: true` on a column shape the phone cards.
-12. Before sending, look at the 390 px render: can you read the ask and every number without sideways scrolling?
+Goals, in order:
+
+1. The first phone screen says the point: a verdict, a number or a question. Summary: one sentence, 30 words at most, with the number or verdict. Scope: 12 words at most.
+2. If the reader must decide, they can answer from the phone and the ask is on the first screen: a `decisions` block, one item per decision, `recommended` set, `options` for a choice. Other asks go in a `list` titled "Needs you", `tone: warn`. If nothing is needed, the summary says "No action needed".
+3. One thing leads. Decide what the biggest thing on the page is before you write blocks.
+4. Every number can be traced: a page with numbers has `sources`.
+5. It works at 390 px and as a PDF. Look before you send.
+
+### Choose a shape
+
+What will the reader do with it? Decide: Briefing (Comparison when the decision is between options). Check again tomorrow: Board. Understand: Story (Timeline when order in time is the point). Glance: Scorecard. Judge by eye: Gallery.
+
+What is your strongest single thing? A number or sentence: lead with it. A contrast: put the sides next to each other. A sequence: `timeline`. A picture: show it first. Nothing stands out: Briefing.
+
+| Shape | Block order | Leaves out |
+|---|---|---|
+| Briefing | verdict title, `decisions`, the evidence that matters most, `section`s, `sources` | background; collapse it |
+| Story | title, opening `text`, 3 to 5 `section`s each with one `image`, `mermaid` or `quote`, `decisions`, detail `collapsed`, `sources` | KPI strips, lists standing in for reasoning |
+| Scorecard | `kpis` with 1 to 3 items, `decisions`, at most 3 supporting blocks, `sources` | sections, tables, method; 8 blocks at most |
+| Comparison | the question as title, `comparison`, `decisions`, a 3-item `list` of why, `sources` | history, anything equal across options |
+| Board | `kind: dashboard`: `kpis` worst first with `delta`, "Needs you", "Changed since", `span: half` pairs, tables | prose, sections |
+| Timeline | title, `timeline`, `decisions`, `sources` | a separate checklist of what is left |
+| Gallery | the question, `image` blocks with captions, `decisions` with one option per image | tables, KPIs |
+
+Board: show failing and stale rows and hide passing ones behind a toggle; `empty: ""` on mostly-unknown columns; `date` is a full datetime. Header: `status` (`text` plus `tone`) is the one-glance verdict, `label` a short tag such as the project, `stale_after` (`36h`, `7d`) flags a recurring page that stopped refreshing.
+
+Rules that stay:
+
+- A table cell holds 12 words at most; longer content is `risks`, `list` or `steps`. Findings go in `findings`, not tables. Column 1 is the identifier, column 2 the number that matters (a phone shows those two). At most 5 visible columns; `layout: "cards"` and `primary: true` shape the phone cards.
+- A `summary` block has 2 to 4 items of 25 words at most; the explanation goes in a `text` block.
+- A chart needs 5 or more points or a trend; 2 to 4 numbers are `kpis` or a table column.
+- Client-facing: `brand`, `client`, a person as `author`, no first person, a URL on every source the client can open.
+- `--note` says what changed in the reader's words; when a revision changes the conclusion, change the summary.
+- Budget: six phone screens (about 5,000 px at 390 wide). Method, samples and caveats go in a block titled "Method" with `collapsed: true`; link a second artifact for reference material.
+- Group a long report with `section` blocks (the kit numbers them and builds contents; `toc: "on"|"off"` overrides). Never number titles by hand. Never `checklist` for decisions already made; use a `list` with `tone: good`.
+- Before sending, look at the 390 px render: can you read the ask and every number without sideways scrolling?
 
 ## Style guide
 
 - Colour only for meaning (good/warn/bad); never decorate.
-- Every number traces to a `sources` entry. Reports and dashboards need one; the page warns if it is missing.
+- Reports and dashboards need a `sources` entry for every number; the page warns if it is missing.
 - Unknown values are `null` (shown as "unknown"), never 0 or a guess.
 - Raw numbers plus `unit`/`format`, so units and formatting stay consistent; the kit formats them.
-- Code, logs and diffs go in `code` (`language: "diff"` colours +/- lines), runbooks in `steps`, action items in `checklist`, config details in `facts`, quotes in `quote`, targets in `progress`, a risk register in `risks`, a KPI trend in `spark`, totals in a table's `totals`, screenshots in `image` (local file, inlined by `render`). Never an `html` block for these.
-- Long optional detail goes in a block with `collapsed: true` (needs a `title`); two small related blocks sit side by side with `span: "half"` on both. Scatter/area charts give each series an `x` array and no `labels`.
-- No new CSS or `html` blocks unless the kit lacks what you need; if so, say so in your report so the kit can grow.
+- Code, logs and diffs go in `code` (`language: "diff"` colours +/- lines), runbooks in `steps`, action items in `checklist`, config details in `facts`, quotes in `quote`, targets in `progress`, a risk register in `risks`, a KPI trend in `spark`, totals in a table's `totals`, screenshots in `image` (local file, inlined by `render`). Not an `html` block for these.
+- Long optional detail: `collapsed: true` (needs a `title`); two small related blocks side by side: `span: "half"` on both. Scatter/area series take an `x` array and no `labels`.
+- Kit first. An `html` block is fine for one visual the kit cannot draw: use kit tokens, check it at 390 px and in print, and name it in your report so the kit can grow.
+- `list`: `limit` shows the first N with a "Show more" button; item `group` puts consecutive items under a sub-heading. `note` is one quiet line with a tone: use it for a caveat, not a `summary` callout.
+- `text`: lines starting `1. ` form a numbered list; a line starting `### ` is a sub-heading.
+- `risks` sort by severity; `sort: "none"` keeps your order. `checklist` status `decided` marks a choice already made inside a to-do list.
+- `chart: "bars"` for a ranked comparison of one series (no canvas, every label readable on a phone); `values: true` prints numbers on bars; `format` works on it. `before_after` for baseline against result; set `better`.
+- `theme` (`accent`, `density`, `width`); `break_before` starts a block on a new PDF page.
+- `format: "percent"` takes the number as written: `0.9` shows 0.9%, not 90%.
+- Before the first `--key` render, run `render --out /tmp/<slug>/page.html` and look at it. A bad revision cannot be removed and stays in every KPI spark and delta after it.
 
 ## Hard rules
 
-- Prefer one self-contained file: inline CSS and JS, no build step. If you need several files, use a directory with `index.html` and **relative paths only** (`./app.js`, never `/app.js`; the page lives under `/a/<id>/<rev>/`).
-- **No secrets**: no tokens, API keys, env values, credentials, private URLs or personal data in the content, the data, or comments. Check before publishing; anyone with the link, and every paired device, can read it.
-- **Mobile first**: design for 390 px wide, include `<meta name="viewport" content="width=device-width, initial-scale=1">`, and make it work at desktop widths too (cap content width, wrap grids). Wide tables scroll inside their own container; nothing may scroll the whole page sideways. Tap targets at least 40 px.
-- Respect `prefers-color-scheme` (light and dark). Use the kit's CSS variables, not hard-coded colours (the kit already does).
+- Prefer one self-contained file: inline CSS and JS. For several files, use a directory with `index.html` and **relative paths only** (`./app.js`, never `/app.js`).
+- **No secrets**: no tokens, keys, env values, credentials, private URLs or personal data in content, data or comments. Anyone with the link can read it.
+- **Mobile first**: design for 390 px, include `<meta name="viewport" content="width=device-width, initial-scale=1">`, cap content width on desktop. Wide tables scroll inside their own container; nothing scrolls the page sideways. Tap targets at least 40 px.
+- Respect `prefers-color-scheme`; use the kit's CSS variables, not hard-coded colours.
 - No external fonts. Use the system font stack.
-- Keep it small, a few MB at most. Downscale images or inline small ones as data URIs; never embed big datasets, summarise them.
-- Do not rely on `localStorage`, cookies or `fetch` to agentctl; the sandbox has no origin. Keep state in the URL hash or in memory.
+- Keep it small, a few MB at most: downscale images, summarise big datasets.
+- No `localStorage`, cookies or `fetch` to agentctl (no origin in the sandbox); keep state in the URL hash or memory.
 - Links to other sites need `target="_blank" rel="noopener"`.
-- Pin CDN libraries to an exact version (the templates do, with SRI). Show a sensible fallback when the CDN is unreachable.
-- Write plain facts and label assumptions. A chart needs a title, axis labels or units.
+- Pin CDN libraries to an exact version (with SRI) and show a fallback when the CDN is unreachable.
+- Plain facts, labelled assumptions. A chart needs a title and axis labels or units.
 
 ## Feedback from the human
 
@@ -135,14 +160,13 @@ An interactive mockup can offer "send my choice" buttons. Call `parent.postMessa
 
 ## Check that it renders
 
-If the `playwright-cli` skill is available, open the file with it and look at it at 390x844 and 1280x800, in light and dark (`--color-scheme` emulation). Look for sideways page scroll, clipped text, unreadable contrast and console errors. If playwright is not available, skip this step; do not install anything for it.
+If the `playwright-cli` skill is available, look at the page at 390x844 and 1280x800, light and dark (`--color-scheme`): sideways page scroll, clipped text, unreadable contrast, console errors. If it is not available, skip this; install nothing.
 
 ## Example
 
 ```bash
 mkdir -p /tmp/db-options && cp "${CLAUDE_PLUGIN_ROOT}/skills/artifacts/kit/examples/comparison.json" /tmp/db-options/spec.json
-# edit spec.json, then:
 agentctl artifact render /tmp/db-options/spec.json
-# later, after feedback:
+# after feedback:
 agentctl artifact render /tmp/db-options/spec.json --update <id> --note "added cost column"
 ```
