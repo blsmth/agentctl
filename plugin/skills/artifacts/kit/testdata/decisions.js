@@ -54,7 +54,7 @@ function setup(spec, opts) {
 
 const bad = [];
 function eq(name, got, want) { if (JSON.stringify(got) !== JSON.stringify(want)) bad.push([name, want, got]); }
-const all = (el, pred) => { const out = []; (function walk(e) { e.children.forEach((c) => { if (pred(c)) out.push(c); walk(c); }); })(el); return out; };
+const all = (el, pred) => { const out = []; (function walk(e) { Array.prototype.forEach.call(e.children, (c) => { if (pred(c)) out.push(c); walk(c); }); })(el); return out; };
 const byClass = (el, cls) => all(el, (c) => c.className && c.className.split(" ").includes(cls));
 
 const sources = { type: "sources", items: [{ label: "log" }] };
