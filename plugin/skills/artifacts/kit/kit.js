@@ -1200,9 +1200,13 @@
       wrap.append(cell);
     });
     if (b.note) left.append(inl(h("p", "hero-note"), b.note));
-    if (!many) s.append(left);
     var sp = !many && one.spark ? spark(one.spark, one.trend, one.format || "number", one.currency, whole, one.tone || "none") : null;
-    if (sp) { s.append(sp); s.classList.add("split"); }
+    if (sp) { // left column and trend line in a grid, drawn side by side only when the block itself is wide enough (kit.css)
+      var grid = h("div", "hero-grid");
+      grid.append(left, sp);
+      s.append(grid);
+      s.classList.add("split");
+    } else if (!many) s.append(left);
     return s;
   };
 

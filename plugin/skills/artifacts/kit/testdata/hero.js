@@ -103,7 +103,7 @@ const txt = (el) => (el ? el.textContent : null);
   const { main } = setup(mk([hero({ items: [{ value: 0.9, format: "percent", tone: "bad", spark: [0.4, 0.4, 0.4, 0.9] }] })]));
   const h = first(main, "hero");
   eq("split", h.className.split(" ").includes("split"), true);
-  eq("left and spark", h.children.map(cls), ["hero-left", "spark-wrap"]);
+  eq("grid holds left and spark", [h.children.map(cls), first(h, "hero-grid").children.map(cls)], [["hero-grid"], ["hero-left", "spark-wrap"]]);
   eq("spark class", all(main, (e) => e.tag === "svg")[0].attrs.class, "spark big tone-bad");
   eq("spark range", txt(first(main, "spark-range")), "0.4% to 0.9%");
   const one = setup(mk([hero({ items: [{ value: 1, spark: [5] }] })]));
