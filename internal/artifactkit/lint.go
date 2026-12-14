@@ -4,26 +4,39 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 )
 
 // Warning is one lint finding: a JSON path into the spec and what to change.
-// Lint never blocks a render; it only advises.
+// Lint never blocks a render; it only advises. A warning is a rule the page
+// should follow; a hint is a nudge toward a better design that a page can
+// reasonably ignore.
 type Warning struct {
 	Path    string `json:"path"`
 	Message string `json:"message"`
+	// Level is LevelWarning or LevelHint.
+	Level string `json:"level"`
 }
+
+// Lint levels.
+const (
+	LevelWarning = "warning"
+	LevelHint    = "hint"
+)
 
 func (w Warning) String() string { return w.Path + ": " + w.Message }
 
 var (
-	inlineLink     = regexp.MustCompile(`\[([^\]]*)\]\([^)]*\)`)
-	numberedTitle  = regexp.MustCompile(`^\d+[.)]\s`)
-	askListTitle   = regexp.MustCompile(`(?i)needs you|decision|blocked on`)
-	lintCellWords  = 20
-	lintSumWords   = 30
-	lintScopeWords = 12
-	lintCallWords  = 25
+	inlineLink        = regexp.MustCompile(`\[([^\]]*)\]\([^)]*\)`)
+	numberedTitle     = regexp.MustCompile(`^\d+[.)]\s`)
+	askListTitle      = regexp.MustCompile(`(?i)needs you|decision|blocked on`)
+	lintCellWords     = 20
+	lintSumWords      = 30
+	lintPullWords     = 40
+	lintStorySumWords = 50
+	lintScopeWords    = 12
+	lintCallWords     = 25
 )
 
 // wordCount counts whitespace-separated words after removing inline markers
@@ -46,16 +59,27 @@ func LintWithBrand(data []byte, brandOverride string) []Warning {
 		return nil
 	}
 	var out []Warning
-	add := func(path, format string, args ...any) {
-		out = append(out, Warning{Path: path, Message: fmt.Sprintf(format, args...)})
+	emit := func(level, path, format string, args ...any) {
+		out = append(out, Warning{Path: path, Message: fmt.Sprintf(format, args...), Level: level})
 	}
+	add := func(path, format string, args ...any) { emit(LevelWarning, path, format, args...) }
+	hint := func(path, format string, args ...any) { emit(LevelHint, path, format, args...) }
 	str := func(m map[string]any, k string) string {
 		s, _ := m[k].(string)
 		return s
 	}
-	kind := str(spec, "kind")
+	shape := ResolveShape(spec)
+	tableShape := slices.Contains([]string{"briefing", "story", "scorecard", "comparison", "timeline"}, shape)
 
-	if n := wordCount(str(spec, "summary")); n > lintSumWords {
+	if k := str(spec, "kind"); k != "" && str(spec, "shape") != "" && kindShape[k] == shape {
+		hint("kind", "kind is the older name for shape; remove it")
+	}
+	n := wordCount(str(spec, "summary"))
+	if slices.Contains([]string{"story", "timeline", "gallery"}, shape) {
+		if n > lintStorySumWords {
+			hint("summary", "summary is %d words; a story's lede is two sentences at most", n)
+		}
+	} else if n > lintSumWords {
 		add("summary", "summary is %d words; keep it to one sentence of 30", n)
 	}
 	if n := wordCount(str(spec, "scope")); n > lintScopeWords {
@@ -64,21 +88,40 @@ func LintWithBrand(data []byte, brandOverride string) []Warning {
 	if str(spec, "client") != "" && str(spec, "brand") == "" && brandOverride == "" {
 		add("client", "client without brand")
 	}
-	if kind == "dashboard" {
+	if shape == "board" {
 		if d := str(spec, "date"); d == "" || !strings.Contains(d, "T") {
 			add("date", "a dashboard needs a datetime date")
 		}
 	}
+	if th, _ := spec["theme"].(map[string]any); th != nil && str(th, "style") == "memo" && th["accent"] != nil {
+		hint("theme.accent", "memo has no accent")
+	}
 
 	blocks, _ := spec["blocks"].([]any)
-	hasDecisions := false
+	hasDecisions, hasText, anySpan, leads := false, false, false, false
 	firstKPIs := -1
 	anyDelta := false
+	largeHeroes := 0
 	for i, b := range blocks {
 		m, _ := b.(map[string]any)
-		switch str(m, "type") {
+		if m["span"] != nil {
+			anySpan = true
+		}
+		switch typ := str(m, "type"); typ {
 		case "decisions":
 			hasDecisions = true
+		case "text":
+			hasText = true
+		case "chart", "image", "mermaid":
+			leads = true
+		case "hero":
+			leads = true
+			if str(m, "size") == "lg" {
+				largeHeroes++
+				if largeHeroes == 2 {
+					hint(fmt.Sprintf("blocks[%d]", i), "one large hero per page")
+				}
+			}
 		case "kpis":
 			if firstKPIs < 0 {
 				firstKPIs = i
@@ -91,6 +134,16 @@ func LintWithBrand(data []byte, brandOverride string) []Warning {
 			}
 		}
 	}
+	if len(blocks) > 8 && !anySpan && !leads {
+		hint("blocks", "nothing leads; pick a shape and lead with a hero, chart or image")
+	}
+	if shape == "scorecard" && len(blocks) > 8 {
+		hint("blocks", "%d blocks; a scorecard is eight at most", len(blocks))
+	}
+	if shape == "story" && !hasText {
+		hint("blocks", "a story needs prose; lists alone do not carry an argument")
+	}
+	lintSpans(blocks, hint)
 
 	for i, b := range blocks {
 		m, ok := b.(map[string]any)
@@ -106,12 +159,21 @@ func LintWithBrand(data []byte, brandOverride string) []Warning {
 		switch typ {
 		case "summary":
 			if len(items) > 4 {
-				add(p, "%d callouts (max 4)", len(items))
+				hint(p, "%d callouts (max 4)", len(items))
 			}
 			for j, it := range items {
 				im, _ := it.(map[string]any)
 				if n := wordCount(str(im, "text")); n > lintCallWords {
-					add(fmt.Sprintf("%s.items[%d].text", p, j), "callout is %d words (max 25); put the explanation in a text block", n)
+					hint(fmt.Sprintf("%s.items[%d].text", p, j), "callout is %d words (max 25); put the explanation in a text block", n)
+				}
+			}
+			if i == 0 && len(items) > 0 && allShortCallouts(items) {
+				hint(p, "use a hero block for headline numbers")
+			}
+		case "quote":
+			if str(m, "size") == "pull" {
+				if n := wordCount(str(m, "text")); n > lintPullWords {
+					hint(p, "pull quote is %d words (max 40)", n)
 				}
 			}
 		case "list":
@@ -134,19 +196,74 @@ func LintWithBrand(data []byte, brandOverride string) []Warning {
 				}
 			}
 		case "table":
-			if kind == "report" {
-				lintTable(m, p, add)
+			if tableShape {
+				lintTable(m, p, add, hint)
 			}
 		}
 	}
-	if kind == "dashboard" && firstKPIs >= 0 && !anyDelta && str(spec, "compare") == "" {
+	if shape == "board" && firstKPIs >= 0 && !anyDelta && str(spec, "compare") == "" {
 		add(fmt.Sprintf("blocks[%d]", firstKPIs), "no KPI shows a change; set delta or compare: \"previous\"")
 	}
 	return out
 }
 
+// allShortCallouts reports whether every callout text is 6 words or fewer.
+func allShortCallouts(items []any) bool {
+	for _, it := range items {
+		im, _ := it.(map[string]any)
+		t, _ := im["text"].(string)
+		if wordCount(t) > 6 {
+			return false
+		}
+	}
+	return true
+}
+
+// spanWidth is a block's width in twelfths of a row, or 0 when it is not part
+// of a multi-column run. third and two_thirds are inert until the kit has them.
+func spanWidth(m map[string]any) int {
+	switch s, _ := m["span"].(string); s {
+	case "half":
+		return 6
+	case "third":
+		return 4
+	case "two_thirds":
+		return 8
+	}
+	return 0
+}
+
+// lintSpans hints at a run of spanned blocks whose last row has an empty
+// column. Rows fill left to right and wrap when the next block does not fit.
+func lintSpans(blocks []any, hint func(path, format string, args ...any)) {
+	row, last := 0, 0
+	flush := func() {
+		if row != 0 && row != 12 {
+			hint(fmt.Sprintf("blocks[%d]", last), "this row has an empty column")
+		}
+		row = 0
+	}
+	for i, b := range blocks {
+		m, _ := b.(map[string]any)
+		w := spanWidth(m)
+		if w == 0 {
+			flush()
+			continue
+		}
+		if row+w > 12 {
+			flush()
+		}
+		row += w
+		last = i
+		if row == 12 {
+			row = 0
+		}
+	}
+	flush()
+}
+
 // lintTable checks a report table's column count and long string cells.
-func lintTable(m map[string]any, p string, add func(path, format string, args ...any)) {
+func lintTable(m map[string]any, p string, add, hint func(path, format string, args ...any)) {
 	cols, _ := m["columns"].([]any)
 	visible := 0
 	var keys []string
@@ -159,7 +276,7 @@ func lintTable(m map[string]any, p string, add func(path, format string, args ..
 		keys = append(keys, k)
 	}
 	if visible > 5 {
-		add(p, "%d visible columns (max 5 in a report)", visible)
+		hint(p, "%d visible columns (max 5 in a report)", visible)
 	}
 	rows, _ := m["rows"].([]any)
 	for _, k := range keys {

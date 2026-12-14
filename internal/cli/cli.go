@@ -1917,13 +1917,14 @@ type ArtifactRenderCmd struct {
 	Out         string `help:"Only write the HTML to this file; do not publish"`
 	NoNotify    bool   `name:"no-notify" help:"Do not send a push notification for this artifact"`
 	Pin         bool   `help:"Pin so retention never prunes it"`
+	Restyle     bool   `help:"With --key: allow the shape or theme.style to differ from the page's previous revision (a keyed page keeps them otherwise)"`
 	JSON        bool   `help:"Print the result as JSON"`
 }
 
 func (c *ArtifactRenderCmd) Run() error {
 	return cmd.RunArtifactRender(os.Stdout, cmd.ArtifactRenderOptions{
 		Path: c.Spec, Title: c.Title, Description: c.Description, Update: c.Update, Key: c.Key, Note: c.Note, Out: c.Out, Brand: c.Brand,
-		NoNotify: c.NoNotify, Pin: c.Pin, JSON: c.JSON,
+		NoNotify: c.NoNotify, Pin: c.Pin, Restyle: c.Restyle, JSON: c.JSON,
 	})
 }
 
