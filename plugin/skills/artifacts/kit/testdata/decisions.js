@@ -115,6 +115,7 @@ for (const [name, opts] of [["branded", { branded: true }], ["print", { print: t
   const btns = byClass(main, "dec-btn");
   eq("standalone: buttons show", btns.length, 2);
   eq("standalone: nothing in the box before a click", byClass(main, "send-fallback").length, 0);
+  byClass(main, "dec-btns")[0].children.forEach = undefined; // a real HTMLCollection has no forEach
   btns[1].listeners.click[0]();
   const li = byClass(main, "dec-item")[0], boxes = byClass(main, "send-fallback");
   eq("standalone: nothing posted", posted, []);

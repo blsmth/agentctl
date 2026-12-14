@@ -1808,15 +1808,16 @@ main.dashboard{max-width:1160px;padding:12px}
           else line.append(doc.createTextNode(o));
         });
         if (buttons) {
-          var row = h("div", "dec-btns");
+          var row = h("div", "dec-btns"), pick = [];
           it.options.forEach(function (o) {
             var btn = h("button", "dec-btn" + (o === it.recommended ? " rec" : ""), o);
             btn.type = "button";
             if (o === it.recommended) btn.append(h("span", "sr", " (recommended)"));
             btn.addEventListener("click", function () {
-              if (global.parent === global) row.children.forEach(function (x) { x.setAttribute("aria-pressed", x === btn ? "true" : "false"); });
+              if (global.parent === global) pick.forEach(function (x) { x.setAttribute("aria-pressed", x === btn ? "true" : "false"); });
               sendFeedback(decisionMessage(i + 1, it.text, o), row);
             });
+            pick.push(btn);
             row.append(btn);
           });
           li.append(row);
