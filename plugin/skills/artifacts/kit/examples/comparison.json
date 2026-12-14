@@ -1,5 +1,5 @@
 {
-  "kind": "comparison",
+  "shape": "comparison",
   "title": "Which queue should carry background jobs?",
   "summary": "Use Postgres-backed jobs now; revisit Redis if we pass 50 jobs per second.",
   "date": "2026-11-24",

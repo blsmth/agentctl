@@ -45,6 +45,11 @@ type field struct {
 	reqWith string
 	// max is the longest string allowed, in characters (0 = no limit).
 	max int
+	// star marks the field required in the reference although checkField does not
+	// enforce it (shape or the older kind must be present; Validate checks).
+	star bool
+	// note is a short remark the one-line reference prints after the type.
+	note string
 	// hide leaves the field out of the generated reference: render writes it, authors never do.
 	hide bool
 }
@@ -57,6 +62,7 @@ var (
 	imageWidths  = []string{"full", "wide", "narrow"}
 	checkStates  = []string{"done", "todo", "blocked", "skipped", "decided"}
 	kinds        = []string{"report", "dashboard", "comparison", "diagram"}
+	shapes       = []string{"briefing", "story", "scorecard", "comparison", "board", "timeline", "gallery"}
 	chartTypes   = []string{"line", "area", "bar", "stacked_bar", "doughnut", "scatter", "bars"}
 	levels       = []string{"low", "medium", "high"}
 	spans        = []string{"full", "half"}
@@ -69,7 +75,8 @@ var (
 )
 
 var topSchema = []field{
-	{name: "kind", t: tEnum, req: true, enum: kinds},
+	{name: "shape", t: tEnum, enum: shapes, star: true},
+	{name: "kind", t: tEnum, enum: kinds, note: "old name of shape"},
 	{name: "title", t: tStr, req: true},
 	{name: "summary", t: tStr},
 	{name: "date", t: tISODate},

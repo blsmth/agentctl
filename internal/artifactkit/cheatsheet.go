@@ -39,7 +39,7 @@ func BlockHelp(typ string) (string, error) {
 func writeFields(b *strings.Builder, fs []field, indent string) {
 	for _, f := range fs {
 		req := ""
-		if f.req {
+		if f.req || f.star {
 			req = "*"
 		}
 		if f.reqWith != "" {
@@ -56,10 +56,10 @@ func writeFields(b *strings.Builder, fs []field, indent string) {
 func orderFields(fs []field) []field {
 	out := slices.Clone(fs)
 	slices.SortStableFunc(out, func(a, b field) int {
-		switch {
-		case a.req && !b.req:
+		switch ra, rb := a.req || a.star, b.req || b.star; {
+		case ra && !rb:
 			return -1
-		case !a.req && b.req:
+		case !ra && rb:
 			return 1
 		}
 		return 0
@@ -85,7 +85,7 @@ func fieldList(fs []field, skip []field) string {
 // name[nested fields].
 func short(f field) string {
 	s := f.name
-	if f.req {
+	if f.req || f.star {
 		s += "*"
 	}
 	if f.reqWith != "" {
@@ -105,6 +105,9 @@ func short(f field) string {
 		return s + "{" + fieldList(f.of, nil) + "}"
 	default:
 		s += ":" + typeDesc(f)
+		if f.note != "" {
+			s += " (" + f.note + ")"
+		}
 	}
 	return s
 }

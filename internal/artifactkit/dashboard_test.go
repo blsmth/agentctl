@@ -27,6 +27,7 @@ func TestDashboardKindSwap(t *testing.T) {
 	}
 	for _, kind := range []string{"dashboard", "report", "comparison", "diagram"} {
 		t.Run(kind, func(t *testing.T) {
+			delete(spec, "shape")
 			spec["kind"] = kind
 			data, _ := json.Marshal(spec)
 			if errs := Validate(data); errs != nil {
@@ -59,7 +60,7 @@ func TestKindOnlyAddsSourcesRule(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i, line := range strings.Split(string(js), "\n") {
-		if strings.Contains(line, "dashboard") && !strings.Contains(line, "hasSources") && !strings.Contains(line, `kind: {`) &&
+		if strings.Contains(line, "dashboard") && !strings.Contains(line, "hasSources") && !strings.Contains(line, `kind: {`) && !strings.Contains(line, "KIND_SHAPE") &&
 			!strings.Contains(line, `main.className`) && !strings.Contains(line, "//") {
 			t.Errorf("kit.js:%d mentions dashboard outside the sources rule and the main class: %s", i+1, line)
 		}

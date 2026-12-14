@@ -1,0 +1,31 @@
+{
+  "shape": "scorecard",
+  "title": "Harbor & Pine: production",
+  "summary": "Checkout errors doubled four minutes after last night's release. Orders, revenue, speed and uptime are steady.",
+  "date": "2026-12-14T03:00:00Z",
+  "label": "Daily health",
+  "status": {"text": "1 incident open", "tone": "bad"},
+  "author": "ops status script",
+  "blocks": [
+    {"type": "kpis", "title": "Checkout errors, last 24 hours", "items": [
+      {"label": "Error rate", "value": 0.9, "format": "percent", "delta": "+0.5 pt", "trend": "bad", "tone": "bad", "note": "target under 0.5%"},
+      {"label": "Failed checkouts", "value": 212, "delta": "+118", "trend": "bad"},
+      {"label": "Since", "value": "23:10", "note": "4 min after release 12.13-2"}]},
+    {"type": "chart", "title": "Checkout error rate by day", "chart": "line", "unit": "%", "x_label": "Day",
+     "labels": ["Dec 1", "Dec 3", "Dec 5", "Dec 7", "Dec 9", "Dec 11", "Dec 13", "Today"],
+     "series": [{"name": "Error rate", "values": [0.42, 0.4, 0.43, 0.41, 0.4, 0.42, 0.4, 0.9]}, {"name": "Target", "values": [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5]}]},
+    {"type": "decisions", "items": [
+      {"text": "Roll back release 12.13-2 or ship a hotfix?", "detail": "The fix is one line but needs a full release.", "due": "2026-12-14T12:00:00Z", "options": ["Roll back now", "Hotfix today"], "recommended": "Roll back now"}]},
+    {"type": "section", "title": "Everything else is steady"},
+    {"type": "kpis", "items": [
+      {"label": "Orders", "value": 4182, "delta": 192, "trend": "good"},
+      {"label": "Revenue", "value": 312000, "format": "currency", "currency": "USD", "delta": 14000, "trend": "good"},
+      {"label": "p95 latency", "value": 0.412, "format": "duration", "delta": 0.014},
+      {"label": "Uptime, 30 days", "value": 99.94, "format": "percent", "delta": -0.01}]},
+    {"type": "list", "title": "Alerts, services and releases", "collapsed": true, "items": [
+      {"text": "Checkout 5xx above target since 23:10", "tone": "bad"},
+      {"text": "Payment webhook retries up 3x", "tone": "warn"},
+      {"text": "Search node disk at 81%", "tone": "info"}]},
+    {"type": "sources", "items": [{"label": "Ops status script, nightly run"}, {"label": "Release log"}]}
+  ]
+}

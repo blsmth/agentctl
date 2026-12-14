@@ -1,6 +1,6 @@
 # Artifact kit: block spec
 
-A kit page is one HTML file with `kit.css` and `kit.js` inlined and a JSON spec in `<script type="application/json" id="spec">`. `kit.js` validates the spec and renders it into `<main>`. This document is the contract; `kit.js` (`SCHEMA`) and the Go validator behind `agentctl artifact render` (`internal/artifactkit`) implement exactly this. Agents do not write the HTML: they write the spec as a `.json` file and run `agentctl artifact render spec.json`, which validates it (every error with its JSON path, such as `blocks[3].series[0].values`), builds the page and publishes it. Both validators are tested against the shared fixtures in `kit/testdata/` (`valid/` must pass, `invalid/` must fail); starting points are in `kit/examples/<kind>.json`.
+A kit page is one HTML file with `kit.css` and `kit.js` inlined and a JSON spec in `<script type="application/json" id="spec">`. `kit.js` validates the spec and renders it into `<main>`. This document is the contract; `kit.js` (`SCHEMA`) and the Go validator behind `agentctl artifact render` (`internal/artifactkit`) implement exactly this. Agents do not write the HTML: they write the spec as a `.json` file and run `agentctl artifact render spec.json`, which validates it (every error with its JSON path, such as `blocks[3].series[0].values`), builds the page and publishes it. Both validators are tested against the shared fixtures in `kit/testdata/` (`valid/` must pass, `invalid/` must fail); starting points are in `kit/examples/<name>.json`.
 
 Rules for the whole spec:
 
@@ -14,7 +14,8 @@ Rules for the whole spec:
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
-| `kind` | `report` \| `dashboard` \| `comparison` \| `diagram` | yes | `report` and `dashboard` must contain a `sources` block (`artifact render` refuses a spec without one; the page shows a "No sources" warning) |
+| `shape` | `briefing` \| `story` \| `scorecard` \| `comparison` \| `board` \| `timeline` \| `gallery` | yes, unless `kind` is given | The page shape; see Shapes below. A `briefing` and a `board` must contain a `sources` block (`artifact render` refuses a spec without one) |
+| `kind` | `report` \| `dashboard` \| `comparison` \| `diagram` | no | The older name for `shape`. One of `shape` or `kind` must be present, else an error at `shape`: `shape is required (or the older kind)`. Alone it means `report` = `briefing`, `dashboard` = `board`, `comparison` = `comparison`, `diagram` = `gallery`. With both, `shape` must be the alias of `kind`, else an error at `shape`: `shape "story" does not match kind "dashboard"; remove kind` |
 | `title` | string | yes | Page `<h1>` and document title |
 | `summary` | string | no | One sentence that gives the answer |
 | `date` | string | no | ISO `YYYY-MM-DD` or an RFC 3339 datetime (`2026-11-24T09:30:00Z`); anything else is an error. Shown as "Nov 24, 2026" |
@@ -44,7 +45,25 @@ Every block has `type` (required) and `title` (optional string, shown as the sec
 
 `count: true` (allowed on `list`, `summary`, `checklist`, `findings` and `table` only) shows a muted "(N)" after the block title: the number of items, or for a table the visible rows, so it follows filters, search and toggles (in print every row). It needs a `title` (else an error at `count`), and a collapsed block keeps it on its summary line.
 
-`kind: dashboard` changes nothing in validation (beyond the `sources` rule every `report` has) and nothing in the DOM except one class, `dashboard`, on `<main>`: denser spacing, each block drawn as a card with a header bar, dense table cells, big KPI numbers. It uses the kit's tokens only, so dark mode and brands carry over. Swap the `kind` of `examples/dashboard.json` for `report` and it validates and renders the same blocks in the plain style. The dashboard is made of general pieces: `kpis` with `tone`, `list`, `count`, `tab` and the interactive `table`.
+### Shapes
+
+`resolveShape(spec)` in `kit.js` and `ResolveShape` in `internal/artifactkit` give the page's shape: the declared `shape`, else the alias of `kind`. A shape picks defaults for the fields the author has not set; it never sets `theme.style`. Precedence, highest first: brand, an explicit `theme.width`/`toc`/`numbered`, a `theme.style` (for width), the shape default, the kit default.
+
+| Shape | `theme.width` | Contents (`toc: auto`) | Sections numbered | Class on `main` | "No sources" notice |
+|---|---|---|---|---|---|
+| `briefing` | standard | with 4 or more sections | yes | | yes |
+| `story` | prose | off | no | | only with a `kpis`, `chart`, `before_after` or `progress` block |
+| `scorecard` | standard | off | no | | yes |
+| `comparison` | wide | off | yes | | yes |
+| `board` | 1160 px, `theme.width` ignored | off | yes | `dashboard` | yes |
+| `timeline` | standard | off | no | | as `story` |
+| `gallery` | wide | off | no | | no |
+
+"Contents off" only changes `toc: auto`; `toc: on` still shows it. "Not numbered" means a `section` without an explicit `numbered` renders unnumbered; `numbered: true` numbers it.
+
+A spec that declares only the older `kind` keeps exactly what that kind always rendered (it takes none of the defaults above except `board`'s and `briefing`'s, which are the old `dashboard` and `report`), so pages published before `shape` render the same. The `sources` rule is the one in validation: a `briefing` or `board`, or the `report` or `dashboard` kind, needs a `sources` block.
+
+A `board` changes nothing in validation (beyond the `sources` rule every `briefing` has) and nothing in the DOM except one class, `dashboard`, on `<main>`: denser spacing, each block drawn as a card with a header bar, dense table cells, big KPI numbers. It uses the kit's tokens only, so dark mode and brands carry over. Swap the `shape` of `examples/dashboard.json` for `briefing` and it validates and renders the same blocks in the plain style. The dashboard is made of general pieces: `kpis` with `tone`, `list`, `count`, `tab` and the interactive `table`.
 
 ```json
 {"type": "chart", "title": "Latency", "span": "half", "chart": "area", "labels": ["Mon", "Tue"], "series": [{"name": "p95", "values": [1, 2]}]}
@@ -384,7 +403,7 @@ A section carries none of `span`, `collapsed`, `tab` or `count` (an error at tha
 
 ### `sources`
 
-Footer list. `items` (required, non-empty) of `{label, url?, note?}`; `url` must be `http(s)`. Required on `report` and `dashboard` kinds; every number on the page should trace to an entry.
+Footer list. `items` (required, non-empty) of `{label, url?, note?}`; `url` must be `http(s)`. Required on a `briefing` or `board` (the `report` and `dashboard` kinds); every number on the page should trace to an entry.
 
 ```json
 {"type": "sources", "items": [{"label": "Grafana, checkout dashboard", "url": "https://grafana.example.com/d/x", "note": "1-23 Nov"}]}

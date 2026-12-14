@@ -71,8 +71,8 @@ func TestValidateValidFixtures(t *testing.T) {
 
 func TestValidateExamples(t *testing.T) {
 	files, _ := filepath.Glob(filepath.Join(kitDir, "examples", "*.json"))
-	if len(files) != 4 {
-		t.Fatalf("want an example per kind (4), got %v", files)
+	if len(files) != 8 {
+		t.Fatalf("want 8 examples (a shape each), got %v", files)
 	}
 	for _, f := range files {
 		t.Run(filepath.Base(f), func(t *testing.T) {

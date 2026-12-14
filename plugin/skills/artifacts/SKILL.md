@@ -26,9 +26,9 @@ Use `--kind` only to override the extension.
 
 ## Workflow
 
-**report, dashboard, comparison, diagram: write a spec; HTML only for mockups.**
+**Write a spec; HTML only for mockups.** Set the page shape in the top-level `shape` field (the older `kind` still works: report, dashboard, comparison, diagram).
 
-1. Write `/tmp/<slug>/spec.json` from the block reference below, or copy an example (`${CLAUDE_PLUGIN_ROOT}/skills/artifacts/kit/examples/<kind>.json`) and edit it. Read plugin files with the Read tool, never `cd`/`cat`/`grep` chains. `${CLAUDE_PLUGIN_ROOT}/skills/artifacts/kit/SPEC.md` is only for edge cases (formatting rules, per-block behavior); `agentctl artifact blocks <type>` lists one block's fields with types.
+1. Write `/tmp/<slug>/spec.json` from the block reference below, or copy an example (`${CLAUDE_PLUGIN_ROOT}/skills/artifacts/kit/examples/<name>.json` (report, story, scorecard, comparison, dashboard, timeline, diagram, gallery)) and edit it. Read plugin files with the Read tool, never `cd`/`cat`/`grep` chains. `${CLAUDE_PLUGIN_ROOT}/skills/artifacts/kit/SPEC.md` is only for edge cases (formatting rules, per-block behavior); `agentctl artifact blocks <type>` lists one block's fields with types.
 2. `agentctl artifact render /tmp/<slug>/spec.json` validates it, builds the page and publishes it. Every error names its JSON path (`blocks[3].series[0].values`); fix them and rerun, nothing is published until the spec is valid. It takes `--title`, `--description`, `--pin`, `--no-notify`, `--json`, and `--out page.html` (write the file only). For a recurring page (a daily status), use `--key <key>` instead of tracking an id: the first run publishes, every later run with the same key adds a revision and prints its URL (`--pin`, `--no-notify` and `--description` only apply on the first run; `--note` labels a revision).
 3. Send the human the direct link (and the one-line conclusion). Keep the id. Treat the link like a password: never post it in issues, PRs or commits. If serve is not running it says so; the URL is valid once it starts.
 4. To change it, edit the spec and run `agentctl artifact render spec.json --update <id> --note "what changed"`. Never publish a second artifact for the same thing.
@@ -50,7 +50,7 @@ Generated from the schema (`agentctl artifact blocks` prints the same text); eve
 ```text
 Spec = JSON object. Closed: unknown fields and block types are errors. `*` required, `a|b` enum, `[...]` array of objects, `T[]` array of T, `~` supports **bold** `code` [label](url).
 Types: str (default), num, bool, sn = str or number, cur = ISO code (USD), date = YYYY-MM-DD or RFC 3339 datetime, url = http(s), img = local path/https/data URI, nums = numbers or null, rows = objects of scalar cells keyed by column key. `?` after a type: null = unknown allowed.
-top: kind*:report|dashboard|comparison|diagram, title*, blocks*[], summary, date:date, author, scope, brand, client, label:str<=40, status{text*:str<=40, tone:good|warn|bad|info|neutral}, stale_after:36h|7d, compare:previous, toc:auto|on|off, theme{style:quiet|editorial|technical|poster|memo, accent:blue|teal|violet|orange|pink|slate, density:comfortable|compact, width:prose|standard|wide}
+top: shape*:briefing|story|scorecard|comparison|board|timeline|gallery, title*, blocks*[], kind:report|dashboard|comparison|diagram (old name of shape), summary, date:date, author, scope, brand, client, label:str<=40, status{text*:str<=40, tone:good|warn|bad|info|neutral}, stale_after:36h|7d, compare:previous, toc:auto|on|off, theme{style:quiet|editorial|technical|poster|memo, accent:blue|teal|violet|orange|pink|slate, density:comfortable|compact, width:prose|standard|wide}
 every block: type* (one of the names below), span:full|half, collapsed:bool, tab (not decisions)
 summary: items*[text*:~, tone:info|good|warn|bad, title], title, break_before:bool, count:bool
 decisions: items*[text*:~, detail:~, owner, due:date, options:str[], recommended, status:open|decided, answer], title, break_before:bool
@@ -81,7 +81,7 @@ sources: items*[label*, url:url, note], title, break_before:bool
 
 ## Dashboards
 
-A dashboard is a `"kind": "dashboard"` spec built from the usual blocks: `kpis` with `tone`, `table` (filters, search, toggles, badges, link and relative-date columns), `list` for "needs you" and "what changed", `count: true` for panel counts, `tab` for tabs. The kind only adds a denser card style. Start from `${CLAUDE_PLUGIN_ROOT}/skills/artifacts/kit/examples/dashboard.json` and have a script generate the spec from your data. Refresh daily with `agentctl artifact render spec.json --key <key> --pin --no-notify`. Your producer script computes "Changed since last snapshot" (today's data against the last snapshot it saved) and writes it into a `list`. For the rest, set top-level `compare: "previous"` and a `row_key` (the identifier column) on each table: render fills KPI `delta`s and `spark`s and marks new or changed rows. The top-level `date` keeps relative columns ("3 days") the same in every revision.
+A dashboard is a `"shape": "board"` spec built from the usual blocks: `kpis` with `tone`, `table` (filters, search, toggles, badges, link and relative-date columns), `list` for "needs you" and "what changed", `count: true` for panel counts, `tab` for tabs. The shape only adds a denser card style. Start from `${CLAUDE_PLUGIN_ROOT}/skills/artifacts/kit/examples/dashboard.json` and have a script generate the spec from your data. Refresh daily with `agentctl artifact render spec.json --key <key> --pin --no-notify`. Your producer script computes "Changed since last snapshot" (today's data against the last snapshot it saved) and writes it into a `list`. For the rest, set top-level `compare: "previous"` and a `row_key` (the identifier column) on each table: render fills KPI `delta`s and `spark`s and marks new or changed rows. The top-level `date` keeps relative columns ("3 days") the same in every revision.
 
 ## Write for the reader
 
@@ -105,7 +105,7 @@ What is your strongest single thing? A number or sentence: lead with it. A contr
 | Story | title, opening `text`, 3 to 5 `section`s each with one `image`, `mermaid` or `quote`, `decisions`, detail `collapsed`, `sources` | KPI strips, lists standing in for reasoning |
 | Scorecard | `kpis` with 1 to 3 items, `decisions`, at most 3 supporting blocks, `sources` | sections, tables, method; 8 blocks at most |
 | Comparison | the question as title, `comparison`, `decisions`, a 3-item `list` of why, `sources` | history, anything equal across options |
-| Board | `kind: dashboard`: `kpis` worst first with `delta`, "Needs you", "Changed since", `span: half` pairs, tables | prose, sections |
+| Board | `shape: board`: `kpis` worst first with `delta`, "Needs you", "Changed since", `span: half` pairs, tables | prose, sections |
 | Timeline | title, `timeline`, `decisions`, `sources` | a separate checklist of what is left |
 | Gallery | the question, `image` blocks with captions, `decisions` with one option per image | tables, KPIs |
 

@@ -15,7 +15,7 @@ func TestCheatsheetCoversEveryBlockInOrder(t *testing.T) {
 		}
 		last = i
 	}
-	for _, want := range []string{"chart*:line|area|bar", "kind*:report|dashboard", "value*:sn?"} {
+	for _, want := range []string{"chart*:line|area|bar", "shape*:briefing|story", "kind:report|dashboard|comparison|diagram (old name of shape)", "value*:sn?"} {
 		if !strings.Contains(sheet, want) {
 			t.Errorf("cheat sheet lacks %q", want)
 		}
@@ -46,7 +46,7 @@ func TestUnknownFieldListsAllowed(t *testing.T) {
 	all := strings.Join(got, "\n")
 	for _, want := range []string{
 		`blocks[0].bogus: unknown field (allowed: title, text, attribution, span, collapsed, tab, break_before)`,
-		`nope: unknown field (allowed: kind, title, summary,`,
+		`nope: unknown field (allowed: shape, kind, title, summary,`,
 	} {
 		if !strings.Contains(all, want) {
 			t.Errorf("errors lack %q:\n%s", want, all)
