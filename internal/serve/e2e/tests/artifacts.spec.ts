@@ -498,3 +498,31 @@ test("kit diagrams: a broken one shows its source and the next still renders; ?p
   }
   await expect(page.locator(".diagram[role=button]")).toHaveCount(0);
 });
+
+test("New session opens Dispatch prefilled with the artifact context and still needs the person's words", async ({ page, control, guard }) => {
+  guard.allow(/HTTP 404|status of 404/);
+  const ids = await control.seedArtifacts(seed());
+  await page.goto(`/#/artifacts/${ids[0]}`);
+  await expect(frame(page).locator("#h")).toHaveText("Rev two");
+  const shots = process.env.ARTIFACT_SHOTS;
+  if (shots) {
+    await page.screenshot({ path: `${shots}-viewer.png` });
+    await page.setViewportSize({ width: 1100, height: 700 });
+    await page.screenshot({ path: `${shots}-viewer-desktop.png` });
+    await page.setViewportSize({ width: 393, height: 852 });
+  }
+  await page.getByLabel("New session about this artifact").tap();
+  await expect(page).toHaveURL(/#\/dispatch\/%2Ffixture%2Fshop\?context=/);
+  const prompt = page.getByPlaceholder("What should the agent do?");
+  await expect(prompt).toHaveValue(new RegExp(`^\\n\\nContext: artifact "Checkout mockup" \\(id ${ids[0]}, rev 2\\)\\. Read it with: agentctl artifact show ${ids[0]}$`));
+  await expect(page.locator("select[aria-label=Project]")).toHaveValue("/fixture/shop");
+  await expect(page.locator(".agent-hint")).not.toBeEmpty();
+  if (shots) await page.screenshot({ path: `${shots}-dispatch.png` });
+  // Only the context: nothing is sent.
+  await page.getByRole("button", { name: "Review & send" }).tap();
+  await expect(page.locator("#toasts .toast").first()).toContainText("write a prompt");
+  await expect(page.locator(".overlay .sheet")).toHaveCount(0);
+  await prompt.fill(`look at the button\n\nContext: artifact "Checkout mockup" (id ${ids[0]}, rev 2).`);
+  await page.getByRole("button", { name: "Review & send" }).tap();
+  await expect(page.locator(".overlay .sheet")).toContainText("look at the button");
+});

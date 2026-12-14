@@ -5,7 +5,7 @@ import {
   SWIPE_REVEAL, canSwipeClose, swipeAxis, swipeCommit, swipeOffset,
   ansiColor, approvalBannerText, approvalConfirm, approvalNeedsConfirm, approvalHash, approvalsForWindow, approvalSummary, buildApprovalRequest,
   approvalProject, approvalPromptLabel, approvalRows, approvalRowText, labelList, promptFold, PROMPT_FOLD_LINES, UNPARSED_DISPATCH_WARNING,
-  DISPATCH_UPLOAD_PATH, buildDispatchRequest, buildShellRequest, canShell, templateFill, templateLabel, templatesPath, choiceLabel, confirmLines, dispatchHash, formatCountdown, launchOptionsPath, modelPicker, normalizePane,
+  DISPATCH_UPLOAD_PATH, buildDispatchRequest, buildShellRequest, canShell, templateFill, templateLabel, templatesPath, choiceLabel, confirmLines, dispatchHash, artifactContextParagraph, artifactDispatchHash, dispatchPromptPrefill, dispatchPromptReady, agentHint, formatCountdown, launchOptionsPath, modelPicker, normalizePane,
   findUrlRanges, linkifyBlocks, splitRunsByRanges, parseAnsi, parseRoute, removeApproval, resolvedText, secondsLeft, splitPane, upsertApproval, withReceived,
   handleHash, handleApiPath, handleOutcome, windowWho,
   bucketLabel, kindLabel, rowTags, rowChips, rowTitle, rowHeadline, rowRole, detailTitle, truncateWords, agentChip, rowDetailLine, treeRows,
@@ -167,6 +167,31 @@ assert.deepEqual(parseRoute("#/dispatch/%2Fa%20b%2Fc"), { name: "dispatch", dir:
 assert.deepEqual(parseRoute("#/dispatch/%E0%A4%A"), { name: "dispatch" });
 assert.equal(dispatchHash("/a b/c"), "#/dispatch/%2Fa%20b%2Fc");
 assert.deepEqual(parseRoute(dispatchHash("/x y/z&w")), { name: "dispatch", dir: "/x y/z&w" });
+{
+  // New session from an artifact: context rides in a client-only hash query.
+  const a = { id: "abc", title: 'Q3 "deploys"\n\x07report\u202e', latest: 3, project_dir: "/p/a b" };
+  const ctx = artifactContextParagraph(a, 2);
+  assert.equal(ctx, `Context: artifact "Q3 'deploys' report" (id abc, rev 2). Read it with: agentctl artifact show abc`);
+  assert.match(artifactContextParagraph(a, 0), /rev 3\)/);
+  assert.match(artifactContextParagraph({ id: "x", title: "t" }, 0), /\(id x\)\./);
+  assert.ok(artifactContextParagraph({ id: "x", title: "y".repeat(500) }, 1).length < 260);
+  const r = parseRoute(artifactDispatchHash(a, 2));
+  assert.deepEqual(r, { name: "dispatch", dir: "/p/a b", context: ctx });
+  // No project_dir: no preselection, never an error.
+  assert.deepEqual(parseRoute(artifactDispatchHash({ id: "abc", title: "t" }, 1)), { name: "dispatch", context: artifactContextParagraph({ id: "abc", title: "t" }, 1) });
+  assert.equal(dispatchHash("", ""), "#/dispatch");
+  assert.equal(dispatchHash("/a"), "#/dispatch/%2Fa");
+  assert.equal(dispatchPromptPrefill(""), "");
+  assert.equal(dispatchPromptPrefill("C"), "\n\nC");
+  // The person's own words are required, not just the context.
+  assert.equal(dispatchPromptReady("\n\nC", "C"), false);
+  assert.equal(dispatchPromptReady("look at x\n\nC", "C"), true);
+  assert.equal(dispatchPromptReady("  ", ""), false);
+  assert.equal(dispatchPromptReady("do it", ""), true);
+  assert.match(agentHint("brandon", new Set(["brandon"])), /^Conversation/);
+  assert.match(agentHint("go-engineer", new Set(["brandon"])), /^Worker/);
+  assert.equal(agentHint("", new Set()), "");
+}
 console.log("ok: dispatch route");
 // Remote approvals.
 assert.deepEqual(parseRoute("#/approvals"), { name: "approvals", id: "" });
