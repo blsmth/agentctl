@@ -33,6 +33,7 @@ const (
 	fleetClickTabSched                            // header's Schedules tab
 	fleetClickTabArts                             // header's Artifacts tab
 	fleetClickTabClosed                           // header's Closed tab
+	fleetClickDeleteArt                           // an artifact row's "✕": arm / confirm delete
 	fleetClickOpenArt                             // an artifact row: open it in the browser
 	fleetClickCount                               // a header's count slot: toggle that state filter
 	fleetClickClosedMore                          // a Closed tab's "show more" line
@@ -228,6 +229,9 @@ func (m FleetModel) buttonDecision(x, y int, button tea.MouseButton) (idx int, a
 	case fleetLineClosedMore:
 		return idx, fleetClickClosedMore
 	case fleetLineArtifact:
+		if sub == 0 && m.onCloseButton(x) {
+			return idx, fleetClickDeleteArt
+		}
 		return idx, fleetClickOpenArt
 	case fleetLineSchedHead:
 		// The whole header is the collapse toggle.
@@ -388,8 +392,17 @@ func (m FleetModel) handleClickBody(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 		m.closeMenu()
 		m.selectLine(idx)
 		return m, m.resumeClosed(m.lines[idx].closed)
+	case fleetClickDeleteArt:
+		m.closeMenu()
+		if m.artDeleteArmedFor(m.lines[idx].art) {
+			return m, m.confirmArtDelete() // second click on the armed ✕
+		}
+		m.selectLine(idx)
+		m.startArtDelete(m.lines[idx].art.ID)
+		return m, nil
 	case fleetClickOpenArt:
 		m.closeMenu()
+		m.cancelArtDelete()
 		m.selectLine(idx)
 		return m, m.openArtifactTab(m.lines[idx].art)
 	case fleetClickCount:
@@ -490,6 +503,7 @@ const (
 	fleetHoverTabSched                     // a group header's Schedules tab
 	fleetHoverTabArts                      // a group header's Artifacts tab
 	fleetHoverTabClosed                    // a group header's Closed tab
+	fleetHoverArtClose                     // an artifact row's ✕ button
 	fleetHoverArt                          // an artifact row
 	fleetHoverClosed                       // a closed row outside its resume button
 	fleetHoverClosedBtn                    // a closed row's resume button
@@ -550,6 +564,9 @@ func (m FleetModel) hoverAt(x, y int) fleetHover {
 		}
 		return fleetHover{line: idx, reg: fleetHoverBody}
 	case fleetLineArtifact:
+		if sub == 0 && m.onCloseButton(x) {
+			return fleetHover{line: idx, reg: fleetHoverArtClose}
+		}
 		return fleetHover{line: idx, reg: fleetHoverArt}
 	case fleetLineClosed:
 		if sub == 0 && m.closedButtonAt(idx, x) {

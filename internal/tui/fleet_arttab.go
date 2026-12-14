@@ -375,7 +375,9 @@ func (m FleetModel) renderArtRow(l fleetLine, selected bool, hover fleetHoverReg
 		cols = append(cols, fmt.Sprintf("r%d", a.Latest()))
 	}
 	cols = append(cols, fleet.CompactAge(fleetNow().Sub(a.Updated)))
-	inner := cw - fleetSidebarRightGutter
+	// The ✕ column is reserved like on session rows so titles cut before it.
+	closeW := 1 + lipgloss.Width(fleetCloseLabel)
+	inner := cw - fleetSidebarRightGutter - closeW
 	fixed := lipgloss.Width(lead) + 2 // pin and its space
 	const minTitle = 10
 	right := strings.Join(cols, " ")
@@ -392,7 +394,19 @@ func (m FleetModel) renderArtRow(l fleetLine, selected bool, hover fleetHoverReg
 		nameSt = nameSt.Underline(true)
 	}
 	left := lead + pin + " " + nameSt.Render(truncateToWidth(title, max(room, 1)))
+	closeStyle := fleetDimStyle
+	showClose := selected || hover == fleetHoverArt || hover == fleetHoverArtClose
+	if hover == fleetHoverArtClose {
+		closeStyle = fleetCloseHoverStyle
+	}
+	closeBtn := func() string {
+		if !showClose {
+			return " " + strings.Repeat(" ", lipgloss.Width(fleetCloseLabel))
+		}
+		return " " + closeStyle.Render(fleetCloseLabel)
+	}
 	if m.artDeleteArmedFor(a) {
+		closeStyle, showClose = fleetBlockedStyle, true
 		q := "delete? y/n"
 		if a.Pinned {
 			q = "delete pinned? y/n"
@@ -401,11 +415,12 @@ func (m FleetModel) renderArtRow(l fleetLine, selected bool, hover fleetHoverReg
 		rw := lipgloss.Width(right)
 		left = lead + pin + " " + nameSt.Render(truncateToWidth(title, max(inner-fixed-rw-2, 1)))
 		gap := max(inner-lipgloss.Width(left)-rw, 1)
-		return fleetFitLine(left+strings.Repeat(" ", gap)+right, selected, cw)
+		return fleetFitLine(left+strings.Repeat(" ", gap)+right+closeBtn(), selected, cw)
 	}
 	if right == "" {
-		return fleetFitLine(left, selected, cw)
+		gap := max(inner-lipgloss.Width(left), 0)
+		return fleetFitLine(left+strings.Repeat(" ", gap)+closeBtn(), selected, cw)
 	}
 	gap := max(inner-lipgloss.Width(left)-lipgloss.Width(right), 1)
-	return fleetFitLine(left+strings.Repeat(" ", gap)+fleetCountStyle.Render(right), selected, cw)
+	return fleetFitLine(left+strings.Repeat(" ", gap)+fleetCountStyle.Render(right)+closeBtn(), selected, cw)
 }

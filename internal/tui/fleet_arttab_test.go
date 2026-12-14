@@ -598,3 +598,104 @@ func TestArtifactDeleteExclusiveWithClose(t *testing.T) {
 		t.Errorf("close=%v del=%v, want close armed and delete cancelled", m.closeArmed(), m.artDeleteArmed())
 	}
 }
+
+// artRowY is the screen row of the first artifact line.
+func artRowY(t *testing.T, m FleetModel) (idx, y int) {
+	t.Helper()
+	idx = -1
+	for i, l := range m.lines {
+		if l.kind == fleetLineArtifact {
+			idx = i
+			break
+		}
+	}
+	for yy := 0; yy < m.termHeight; yy++ {
+		if got, _, ok := m.lineAtSub(10, yy); ok && got == idx && idx >= 0 {
+			return idx, yy
+		}
+	}
+	t.Fatal("artifact row not on screen")
+	return
+}
+
+func TestArtifactCloseButtonClicks(t *testing.T) {
+	f := newSchedFixture(t)
+	s := artStore(t)
+	a := addArt(t, s, f.project, "Q4 report")
+	origServe, origOpen, origRm := fleetArtifactServe, fleetArtOpenURL, fleetArtifactRemove
+	t.Cleanup(func() { fleetArtifactServe, fleetArtOpenURL, fleetArtifactRemove = origServe, origOpen, origRm })
+	fleetArtifactServe = func() (string, bool) { return "https://mac.local:8443", true }
+	fleetArtOpenURL = func(string) error { return nil }
+	fleetArtifactRemove = s.Remove
+
+	m := withArtifacts(t, f.twoGroups(t), s)
+	m = schedPress(t, m, fleetSchedulesKey)
+	idx, y := artRowY(t, m)
+	xClose := m.listColWidth() - fleetSidebarRightGutter - 2
+	if got, act := m.clickDecision(xClose, y); got != idx || act != fleetClickDeleteArt {
+		t.Errorf("click on ✕ = %d, %v", got, act)
+	}
+	if _, act := m.clickDecision(10, y); act != fleetClickOpenArt {
+		t.Errorf("click on body = %v", act)
+	}
+	if h := m.hoverAt(xClose, y); h.reg != fleetHoverArtClose {
+		t.Errorf("hover on ✕ = %v", h.reg)
+	}
+
+	click := func(m FleetModel, x int) (FleetModel, tea.Cmd) {
+		next, cmd := m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
+		return next.(FleetModel), cmd
+	}
+	// First click arms and issues nothing.
+	m, cmd := click(m, xClose)
+	if cmd != nil || !m.artDeleteArmedFor(a) {
+		t.Fatalf("first click: armed=%v cmd=%v", m.artDeleteArmedFor(a), cmd != nil)
+	}
+	// A click elsewhere on the row opens it and cancels the arm.
+	m, cmd = click(m, 10)
+	if m.artDeleteArmed() {
+		t.Error("click elsewhere left the delete armed")
+	}
+	_ = schedDrive(t, m, cmd)
+	// Arm again, second click confirms.
+	m, _ = click(m, xClose)
+	if !m.artDeleteArmedFor(a) {
+		t.Fatal("not re-armed")
+	}
+	m, cmd = click(m, xClose)
+	if cmd == nil {
+		t.Fatal("second click issued no delete")
+	}
+	m = schedDrive(t, m, cmd)
+	if _, err := s.Get(a.ID); err == nil {
+		t.Error("artifact still in the store")
+	}
+}
+
+func TestArtifactRowCloseGlyph(t *testing.T) {
+	f := newSchedFixture(t)
+	s := artStore(t)
+	a := addArt(t, s, f.project, "a very long artifact title that cannot fit in forty columns at all")
+	m := f.twoGroups(t)
+	m.groups[0].RuntimeDir = ""
+	line := fleetLine{kind: fleetLineArtifact, group: m.groups[0], art: a}
+	for _, cw := range []int{60, 40, 28} {
+		out := ansi.Strip(m.renderArtRow(line, true, fleetHoverNone, cw))
+		if !strings.Contains(out, fleetCloseLabel) || ansi.StringWidth(out) > cw {
+			t.Errorf("cw=%d selected row = %q", cw, out)
+		}
+		if !strings.HasSuffix(strings.TrimRight(out, " "), fleetCloseLabel) {
+			t.Errorf("cw=%d text runs past the ✕: %q", cw, out)
+		}
+		if out := ansi.Strip(m.renderArtRow(line, false, fleetHoverNone, cw)); strings.Contains(out, fleetCloseLabel) {
+			t.Errorf("cw=%d idle row shows ✕: %q", cw, out)
+		}
+		if out := ansi.Strip(m.renderArtRow(line, false, fleetHoverArt, cw)); !strings.Contains(out, fleetCloseLabel) {
+			t.Errorf("cw=%d hovered row lacks ✕: %q", cw, out)
+		}
+	}
+	m.artDelID = a.ID
+	if out := ansi.Strip(m.renderArtRow(line, false, fleetHoverNone, 50)); !strings.Contains(out, "delete? y/n") || !strings.Contains(out, fleetCloseLabel) {
+		t.Errorf("armed row = %q", out)
+	}
+}
