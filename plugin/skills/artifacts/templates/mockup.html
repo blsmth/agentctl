@@ -867,19 +867,20 @@ main.dashboard{max-width:1160px;padding:12px}
 [data-style=editorial] .sec{border-top:0;padding-top:0}
 [data-style=editorial] .sec-title{font-weight:600}
 [data-style=editorial] .sec-n{display:block;margin:0 0 4px;font-size:var(--fs-micro);font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--accent)}
-[data-style=editorial] .block>h2{font-family:var(--font-title);font-weight:600}
+[data-style=editorial] .block>:is(h2,h3){font-family:var(--font-title);font-weight:600}
 
 [data-style=technical] .sec{border-top:1px solid var(--fg);padding-top:8px}
 [data-style=technical] .sec-title{font-family:var(--font-label);font-weight:600;text-transform:uppercase;letter-spacing:.08em}
 [data-style=technical] :is(.eyebrow,.meta,.kpi .label,.dec-head,.finding-sev,.when,.hero-label,dl.facts dt,.mx-opt dt,.mx-labels,.mx-tag,.phase){font-family:var(--font-label)}
 [data-style=technical] :is(.kpi .value,.hero-value){font-family:var(--font-label);font-weight:600;letter-spacing:-.04em}
 [data-style=technical] .kpi .label{text-transform:uppercase;letter-spacing:.05em;font-size:.6875rem}
-[data-style=technical] .block>h2{font-size:var(--fs-small);font-family:var(--font-label);text-transform:uppercase;letter-spacing:.06em;font-weight:600;color:var(--muted)}
+[data-style=technical] .block>:is(h2,h3){font-size:var(--fs-small);font-family:var(--font-label);text-transform:uppercase;letter-spacing:.06em;font-weight:600}
+:root[data-style=technical]:not([data-light]):not([data-dark]) .block>:is(h2,h3){color:var(--muted)}
 
 [data-style=poster] .sec{border-top:4px solid var(--fg);padding-top:14px}
 [data-style=poster] .sec-title{font-weight:800;letter-spacing:-.03em;line-height:1.05}
 [data-style=poster] .sec-n{display:none}
-[data-style=poster] .block>h2{font-weight:800;letter-spacing:-.02em}
+[data-style=poster] .block>:is(h2,h3){font-weight:800;letter-spacing:-.02em}
 [data-style=poster] .kpi .value{font-size:2.3rem;font-weight:800;letter-spacing:-.04em}
 [data-style=poster] .kpis{border:2px solid var(--fg);border-left-width:0;border-right-width:0}
 [data-style=poster] .dec-btn{font-weight:700;border-width:2px}
@@ -896,11 +897,13 @@ main.dashboard{max-width:1160px;padding:12px}
 [data-style=memo] .dec-list>.dec-item{border-top-color:var(--line)}
 [data-style=memo] .table-wrap{border-width:1px 0;border-radius:0}
 [data-style=memo] thead th{background:none;border-bottom:1px solid var(--fg)}
+[data-style=memo] thead th.pin{background:var(--bg)}
 
 @media print{
   [data-style=editorial] h1{font-size:26pt}
   [data-style=poster] h1{font-size:30pt}
   [data-style=poster] .sec-title{font-size:18pt}
+  [data-style=technical] .sec-title{font-size:10pt}
 }
 /* kit:css:end */
 /* mockup-only styles */
