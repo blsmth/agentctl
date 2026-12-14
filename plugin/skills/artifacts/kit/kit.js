@@ -882,12 +882,63 @@
     });
     return n;
   }
-  // Buttons need the viewer to receive the message: not standalone, not branded (client-facing), not print.
   // the viewer's message type, split so a branded page's source never names the tool
   var FEEDBACK_TYPE = "agent" + "ctl:feedback";
+  // Buttons: not branded (client-facing), not print. Outside the viewer they fall back to a copy box (sendFeedback).
   function decisionButtons() {
     var root = doc.documentElement;
-    return !isPrint() && global.parent !== global && !(root.hasAttribute("data-light") || root.hasAttribute("data-dark"));
+    return !isPrint() && !(root.hasAttribute("data-light") || root.hasAttribute("data-dark"));
+  }
+  // The app's link to this artifact, from the page's own path (/a/<id>/... or /a/t/<token>/<id>/...); "" for any other path.
+  function appLink(loc) {
+    var m = /^\/a\/t\/[^\/]+\/([^\/]+)\/(?:(\d+)(?:\/|$))?/.exec(loc.pathname || "") || /^\/a\/([^\/]+)\/(?:(\d+)(?:\/|$))?/.exec(loc.pathname || "");
+    return m ? loc.origin + "/#/artifacts/" + m[1] + (m[2] ? "/" + m[2] : "") : "";
+  }
+  // Propose text to the viewer's feedback composer. Outside the viewer nobody listens, so show the text to copy
+  // in a box right after anchor, with a link to open the page in the app.
+  function sendFeedback(text, anchor) {
+    if (global.parent !== global) { global.parent.postMessage({ type: FEEDBACK_TYPE, text: text }, "*"); return; }
+    var box = anchor.nextSibling;
+    if (!box || String(box.className).split(" ").indexOf("send-fallback") < 0) {
+      box = h("div", "send-fallback");
+      anchor.parentNode.insertBefore(box, anchor.nextSibling);
+    }
+    var ta = h("textarea", "send-text");
+    ta.readOnly = true;
+    ta.setAttribute("readonly", "");
+    ta.setAttribute("aria-label", "Text to copy");
+    ta.rows = Math.max(2, Math.min(6, Math.ceil(text.length / 48)));
+    ta.value = text;
+    var copy = h("button", "send-copy", "Copy");
+    copy.type = "button";
+    var status = h("span", "sr");
+    status.setAttribute("role", "status");
+    function done() {
+      copy.textContent = "Copied";
+      status.textContent = "Copied to clipboard";
+      global.setTimeout(function () { copy.textContent = "Copy"; status.textContent = ""; }, 2000);
+    }
+    function legacy() {
+      ta.select();
+      try { if (doc.execCommand("copy")) done(); } catch (e) { /* the text stays selected */ }
+    }
+    copy.addEventListener("click", function () {
+      var cb = global.navigator && global.navigator.clipboard;
+      if (cb && cb.writeText) cb.writeText(text).then(done, legacy); else legacy();
+    });
+    box.replaceChildren(ta, copy, status);
+    var url = appLink(global.location || {});
+    var p = h("p", "send-open", "Not sent from here. Copy it" + (url ? ", or " : "."));
+    if (url) {
+      var a = h("a", "", "open this page in the app");
+      a.href = url;
+      p.append(a, doc.createTextNode(" to send it."));
+    }
+    box.append(p);
+    ta.rows = 2;
+    while (ta.scrollHeight > ta.clientHeight && ta.rows < 6) ta.rows++;
+    ta.focus();
+    ta.select();
   }
   R.decisions = function (b) {
     var items = b.items, open = items.filter(function (it) { return it.status !== "decided"; });
@@ -924,14 +975,16 @@
           else line.append(doc.createTextNode(o));
         });
         if (buttons) {
-          var row = h("div", "dec-btns");
+          var row = h("div", "dec-btns"), pick = [];
           it.options.forEach(function (o) {
             var btn = h("button", "dec-btn" + (o === it.recommended ? " rec" : ""), o);
             btn.type = "button";
             if (o === it.recommended) btn.append(h("span", "sr", " (recommended)"));
             btn.addEventListener("click", function () {
-              global.parent.postMessage({ type: FEEDBACK_TYPE, text: decisionMessage(i + 1, it.text, o) }, "*");
+              if (global.parent === global) pick.forEach(function (x) { x.setAttribute("aria-pressed", x === btn ? "true" : "false"); });
+              sendFeedback(decisionMessage(i + 1, it.text, o), row);
             });
+            pick.push(btn);
             row.append(btn);
           });
           li.append(row);
@@ -2966,7 +3019,7 @@
     });
   }
 
-  var Kit = { version: 1, render: render, calloutLayout: calloutLayout, validate: validateSpec, validateBlock: validateBlock, fmt: fmt, visibleRows: visibleRows, rowKey: rowKey, compareMarks: compareMarks, compareNote: compareNote, tableCards: tableCards, primaryColumn: primaryColumn, rowCap: ROW_CAP, cardCap: CARD_CAP, relativeText: relativeText, sortRows: sortRows, isDark: isDark, decisionMessage: decisionMessage, openDecisions: openDecisions, freshness: freshness, inline: inl, inlineTokens: inlineTokens, inlineProblem: inlineProblem, outline: outline, slugify: slugify, showToc: showToc, blockTypes: Object.keys(SCHEMA) };
+  var Kit = { version: 1, render: render, calloutLayout: calloutLayout, validate: validateSpec, validateBlock: validateBlock, fmt: fmt, visibleRows: visibleRows, rowKey: rowKey, compareMarks: compareMarks, compareNote: compareNote, tableCards: tableCards, primaryColumn: primaryColumn, rowCap: ROW_CAP, cardCap: CARD_CAP, relativeText: relativeText, sortRows: sortRows, isDark: isDark, decisionMessage: decisionMessage, appLink: appLink, openDecisions: openDecisions, freshness: freshness, inline: inl, inlineTokens: inlineTokens, inlineProblem: inlineProblem, outline: outline, slugify: slugify, showToc: showToc, blockTypes: Object.keys(SCHEMA) };
   global.Kit = Kit;
 
   if (global.matchMedia) {

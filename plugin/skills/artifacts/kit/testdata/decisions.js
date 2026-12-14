@@ -12,7 +12,7 @@ class El {
   constructor(tag) { this.tag = tag; this.children = []; this.listeners = {}; this.attrs = {}; this.className = ""; this._text = ""; }
   get textContent() { return this._text + this.children.map((c) => c.textContent).join(""); }
   set textContent(v) { this._text = String(v); this.children = []; }
-  append(...kids) { for (const k of kids) { const n = typeof k === "string" ? Object.assign(new El("#text"), { _text: k }) : k; n.parent = this; this.children.push(n); } }
+  append(...kids) { for (const k of kids) { const n = typeof k === "string" ? Object.assign(new El("#text"), { _text: k }) : k; n.parent = n.parentNode = this; this.children.push(n); } }
   replaceChildren(...kids) { this.children = []; this.append(...kids); }
   prepend(k) { this.children.unshift(k); }
   insertBefore(k, ref) { const i = ref ? this.children.indexOf(ref) : -1; if (i < 0) this.children.push(k); else this.children.splice(i, 0, k); }
@@ -20,6 +20,8 @@ class El {
   setAttribute(k, v) { this.attrs[k] = v; }
   removeAttribute(k) { delete this.attrs[k]; }
   hasAttribute(k) { return k in this.attrs; }
+  focus() { this.focused = true; }
+  select() { this.selected = true; }
   addEventListener(t, f) { (this.listeners[t] = this.listeners[t] || []).push(f); }
 }
 
@@ -41,7 +43,8 @@ function setup(spec, opts) {
     title: "",
   };
   const posted = [];
-  const window = { document, matchMedia: (q) => ({ matches: q === "print" ? !!opts.print : false, addEventListener() {}, addListener() {} }), location: { search: "" }, addEventListener() {} };
+  const window = { document, matchMedia: (q) => ({ matches: q === "print" ? !!opts.print : false, addEventListener() {}, addListener() {} }), location: Object.assign({ search: "", origin: "https://h.example", pathname: "/" }, opts.location), setTimeout() {}, addEventListener() {} };
+  if (opts.clipboard) window.navigator = { clipboard: { writeText: (t) => { opts.clipboard.push(t); return Promise.resolve(); } } };
   window.parent = opts.standalone ? window : { postMessage: (m, o) => posted.push([m, o]) };
   const sandbox = { window, document, Intl, Promise, getComputedStyle: () => ({ getPropertyValue: () => "" }) };
   vm.createContext(sandbox);
@@ -51,7 +54,7 @@ function setup(spec, opts) {
 
 const bad = [];
 function eq(name, got, want) { if (JSON.stringify(got) !== JSON.stringify(want)) bad.push([name, want, got]); }
-const all = (el, pred) => { const out = []; (function walk(e) { e.children.forEach((c) => { if (pred(c)) out.push(c); walk(c); }); })(el); return out; };
+const all = (el, pred) => { const out = []; (function walk(e) { Array.prototype.forEach.call(e.children, (c) => { if (pred(c)) out.push(c); walk(c); }); })(el); return out; };
 const byClass = (el, cls) => all(el, (c) => c.className && c.className.split(" ").includes(cls));
 
 const sources = { type: "sources", items: [{ label: "log" }] };
@@ -92,7 +95,7 @@ const item = (o) => Object.assign({ text: "Cut backups to 7 days", options: ["Ap
   eq("a spec status wins", byClass(main, "status")[0].textContent, "Fine");
 }
 
-for (const [name, opts] of [["standalone", { standalone: true }], ["branded", { branded: true }], ["print", { print: true }]]) {
+for (const [name, opts] of [["branded", { branded: true }], ["print", { print: true }]]) {
   const spec = mk([dec([item()]), sources]);
   const { main } = setup(spec, opts);
   eq(name + ": no buttons", byClass(main, "dec-btn").length, 0);
@@ -103,6 +106,57 @@ for (const [name, opts] of [["standalone", { standalone: true }], ["branded", { 
 {
   const { main } = setup(mk([dec([item()]), dec([item()]), sources]));
   eq("a second decisions block is an error card (and a spec problem)", byClass(main, "error-card").length, 2);
+}
+
+{
+  // standalone: the click renders a copy box after the button row; a second option replaces the text
+  const copied = [];
+  const { main, posted } = setup(mk([dec([item()]), sources]), { standalone: true, location: { pathname: "/a/abc/latest/" }, clipboard: copied });
+  const btns = byClass(main, "dec-btn");
+  eq("standalone: buttons show", btns.length, 2);
+  eq("standalone: nothing in the box before a click", byClass(main, "send-fallback").length, 0);
+  byClass(main, "dec-btns")[0].children.forEach = undefined; // a real HTMLCollection has no forEach
+  btns[1].listeners.click[0]();
+  const li = byClass(main, "dec-item")[0], boxes = byClass(main, "send-fallback");
+  eq("standalone: nothing posted", posted, []);
+  eq("standalone: one box, right after the button row", [boxes.length, li.children[li.children.indexOf(boxes[0]) - 1].className], [1, "dec-btns"]);
+  eq("standalone: exact message", byClass(boxes[0], "send-text")[0].value, 'Decision 1 "Cut backups to 7 days": Discuss');
+  eq("standalone: readonly, focused, selected", [byClass(boxes[0], "send-text")[0].hasAttribute("readonly"), byClass(boxes[0], "send-text")[0].focused, byClass(boxes[0], "send-text")[0].selected], [true, true, true]);
+  eq("standalone: copy button", byClass(boxes[0], "send-copy")[0].textContent, "Copy");
+  eq("standalone: app link", byClass(boxes[0], "send-open")[0].children[0].href, "https://h.example/#/artifacts/abc");
+  const lnk = byClass(boxes[0], "send-open")[0].children[0];
+  eq("standalone: link navigates in the same tab", [lnk.target, lnk.rel], [undefined, undefined]);
+  eq("standalone: not-sent wording", byClass(boxes[0], "send-open")[0].textContent, "Not sent from here. Copy it, or open this page in the app to send it.");
+  eq("standalone: chosen option is marked", btns.map((b) => b.attrs["aria-pressed"]), ["false", "true"]);
+  byClass(boxes[0], "send-copy")[0].listeners.click[0]();
+  eq("standalone: copy writes the text", copied, ['Decision 1 "Cut backups to 7 days": Discuss']);
+  btns[0].listeners.click[0]();
+  eq("standalone: mark follows the click", btns.map((b) => b.attrs["aria-pressed"]), ["true", "false"]);
+  eq("standalone: second click reuses the box", [byClass(main, "send-fallback").length, byClass(main, "send-text")[0].value], [1, 'Decision 1 "Cut backups to 7 days": Approve']);
+  eq("standalone: options line stays hidden", byClass(main, "dec-line")[0].className, "dec-line alt");
+}
+
+{
+  const { main, posted } = setup(mk([dec([item()]), sources]), { location: { pathname: "/a/abc/latest/" } });
+  byClass(main, "dec-btn")[0].listeners.click[0]();
+  eq("viewer: posts, no box", [posted.length, byClass(main, "send-fallback").length], [1, 0]);
+}
+
+{
+  const { main } = setup(mk([dec([item()]), sources]), { standalone: true, location: { pathname: "/tmp/page.html" } });
+  byClass(main, "dec-btn")[0].listeners.click[0]();
+  eq("no app link: only the not-sent line", byClass(main, "send-open")[0].textContent, "Not sent from here. Copy it.");
+}
+
+{
+  const { Kit } = setup(mk([sources]));
+  const link = (pathname) => Kit.appLink({ origin: "https://h.example", pathname });
+  eq("app link: latest", link("/a/abc/latest/"), "https://h.example/#/artifacts/abc");
+  eq("app link: version file keeps the revision", link("/a/abc/3/m/x.html"), "https://h.example/#/artifacts/abc/3");
+  eq("app link: token keeps the revision", link("/a/t/tok/abc/2/"), "https://h.example/#/artifacts/abc/2");
+  eq("app link: latest has no revision", link("/a/abc/latest/m/x.html"), "https://h.example/#/artifacts/abc");
+  eq("app link: no match", link("/tmp/page.html"), "");
+  eq("app link: no match (root)", link("/"), "");
 }
 
 process.stdout.write(JSON.stringify(bad));
