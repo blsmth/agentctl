@@ -3208,7 +3208,7 @@
       pending = [];
       if (!els.length) return;
       if (sp === "half") { box.append(els[0]); return; }
-      var row = h("div", sp.indexOf("half") >= 0 ? "pair" : sp.indexOf("two_thirds") < 0 ? "cols3" : sp === "third two_thirds" ? "cols21 rev" : "cols21");
+      var row = h("div", sp.indexOf("half") >= 0 ? "pair" : sp.indexOf("two_thirds") < 0 ? "cols3" : sp === "third two_thirds" ? "cols12" : "cols21");
       row.append.apply(row, els);
       box.append(row);
     }

@@ -65,12 +65,14 @@ const mk = (blocks, extra) => Object.assign({ shape: "briefing", title: "T", blo
 const txtBlock = (span, emphasis) => { const b = { type: "text", text: "x" }; if (span) b.span = span; if (emphasis) b.emphasis = emphasis; return b; };
 const page = (spans) => { const { main } = setup({ shape: "briefing", title: "T", blocks: spans.map((s) => txtBlock(s)).concat([sources]) }); return main; };
 // the rows under main as "class:childCount", and plain blocks as "block"
-const rows = (spans) => page(spans).children.filter((c) => /^(pair|cols3|cols21)/.test(c.className) || c.className.includes("block-text")).map((c) => (c.className.includes("block-text") ? "block" : c.className + ":" + c.children.length));
+const rows = (spans) => page(spans).children.filter((c) => /^(pair|cols3|cols21|cols12)/.test(c.className) || c.className.includes("block-text")).map((c) => (c.className.includes("block-text") ? "block" : c.className + ":" + c.children.length));
 
 eq("half half", rows(["half", "half"]), ["pair:2"]);
 eq("three thirds", rows(["third", "third", "third"]), ["cols3:3"]);
 eq("two_thirds third", rows(["two_thirds", "third"]), ["cols21:2"]);
-eq("third two_thirds is reversed", rows(["third", "two_thirds"]), ["cols21 rev:2"]);
+eq("third two_thirds is reversed", rows(["third", "two_thirds"]), ["cols12:2"]);
+// kit.css hides every .rev on a branded page (the header revision line), so no row may carry that class
+eq("no row class is rev", all(page(["third", "two_thirds", "two_thirds", "third", "third", "third", "third"]), (e) => e.className.split(" ").includes("rev")).length, 0);
 eq("lone third", rows(["third"]), ["cols3:1"]);
 eq("two thirds then full", rows(["third", "third", null]), ["cols3:2", "block"]);
 eq("lone two_thirds", rows(["two_thirds"]), ["cols21:1"]);
