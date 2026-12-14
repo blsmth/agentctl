@@ -51,12 +51,22 @@ func RunRelaunchPrep() error {
 	pidfile.Kill(filepath.Join(root, ".agentctl"), "monitor.pid")
 	// Windows are still alive: record what restore needs before killing them.
 	tmux.SaveRestoreIn(session, filepath.Join(root, ".agentctl"))
-	_ = exec.Command("tmux", "kill-session", "-t", "="+session).Run()
-	// The new session registers itself on start; until then readers that
-	// skip tmux should not list the dead one.
+	killErr := exec.Command("tmux", "kill-session", "-t", "="+session).Run()
+	deregisterKilled(session, killErr, tmux.HasSessionNamed)
+	fmt.Printf("relaunch-prep: root=%s session=%s\n", root, session)
+	return nil
+}
+
+// deregisterKilled removes session's fleet registry entry after relaunch-prep
+// killed it, so readers that skip tmux stop listing it until the new session
+// registers itself. A failed kill deregisters only when the session is gone
+// anyway: a live session must keep its entry.
+func deregisterKilled(session string, killErr error, hasSession func(string) bool) {
+	if killErr != nil && hasSession(session) {
+		logging.Log("relaunch-prep: kill-session %s: %v; registry entry kept", session, killErr)
+		return
+	}
 	if err := registry.Deregister(session); err != nil {
 		logging.Log("relaunch-prep: registry.Deregister %s: %v", session, err)
 	}
-	fmt.Printf("relaunch-prep: root=%s session=%s\n", root, session)
-	return nil
 }

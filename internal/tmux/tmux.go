@@ -824,7 +824,7 @@ func buildNewWindowArgs(session, windowName, workDir string, focus, left bool, e
 
 // ShellPrefixScriptPath is the shell-prefix.sh EnsureShellPrefixScript writes
 // into the runtime dir (every harness launch through dispatch.ApplyHarnessEnv,
-// plus init, dispatch and improve). Claude windows point
+// plus init). Claude windows point
 // CLAUDE_CODE_SHELL_PREFIX at it so audit logging runs for every command.
 func ShellPrefixScriptPath() string {
 	return filepath.Join(paths.RuntimeDir(), "shell-prefix.sh")
