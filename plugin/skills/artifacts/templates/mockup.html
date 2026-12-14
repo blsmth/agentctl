@@ -164,6 +164,7 @@ a.ext{text-underline-offset:2px;overflow-wrap:anywhere}
 .dec-btn{min-height:var(--tap);padding:0 16px;border-radius:var(--r-sm);border:1px solid var(--line);background:var(--bg);color:var(--fg);font:inherit;font-weight:600;cursor:pointer}
 .dec-btn:hover{border-color:var(--fg)}
 .dec-btn.rec{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.dec-btn[aria-pressed=true]{outline:2px solid var(--accent);outline-offset:2px}
 .dec-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .dec-line{margin:6px 0 0;font-size:var(--fs-small);color:var(--muted)}
 .dec-line.alt{display:none}
@@ -892,12 +893,13 @@ function sendChoice(text) {
   const close = document.createElement("button");
   close.type = "button"; close.className = "send-copy"; close.textContent = "Close"; close.onclick = () => box.remove();
   box.replaceChildren(ta, copy, close);
-  const m = /^\/a\/t\/[^/]+\/([^/]+)\//.exec(location.pathname) || /^\/a\/([^/]+)\//.exec(location.pathname);
+  const m = /^\/a\/t\/[^/]+\/([^/]+)\/(?:(\d+)(?:\/|$))?/.exec(location.pathname) || /^\/a\/([^/]+)\/(?:(\d+)(?:\/|$))?/.exec(location.pathname);
+  const p = document.createElement("p"); p.className = "send-open"; p.append("Not sent from here. Copy it" + (m ? ", or " : "."));
   if (m) {
-    const p = document.createElement("p"); p.className = "send-open"; p.append("Open in the app to send: ");
-    const a = document.createElement("a"); a.href = location.origin + "/#/artifacts/" + m[1];
-    a.target = "_blank"; a.rel = "noopener"; a.textContent = "this page in the app"; p.append(a); box.append(p);
+    const a = document.createElement("a"); a.href = location.origin + "/#/artifacts/" + m[1] + (m[2] ? "/" + m[2] : "");
+    a.textContent = "open this page in the app"; p.append(a, " to send it.");
   }
+  box.append(p);
   ta.focus(); ta.select();
 }
 

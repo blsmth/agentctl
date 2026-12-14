@@ -123,9 +123,14 @@ for (const [name, opts] of [["branded", { branded: true }], ["print", { print: t
   eq("standalone: readonly, focused, selected", [byClass(boxes[0], "send-text")[0].hasAttribute("readonly"), byClass(boxes[0], "send-text")[0].focused, byClass(boxes[0], "send-text")[0].selected], [true, true, true]);
   eq("standalone: copy button", byClass(boxes[0], "send-copy")[0].textContent, "Copy");
   eq("standalone: app link", byClass(boxes[0], "send-open")[0].children[0].href, "https://h.example/#/artifacts/abc");
+  const lnk = byClass(boxes[0], "send-open")[0].children[0];
+  eq("standalone: link navigates in the same tab", [lnk.target, lnk.rel], [undefined, undefined]);
+  eq("standalone: not-sent wording", byClass(boxes[0], "send-open")[0].textContent, "Not sent from here. Copy it, or open this page in the app to send it.");
+  eq("standalone: chosen option is marked", btns.map((b) => b.attrs["aria-pressed"]), ["false", "true"]);
   byClass(boxes[0], "send-copy")[0].listeners.click[0]();
   eq("standalone: copy writes the text", copied, ['Decision 1 "Cut backups to 7 days": Discuss']);
   btns[0].listeners.click[0]();
+  eq("standalone: mark follows the click", btns.map((b) => b.attrs["aria-pressed"]), ["true", "false"]);
   eq("standalone: second click reuses the box", [byClass(main, "send-fallback").length, byClass(main, "send-text")[0].value], [1, 'Decision 1 "Cut backups to 7 days": Approve']);
   eq("standalone: options line stays hidden", byClass(main, "dec-line")[0].className, "dec-line alt");
 }
@@ -137,11 +142,18 @@ for (const [name, opts] of [["branded", { branded: true }], ["print", { print: t
 }
 
 {
+  const { main } = setup(mk([dec([item()]), sources]), { standalone: true, location: { pathname: "/tmp/page.html" } });
+  byClass(main, "dec-btn")[0].listeners.click[0]();
+  eq("no app link: only the not-sent line", byClass(main, "send-open")[0].textContent, "Not sent from here. Copy it.");
+}
+
+{
   const { Kit } = setup(mk([sources]));
   const link = (pathname) => Kit.appLink({ origin: "https://h.example", pathname });
   eq("app link: latest", link("/a/abc/latest/"), "https://h.example/#/artifacts/abc");
-  eq("app link: version file", link("/a/abc/3/m/x.html"), "https://h.example/#/artifacts/abc");
-  eq("app link: token", link("/a/t/tok/abc/2/"), "https://h.example/#/artifacts/abc");
+  eq("app link: version file keeps the revision", link("/a/abc/3/m/x.html"), "https://h.example/#/artifacts/abc/3");
+  eq("app link: token keeps the revision", link("/a/t/tok/abc/2/"), "https://h.example/#/artifacts/abc/2");
+  eq("app link: latest has no revision", link("/a/abc/latest/m/x.html"), "https://h.example/#/artifacts/abc");
   eq("app link: no match", link("/tmp/page.html"), "");
   eq("app link: no match (root)", link("/"), "");
 }

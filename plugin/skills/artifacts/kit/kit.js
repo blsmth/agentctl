@@ -891,8 +891,8 @@
   }
   // The app's link to this artifact, from the page's own path (/a/<id>/... or /a/t/<token>/<id>/...); "" for any other path.
   function appLink(loc) {
-    var m = /^\/a\/t\/[^\/]+\/([^\/]+)\//.exec(loc.pathname || "") || /^\/a\/([^\/]+)\//.exec(loc.pathname || "");
-    return m ? loc.origin + "/#/artifacts/" + m[1] : "";
+    var m = /^\/a\/t\/[^\/]+\/([^\/]+)\/(?:(\d+)(?:\/|$))?/.exec(loc.pathname || "") || /^\/a\/([^\/]+)\/(?:(\d+)(?:\/|$))?/.exec(loc.pathname || "");
+    return m ? loc.origin + "/#/artifacts/" + m[1] + (m[2] ? "/" + m[2] : "") : "";
   }
   // Propose text to the viewer's feedback composer. Outside the viewer nobody listens, so show the text to copy
   // in a box right after anchor, with a link to open the page in the app.
@@ -928,15 +928,15 @@
     });
     box.replaceChildren(ta, copy, status);
     var url = appLink(global.location || {});
+    var p = h("p", "send-open", "Not sent from here. Copy it" + (url ? ", or " : "."));
     if (url) {
-      var p = h("p", "send-open", "Open in the app to send: ");
-      var a = h("a", "", "this page in the app");
+      var a = h("a", "", "open this page in the app");
       a.href = url;
-      a.target = "_blank";
-      a.rel = "noopener";
-      p.append(a);
-      box.append(p);
+      p.append(a, doc.createTextNode(" to send it."));
     }
+    box.append(p);
+    ta.rows = 2;
+    while (ta.scrollHeight > ta.clientHeight && ta.rows < 6) ta.rows++;
     ta.focus();
     ta.select();
   }
@@ -981,6 +981,7 @@
             btn.type = "button";
             if (o === it.recommended) btn.append(h("span", "sr", " (recommended)"));
             btn.addEventListener("click", function () {
+              if (global.parent === global) row.children.forEach(function (x) { x.setAttribute("aria-pressed", x === btn ? "true" : "false"); });
               sendFeedback(decisionMessage(i + 1, it.text, o), row);
             });
             row.append(btn);
