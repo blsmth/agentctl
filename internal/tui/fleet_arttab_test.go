@@ -666,7 +666,7 @@ func TestArtifactCloseButtonClicks(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("second click issued no delete")
 	}
-	m = schedDrive(t, m, cmd)
+	_ = schedDrive(t, m, cmd)
 	if _, err := s.Get(a.ID); err == nil {
 		t.Error("artifact still in the store")
 	}
