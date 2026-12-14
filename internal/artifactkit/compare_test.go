@@ -267,3 +267,28 @@ func TestWantsCompare(t *testing.T) {
 		}
 	}
 }
+
+// A one-stat hero is compared like a KPI keyed by its block label; a hero of
+// several stats is not.
+func TestCompareHeroStat(t *testing.T) {
+	spec := func(v1, v2 string) []byte {
+		return []byte(`{"shape":"scorecard","title":"T","blocks":[
+			{"type":"hero","variant":"stat","label":"Errors","items":[{"value":` + v1 + `,"better":"lower"}]},
+			{"type":"hero","variant":"stat","items":[{"label":"A","value":` + v2 + `},{"label":"B","value":2}]}]}`)
+	}
+	out, meta, notes := Compare(spec("0.9", "5"), spec("0.4", "3"), 2)
+	if len(notes) != 0 {
+		t.Errorf("notes = %v", notes)
+	}
+	got := decode(t, out)
+	one := kpi(t, got, 0, 0)
+	if one["delta"] != json.Number("0.5") || one["trend"] != "bad" || !reflect.DeepEqual(one["spark"], []any{json.Number("0.4"), json.Number("0.9")}) {
+		t.Errorf("hero stat = %v", one)
+	}
+	if many := kpi(t, got, 1, 0); many["delta"] != nil || many["spark"] != nil {
+		t.Errorf("multi-item hero was compared: %v", many)
+	}
+	if !reflect.DeepEqual(meta.Sparks, []string{"0.0"}) {
+		t.Errorf("sparks = %v", meta.Sparks)
+	}
+}

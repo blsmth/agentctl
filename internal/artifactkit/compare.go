@@ -170,23 +170,43 @@ type kpiRef struct {
 	block, index int
 }
 
+// kpiItems is what compare treats as KPI tiles in a block: the items of a kpis
+// block, or the lone item of a one-stat hero, which is keyed by the block's
+// label and a title no author can give. Anything else yields no items.
+func kpiItems(blk map[string]any) (items []any, title, heroLabel string) {
+	items, _ = blk["items"].([]any)
+	switch blk["type"] {
+	case "kpis":
+		return items, titleOf(blk), ""
+	case "hero":
+		if blk["variant"] == "stat" && len(items) == 1 {
+			l, _ := blk["label"].(string)
+			return items, "\x00hero", l
+		}
+	}
+	return nil, "", ""
+}
+
 // kpiIndex maps "title\x00label" to its item, or to nil when the pair is not
 // unique.
 func kpiIndex(spec map[string]any) map[string]*kpiRef {
 	idx := map[string]*kpiRef{}
 	for bi, b := range blocksOf(spec) {
 		blk := blockOf(b)
-		if blk == nil || blk["type"] != "kpis" {
+		if blk == nil {
 			continue
 		}
-		items, _ := blk["items"].([]any)
+		items, title, heroLabel := kpiItems(blk)
 		for ii, it := range items {
 			item := blockOf(it)
 			label, _ := item["label"].(string)
+			if label == "" {
+				label = heroLabel
+			}
 			if item == nil || label == "" {
 				continue
 			}
-			k := titleOf(blk) + "\x00" + label
+			k := title + "\x00" + label
 			if _, dup := idx[k]; dup {
 				idx[k] = nil
 				continue
@@ -203,17 +223,20 @@ func compareKPIs(c, p map[string]any, prevSparks map[string]bool, notes []string
 	// Walk the current spec in order so the output (and _meta.sparks) is stable.
 	for bi, b := range blocksOf(c) {
 		blk := blockOf(b)
-		if blk == nil || blk["type"] != "kpis" {
+		if blk == nil {
 			continue
 		}
-		items, _ := blk["items"].([]any)
+		items, title, heroLabel := kpiItems(blk)
 		for ii, it := range items {
 			item := blockOf(it)
 			label, _ := item["label"].(string)
+			if label == "" {
+				label = heroLabel
+			}
 			if item == nil || label == "" {
 				continue
 			}
-			k := titleOf(blk) + "\x00" + label
+			k := title + "\x00" + label
 			cr, pr := cur[k], prev[k]
 			if cr == nil {
 				notes = append(notes, fmt.Sprintf("compare: kpi %q is not unique in blocks[%d]; skipped", label, bi))

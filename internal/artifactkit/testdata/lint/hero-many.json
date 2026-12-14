@@ -1,0 +1,5 @@
+{"shape":"briefing","title":"T","blocks":[
+ {"type":"hero","variant":"stat","label":"Errors","items":[{"value":0.9,"format":"percent"}]},
+ {"type":"hero","variant":"stat","label":"Orders","items":[{"value":4182}]},
+ {"type":"text","text":"x"},
+ {"type":"sources","items":[{"label":"a","url":"https://example.com"}]}]}

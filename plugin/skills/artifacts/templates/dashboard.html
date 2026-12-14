@@ -176,7 +176,7 @@ a{color:var(--accent)}
 .head-band .rev-n{font-weight:700}
 .head-band .status,.head-band .status:is(.info,.good,.warn,.bad){background:none;color:inherit;border-color:currentColor;text-transform:none;letter-spacing:0}
 .head-band .askchip{background:none;border-color:currentColor;color:inherit;text-transform:none;letter-spacing:0}
-.head-stale{max-width:var(--max);margin:0 auto;padding:12px 16px 0;box-sizing:border-box}
+.head-stale{max-width:var(--max);margin:0 auto;padding:12px 16px 12px;box-sizing:border-box}
 .head-stale .stale{margin:0}
 :root[data-light] .head-stale,:root[data-dark] .head-stale{display:none}
 .head-compact .status,.head-memo .status{font-size:var(--fs-small)}
@@ -343,6 +343,7 @@ a.badge:hover,a.badge:focus-visible{text-decoration:underline;text-underline-off
 .kpi:has(.label a:focus-visible){outline:2px solid var(--accent);outline-offset:-2px}
 @media(max-width:699px){.kpi{flex-basis:50%}.dashboard .kpi{flex-basis:33.34%}}
 .kpi .label{color:var(--muted);font-size:var(--fs-small);line-height:1.45}
+.kpi .value,.hero-value{white-space:nowrap}
 .kpi .value{font-size:1.5rem;line-height:1.2;font-weight:680;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 .kpi .delta{font-size:var(--fs-micro);font-variant-numeric:tabular-nums;color:var(--muted)}
 .kpi .delta.good{color:var(--good)}
@@ -382,6 +383,43 @@ a.badge:hover,a.badge:focus-visible{text-decoration:underline;text-underline-off
 .kpi .breakdown .lab{color:var(--muted);min-width:0;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal;word-break:normal;hyphens:none}
 .kpi .breakdown .lab.trunc{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .kpi .breakdown .val{flex:none;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+
+/* hero: one number, sentence or picture that leads the page */
+.hero{margin:0 0 var(--sp-section);min-width:0}
+.hero-label{font-family:var(--font-label);font-size:var(--fs-small);line-height:1.4;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+.hero-value{font-family:var(--font-title);font-size:clamp(3.6rem,19vw,7rem);line-height:.95;font-weight:750;letter-spacing:-.05em;font-variant-numeric:tabular-nums;margin:6px 0 8px}
+.hero-value small{font-size:.34em;font-weight:600;letter-spacing:-.01em;color:var(--muted)}
+.hero-value.unknown{font-size:2rem;font-weight:600;letter-spacing:-.01em;color:var(--muted);font-style:italic}
+.hero-value.tone-info{color:var(--info)}.hero-value.tone-bad{color:var(--bad)}.hero-value.tone-good{color:var(--good)}.hero-value.tone-warn{color:var(--warn)}
+.hero-md .hero-value{font-size:3.2rem}
+@media(max-width:600px){.hero-md .hero-value{font-size:2.6rem}}
+.hero-delta{font-size:var(--fs-body);font-weight:650;font-variant-numeric:tabular-nums;color:var(--muted)}
+.hero-delta.bad{color:var(--bad)}.hero-delta.good{color:var(--good)}.hero-delta.none{color:var(--muted)}
+.hero-note{margin:8px 0 0;font-size:var(--fs-lede);line-height:1.45;color:var(--ink2);max-width:44ch}
+.hero-statement{font-family:var(--font-title);font-size:clamp(1.55rem,5.6vw,2.5rem);line-height:1.16;font-weight:var(--title-w);letter-spacing:var(--title-ls);max-width:24ch;margin:6px 0 0;text-wrap:balance}
+.hero-figure{margin:0}
+.hero-figure img{display:block;width:100%;height:auto;border-radius:var(--r)}
+.hero-figure figcaption{margin-top:6px;color:var(--muted);font-size:var(--fs-small)}
+.hero-row{display:flex;flex-wrap:wrap;gap:8px clamp(14px,4vw,36px);align-items:flex-end;margin-top:6px}
+.hero-row .hero-value{font-size:clamp(2.3rem,11.5vw,5.5rem)}
+.hero-row .hero-label{margin-top:0}
+.hero-md .hero-row .hero-value{font-size:2.4rem}
+.hero.split{container-type:inline-size}
+.hero-grid>.spark-wrap{margin-top:20px}
+.hero .spark{width:100%;height:auto;margin-top:0}
+.hero .spark polyline{stroke:var(--fg);stroke-width:3.5;vector-effect:non-scaling-stroke}
+.hero .spark .pt{fill:var(--fg)}
+.hero .spark.tone-info .pt{fill:var(--info)}.hero .spark.tone-good .pt{fill:var(--good)}.hero .spark.tone-warn .pt{fill:var(--warn)}.hero .spark.tone-bad .pt{fill:var(--bad)}
+.hero .spark .bridge{stroke:var(--fg);stroke-width:3.5;vector-effect:non-scaling-stroke}
+.hero .spark-range{font-size:var(--fs-small);margin-top:6px}
+/* side by side only when the block is 640px or wider; the number's column grows to fit it, the line takes the rest */
+@container (min-width:640px){.hero-grid{display:grid;grid-template-columns:minmax(max-content,1.05fr) minmax(0,1fr);gap:0 48px;align-items:end}.hero-grid>.spark-wrap{margin-top:0}.hero-grid .hero-value{font-size:clamp(3.6rem,8.5vw,5.5rem)}}
+.hero.center{text-align:center}
+.hero.center .hero-statement,.hero.center .hero-note{margin-left:auto;margin-right:auto}
+.hero.center .hero-row{justify-content:center}
+.hero.center .hero-grid{display:block}
+.hero.center .hero-delta{justify-content:center}
+[data-style=poster] .hero-value{font-weight:800}
 
 /* KPI sparkline: a trend drawn as inline SVG, so it needs no library and prints */
 .spark{display:block;max-width:100%;height:auto;margin-top:6px;overflow:visible}
@@ -837,6 +875,14 @@ main.dashboard{max-width:1160px;padding:12px}
   .block-chart .card{break-inside:avoid}
   ul.bars .bar-row,ul.dough-legend li{break-inside:avoid}
   .kpi,.dashboard .kpi{flex:1 1 150px}
+  .hero{break-inside:avoid}
+  .hero-value{font-size:min(54pt,19vw)}
+  .hero-row .hero-value{font-size:min(54pt,11.5vw)}
+  .hero-md .hero-value,.hero-md .hero-row .hero-value{font-size:2.4rem}
+  .hero .hero-grid{display:block}
+  .hero-grid>.spark-wrap{margin-top:12pt;max-width:100%}
+  .hero .spark{max-height:120pt}
+  .hero-figure img{max-height:6.5in;width:auto;max-width:100%;margin:0 auto}
   .kpi .label a::after{display:none}
   .dashboard .kpi{padding:12px 16px}
   .dashboard .kpi .value{font-size:1.5rem}
@@ -945,6 +991,7 @@ main.dashboard{max-width:1160px;padding:12px}
 [data-style=poster] .sec-n{display:none}
 [data-style=poster] .block>:is(h2,h3){font-weight:800;letter-spacing:-.02em}
 [data-style=poster] .kpi .value{font-size:2.3rem;font-weight:800;letter-spacing:-.04em}
+@media(max-width:600px){[data-style=poster] .kpi .value{font-size:1.8rem}} /* a value never wraps, so a long one must fit the half-width phone tile */
 [data-style=poster] .kpis{border:2px solid var(--fg);border-left-width:0;border-right-width:0}
 [data-style=poster] .dec-btn{font-weight:700;border-width:2px}
 
@@ -966,6 +1013,7 @@ main.dashboard{max-width:1160px;padding:12px}
   [data-style=editorial] h1{font-size:26pt}
   [data-style=poster] h1{font-size:30pt}
   [data-style=poster] .sec-title{font-size:18pt}
+  [data-style=poster] .kpis:has(.kpi:nth-child(4)) .kpi .value{font-size:20pt}
   [data-style=technical] .sec-title{font-size:10pt}
 }
 /* kit:css:end */
@@ -1179,7 +1227,22 @@ main.dashboard{max-width:1160px;padding:12px}
   var HEADERS = ["standard", "compact", "masthead", "band", "memo"];
   var PLACES = ["top", "inline", "end"];
   var S = function (o) { return o; };
+  var HERO_VARIANTS = ["stat", "statement", "figure"];
   var SCHEMA = {
+    // one thing that leads the page; which fields apply depends on variant (POST.hero); no title, collapsed, tab or count
+    hero: {
+      variant: S({ t: "enum", req: 1, v: HERO_VARIANTS }),
+      label: S({ t: "str" }),
+      items: S({ t: "arr", of: {
+        label: { t: "str" }, value: { t: "strnum", req: 1, nul: 1 }, unit: { t: "str", max: 12 },
+        format: { t: "enum", v: ["number", "percent", "currency", "duration", "text"] }, currency: { t: "cur" },
+        delta: { t: "strnum" }, trend: { t: "enum", v: ["good", "bad", "neutral"] }, better: { t: "enum", v: ["lower", "higher"] }, tone: { t: "enum", v: TONES },
+        spark: { t: "nums" } } }),
+      note: S({ t: "str", inl: 1 }),
+      size: S({ t: "enum", v: ["lg", "md"] }),
+      text: S({ t: "str", inl: 1 }),
+      src: S({ t: "imgsrc" }), alt: S({ t: "str" }), caption: S({ t: "str" })
+    },
     summary: {
       title: S({ t: "str" }),
       items: S({ t: "arr", req: 1, of: {
@@ -1312,6 +1375,7 @@ main.dashboard{max-width:1160px;padding:12px}
   var SECTION_NO = ["span", "collapsed", "tab", "count"];
   Object.keys(SCHEMA).forEach(function (k) {
     SCHEMA[k].break_before = { t: "bool" }; // every block, a section included: starts a new page in print
+    if (k === "hero") { SCHEMA[k].span = COMMON.span; return; } // a hero takes span and break_before only
     if (k === "decisions" || k === "section") return; // decisions is hoisted, a section is a heading: no span, collapsed or tab
     Object.keys(COMMON).forEach(function (f) { SCHEMA[k][f] = COMMON[f]; });
     if (COUNTED.indexOf(k) >= 0) SCHEMA[k].count = { t: "bool" };
@@ -1557,7 +1621,28 @@ main.dashboard{max-width:1160px;padding:12px}
   }
 
   // cross-field rules that the per-field schema cannot express
+  var HERO_FIELDS = { stat: ["label", "items", "note", "size"], statement: ["label", "text"], figure: ["src", "alt", "caption"] };
   var POST = {
+    hero: function (b, errs) {
+      var own = HERO_FIELDS[b.variant];
+      Object.keys(b).forEach(function (k) {
+        if (k === "type" || k === "variant" || k === "span" || k === "break_before" || own.indexOf(k) >= 0) return;
+        errs.push([k, "not allowed on a " + b.variant + " hero (it takes " + own.join(", ") + ")"]);
+      });
+      if (errs.length) return;
+      function need(k) { if (typeof b[k] !== "string" || b[k].trim() === "") errs.push([k, "required on a " + b.variant + " hero"]); }
+      if (b.variant === "statement") need("text");
+      else if (b.variant === "figure") { need("src"); need("alt"); }
+      else {
+        var n = Array.isArray(b.items) ? b.items.length : 0;
+        if (n < 1 || n > 3) { errs.push(["items", "a stat hero needs 1 to 3 items (got " + n + ")"]); return; }
+        b.items.forEach(function (it, i) {
+          var p = "items[" + i + "].";
+          if (n > 1 && (typeof it.label !== "string" || it.label.trim() === "")) errs.push([p + "label", "required when a hero has more than one item"]);
+          if (n > 1 && it.spark !== undefined) errs.push([p + "spark", "a trend line goes with a single stat; drop spark or use one item"]);
+        });
+      }
+    },
     decisions: function (b, errs) {
       b.items.forEach(function (it, i) {
         var p = "items[" + i + "].";
@@ -1737,7 +1822,7 @@ main.dashboard{max-width:1160px;padding:12px}
         errs.push([k, b.type === "section" && SECTION_NO.indexOf(k) >= 0 ? "a section is a heading, not a box: it takes no " + k : "unknown field"]);
     });
     Object.keys(schema).forEach(function (k) { check(b[k], schema[k], k, errs); });
-    if (b.collapsed === true && (typeof b.title !== "string" || b.title.trim() === ""))
+    if (b.collapsed === true && Object.prototype.hasOwnProperty.call(schema, "collapsed") && (typeof b.title !== "string" || b.title.trim() === ""))
       errs.push(["collapsed", "needs a title: the title is the line left showing when the block is closed"]);
     if (b.count === true && (typeof b.title !== "string" || b.title.trim() === ""))
       errs.push(["count", "needs a title: the count is shown after it"]);
@@ -2127,17 +2212,77 @@ main.dashboard{max-width:1160px;padding:12px}
     return String(label).split(/\s+/).some(function (w) { return w.length > 16; });
   }
 
-  R.kpis = function (b) {
-    var s = section(b, "kpis"), g = h("div", "kpis");
-    // whole amounts: one group per block (values, deltas and breakdown rows of every currency tile)
+  // the delta line of a kpi tile or a hero stat: arrow, sign and good/bad colour; exactly zero is "no change"
+  // (muted, no arrow, whatever the trend says). One function, so a hero and a kpi always agree.
+  function deltaEl(k, type, whole, cls) {
+    var none = k.delta === 0;
+    var d = h("div", cls + " " + (none ? "none" : k.trend && k.trend !== "neutral" ? k.trend : ""));
+    var text = none ? "no change" : isNum(k.delta) ? fmt.signed(type, k.delta, k.currency, whole) : String(k.delta);
+    var first = text.charAt(0);
+    var arrow = first === "+" ? "▲ " : first === "-" || first === "−" ? "▼ " : "";
+    d.append(doc.createTextNode(arrow + text));
+    if (!none && (k.trend === "good" || k.trend === "bad")) d.append(h("span", "sr", " (" + k.trend + ")"));
+    return d;
+  }
+  // whole amounts: one group per block, so every currency value, delta and spark point of a block share their decimals
+  function wholeOf(items) {
     var cur = [];
-    b.items.forEach(function (k) {
+    items.forEach(function (k) {
       if (k.format !== "currency") return;
       cur.push(k.value, k.delta);
       (k.spark || []).forEach(function (v) { cur.push(v); });
       (k.breakdown || []).forEach(function (r) { cur.push(r.value); });
     });
-    var whole = fmt.allWhole(cur);
+    return fmt.allWhole(cur);
+  }
+
+  // A hero leads the page: one to three big numbers (stat), a big sentence (statement) or a big picture (figure).
+  R.hero = function (b) {
+    var s = h("section", "block hero");
+    s.setAttribute("data-variant", b.variant);
+    if (b.variant === "statement") {
+      if (b.label) s.append(h("div", "hero-label", b.label));
+      s.append(inl(h("p", "hero-statement"), b.text));
+      return s;
+    }
+    if (b.variant === "figure") {
+      var fig = h("figure", "hero-figure"), img = h("img");
+      img.src = b.src; img.alt = b.alt; img.loading = "lazy";
+      fig.append(img);
+      if (b.caption) fig.append(h("figcaption", "", b.caption));
+      s.append(fig);
+      return s;
+    }
+    var whole = wholeOf(b.items), many = b.items.length > 1, one = b.items[0];
+    var left = many ? s : h("div", "hero-left"), wrap = many ? h("div", "hero-row") : left;
+    if (b.label) left.append(h("div", "hero-label", b.label));
+    if (many) s.append(wrap);
+    if (b.size === "md") s.classList.add("hero-md");
+    b.items.forEach(function (k) {
+      var type = k.format || "number", cell = many ? h("div", "hero-stat") : h("div", "hero-main");
+      if (many) cell.append(h("div", "hero-label", k.label));
+      var v = h("div", "hero-value" + (k.tone ? " tone-" + k.tone : ""), fmt.by(type, k.value, k.currency, whole));
+      if (isNil(k.value)) { v.textContent = "unknown"; v.classList.add("unknown"); }
+      else if (k.unit) v.append(h("small", "", " " + k.unit));
+      if (k.tone && k.tone !== "info") v.append(h("span", "sr", " (" + k.tone + ")"));
+      cell.append(v);
+      if (!isNil(k.delta)) cell.append(deltaEl(k, type, whole, "hero-delta"));
+      wrap.append(cell);
+    });
+    if (b.note) left.append(inl(h("p", "hero-note"), b.note));
+    var sp = !many && one.spark ? spark(one.spark, one.trend, one.format || "number", one.currency, whole, one.tone || "none") : null;
+    if (sp) { // left column and trend line in a grid, drawn side by side only when the block itself is wide enough (kit.css)
+      var grid = h("div", "hero-grid");
+      grid.append(left, sp);
+      s.append(grid);
+      s.classList.add("split");
+    } else if (!many) s.append(left);
+    return s;
+  };
+
+  R.kpis = function (b) {
+    var s = section(b, "kpis"), g = h("div", "kpis");
+    var whole = wholeOf(b.items);
     b.items.forEach(function (k) {
       var type = k.format || "number";
       var c = h("div", "kpi");
@@ -2152,16 +2297,7 @@ main.dashboard{max-width:1160px;padding:12px}
       if (k.tone && k.tone !== "info") v.append(h("span", "sr", " (" + k.tone + ")"));
       if (isNil(k.value)) v.classList.add("unknown");
       c.append(v);
-      if (!isNil(k.delta)) {
-        var none = k.delta === 0; // exactly zero is "no change": muted, no arrow, whatever the trend says
-        var d = h("div", "delta " + (none ? "none" : k.trend && k.trend !== "neutral" ? k.trend : ""));
-        var text = none ? "no change" : isNum(k.delta) ? fmt.signed(type, k.delta, k.currency, whole) : String(k.delta);
-        var first = text.charAt(0);
-        var arrow = first === "+" ? "▲ " : first === "-" || first === "−" ? "▼ " : "";
-        d.append(doc.createTextNode(arrow + text));
-        if (!none && (k.trend === "good" || k.trend === "bad")) d.append(h("span", "sr", " (" + k.trend + ")"));
-        c.append(d);
-      }
+      if (!isNil(k.delta)) c.append(deltaEl(k, type, whole, "del" + "ta") /* split: a quoted key in the page would read as a compared kpi (see artifact_render_test) */);
       if (k.note) c.append(h("div", "note", k.note));
       if (k.spark) { var sp = spark(k.spark, k.trend, type, k.currency, whole); if (sp) c.append(sp); }
       if (k.breakdown && k.breakdown.length) {
@@ -2197,11 +2333,11 @@ main.dashboard{max-width:1160px;padding:12px}
     function pad(m) { var f = m[2] || ""; while (f.length < d) f += "0"; return m[1] + (d ? "." + f : "") + "%"; }
     return [pad(ma), pad(mb)];
   }
-  function spark(values, trend, type, code, whole) {
+  function spark(values, trend, type, code, whole, big) {
     var nums = values.filter(function (v) { return v !== null; });
     if (nums.length < 2) return null;
-    var W = 120, H = 28, pad = 3, lo = Math.min.apply(null, nums), hi = Math.max.apply(null, nums);
-    var svg = svgEl("svg", { "class": "spark " + (trend === "good" || trend === "bad" ? trend : "muted"), viewBox: "0 0 " + W + " " + H, width: W, height: H, role: "img",
+    var W = big ? 480 : 120, H = big ? 190 : 28, pad = big ? 8 : 3, lo = Math.min.apply(null, nums), hi = Math.max.apply(null, nums);
+    var svg = svgEl("svg", { "class": "spark " + (big ? "big tone-" + (typeof big === "string" ? big : "none") : trend === "good" || trend === "bad" ? trend : "muted"), viewBox: "0 0 " + W + " " + H, width: W, height: H, role: "img",
       "aria-label": "Trend over " + values.length + " points, from " + fmt.number(nums[0]) + " to " + fmt.number(nums[nums.length - 1]) });
     function px(i) { return pad + (values.length === 1 ? 0 : i * (W - 2 * pad) / (values.length - 1)); }
     function py(v) { return hi === lo ? H / 2 : H - pad - (v - lo) * (H - 2 * pad) / (hi - lo); }
@@ -2221,7 +2357,7 @@ main.dashboard{max-width:1160px;padding:12px}
       last = [px(i), py(v)];
     });
     flush();
-    svg.append(svgEl("circle", { cx: last[0].toFixed(1), cy: last[1].toFixed(1), r: 2.5, "class": "pt" }));
+    svg.append(svgEl("circle", { cx: last[0].toFixed(1), cy: last[1].toFixed(1), r: big ? 3.5 : 2.5, "class": "pt" }));
     var wrap = h("div", "spark-wrap");
     var ends = [fmt.by(type, nums[0], code, whole), fmt.by(type, nums[nums.length - 1], code, whole)]; // first to last, the direction the line runs
     if (type === "percent") ends = samePrecision(ends[0], ends[1]);
@@ -4199,6 +4335,8 @@ main.dashboard{max-width:1160px;padding:12px}
       }
       // break_before starts a new page in print; the first block on the page has nothing to break from
       if (!errs.length && b.break_before === true && b.type !== "decisions" && !firstOnPage()) el.classList.add("brk");
+      // under a masthead header, a hero straight after it is centred like the header
+      if (!errs.length && b.type === "hero" && headerVariant(spec) === "masthead" && firstOnPage()) el.classList.add("center");
       if (isObj(b) && b.type === "decisions") {
         if (hoisted) el = errorCard("Block " + i + " (decisions)", [["blocks[" + i + "].type", "only one decisions block per spec"]]);
         else if (!errs.length) {

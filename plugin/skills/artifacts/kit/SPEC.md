@@ -88,6 +88,26 @@ Markers do not nest: inside `**...**` or a code span everything is literal text 
 
 ## Block types
 
+### `hero`
+
+One thing that leads the page: a big number, a big sentence or a big picture. Use one per page; a second `lg` hero is a lint hint. Fields: `variant` (required) `stat` \| `statement` \| `figure`, and the fields of that variant; a field of another variant is an error at that field. It takes `span` and `break_before`, and no `title`, `collapsed`, `tab`, `count` or `emphasis`; the optional block `label` is the small heading above it.
+
+| Variant | Fields |
+|---|---|
+| `stat` | `items` (required, 1 to 3) of `{label, value, unit, format, currency, delta, trend, better, tone, spark}`; `label` (block heading); `note` (inline); `size` `lg` (default) \| `md` |
+| `statement` | `text` (required, inline); `label` |
+| `figure` | `src` (an `img`) and `alt` (both required); `caption` |
+
+A stat item's `value`, `format`, `currency`, `delta`, `trend`, `better` and `tone` mean what they do on a `kpis` item, and use the same formatter, delta line (arrow, sign, good/bad colour, `no change` for 0), tone colours and whole-amount rule, so a hero and a tile always agree. `value` is required (a string, a number or `null`, which shows `unknown`). `unit` is up to 12 characters, drawn small after the value (`of 18`, `high`). `label` is required on each item when there is more than one; two or three stats sit in one row, and three one-word-unit stats fit a 390 px phone. `spark` (numbers or `null`) is allowed only with a single item: from 900 px wide the trend line sits to the right of the number, about 190 px tall with a 3.5 px stroke and the last point in the item's tone colour, with its first and last values as a caption; below 900 px it follows the note at full width. The value is `nowrap` and sized with `clamp()` so "$312,480" at `lg` never scrolls sideways. `compare: "previous"` treats a single-item stat as a KPI keyed by the block `label`; a hero of several stats is not compared.
+
+```json
+{"type": "hero", "variant": "stat", "label": "Checkout errors, last 24 hours", "items": [{"value": 0.9, "format": "percent", "delta": 0.5, "trend": "bad", "tone": "bad", "spark": [0.4, 0.4, 0.4, 0.9]}], "note": "Errors doubled four minutes after last night's release."}
+{"type": "hero", "variant": "statement", "label": "Recommendation", "text": "Run it inside each client's own account."}
+{"type": "hero", "variant": "figure", "src": "./map.png", "alt": "Sites by region", "caption": "Sites by region."}
+```
+
+Under a masthead header, a hero directly after the header is centred. Print and PDF: the value is capped at 54pt, the trend line goes under the note, the block never splits across pages, and a figure is capped to the page height.
+
 ### `summary`
 
 Callouts: no fill and no left bar, each item has a small tone dot, a bold title and its text. Fields: `items` (required, non-empty array of `{tone?, title?, text}`; `text` is inline). `tone` is `info` (default) \| `good` \| `warn` \| `bad`; `text` required, `title` optional. A tone other than `info` is also announced to screen readers. Layout: *stacked* (one column at the prose measure, a rule between items) when any item has over 25 words, the viewport is 600 px or narrower, or in print; otherwise a *grid* of bordered cards, 2 columns for 2 or 4 items and 3 for 3, 5 or 6 (items keep their own height). The choice is re-evaluated on resize.

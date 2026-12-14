@@ -55,6 +55,7 @@ type field struct {
 }
 
 var (
+	heroVariants = []string{"stat", "statement", "figure"}
 	tones        = []string{"info", "good", "warn", "bad"}
 	badgeTones   = []string{"good", "warn", "bad", "info", "neutral"}
 	toggleModes  = []string{"only", "include"}
@@ -116,9 +117,30 @@ var metaSchema = []field{
 }
 
 // blockOrder is the closed set of block types, in SPEC.md order.
-var blockOrder = []string{"summary", "decisions", "list", "kpis", "before_after", "progress", "chart", "table", "text", "note", "mermaid", "comparison", "timeline", "image", "code", "steps", "checklist", "findings", "risks", "facts", "quote", "html", "section", "sources"}
+var blockOrder = []string{"hero", "summary", "decisions", "list", "kpis", "before_after", "progress", "chart", "table", "text", "note", "mermaid", "comparison", "timeline", "image", "code", "steps", "checklist", "findings", "risks", "facts", "quote", "html", "section", "sources"}
 
 var blockSchemas = map[string][]field{
+	// A hero is one thing that leads the page: it takes span and break_before but no title, collapsed, tab or count.
+	// Which fields apply depends on variant (postHero).
+	"hero": {
+		{name: "variant", t: tEnum, req: true, enum: heroVariants},
+		{name: "label", t: tStr},
+		{name: "items", t: tArr, of: []field{
+			{name: "label", t: tStr},
+			{name: "value", t: tStrNum, req: true, nul: true},
+			{name: "unit", t: tStr, max: 12},
+			{name: "format", t: tEnum, enum: []string{"number", "percent", "currency", "duration", "text"}},
+			{name: "currency", t: tCur},
+			{name: "delta", t: tStrNum},
+			{name: "trend", t: tEnum, enum: []string{"good", "bad", "neutral"}},
+			{name: "better", t: tEnum, enum: []string{"lower", "higher"}},
+			{name: "tone", t: tEnum, enum: tones},
+			{name: "spark", t: tNums}}},
+		{name: "note", t: tStr, inline: true},
+		{name: "size", t: tEnum, enum: []string{"lg", "md"}},
+		{name: "text", t: tStr, inline: true},
+		{name: "src", t: tImgSrc}, {name: "alt", t: tStr}, {name: "caption", t: tStr},
+	},
 	"summary": {
 		{name: "title", t: tStr},
 		{name: "items", t: tArr, req: true, of: []field{
@@ -301,7 +323,9 @@ var countTypes = []string{"list", "summary", "checklist", "table", "findings"}
 
 func init() {
 	for typ, fs := range blockSchemas {
-		if typ != "decisions" && typ != "section" { // decisions is hoisted and section is a heading: no span, collapsed or tab
+		if typ == "hero" {
+			fs = append(fs[:len(fs):len(fs)], field{name: "span", t: tEnum, enum: spans})
+		} else if typ != "decisions" && typ != "section" { // decisions is hoisted and section is a heading: no span, collapsed or tab
 			fs = append(fs[:len(fs):len(fs)], commonFields...)
 		}
 		fs = append(fs[:len(fs):len(fs)], field{name: "break_before", t: tBool}) // every block, a section included

@@ -6,6 +6,7 @@
   "author": "agent",
   "scope": "background job processing",
   "blocks": [
+    {"type": "hero", "variant": "statement", "label": "Recommendation", "text": "Run background jobs on Postgres now, and revisit Redis past 50 jobs per second."},
     {"type": "decisions", "items": [
       {"text": "Build the job queue on Postgres", "detail": "Recommended; Redis stays an option if load grows.", "options": ["Approve", "Discuss"], "recommended": "Approve"}]},
     {"type": "comparison", "options": [

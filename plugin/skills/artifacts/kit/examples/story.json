@@ -9,6 +9,7 @@
   "to": "Priya and Tom",
   "theme": {"style": "editorial", "header": "masthead"},
   "blocks": [
+    {"type": "hero", "variant": "stat", "label": "Findings that matter this week", "items": [{"value": 2, "unit": "of 10", "tone": "bad"}]},
     {"type": "text", "text": "Every clinic app sends its users through one sign-in service. We read its configuration, its firewall rules and its build pipeline, and tried its public addresses from an ordinary home connection. Ten things came up. Two of them matter this week."},
     {"type": "section", "title": "The admin console answers anyone"},
     {"type": "text", "text": "The console that controls every account is meant to be reachable only over the VPN. It is not. It answered from a home connection, and the firewall rule that should block it allows it by name.\n\nBehind it is a single account called `admin`, guarded by a password. There is no second factor, no lockout after wrong guesses and no rule about how strong the password must be."},

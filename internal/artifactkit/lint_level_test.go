@@ -54,8 +54,8 @@ func TestLintLevelsAndNewRules(t *testing.T) {
 		{"ask-late-inline-decisions", `{"shape":"briefing","title":"T","blocks":[` + text + `,` + text + `,{"type":"list","title":"Needs you","items":[{"text":"x"}]},` +
 			`{"type":"decisions","place":"inline","items":[{"text":"Go?","options":["Yes","No"]}]},` + lintSrc + `]}`, false,
 			"", "", ""},
-		// Inert until the kit has the field: the rules read it and fire once it exists.
-		{"hero-many", `{"shape":"briefing","title":"T","blocks":[{"type":"hero","size":"lg"},{"type":"hero","size":"lg"},` + lintSrc + `]}`, false,
+		// hero-many counts stat heroes that are not size md, and every statement and figure hero.
+		{"hero-many", `{"shape":"briefing","title":"T","blocks":[{"type":"hero","variant":"stat","size":"lg","items":[{"value":1}]},{"type":"hero","variant":"statement","text":"x"},` + lintSrc + `]}`, true,
 			"blocks[1]", LevelHint, "one large hero per page"},
 		{"pull-long", `{"shape":"briefing","title":"T","blocks":[{"type":"quote","size":"pull","text":"` + words(41) + `"}]}`, false,
 			"blocks[0]", LevelHint, "pull quote is 41 words (max 40)"},

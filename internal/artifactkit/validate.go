@@ -134,7 +134,7 @@ func validateBlock(b any, path string, errs *Errors) {
 	for _, f := range schema {
 		checkField(m[f.name], has(m, f.name), f, f.name, &local)
 	}
-	if m["collapsed"] == true {
+	if m["collapsed"] == true && hasField(schema, "collapsed") {
 		if title, _ := m["title"].(string); strings.TrimSpace(title) == "" {
 			local = append(local, Error{"collapsed", "needs a title: the title is the line left showing when the block is closed"})
 		}
@@ -505,6 +505,8 @@ func postBlock(typ string, b map[string]any, errs *Errors) {
 		postProgress(b, errs)
 	case "decisions":
 		postDecisions(b, errs)
+	case "hero":
+		postHero(b, errs)
 	case "comparison":
 		opts, _ := b["options"].([]any)
 		if len(opts) < 2 {
@@ -983,4 +985,61 @@ func checkTabRuns(blocks []any, errs *Errors) {
 		labels[tab] = true
 	}
 	flush()
+}
+
+// heroFields are the fields each hero variant takes besides variant, span and break_before.
+var heroFields = map[string][]string{
+	"stat":      {"label", "items", "note", "size"},
+	"statement": {"label", "text"},
+	"figure":    {"src", "alt", "caption"},
+}
+
+const maxHeroItems = 3
+
+// postHero checks a hero against its variant: a field that belongs to another
+// variant is an error at that field, each variant has what it needs, a stat has
+// one to three items, labelled when there are several, and only a lone stat
+// carries a trend line.
+func postHero(b map[string]any, errs *Errors) {
+	variant, _ := b["variant"].(string)
+	own := heroFields[variant]
+	for _, k := range sortedKeys(b) {
+		if k == "type" || k == "variant" || k == "span" || k == "break_before" || slices.Contains(own, k) {
+			continue
+		}
+		*errs = append(*errs, Error{k, "not allowed on a " + variant + " hero (it takes " + strings.Join(own, ", ") + ")"})
+	}
+	if len(*errs) > 0 {
+		return
+	}
+	need := func(k string) {
+		if s, _ := b[k].(string); strings.TrimSpace(s) == "" {
+			*errs = append(*errs, Error{k, "required on a " + variant + " hero"})
+		}
+	}
+	switch variant {
+	case "statement":
+		need("text")
+	case "figure":
+		need("src")
+		need("alt")
+	case "stat":
+		items, ok := b["items"].([]any)
+		if !ok || len(items) == 0 || len(items) > maxHeroItems {
+			*errs = append(*errs, Error{"items", fmt.Sprintf("a stat hero needs 1 to %d items (got %d)", maxHeroItems, len(items))})
+			return
+		}
+		for i, it := range items {
+			m, _ := it.(map[string]any)
+			p := idx("items", i)
+			if len(items) > 1 {
+				if l, _ := m["label"].(string); strings.TrimSpace(l) == "" {
+					*errs = append(*errs, Error{p + ".label", "required when a hero has more than one item"})
+				}
+			}
+			if len(items) > 1 && has(m, "spark") {
+				*errs = append(*errs, Error{p + ".spark", "a trend line goes with a single stat; drop spark or use one item"})
+			}
+		}
+	}
 }
