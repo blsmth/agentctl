@@ -1252,8 +1252,40 @@ main.dashboard{max-width:1160px;padding:12px}
   });
   var ACCENTS = ["blue", "teal", "violet", "orange", "pink", "slate"];
   var STYLES = ["quiet", "editorial", "technical", "poster", "memo"];
+  var SHAPES = ["briefing", "story", "scorecard", "comparison", "board", "timeline", "gallery"];
+  var KIND_SHAPE = { report: "briefing", dashboard: "board", comparison: "comparison", diagram: "gallery" };
+  // The page shape: the declared shape, else the older kind's alias, else "".
+  function resolveShape(spec) {
+    if (!isObj(spec)) return "";
+    if (SHAPES.indexOf(spec.shape) >= 0) return spec.shape;
+    return Object.prototype.hasOwnProperty.call(KIND_SHAPE, spec.kind) ? KIND_SHAPE[spec.kind] : "";
+  }
+  // Defaults a shape picks when the author has not set the field. width: "" is the kit's own; toc: whether
+  // toc:auto shows a contents list; num: sections are numbered unless numbered:false; src: "yes", "no" or
+  // "stat" (the sources notice shows only when the page has a stat block). A page that declares only the
+  // older kind keeps what that kind always did, so earlier specs render the same.
+  var SHAPE_DEFAULTS = {
+    briefing: { width: "", toc: true, num: true, src: "yes" },
+    story: { width: "prose", toc: false, num: false, src: "stat" },
+    scorecard: { width: "", toc: false, num: false, src: "yes" },
+    comparison: { width: "wide", toc: false, num: true, src: "yes" },
+    board: { width: "", toc: false, num: true, src: "yes" },
+    timeline: { width: "", toc: false, num: false, src: "stat" },
+    gallery: { width: "wide", toc: false, num: false, src: "no" }
+  };
+  var KIND_DEFAULTS = {
+    briefing: SHAPE_DEFAULTS.briefing, board: SHAPE_DEFAULTS.board,
+    comparison: { width: "", toc: true, num: true, src: "no" }, gallery: { width: "", toc: true, num: true, src: "no" }
+  };
+  function shapeDefaults(spec) {
+    var shape = resolveShape(spec);
+    if (!shape) return KIND_DEFAULTS.briefing;
+    return SHAPES.indexOf(spec.shape) >= 0 ? SHAPE_DEFAULTS[shape] : KIND_DEFAULTS[shape];
+  }
+  var STAT_BLOCKS = ["kpis", "chart", "before_after", "progress"];
   var TOP = {
-    kind: { t: "enum", req: 1, v: ["report", "dashboard", "comparison", "diagram"] },
+    shape: { t: "enum", v: SHAPES },
+    kind: { t: "enum", v: ["report", "dashboard", "comparison", "diagram"] }, // the older name for shape
     title: { t: "str", req: 1 }, summary: { t: "str" }, date: { t: "isodate" }, author: { t: "str" }, scope: { t: "str" },
     brand: { t: "str" }, client: { t: "str" },
     label: { t: "str", max: 40 },
@@ -1659,6 +1691,9 @@ main.dashboard{max-width:1160px;padding:12px}
     Object.keys(TOP).forEach(function (k) { check(spec[k], TOP[k], k, errs); });
     if (typeof spec.stale_after === "string" && STALE_RE.test(spec.stale_after) && !(typeof spec.date === "string" && isDateTime(spec.date)))
       errs.push(["stale_after", "needs a top-level date that is a datetime: staleness is measured from it (date-only has no time of day)"]);
+    if (spec.shape === undefined && spec.kind === undefined) errs.push(["shape", "shape is required (or the older kind)"]);
+    else if (SHAPES.indexOf(spec.shape) >= 0 && Object.prototype.hasOwnProperty.call(KIND_SHAPE, spec.kind) && KIND_SHAPE[spec.kind] !== spec.shape)
+      errs.push(["shape", 'shape "' + spec.shape + '" does not match kind "' + spec.kind + '"; remove kind']);
     if (Array.isArray(spec.blocks)) {
       var seenDec = false;
       spec.blocks.forEach(function (b, i) {
@@ -3700,7 +3735,7 @@ main.dashboard{max-width:1160px;padding:12px}
   }
   // [{index, title, slug, num}] for every valid section block, in order; num is null when not numbered.
   // A page with a sources block keeps the slug "sources" for it.
-  function outline(blocks, hasSources) {
+  function outline(blocks, hasSources, numberedByDefault) {
     var used = {}, n = 0, out = [];
     if (hasSources) used.sources = 1;
     if ((Array.isArray(blocks) ? blocks : []).some(function (b) { return isObj(b) && b.type === "decisions"; })) used.decisions = 1;
@@ -3709,14 +3744,14 @@ main.dashboard{max-width:1160px;padding:12px}
       var base = slugify(b.title), slug = base, k = 1;
       while (used[slug]) { k++; slug = base + "-" + k; }
       used[slug] = 1;
-      out.push({ index: i, title: b.title, slug: slug, num: b.numbered === false ? null : ++n });
+      out.push({ index: i, title: b.title, slug: slug, num: (b.numbered === undefined ? numberedByDefault !== false : b.numbered) ? ++n : null });
     });
     return out;
   }
-  // The contents list shows with toc: on, or auto when there are 4 or more sections on a page that is not a dashboard.
+  // The contents list shows with toc: on, or auto when there are 4 or more sections on a page whose shape allows it (not a board, story, scorecard, comparison, timeline or gallery).
   function showToc(spec, count) {
     if (!count || spec.toc === "off") return false;
-    return spec.toc === "on" || (count >= 4 && spec.kind !== "dashboard"); // auto skips a dashboard: its panels are the navigation
+    return spec.toc === "on" || (count >= 4 && shapeDefaults(spec).toc); // auto skips a board: its panels are the navigation
   }
   function revealTarget(t, main) {
     for (var n = t; n && n !== main; n = n.parentNode) if (String(n.tagName || "").toLowerCase() === "details") n.open = true;
@@ -3830,14 +3865,16 @@ main.dashboard{max-width:1160px;padding:12px}
     root.removeAttribute("data-accent"); root.removeAttribute("data-width"); root.removeAttribute("data-style");
     if (STYLES.indexOf(t.style) > 0) root.setAttribute("data-style", t.style); // quiet is the kit with no attribute
     if (ACCENTS.indexOf(t.accent) >= 0) root.setAttribute("data-accent", t.accent);
-    if ((t.width === "prose" || t.width === "wide") && spec.kind !== "dashboard") root.setAttribute("data-width", t.width); // a dashboard keeps its own width
+    var board = resolveShape(spec) === "board";
+    var width = t.width || (STYLES.indexOf(t.style) > 0 ? "" : shapeDefaults(spec).width); // an explicit width beats a style, which beats the shape
+    if ((width === "prose" || width === "wide") && !board) root.setAttribute("data-width", width); // a board keeps its own width
   }
 
   function render() {
     var main = doc.getElementById("kit-main") || doc.querySelector("main");
     if (!main) { main = doc.createElement("main"); doc.body.prepend(main); }
     main.replaceChildren();
-    main.className = ""; // set below: "dashboard" for kind: dashboard; has-sections and has-toc when there are sections
+    main.className = ""; // set below: "dashboard" for shape: board; has-sections and has-toc when there are sections
     state = { redraws: [], resizers: [], work: [], inSec: false, meta: null, blocks: null, at: -1 };
     var el = doc.getElementById("spec"), spec;
     if (!el) { main.append(errorCard("Spec missing", [["#spec", 'no <script type="application/json" id="spec"> element'] ])); return Promise.resolve(); }
@@ -3849,7 +3886,7 @@ main.dashboard{max-width:1160px;padding:12px}
     if (topErrs.length) main.append(errorCard("Spec problem", topErrs.map(function (e) { return [e[0], e[1]]; })));
     if (!isObj(spec) || typeof spec.title !== "string") return Promise.resolve();
     doc.title = spec.title;
-    if (spec.kind === "dashboard") main.className = "dashboard"; // CSS only: denser cards; no schema or structure change
+    if (resolveShape(spec) === "board") main.className = "dashboard"; // CSS only: denser cards; no schema or structure change
     applyTheme(spec, main);
     // relative columns measure from the spec's own date, never the viewer's clock
     if (typeof spec.date === "string" && !isNaN(Date.parse(spec.date))) { state.now = Date.parse(spec.date); state.nowDay = Date.parse(spec.date.slice(0, 10)); }
@@ -3863,7 +3900,7 @@ main.dashboard{max-width:1160px;padding:12px}
     // their spec index in state.at
     state.meta = isObj(spec._meta) ? spec._meta : null; state.blocks = blocks;
     var hasSources = false;
-    var outl = outline(blocks, blocks.some(function (b) { return isObj(b) && b.type === "sources"; }));
+    var outl = outline(blocks, blocks.some(function (b) { return isObj(b) && b.type === "sources"; }), shapeDefaults(spec).num);
     var secAt = {};
     outl.forEach(function (o) { secAt[o.index] = o; });
     var box = main, secs = [], tocWanted = showToc(spec, outl.length);
@@ -3970,9 +4007,11 @@ main.dashboard{max-width:1160px;padding:12px}
       if (srcEl) tracked.push({ id: "sources", el: srcEl });
       trackToc(toc, tracked);
     }
-    if (!hasSources && (spec.kind === "report" || spec.kind === "dashboard")) {
+    var srcRule = shapeDefaults(spec).src;
+    if (srcRule === "stat") srcRule = blocks.some(function (b) { return isObj(b) && STAT_BLOCKS.indexOf(b.type) >= 0; }) ? "yes" : "no";
+    if (!hasSources && srcRule === "yes") {
       var w = h("div", "card notice");
-      w.append(h("b", "", "No sources"), doc.createTextNode("This " + spec.kind + " has no sources block, so its numbers cannot be traced. Add one."));
+      w.append(h("b", "", "No sources"), doc.createTextNode("This " + (SHAPES.indexOf(spec.shape) >= 0 ? spec.shape : spec.kind) + " has no sources block, so its numbers cannot be traced. Add one."));
       main.append(w);
     }
     followHash(main);
@@ -3982,7 +4021,7 @@ main.dashboard{max-width:1160px;padding:12px}
     });
   }
 
-  var Kit = { version: 1, render: render, calloutLayout: calloutLayout, validate: validateSpec, validateBlock: validateBlock, fmt: fmt, visibleRows: visibleRows, rowKey: rowKey, compareMarks: compareMarks, compareNote: compareNote, tableCards: tableCards, primaryColumn: primaryColumn, rowCap: ROW_CAP, cardCap: CARD_CAP, relativeText: relativeText, sortRows: sortRows, isDark: isDark, decisionMessage: decisionMessage, appLink: appLink, openDecisions: openDecisions, freshness: freshness, inline: inl, inlineTokens: inlineTokens, inlineProblem: inlineProblem, outline: outline, slugify: slugify, showToc: showToc, blockTypes: Object.keys(SCHEMA) };
+  var Kit = { version: 1, render: render, calloutLayout: calloutLayout, validate: validateSpec, validateBlock: validateBlock, fmt: fmt, visibleRows: visibleRows, rowKey: rowKey, compareMarks: compareMarks, compareNote: compareNote, tableCards: tableCards, primaryColumn: primaryColumn, rowCap: ROW_CAP, cardCap: CARD_CAP, relativeText: relativeText, sortRows: sortRows, isDark: isDark, decisionMessage: decisionMessage, appLink: appLink, openDecisions: openDecisions, freshness: freshness, inline: inl, inlineTokens: inlineTokens, inlineProblem: inlineProblem, outline: outline, slugify: slugify, showToc: showToc, resolveShape: resolveShape, blockTypes: Object.keys(SCHEMA) };
   global.Kit = Kit;
 
   if (global.matchMedia) {

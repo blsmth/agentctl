@@ -1,5 +1,5 @@
 {
-  "kind": "diagram",
+  "shape": "gallery",
   "title": "How a checkout request flows",
   "summary": "The gateway authenticates, then the service reads the database and calls tax-service.",
   "date": "2026-11-24",

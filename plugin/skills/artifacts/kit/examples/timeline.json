@@ -1,0 +1,30 @@
+{
+  "shape": "timeline",
+  "title": "Billing migration",
+  "summary": "On schedule for a Jan 12 switch. One incident so far, fixed the same day.",
+  "date": "2026-12-14",
+  "label": "Project timeline",
+  "status": {"text": "12 of 18 shipped", "tone": "info"},
+  "author": "J. Abara",
+  "scope": "Week 4 of 8",
+  "blocks": [
+    {"type": "decisions", "items": [
+      {"text": "Ship the last six changes two at a time?", "detail": "Pairs touch the same code, so the second waits on the first. It has cost one day so far.", "options": ["Two at a time", "One at a time"], "recommended": "Two at a time"},
+      {"text": "Switch every customer over on Jan 12?", "detail": "Jan 26 avoids the month-end invoice run but keeps two systems alive two weeks longer.", "options": ["Jan 12", "Jan 26"], "recommended": "Jan 12"}]},
+    {"type": "progress", "title": "Changes shipped", "items": [{"label": "All changes", "value": 12, "max": 18}]},
+    {"type": "timeline", "title": "Phase 1: data model, done", "items": [
+      {"date": "2026-11-17", "title": "Work starts", "text": "18 changes planned across three areas.", "tone": "good"},
+      {"date": "2026-11-24", "title": "Data model complete, 6 of 6", "text": "Old and new systems now read the same customer records.", "tone": "good"}]},
+    {"type": "timeline", "title": "Phase 2: invoicing, 4 of 7", "items": [
+      {"date": "2026-12-01", "title": "First real invoices from the new system", "text": "5% of customers. An invoice takes 4 seconds, down from 40.", "tone": "good"},
+      {"date": "2026-12-08", "title": "Mid-month upgrade charges fixed", "text": "Wrong charges went from 31 a month to none.", "tone": "good"},
+      {"date": "2026-12-10", "title": "Incident: 14 customers invoiced twice", "text": "A retry ran against both systems. Refunded the same day; a guard now blocks double sends.", "tone": "bad"},
+      {"date": "2026-12-14", "title": "Today: 12 of 18 shipped", "text": "Card retries live for everyone: three tries over seven days.", "tone": "info"},
+      {"date": "2026-12-18", "title": "Switch to the new tax engine", "tone": "info"},
+      {"date": "2026-12-22", "title": "Reminder emails for unpaid invoices", "tone": "info"}]},
+    {"type": "timeline", "title": "Phase 3: customer portal, 2 of 5", "items": [
+      {"date": "2027-01-05", "title": "Invoice history and card update page", "tone": "info"},
+      {"date": "2027-01-12", "title": "Every customer switched; old system off", "text": "Proposed. See the second decision.", "tone": "info"}]},
+    {"type": "sources", "items": [{"label": "Migration tracker, Dec 14, 2026"}, {"label": "Incident note, Dec 10, 2026"}]}
+  ]
+}

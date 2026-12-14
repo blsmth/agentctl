@@ -65,6 +65,7 @@ func parse(data []byte) (map[string]any, Errors) {
 	}
 	var errs Errors
 	checkObj(spec, topSchema, "", &errs)
+	checkShape(spec, &errs)
 	blocks, _ := spec["blocks"].([]any)
 	hasSources := false
 	for i, b := range blocks {
@@ -92,9 +93,15 @@ func parse(data []byte) (map[string]any, Errors) {
 	if !has(spec, "date") {
 		checkRelativeNeedsDate(blocks, &errs)
 	}
-	kind, _ := spec["kind"].(string)
-	if _, isArr := spec["blocks"].([]any); isArr && (kind == "report" || kind == "dashboard") && !hasSources {
-		errs = append(errs, Error{"blocks", "a " + kind + " needs a sources block (every number must trace to a source)"})
+	// a briefing or a board must cite sources
+	if shape := ResolveShape(spec); shape == "briefing" || shape == "board" {
+		name, _ := spec["shape"].(string)
+		if !isShape(name) {
+			name, _ = spec["kind"].(string)
+		}
+		if _, isArr := spec["blocks"].([]any); isArr && !hasSources {
+			errs = append(errs, Error{"blocks", "a " + name + " needs a sources block (every number must trace to a source)"})
+		}
 	}
 	if len(errs) > 0 {
 		return nil, errs

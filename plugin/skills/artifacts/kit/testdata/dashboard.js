@@ -107,7 +107,7 @@ const byClass = (el, cls) => { const out = []; (function walk(e) { e.children.fo
 }
 
 {
-  const swapped = Object.assign({}, example, { kind: "report" });
+  const swapped = Object.assign({}, example, { shape: "briefing" });
   const { main, Kit } = setup(swapped, { on: false });
   Kit.render();
   eq("report kind validates", Kit.validate(swapped), []);

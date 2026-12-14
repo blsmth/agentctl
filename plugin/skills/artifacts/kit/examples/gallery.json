@@ -1,0 +1,16 @@
+{
+  "shape": "gallery",
+  "title": "Settings page redesign: before and after",
+  "summary": "Three screens from the redesign, each shown at the width it was reviewed at.",
+  "date": "2026-12-14",
+  "label": "Design review",
+  "author": "agent",
+  "scope": "settings, 3 screens",
+  "blocks": [
+    {"type": "image", "title": "Overview", "src": "img/overview.png", "alt": "Placeholder: the settings overview screen", "caption": "The overview groups settings into four cards.", "width": "wide"},
+    {"type": "image", "title": "Detail and result", "images": [
+      {"src": "img/detail.png", "alt": "Placeholder: the detail screen", "caption": "Detail: one setting per row."},
+      {"src": "img/result.png", "alt": "Placeholder: the saved state", "caption": "Result: a saved setting shows its new value."}]},
+    {"type": "text", "title": "Notes", "text": "- The three images are placeholders: replace them with real screenshots.\n- Each image keeps its aspect ratio and shrinks to the page width."}
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "shape": "story",
+  "title": "Two doors are open",
+  "summary": "The sign-in service protects 27 apps well. The way in for its own administrators does not have the same protection.",
+  "date": "2026-12-14",
+  "label": "Security review",
+  "author": "R. Okafor",
+  "scope": "Larkspur Clinics sign-in service",
+  "blocks": [
+    {"type": "decisions", "items": [
+      {"text": "Close the admin console to everything but the VPN this week?", "detail": "Half a day of work. Admins off the VPN lose access until they connect.", "owner": "Dana", "due": "2026-12-18", "options": ["Yes, this week", "Wait for the upgrade"], "recommended": "Yes, this week"}]},
+    {"type": "text", "text": "Every clinic app sends its users through one sign-in service. We read its configuration, its firewall rules and its build pipeline, and tried its public addresses from an ordinary home connection. Ten things came up. Two of them matter this week."},
+    {"type": "section", "title": "The admin console answers anyone"},
+    {"type": "text", "text": "The console that controls every account is meant to be reachable only over the VPN. It is not. It answered from a home connection, and the firewall rule that should block it allows it by name.\n\nBehind it is a single account called `admin`, guarded by a password. There is no second factor, no lockout after wrong guesses and no rule about how strong the password must be."},
+    {"type": "before_after", "title": "Who can reach the console", "items": [
+      {"label": "Reachable from", "before": "Anyone online", "after": "VPN only"},
+      {"label": "Sign-in needs", "before": "A password", "after": "A password and a second factor"}]},
+    {"type": "quote", "text": "One password stands between the internet and every clinic account.", "attribution": "Finding F-01, high"},
+    {"type": "section", "title": "Any branch can borrow the master key"},
+    {"type": "text", "text": "The build pipeline checks configuration changes on every push, from any branch, and it does so holding the administrator secret. Anyone who can push a branch can print that secret, and with it read the file that stores every app's own secret.\n\nThe fix is to keep the secret behind a protected environment that only the main branch may use. It takes about a day."},
+    {"type": "section", "title": "What can wait, and what is fine"},
+    {"type": "text", "text": "The service runs version 25.0, which stopped receiving security fixes; 13 advisories apply. Upgrading takes three to five days and should follow the two fixes above."},
+    {"type": "list", "items": [
+      {"text": "All 27 app clients are confidential", "note": "None uses the weaker browser-only sign-in.", "tone": "good"},
+      {"text": "No wildcard redirects, no self-registration", "tone": "good"},
+      {"text": "Nine test accounts live in production", "note": "F-04, medium", "tone": "warn"}]},
+    {"type": "findings", "title": "All 10 findings", "collapsed": true, "items": [
+      {"severity": "high", "title": "Admin console reachable from the internet", "ref": "F-01"},
+      {"severity": "high", "title": "Any branch can read the admin secret in CI", "ref": "F-02"},
+      {"severity": "medium", "title": "Version no longer gets security fixes", "ref": "F-03"}]},
+    {"type": "sources", "items": [
+      {"label": "Realm configuration repository at commit 0e35b5c"},
+      {"label": "Firewall rules, lines 1687 to 1862"},
+      {"label": "CI workflow definitions"}]}
+  ]
+}
