@@ -2167,7 +2167,7 @@
   }
 
   function matrix(b) {
-    var n = b.options.length, mx = h("div", "matrix" + (n >= 4 ? " four" : ""));
+    var n = b.options.length, mx = h("div", "matrix n" + n + (n >= 4 ? " four" : ""));
     mx.setAttribute("style", "--n:" + n + ";--rows:" + (b.criteria.length + 1));
     var labels = h("div", "mx-labels");
     labels.setAttribute("aria-hidden", "true");

@@ -85,7 +85,7 @@ const cmp = (extra) => Object.assign({ type: "comparison", options: [{ name: "A"
 }
 {
   const four = cmp({ options: [{ name: "A" }, { name: "B" }, { name: "C" }, { name: "D" }], criteria: [{ label: "L", values: ["1", "2", "3", "4"] }] });
-  eq("four adds a class", first(setup(mk([four])).main, "matrix").className, "matrix four");
+  eq("four adds a class", first(setup(mk([four])).main, "matrix").className, "matrix n4 four");
 }
 {
   const { main } = setup(mk([{ type: "comparison", options: [{ name: "A", pros: ["x"] }, { name: "B", cons: ["y"] }] }]));
