@@ -1,0 +1,1 @@
+{"shape":"comparison","title":"T","blocks":[{"type":"comparison","options":[{"name":"A"},{"name":"B"},{"name":"C"},{"name":"D"}],"criteria":[{"label":"Cost","values":[null,"$3",null,"$9"]}]},{"type":"sources","items":[{"label":"s"}]}]}

@@ -194,5 +194,10 @@
   "span-third-break-before": {"path": "blocks[0].break_before"},
   "emphasis-bad": {"path": "blocks[0].emphasis"},
   "emphasis-on-decisions": {"path": "blocks[0].emphasis"},
-  "emphasis-strong-no-title": {"path": "blocks[0].emphasis"}
+  "emphasis-strong-no-title": {"path": "blocks[0].emphasis"},
+  "matrix-values-count": {"path": "blocks[0].criteria[0].values"},
+  "matrix-five-options": {"path": "blocks[0].options"},
+  "matrix-with-pros": {"path": "blocks[0].criteria"},
+  "matrix-bad-tone": {"path": "blocks[0].criteria[0].values[0].tone"},
+  "matrix-empty-criteria": {"path": "blocks[0].criteria"}
 }

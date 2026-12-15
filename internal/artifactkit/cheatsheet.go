@@ -155,6 +155,8 @@ func typeDesc(f field) string {
 		s = "datetime"
 	case tStale:
 		s = "36h|7d"
+	case tCells:
+		s = "cells"
 	}
 	if f.nul {
 		s += "?"

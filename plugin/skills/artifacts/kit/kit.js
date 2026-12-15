@@ -245,6 +245,7 @@
       options: S({ t: "arr", req: 1, of: {
         name: { t: "str", req: 1 }, description: { t: "str" }, pros: { t: "strs" }, cons: { t: "strs" },
         effort: { t: "str" }, recommended: { t: "bool" } } }),
+      criteria: S({ t: "arr", of: { label: { t: "str", req: 1, max: 40 }, values: { t: "cells", req: 1 } } }),
       recommendation: S({ t: "str", inl: 1 })
     },
     timeline: {
@@ -523,6 +524,16 @@
           });
         });
         break;
+      case "cells":
+        if (!Array.isArray(val)) { errs.push([path, "expected an array of cells (a string, null or a {text, lead, tone} object)"]); break; }
+        val.forEach(function (x, j) {
+          var cp = path + "[" + j + "]";
+          if (x === null) return;
+          if (typeof x === "string") { var cpr = inlineProblem(x); if (cpr) errs.push([cp, cpr]); }
+          else if (isObj(x)) checkObj(x, { text: { t: "str", req: 1, inl: 1 }, lead: { t: "str", max: 40 }, tone: { t: "enum", v: ["good", "warn", "bad"] } }, cp, errs);
+          else errs.push([cp, "expected a string, null or a {text, lead, tone} object"]);
+        });
+        break;
       case "arr":
         if (!Array.isArray(val)) { errs.push([path, "expected an array"]); break; }
         if (s.req && !s.empty && val.length === 0) errs.push([path, "must not be empty"]);
@@ -740,6 +751,14 @@
       if (b.options.length < 2) errs.push(["options", "needs at least 2 options"]);
       var rec = b.options.filter(function (o) { return isObj(o) && o.recommended === true; });
       if (rec.length > 1) errs.push(["options", "at most one option may be recommended"]);
+      if (!Array.isArray(b.criteria)) return;
+      if (b.criteria.length < 1 || b.criteria.length > 8) errs.push(["criteria", "needs 1 to 8 criteria (got " + b.criteria.length + ")"]);
+      if (b.options.length > 4) errs.push(["options", "a comparison with criteria takes 2 to 4 options (got " + b.options.length + ")"]);
+      if (b.options.some(function (o) { return isObj(o) && (o.pros != null || o.cons != null); })) errs.push(["criteria", "use criteria or pros/cons, not both"]);
+      b.criteria.forEach(function (c, i) {
+        if (isObj(c) && Array.isArray(c.values) && c.values.length !== b.options.length)
+          errs.push(["criteria[" + i + "].values", b.options.length + " options need " + b.options.length + " values, got " + c.values.length]);
+      });
     }
   };
 
@@ -2130,9 +2149,52 @@
     return s;
   };
 
+  // One matrix cell: a plain string, null (unknown) or {text, lead, tone}; a lead carries the tone's marker and an sr-only word.
+  var CELL_MARK = { good: "+", warn: "!", bad: "\u2212" };
+  var CELL_WORD = { good: "good: ", warn: "warning: ", bad: "bad: " };
+  function matrixCell(v) {
+    var dd = h("dd");
+    if (v === null || v === undefined) { dd.append(h("span", "unknown", "unknown")); return dd; }
+    if (typeof v === "string") return inl(dd, v);
+    var tone = v.tone && CELL_MARK[v.tone] ? v.tone : "";
+    if (v.lead) {
+      var lead = h("b", tone);
+      if (tone) lead.append(h("span", "sr", CELL_WORD[tone]), h("span", "cm", CELL_MARK[tone] + " "));
+      lead.append(v.lead);
+      dd.append(lead, " ");
+    } else if (tone) dd.append(h("span", "sr", CELL_WORD[tone]));
+    return inl(dd, v.text);
+  }
+
+  function matrix(b) {
+    var n = b.options.length, mx = h("div", "matrix n" + n + (n >= 4 ? " four" : ""));
+    mx.setAttribute("style", "--n:" + n + ";--rows:" + (b.criteria.length + 1));
+    var labels = h("div", "mx-labels");
+    labels.setAttribute("aria-hidden", "true");
+    labels.append(h("div"));
+    b.criteria.forEach(function (c) { labels.append(h("div", "", c.label)); });
+    mx.append(labels);
+    b.options.forEach(function (o, i) {
+      var col = h("article", "mx-opt" + (o.recommended ? " rec" : "")), head = h("div", "mx-head");
+      if (o.recommended) head.append(h("span", "mx-tag", "Recommended"));
+      head.append(h("h3", "", o.name));
+      if (o.description) head.append(h("p", "", o.description));
+      col.append(head);
+      var dl = h("dl");
+      b.criteria.forEach(function (c) {
+        var row = h("div");
+        row.append(h("dt", "", c.label), matrixCell(c.values[i]));
+        dl.append(row);
+      });
+      col.append(dl);
+      mx.append(col);
+    });
+    return mx;
+  }
+
   R.comparison = function (b) {
-    var s = section(b, "comparison"), g = h("div", "options");
-    b.options.forEach(function (o) {
+    var s = section(b, "comparison"), g = b.criteria ? matrix(b) : h("div", "options");
+    if (!b.criteria) b.options.forEach(function (o) {
       var c = h("article", "card opt" + (o.recommended ? " rec" : ""));
       if (o.recommended) c.append(h("span", "badge good", "Recommended"));
       c.append(h("h3", "", o.name));

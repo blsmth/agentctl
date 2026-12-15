@@ -64,7 +64,7 @@ table: columns*[key*, label*, type:number|percent|currency|duration|date|datetim
 text: text*:~, title
 note: text*:~, title, tone:info|good|warn|bad
 mermaid: source*, title, caption
-comparison: options*[name*, description, pros:str[], cons:str[], effort, recommended:bool], title, recommendation:~
+comparison: options*[name*, description, pros:str[], cons:str[], effort, recommended:bool], title, criteria[label*:str<=40, values*:cells], recommendation:~
 timeline: items*[date*, title*, text:~, tone:info|good|warn|bad], title
 image: title, src:img, alt(req with src), images[src*:img, alt*, caption], caption, width:full|wide|narrow
 code: code*, title, language, caption, line_numbers:bool

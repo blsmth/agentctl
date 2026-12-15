@@ -362,6 +362,8 @@ func checkField(val any, present bool, f field, path string, errs *Errors) {
 		}
 	case tRows:
 		checkRows(val, path, errs)
+	case tCells:
+		checkCells(val, path, errs)
 	case tArr:
 		arr, ok := val.([]any)
 		if !ok {
@@ -508,18 +510,86 @@ func postBlock(typ string, b map[string]any, errs *Errors) {
 	case "hero":
 		postHero(b, errs)
 	case "comparison":
-		opts, _ := b["options"].([]any)
-		if len(opts) < 2 {
-			*errs = append(*errs, Error{"options", "needs at least 2 options"})
-		}
-		rec := 0
-		for _, o := range opts {
-			if m, ok := o.(map[string]any); ok && m["recommended"] == true {
-				rec++
+		postComparison(b, errs)
+	}
+}
+
+// Matrix limits: a comparison with criteria is a grid of at most 4 option
+// columns and 8 criterion rows.
+const (
+	maxMatrixOptions  = 4
+	maxMatrixCriteria = 8
+)
+
+// matrixTones are the tones a matrix cell may carry.
+var matrixTones = []string{"good", "warn", "bad"}
+
+// checkCells checks one criterion's values: each is an inline string, null
+// (unknown) or an object {text, lead?, tone?}.
+func checkCells(val any, path string, errs *Errors) {
+	arr, ok := val.([]any)
+	if !ok {
+		*errs = append(*errs, Error{path, "expected an array of cells (a string, null or a {text, lead, tone} object)"})
+		return
+	}
+	for j, x := range arr {
+		p := idx(path, j)
+		switch c := x.(type) {
+		case nil:
+		case string:
+			if msg := inlineProblem(c); msg != "" {
+				*errs = append(*errs, Error{p, msg})
 			}
+		case map[string]any:
+			checkObj(c, []field{
+				{name: "text", t: tStr, req: true, inline: true},
+				{name: "lead", t: tStr, max: 40},
+				{name: "tone", t: tEnum, enum: matrixTones},
+			}, p, errs)
+		default:
+			*errs = append(*errs, Error{p, "expected a string, null or a {text, lead, tone} object"})
 		}
-		if rec > 1 {
-			*errs = append(*errs, Error{"options", "at most one option may be recommended"})
+	}
+}
+
+// postComparison checks the options (2 or more, at most one recommended) and,
+// with criteria, the matrix rules: 2 to 4 options, no pros or cons, one value
+// per option in every criterion.
+func postComparison(b map[string]any, errs *Errors) {
+	opts, _ := b["options"].([]any)
+	if len(opts) < 2 {
+		*errs = append(*errs, Error{"options", "needs at least 2 options"})
+	}
+	rec := 0
+	for _, o := range opts {
+		if m, ok := o.(map[string]any); ok && m["recommended"] == true {
+			rec++
+		}
+	}
+	if rec > 1 {
+		*errs = append(*errs, Error{"options", "at most one option may be recommended"})
+	}
+	crit, has := b["criteria"].([]any)
+	if !has {
+		return
+	}
+	if len(crit) < 1 || len(crit) > maxMatrixCriteria {
+		*errs = append(*errs, Error{"criteria", fmt.Sprintf("needs 1 to %d criteria (got %d)", maxMatrixCriteria, len(crit))})
+	}
+	if len(opts) > maxMatrixOptions {
+		*errs = append(*errs, Error{"options", fmt.Sprintf("a comparison with criteria takes 2 to %d options (got %d)", maxMatrixOptions, len(opts))})
+	}
+	for _, o := range opts {
+		if m, ok := o.(map[string]any); ok && (m["pros"] != nil || m["cons"] != nil) {
+			*errs = append(*errs, Error{"criteria", "use criteria or pros/cons, not both"})
+			break
+		}
+	}
+	for i, c := range crit {
+		m, _ := c.(map[string]any)
+		vals, ok := m["values"].([]any)
+		if ok && len(vals) != len(opts) {
+			*errs = append(*errs, Error{idx("criteria", i) + ".values", fmt.Sprintf("%d options need %d values, got %d", len(opts), len(opts), len(vals))})
 		}
 	}
 }
