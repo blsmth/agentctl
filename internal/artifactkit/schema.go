@@ -61,7 +61,7 @@ var (
 	badgeTones   = []string{"good", "warn", "bad", "info", "neutral"}
 	toggleModes  = []string{"only", "include"}
 	colTypes     = []string{"number", "percent", "currency", "duration", "date", "datetime", "text", "status", "boolean", "badges", "tags", "link"}
-	imageWidths  = []string{"full", "wide", "narrow"}
+	imageWidths  = []string{"full", "wide", "narrow", "breakout"}
 	checkStates  = []string{"done", "todo", "blocked", "skipped", "decided"}
 	kinds        = []string{"report", "dashboard", "comparison", "diagram"}
 	shapes       = []string{"briefing", "story", "scorecard", "comparison", "board", "timeline", "gallery"}
@@ -242,7 +242,8 @@ var blockSchemas = map[string][]field{
 	"text": {{name: "title", t: tStr}, {name: "text", t: tStr, req: true, inline: true}},
 	"note": {{name: "title", t: tStr}, {name: "text", t: tStr, req: true, inline: true}, {name: "tone", t: tEnum, enum: tones}},
 	"mermaid": {
-		{name: "title", t: tStr}, {name: "source", t: tStr, req: true}, {name: "caption", t: tStr}},
+		{name: "title", t: tStr}, {name: "source", t: tStr, req: true}, {name: "caption", t: tStr},
+		{name: "width", t: tEnum, enum: []string{"normal", "breakout"}}},
 	"comparison": {
 		{name: "title", t: tStr},
 		{name: "options", t: tArr, req: true, of: []field{
@@ -257,7 +258,8 @@ var blockSchemas = map[string][]field{
 		{name: "title", t: tStr},
 		{name: "items", t: tArr, req: true, of: []field{
 			{name: "date", t: tStr, req: true}, {name: "title", t: tStr, req: true},
-			{name: "text", t: tStr, inline: true}, {name: "tone", t: tEnum, enum: tones}}},
+			{name: "text", t: tStr, inline: true}, {name: "tone", t: tEnum, enum: tones},
+			{name: "phase", t: tStr, max: 40}, {name: "state", t: tEnum, enum: []string{"done", "now", "planned"}}}},
 	},
 	"image": {
 		{name: "title", t: tStr},
@@ -304,7 +306,8 @@ var blockSchemas = map[string][]field{
 		{name: "items", t: tArr, req: true, of: []field{
 			{name: "label", t: tStr, req: true}, {name: "value", t: tStrNum, req: true, nul: true}}},
 	},
-	"quote": {{name: "title", t: tStr}, {name: "text", t: tStr, req: true}, {name: "attribution", t: tStr}},
+	"quote": {{name: "title", t: tStr}, {name: "text", t: tStr, req: true}, {name: "attribution", t: tStr},
+		{name: "size", t: tEnum, enum: []string{"normal", "pull"}}},
 	"html":  {{name: "title", t: tStr}, {name: "html", t: tStr, req: true}},
 	"sources": {
 		{name: "title", t: tStr},

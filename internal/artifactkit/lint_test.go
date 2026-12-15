@@ -32,6 +32,7 @@ func TestLintRules(t *testing.T) {
 		{"chart-small", "blocks[0]", "3 points; use kpis or a table column"},
 		{"ask-late", "blocks[2]", "put the ask first"},
 		{"hero-many", "blocks[1]", "one large hero per page"},
+		{"pull-long", "blocks[0]", "pull quote is 45 words (max 40)"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.rule, func(t *testing.T) {

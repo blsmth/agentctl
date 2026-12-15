@@ -1,0 +1,1 @@
+{"shape":"story","title":"T","blocks":[{"type":"mermaid","width":"breakout","source":"graph LR\n A-->B"},{"type":"mermaid","width":"normal","source":"graph LR\n A-->B"}]}
