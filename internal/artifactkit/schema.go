@@ -27,6 +27,7 @@ const (
 	tPosInt                // positive integer
 	tDateTime              // RFC 3339 datetime (a date alone is not enough)
 	tStale                 // staleness window: a positive integer and h or d (36h, 7d)
+	tCells                 // array of matrix cells: inline string, null, or {text, lead?, tone?}
 )
 
 type field struct {
@@ -248,6 +249,8 @@ var blockSchemas = map[string][]field{
 			{name: "name", t: tStr, req: true}, {name: "description", t: tStr},
 			{name: "pros", t: tStrs}, {name: "cons", t: tStrs},
 			{name: "effort", t: tStr}, {name: "recommended", t: tBool}}},
+		{name: "criteria", t: tArr, of: []field{
+			{name: "label", t: tStr, req: true, max: 40}, {name: "values", t: tCells, req: true}}},
 		{name: "recommendation", t: tStr, inline: true},
 	},
 	"timeline": {

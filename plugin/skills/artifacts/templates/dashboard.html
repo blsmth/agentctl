@@ -730,6 +730,41 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
 .cons li::marker{content:"\2212  ";color:var(--bad);font-weight:700}
 .reco{margin-top:var(--gap);border-left:4px solid var(--good)}
 
+/* comparison matrix: one card per option with labelled rows; from 900px (and in print, up to 3 options) option columns whose criteria rows line up through subgrid */
+.matrix{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--gap);margin:0 0 var(--sp-block);min-width:0}
+.mx-labels{display:none}
+.mx-opt{border:1px solid var(--line);border-radius:var(--r);background:var(--bg);padding:14px 16px;min-width:0;break-inside:avoid}
+.mx-opt.rec{border:2px solid var(--fg)}
+.mx-head{padding-bottom:10px}
+.mx-head h3{margin:0;font-size:var(--fs-block);font-family:var(--font-title)}
+.mx-head p{margin:2px 0 0;color:var(--ink2);font-size:var(--fs-small);line-height:1.45}
+.mx-tag{display:inline-block;margin-bottom:6px;font-size:var(--fs-micro);font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.mx-opt dl{margin:0}
+.mx-opt dl>div{padding:9px 0;border-top:1px solid var(--line);min-width:0}
+.mx-opt dt{color:var(--muted);font-size:var(--fs-small);line-height:1.4}
+.mx-opt dd{margin:0}
+.mx-opt dd b.good{color:var(--good)}.mx-opt dd b.bad{color:var(--bad)}.mx-opt dd b.warn{color:var(--warn)}
+@supports (grid-template-rows:subgrid){
+  @media screen and (min-width:900px){
+    .matrix{grid-template-columns:minmax(96px,.5fr) repeat(var(--n,3),minmax(0,1fr));gap:0 12px}
+    .mx-labels,.mx-opt{display:grid;grid-template-rows:subgrid;grid-row:1/span var(--rows)}
+    .mx-labels>div{padding:9px 0;border-top:1px solid var(--line);color:var(--muted);font-size:var(--fs-small)}
+    .mx-labels>div:first-child{border-top:0}
+    .mx-opt{padding:14px 16px 6px}
+    .mx-opt dl{display:contents}
+    .mx-opt dt{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  }
+  @media print{
+    .matrix:not(.four){grid-template-columns:minmax(80px,.5fr) repeat(var(--n,3),minmax(0,1fr));gap:0 12px;break-inside:avoid}
+    .matrix:not(.four) .mx-labels,.matrix:not(.four) .mx-opt{display:grid;grid-template-rows:subgrid;grid-row:1/span var(--rows)}
+    .matrix:not(.four) .mx-labels>div{padding:9px 0;border-top:1px solid var(--line);color:var(--muted);font-size:var(--fs-small)}
+    .matrix:not(.four) .mx-labels>div:first-child{border-top:0}
+    .matrix:not(.four) .mx-opt{padding:14px 16px 6px}
+    .matrix:not(.four) .mx-opt dl{display:contents}
+    .matrix:not(.four) .mx-opt dt{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  }
+}
+
 /* timeline */
 .timeline{list-style:none;margin:0;padding:0 0 0 18px;border-left:2px solid var(--line)}
 .timeline li{position:relative;padding:0 0 16px 14px}
@@ -1340,6 +1375,7 @@ main.dashboard{max-width:1160px;padding:12px}
       options: S({ t: "arr", req: 1, of: {
         name: { t: "str", req: 1 }, description: { t: "str" }, pros: { t: "strs" }, cons: { t: "strs" },
         effort: { t: "str" }, recommended: { t: "bool" } } }),
+      criteria: S({ t: "arr", of: { label: { t: "str", req: 1, max: 40 }, values: { t: "cells", req: 1 } } }),
       recommendation: S({ t: "str", inl: 1 })
     },
     timeline: {
@@ -1618,6 +1654,16 @@ main.dashboard{max-width:1160px;padding:12px}
           });
         });
         break;
+      case "cells":
+        if (!Array.isArray(val)) { errs.push([path, "expected an array of cells (a string, null or a {text, lead, tone} object)"]); break; }
+        val.forEach(function (x, j) {
+          var cp = path + "[" + j + "]";
+          if (x === null) return;
+          if (typeof x === "string") { var cpr = inlineProblem(x); if (cpr) errs.push([cp, cpr]); }
+          else if (isObj(x)) checkObj(x, { text: { t: "str", req: 1, inl: 1 }, lead: { t: "str", max: 40 }, tone: { t: "enum", v: ["good", "warn", "bad"] } }, cp, errs);
+          else errs.push([cp, "expected a string, null or a {text, lead, tone} object"]);
+        });
+        break;
       case "arr":
         if (!Array.isArray(val)) { errs.push([path, "expected an array"]); break; }
         if (s.req && !s.empty && val.length === 0) errs.push([path, "must not be empty"]);
@@ -1835,6 +1881,14 @@ main.dashboard{max-width:1160px;padding:12px}
       if (b.options.length < 2) errs.push(["options", "needs at least 2 options"]);
       var rec = b.options.filter(function (o) { return isObj(o) && o.recommended === true; });
       if (rec.length > 1) errs.push(["options", "at most one option may be recommended"]);
+      if (!Array.isArray(b.criteria)) return;
+      if (b.criteria.length < 1 || b.criteria.length > 8) errs.push(["criteria", "needs 1 to 8 criteria (got " + b.criteria.length + ")"]);
+      if (b.options.length > 4) errs.push(["options", "a comparison with criteria takes 2 to 4 options (got " + b.options.length + ")"]);
+      if (b.options.some(function (o) { return isObj(o) && (o.pros != null || o.cons != null); })) errs.push(["criteria", "use criteria or pros/cons, not both"]);
+      b.criteria.forEach(function (c, i) {
+        if (isObj(c) && Array.isArray(c.values) && c.values.length !== b.options.length)
+          errs.push(["criteria[" + i + "].values", b.options.length + " options need " + b.options.length + " values, got " + c.values.length]);
+      });
     }
   };
 
@@ -3225,9 +3279,52 @@ main.dashboard{max-width:1160px;padding:12px}
     return s;
   };
 
+  // One matrix cell: a plain string, null (unknown) or {text, lead, tone}; a lead carries the tone's marker and an sr-only word.
+  var CELL_MARK = { good: "+", warn: "!", bad: "\u2212" };
+  var CELL_WORD = { good: "good: ", warn: "warning: ", bad: "bad: " };
+  function matrixCell(v) {
+    var dd = h("dd");
+    if (v === null || v === undefined) { dd.append(h("span", "unknown", "unknown")); return dd; }
+    if (typeof v === "string") return inl(dd, v);
+    var tone = v.tone && CELL_MARK[v.tone] ? v.tone : "";
+    if (v.lead) {
+      var lead = h("b", tone);
+      if (tone) lead.append(h("span", "sr", CELL_WORD[tone]), h("span", "cm", CELL_MARK[tone] + " "));
+      lead.append(v.lead);
+      dd.append(lead, " ");
+    } else if (tone) dd.append(h("span", "sr", CELL_WORD[tone]));
+    return inl(dd, v.text);
+  }
+
+  function matrix(b) {
+    var n = b.options.length, mx = h("div", "matrix" + (n >= 4 ? " four" : ""));
+    mx.setAttribute("style", "--n:" + n + ";--rows:" + (b.criteria.length + 1));
+    var labels = h("div", "mx-labels");
+    labels.setAttribute("aria-hidden", "true");
+    labels.append(h("div"));
+    b.criteria.forEach(function (c) { labels.append(h("div", "", c.label)); });
+    mx.append(labels);
+    b.options.forEach(function (o, i) {
+      var col = h("article", "mx-opt" + (o.recommended ? " rec" : "")), head = h("div", "mx-head");
+      if (o.recommended) head.append(h("span", "mx-tag", "Recommended"));
+      head.append(h("h3", "", o.name));
+      if (o.description) head.append(h("p", "", o.description));
+      col.append(head);
+      var dl = h("dl");
+      b.criteria.forEach(function (c) {
+        var row = h("div");
+        row.append(h("dt", "", c.label), matrixCell(c.values[i]));
+        dl.append(row);
+      });
+      col.append(dl);
+      mx.append(col);
+    });
+    return mx;
+  }
+
   R.comparison = function (b) {
-    var s = section(b, "comparison"), g = h("div", "options");
-    b.options.forEach(function (o) {
+    var s = section(b, "comparison"), g = b.criteria ? matrix(b) : h("div", "options");
+    if (!b.criteria) b.options.forEach(function (o) {
       var c = h("article", "card opt" + (o.recommended ? " rec" : ""));
       if (o.recommended) c.append(h("span", "badge good", "Recommended"));
       c.append(h("h3", "", o.name));

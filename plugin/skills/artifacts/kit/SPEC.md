@@ -321,6 +321,16 @@ One quiet line or paragraph for a caveat or an aside ("Nothing was changed; this
 {"type": "comparison", "options": [{"name": "A", "recommended": true, "pros": ["Fast"]}, {"name": "B", "cons": ["Slow"]}], "recommendation": "A, because it is fast."}
 ```
 
+**Matrix.** `criteria` (1 to 8) of `{label, values}` turns the options into columns whose rows line up: use it when the same questions apply to every option ("client data", "setup time"). `label` is required, 40 characters at most. `values` is required and has exactly one entry per option, in option order (an error at `criteria[i].values`: `3 options need 3 values, got 2`). A value is an inline string, `null` (shown as "unknown") or `{text, lead?, tone?}`: `text` is inline and required, `lead` (40 characters at most) is a bold opening phrase, `tone` is `good`, `warn` or `bad`. A toned `lead` is coloured and carries the kit's marker (`+` good, `!` warn, `−` bad) and a screen-reader word, so tone is not colour alone. With `criteria` a comparison takes 2 to 4 options (an error at `options`) and no option may carry `pros` or `cons` (an error at `criteria`: `use criteria or pros/cons, not both`); `description` and `recommended` still apply, and the recommended column has a heavier border and a `Recommended` tag. `effort` is not drawn in a matrix: make it a criterion. Without `criteria` the block is drawn as before.
+
+Layout: from 900px wide each option is a bordered column and every criterion is one shared row (labels in a left column); below 900px, or in a browser without `subgrid`, each option is a card in spec order with a label over each value. In print and PDF 2 or 3 options use the column layout, 4 options use cards; an option never splits across pages.
+
+```json
+{"type": "comparison", "options": [{"name": "A. In the client's account", "recommended": true}, {"name": "B. In our account"}],
+ "criteria": [{"label": "Client data", "values": [{"lead": "Stays put.", "text": "Logs never leave.", "tone": "good"}, {"lead": "Crosses to us.", "text": "Needs new terms.", "tone": "bad"}]},
+              {"label": "Setup per client", "values": ["2 days", null]}]}
+```
+
 ### `timeline`
 
 `items` (required, non-empty) of `{date, title, text?, tone?}` (`text` is inline). `date` is a string (ISO dates are formatted, anything else shown as given); `tone` is `info` (default) \| `good` \| `warn` \| `bad`.
