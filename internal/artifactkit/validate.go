@@ -511,6 +511,30 @@ func postBlock(typ string, b map[string]any, errs *Errors) {
 		postHero(b, errs)
 	case "comparison":
 		postComparison(b, errs)
+	case "timeline":
+		postTimeline(b, errs)
+	case "quote":
+		if s, _ := b["size"].(string); s == "pull" {
+			if _, has := b["title"]; has {
+				*errs = append(*errs, Error{"title", "not rendered on a pull quote; remove it or use size normal"})
+			}
+		}
+	}
+}
+
+// postTimeline allows at most one item in the now state.
+func postTimeline(b map[string]any, errs *Errors) {
+	items, _ := b["items"].([]any)
+	seen := false
+	for i, x := range items {
+		m, _ := x.(map[string]any)
+		if s, _ := m["state"].(string); s != "now" {
+			continue
+		}
+		if seen {
+			*errs = append(*errs, Error{idx("items", i) + ".state", "only one timeline item can be now"})
+		}
+		seen = true
 	}
 }
 

@@ -593,7 +593,7 @@ pre{font-family:var(--mono);font-size:.85rem;margin:0;padding:12px 14px;overflow
 pre.code code{font-size:inherit}
 pre.code code{display:block;width:max-content;min-width:100%}
 pre.code .ln{display:block;min-height:1lh}
-pre.code .ln.add{color:var(--good);background:color-mix(in srgb,var(--good) 12%,transparent)}
+pre.code .ln.add{color:color-mix(in srgb,var(--good) 75%,var(--fg));background:color-mix(in srgb,var(--good) 12%,transparent)}
 pre.code .ln.del{color:var(--bad);background:color-mix(in srgb,var(--bad) 12%,transparent)}
 pre.code.numbered{counter-reset:ln}
 pre.code.numbered .ln::before{counter-increment:ln;content:counter(ln);display:inline-block;min-width:var(--lnw,2ch);margin-right:1.5ch;text-align:right;color:var(--muted);user-select:none}
@@ -660,6 +660,11 @@ dl.facts dd{margin:0;font-variant-numeric:tabular-nums}
 blockquote.quote{margin:0;max-width:var(--measure);padding:2px 0 2px 16px;border-left:3px solid var(--muted);background:none;border-radius:0}
 blockquote.quote p{margin:0;font-size:1.05rem;white-space:pre-line}
 blockquote.quote footer{margin-top:.5em;color:var(--muted);font-size:var(--fs-small);line-height:1.45}
+/* pull quote: a large line set between two rules; the title is not rendered */
+blockquote.quote.pull{margin:var(--sp-section) 0;padding:22px 0;border:0;border-top:1px solid var(--fg);border-bottom:1px solid var(--fg);max-width:none;font-family:var(--font-title);font-size:clamp(1.35rem,4.8vw,1.95rem);line-height:1.24;font-weight:var(--title-w);letter-spacing:var(--title-ls);text-wrap:balance}
+blockquote.quote.pull p{font-size:inherit;line-height:inherit}
+blockquote.quote.pull footer{margin-top:10px;font-family:var(--ui);font-size:var(--fs-small);font-weight:400;letter-spacing:0;color:var(--muted)}
+blockquote.quote.pull.center{text-align:center}
 
 /* collapsible block: the title is the summary line; always open in print */
 details.collapsible>.block{margin:0}
@@ -717,6 +722,16 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
 .figure{margin:0;padding:8px;overflow:hidden}
 .figure img{display:block;max-width:100%;height:auto;margin:0 auto;border-radius:calc(var(--r) - 4px)}
 .figure figcaption{margin-top:8px}
+/* View full size: the image opens at its own size; hidden in print */
+.figure .view-full{display:inline-flex;align-items:center;min-height:44px;padding:0 4px;color:var(--accent);font-size:var(--fs-small);font-weight:600;text-decoration:underline;text-underline-offset:3px}
+.figure .view-full:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.figure figcaption.has-full{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 12px}
+/* breakout: a figure may be wider than a narrow prose column on a laptop (max 760px or less, no contents rail); elsewhere it is full */
+@media screen and (min-width:1100px){
+  :root[data-width=prose] main:not(.has-toc) .breakout,
+  :root[data-style=editorial]:not([data-width=wide]) main:not(.has-toc) .breakout,
+  :root[data-style=memo]:not([data-width=wide]) main:not(.has-toc) .breakout{margin-left:-150px;margin-right:-150px}
+}
 
 /* comparison option cards */
 .options{display:grid;gap:var(--gap);grid-template-columns:minmax(0,1fr)}
@@ -794,6 +809,26 @@ pre.mermaid[data-processed],pre.mermaid.plain{visibility:visible;text-align:left
 .timeline li.bad::before{background:var(--bad)}
 .timeline .when{color:var(--muted);font-size:var(--fs-small);line-height:1.45;font-variant-numeric:tabular-nums}
 .timeline b{display:block}
+/* timeline spine: used when an item has a phase or a state; done, now and planned read as three different dots */
+.spine{list-style:none;margin:0;padding:0;min-width:0;border-left:0}
+.spine>li{position:relative;display:grid;grid-template-columns:minmax(0,1fr);gap:2px 24px;padding:10px 0 14px 22px;border-left:2px solid var(--line);margin-left:6px}
+.spine>li::before{content:"";position:absolute;left:-7px;top:1.05em;width:12px;height:12px;border-radius:50%;background:var(--fg);border:2px solid var(--bg);box-sizing:border-box}
+.spine>li.good::before{background:var(--good)}
+.spine>li.warn::before{background:var(--warn)}
+.spine>li.bad::before{background:var(--bad)}
+.spine .when{color:var(--muted);font-size:var(--fs-small);font-variant-numeric:tabular-nums;line-height:1.6}
+.spine .when .now-word{display:block;color:var(--accent);font-weight:700;text-transform:uppercase;letter-spacing:.06em;font-size:var(--fs-micro)}
+.spine .what b{display:block}
+.spine .what p,.spine .what div{margin:2px 0 0;color:var(--ink2);max-width:var(--measure)}
+.spine>li.phase-row{padding:18px 0 6px 22px;display:block}
+.spine>li.phase-row::before{display:none}
+.spine .phase{font-size:var(--fs-micro);font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.spine>li.now::before{width:16px;height:16px;left:-9px;top:.95em;background:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 25%,var(--bg))}
+.spine>li.now .what b{color:var(--accent)}
+.spine>li.planned{border-left-style:dashed}
+.spine>li.planned::before{background:var(--bg);border:2px solid var(--muted)}
+.spine>li.planned .what b{font-weight:600}
+@media(min-width:900px){.spine>li{grid-template-columns:132px minmax(0,1fr)}.spine>li.phase-row{display:block}}
 
 /* sources footer */
 .sources{border-top:1px solid var(--line);padding-top:12px;font-size:var(--fs-small);line-height:1.45}
@@ -947,6 +982,13 @@ main.dashboard{max-width:1160px;padding:12px}
   .hero-grid>.spark-wrap{margin-top:12pt;max-width:100%}
   .hero .spark{width:auto;height:auto;max-width:100%;max-height:120pt}
   .hero.center .spark-wrap{text-align:left}
+  .figure .view-full{display:none}
+  .figure figcaption.has-full{display:block}
+  .timeline{margin-left:10px}
+  .spine{margin-left:6px}
+  .spine>li{break-inside:avoid;border-left-style:solid}
+  .spine>li.planned{border-left-style:dashed}
+  .spine>li.phase-row{break-after:avoid}
   .hero-figure img{max-height:6.5in;width:auto;max-width:100%;margin:0 auto}
   .kpi .label a::after{display:none}
   .dashboard .kpi{padding:12px 16px}

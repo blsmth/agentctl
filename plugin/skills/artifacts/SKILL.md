@@ -63,17 +63,17 @@ chart: chart*:line|area|bar|stacked_bar|doughnut|scatter|bars, series*[name*, va
 table: columns*[key*, label*, type:number|percent|currency|duration|date|datetime|text|status|boolean|badges|tags|link, currency:cur, hidden:bool, relative:bool, empty, tone_after:num, primary:bool], rows*:rows, title, layout:auto|table|cards, totals:str[], totals_label, sortable:bool, sort_by, sort_dir:asc|desc, note, filters:str[], search:bool, toggles[label*, column*, default:bool, mode:only|include], row_tone, row_key, count:bool
 text: text*:~, title
 note: text*:~, title, tone:info|good|warn|bad
-mermaid: source*, title, caption
+mermaid: source*, title, caption, width:normal|breakout
 comparison: options*[name*, description, pros:str[], cons:str[], effort, recommended:bool], title, criteria[label*:str<=40, values*:cells], recommendation:~
-timeline: items*[date*, title*, text:~, tone:info|good|warn|bad], title
-image: title, src:img, alt(req with src), images[src*:img, alt*, caption], caption, width:full|wide|narrow
+timeline: items*[date*, title*, text:~, tone:info|good|warn|bad, phase:str<=40, state:done|now|planned], title
+image: title, src:img, alt(req with src), images[src*:img, alt*, caption], caption, width:full|wide|narrow|breakout
 code: code*, title, language, caption, line_numbers:bool
 steps: items*[title*, text:~, code, language], title
 checklist: items*[text*:~, status:done|todo|blocked|skipped|decided, owner, due:date], title, count:bool
 findings: items*[title*, severity*:critical|high|medium|low|info, detail:~, fix:~, ref:~, status], title, limit:int, count:bool
 risks: items*[risk*, likelihood*:low|medium|high, impact*:low|medium|high, owner, mitigation, status], title, sort:severity|none
 facts: items*[label*, value*:sn?], title
-quote: text*, title, attribution
+quote: text*, title, attribution, size:normal|pull
 html: html*, title
 section: title*, text:~, numbered:bool
 sources: items*[label*, url:url, note], title

@@ -199,5 +199,11 @@
   "matrix-five-options": {"path": "blocks[0].options"},
   "matrix-with-pros": {"path": "blocks[0].criteria"},
   "matrix-bad-tone": {"path": "blocks[0].criteria[0].values[0].tone"},
-  "matrix-empty-criteria": {"path": "blocks[0].criteria"}
+  "matrix-empty-criteria": {"path": "blocks[0].criteria"},
+  "quote-size-bad": {"path": "blocks[0].size"},
+  "quote-pull-with-title": {"path": "blocks[0].title"},
+  "image-width-bad": {"path": "blocks[0].width"},
+  "timeline-two-now": {"path": "blocks[0].items[3].state"},
+  "timeline-state-bad": {"path": "blocks[0].items[0].state"},
+  "timeline-phase-long": {"path": "blocks[0].items[0].phase"}
 }

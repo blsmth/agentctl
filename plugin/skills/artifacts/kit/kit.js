@@ -239,7 +239,7 @@
     },
     text: { title: S({ t: "str" }), text: S({ t: "str", req: 1, inl: 1 }) },
     note: { title: S({ t: "str" }), text: S({ t: "str", req: 1, inl: 1 }), tone: S({ t: "enum", v: TONES }) },
-    mermaid: { title: S({ t: "str" }), source: S({ t: "str", req: 1 }), caption: S({ t: "str" }) },
+    mermaid: { title: S({ t: "str" }), source: S({ t: "str", req: 1 }), caption: S({ t: "str" }), width: S({ t: "enum", v: ["normal", "breakout"] }) },
     comparison: {
       title: S({ t: "str" }),
       options: S({ t: "arr", req: 1, of: {
@@ -251,13 +251,14 @@
     timeline: {
       title: S({ t: "str" }),
       items: S({ t: "arr", req: 1, of: {
-        date: { t: "str", req: 1 }, title: { t: "str", req: 1 }, text: { t: "str", inl: 1 }, tone: { t: "enum", v: TONES } } })
+        date: { t: "str", req: 1 }, title: { t: "str", req: 1 }, text: { t: "str", inl: 1 }, tone: { t: "enum", v: TONES },
+        phase: { t: "str", max: 40 }, state: { t: "enum", v: ["done", "now", "planned"] } } })
     },
     image: {
       title: S({ t: "str" }),
       src: S({ t: "imgsrc" }), alt: S({ t: "str" }),
       images: S({ t: "arr", of: { src: { t: "imgsrc", req: 1 }, alt: { t: "str", req: 1 }, caption: { t: "str" } } }),
-      caption: S({ t: "str" }), width: S({ t: "enum", v: ["full", "wide", "narrow"] })
+      caption: S({ t: "str" }), width: S({ t: "enum", v: ["full", "wide", "narrow", "breakout"] })
     },
     code: {
       title: S({ t: "str" }),
@@ -290,7 +291,7 @@
       title: S({ t: "str" }),
       items: S({ t: "arr", req: 1, of: { label: { t: "str", req: 1 }, value: { t: "strnum", req: 1, nul: 1 } } })
     },
-    quote: { title: S({ t: "str" }), text: S({ t: "str", req: 1 }), attribution: S({ t: "str" }) },
+    quote: { title: S({ t: "str" }), text: S({ t: "str", req: 1 }), attribution: S({ t: "str" }), size: S({ t: "enum", v: ["normal", "pull"] }) },
     html: { title: S({ t: "str" }), html: S({ t: "str", req: 1 }) },
     // a heading that groups the blocks after it: none of the layout fields below
     section: { title: S({ t: "str", req: 1 }), text: S({ t: "str", inl: 1 }), numbered: S({ t: "bool" }) },
@@ -745,6 +746,17 @@
       else if (hasImgs && b.images.length === 0) errs.push(["images", "must not be empty"]);
       else if (hasSrc && (typeof b.alt !== "string" || b.alt.trim() === "")) errs.push(["alt", "required with src"]);
       if (b.alt !== undefined && hasImgs) errs.push(["alt", "not allowed with images; set alt on each image"]);
+    },
+    timeline: function (b, errs) {
+      var seen = false;
+      b.items.forEach(function (it, i) {
+        if (!isObj(it) || it.state !== "now") return;
+        if (seen) errs.push(["items[" + i + "].state", "only one timeline item can be now"]);
+        seen = true;
+      });
+    },
+    quote: function (b, errs) {
+      if (b.size === "pull" && b.title !== undefined) errs.push(["title", "not rendered on a pull quote; remove it or use size normal"]);
     },
     comparison: function (b, errs) {
       if (!Array.isArray(b.options)) return;
@@ -2135,7 +2147,7 @@
   };
 
   R.quote = function (b) {
-    var s = section(b, "quote"), bq = h("blockquote", "quote");
+    var s = section(b, "quote"), bq = h("blockquote", "quote" + (b.size === "pull" ? " pull" : ""));
     bq.append(h("p", "", b.text));
     if (b.attribution) bq.append(h("footer", "", "— " + b.attribution));
     s.append(bq);
@@ -2219,7 +2231,34 @@
   };
 
   R.timeline = function (b) {
-    var s = section(b, "timeline"), ol = h("ol", "timeline");
+    var spine = b.items.some(function (it) { return isObj(it) && (it.phase !== undefined || it.state !== undefined); });
+    var s = section(b, "timeline"), ol = h("ol", spine ? "timeline spine" : "timeline");
+    if (spine) {
+      var lastPhase;
+      b.items.forEach(function (it, i) {
+        if (it.phase !== undefined && (i === 0 || it.phase !== lastPhase)) {
+          var ph = h("li", "phase-row");
+          ph.append(h("span", "phase", it.phase));
+          ol.append(ph);
+        }
+        lastPhase = it.phase;
+        var st = it.state || "done";
+        var li = h("li", st !== "done" ? st : (it.tone && it.tone !== "info" ? it.tone : ""));
+        var when = h("div", "when", fmt.date(it.date));
+        if (st === "now") {
+          var today = state.specDay && String(it.date).slice(0, 10) === state.specDay;
+          when.append(h("span", "now-word", today ? "today" : "now"));
+        }
+        var what = h("div", "what");
+        if (st !== "done") what.append(h("span", "sr", st === "now" ? "Now: " : "Planned: "));
+        what.append(h("b", "", it.title));
+        if (it.text) what.append(inl(h("div"), it.text));
+        li.append(when, what);
+        ol.append(li);
+      });
+      s.append(ol);
+      return s;
+    }
     b.items.forEach(function (it) {
       var li = h("li", it.tone && it.tone !== "info" ? it.tone : "");
       li.append(h("div", "when", fmt.date(it.date)), h("b", "", it.title));
@@ -2230,16 +2269,39 @@
     return s;
   };
 
+  // "View full size" under an image. A web image opens as is; a data URI cannot be navigated to from the sandbox,
+  // so it is decoded into a blob and that object URL is opened.
+  function viewFull(src) {
+    var a = h("a", "view-full", "View full size");
+    a.target = "_blank"; a.rel = "noopener";
+    var m = /^data:(image\/[a-z]+);base64,(.*)$/.exec(src);
+    if (!m) { a.href = src; return a; }
+    a.href = "#";
+    a.addEventListener("click", function (e) {
+      e.preventDefault();
+      try {
+        var bin = global.atob(m[2]), bytes = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        var url = global.URL.createObjectURL(new global.Blob([bytes], { type: m[1] }));
+        global.open(url, "_blank", "noopener");
+      } catch (err) { /* nothing to open */ }
+    });
+    return a;
+  }
+
   R.image = function (b) {
     var s = section(b, "image");
     var list = b.images || [{ src: b.src, alt: b.alt }];
-    var wrap = h("div", "images images-" + (b.width || "full") + (list.length > 1 ? " gallery" : ""));
+    var wrap = h("div", "images images-" + (b.width || "full") + (b.width === "breakout" ? " breakout" : "") + (list.length > 1 ? " gallery" : ""));
     list.forEach(function (it) {
       var fig = h("figure", "card figure");
       var img = h("img");
       img.src = it.src; img.alt = it.alt; img.loading = "eager";
       fig.append(img);
-      if (it.caption) fig.append(h("figcaption", "chart-note", it.caption));
+      var cap = h("figcaption", "chart-note has-full");
+      if (it.caption) cap.append(h("span", "", it.caption));
+      cap.append(viewFull(it.src));
+      fig.append(cap);
       wrap.append(fig);
     });
     s.append(wrap);
@@ -2441,7 +2503,7 @@
     var s = section(b, "mermaid"), card = h("div", "card diagram");
     var pre = h("pre", "mermaid", b.source);
     card.append(pre);
-    var frame = h("div", "diagram-frame");
+    var frame = h("div", "diagram-frame" + (b.width === "breakout" ? " breakout" : ""));
     frame.append(card);
     s.append(frame);
     if (b.caption) s.append(h("p", "chart-note", b.caption));
@@ -3343,6 +3405,7 @@
       if (!errs.length && b.break_before === true && b.type !== "decisions" && !firstOnPage()) el.classList.add("brk");
       // under a masthead header, a hero straight after it is centred like the header
       if (!errs.length && b.type === "hero" && headerVariant(spec) === "masthead" && firstOnPage()) el.classList.add("center");
+      if (!errs.length && b.type === "quote" && b.size === "pull" && headerVariant(spec) === "masthead") { var pq = el.querySelector && el.querySelector("blockquote.pull"); if (pq) pq.classList.add("center"); }
       if (isObj(b) && b.type === "decisions") {
         if (hoisted) el = errorCard("Block " + i + " (decisions)", [["blocks[" + i + "].type", "only one decisions block per spec"]]);
         else if (!errs.length) {

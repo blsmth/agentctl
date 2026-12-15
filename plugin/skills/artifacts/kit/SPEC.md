@@ -307,7 +307,7 @@ One quiet line or paragraph for a caveat or an aside ("Nothing was changed; this
 
 ### `mermaid`
 
-`source` (required): Mermaid source. `caption` (optional). Themed from the tokens for light and dark; the source is shown if the CDN is unreachable or the diagram does not parse. A wide diagram that the page would shrink below 60% of its size keeps its natural size and scrolls sideways instead; tapping any diagram opens it full screen with zoom (−, +, Fit, Close; Escape closes).
+`source` (required): Mermaid source. `caption` (optional). `width` is `normal` (default) \| `breakout`: a breakout diagram is 300 px wider than the text on each side (`margin-left` and `margin-right` of -150px), but only when the page's `--max` is 760px or less (`width: prose`, or the editorial and memo styles), the viewport is 1100px or wider and the page has no contents rail; everywhere else, and in print, it renders as normal. Themed from the tokens for light and dark; the source is shown if the CDN is unreachable or the diagram does not parse. A wide diagram that the page would shrink below 60% of its size keeps its natural size and scrolls sideways instead; tapping any diagram opens it full screen with zoom (−, +, Fit, Close; Escape closes).
 
 ```json
 {"type": "mermaid", "title": "Flow", "source": "flowchart LR\n  A --> B"}
@@ -333,7 +333,9 @@ Layout: when the block itself is wide enough (460px for 2 options, 640px for 3, 
 
 ### `timeline`
 
-`items` (required, non-empty) of `{date, title, text?, tone?}` (`text` is inline). `date` is a string (ISO dates are formatted, anything else shown as given); `tone` is `info` (default) \| `good` \| `warn` \| `bad`.
+`items` (required, non-empty) of `{date, title, text?, tone?, phase?, state?}` (`text` is inline). `date` is a string (ISO dates are formatted, anything else shown as given); `tone` is `info` (default) \| `good` \| `warn` \| `bad`.
+
+`phase` (string, at most 40 characters) and `state` (`done` (default) \| `now` \| `planned`) switch the block to the spine layout; with neither on any item it renders as a plain timeline. A heading row (small caps, no dot) precedes each run of consecutive items that share a `phase`. A `done` item has a filled dot (its `tone` colour when it has one), a `now` item a larger accent dot with a ring, its title in the accent colour and "today" after the date when the date equals the spec `date` (otherwise "now"), a `planned` item a hollow dot on a dashed rail. `now` and `planned` carry a screen-reader word. At most one item may be `now` (error at the second one's `state`). The kit does not sort: the order is the author's. From 900 px the date sits in its own 132 px column; on a phone it is above the title. In print the spine is one column, an item does not split and the dashed rail prints.
 
 ```json
 {"type": "timeline", "items": [{"date": "2026-11-14", "title": "Deploy", "tone": "bad", "text": "Latency rose."}]}
@@ -341,7 +343,7 @@ Layout: when the block itself is wide enough (460px for 2 options, 640px for 3, 
 
 ### `image`
 
-A screenshot, GIF or diagram. Give exactly one of `src` (one image; `alt` required) or `images` (a gallery: non-empty array of `{src, alt, caption?}`, `alt` required on each; a grid that stacks on narrow screens). `caption` (optional) sits under the block; `width` is `full` (default) \| `wide` \| `narrow`.
+A screenshot, GIF or diagram. Give exactly one of `src` (one image; `alt` required) or `images` (a gallery: non-empty array of `{src, alt, caption?}`, `alt` required on each; a grid that stacks on narrow screens). `caption` (optional) sits under the block; `width` is `full` (default) \| `wide` \| `narrow` \| `breakout`; `breakout` is 300 px wider than the text under the same conditions as a mermaid `breakout` (page `--max` of 760px or less, viewport 1100px or wider, no contents rail, never in print) and is `full` elsewhere. Under every image a "View full size" link (at least 44 px tall, hidden in print) opens the image itself; an inlined image is opened from a blob URL, because the sandbox cannot navigate to a data URI.
 
 `src` is a local file (relative to the spec file's directory, or the working directory when the spec comes from stdin; `~/` works) or an `https://` URL. `artifact render` reads each local file and inlines it as a `data:` URI, so the page stays one file; an `https://` URL is left as is and needs internet when viewed. `http:` and any other scheme are errors. The type comes from the file's bytes, not its name: only png, jpeg, gif and webp are allowed. SVG is rejected (it can carry script). Limits: 8 MB per image, 20 MB of images per spec, and the finished page must fit one artifact revision (25 MB; with base64 growth that caps the images at about 18 MB). A GIF animates on screen and prints its first frame in a PDF. Images shrink to the page width and keep their aspect ratio.
 
@@ -351,7 +353,7 @@ A screenshot, GIF or diagram. Give exactly one of `src` (one image; `alt` requir
 
 ### `code`
 
-A code or log listing in the kit's `pre` styling. No syntax highlighting and no CDN. `code` (required string, escaped like all text), `language` (optional string, shown as a small label), `caption` (optional), `line_numbers` (optional boolean; numbers count the listing's own lines, not the source file's, so leave it off for diffs). When `language` is `diff`, lines starting with `+` are coloured with the good token and lines starting with `-` with the bad token (the `+++ ` / `--- ` file headers are left plain); the `+`/`-` characters stay, so it reads in greyscale. In print long lines wrap instead of being clipped, and a block that fits a page is not split.
+A code or log listing in the kit's `pre` styling. No syntax highlighting and no CDN. `code` (required string, escaped like all text), `language` (optional string, shown as a small label), `caption` (optional), `line_numbers` (optional boolean; numbers count the listing's own lines, not the source file's, so leave it off for diffs). When `language` is `diff`, lines starting with `+` are coloured with the good token (darkened toward the text colour so it reads at 4.5:1 on the code background) and lines starting with `-` with the bad token (the `+++ ` / `--- ` file headers are left plain); the `+`/`-` characters stay, so it reads in greyscale. In print long lines wrap instead of being clipped, and a block that fits a page is not split.
 
 ```json
 {"type": "code", "language": "go", "line_numbers": true, "caption": "The cache key", "code": "func key(r, s string) string {\n\treturn r + s\n}"}
@@ -402,7 +404,7 @@ A label/value list for environment details, config or contacts. `items` (require
 
 ### `quote`
 
-A client quote or an excerpt from a log or email. `text` (required; line breaks are kept), `attribution` (optional).
+A client quote or an excerpt from a log or email. `text` (required; line breaks are kept), `attribution` (optional), `size` (`normal` default \| `pull`). A `pull` quote has no left rule: it is set large in the title font between two rules, with margin of one section gap above and below, centred under a masthead header, and `title` is not allowed on it (a lint hint fires over 40 words).
 
 ```json
 {"type": "quote", "text": "It was down for an hour.", "attribution": "Ops lead, 2026-11-24"}

@@ -16,7 +16,8 @@
     {"type": "before_after", "title": "Who can reach the console", "items": [
       {"label": "Reachable from", "before": "Anyone online", "after": "VPN only"},
       {"label": "Sign-in needs", "before": "A password", "after": "A password and a second factor"}]},
-    {"type": "quote", "text": "One password stands between the internet and every clinic account.", "attribution": "Finding F-01, high"},
+    {"type": "quote", "size": "pull", "text": "One password stands between the internet and every clinic account.", "attribution": "Finding F-01, high"},
+    {"type": "mermaid", "width": "breakout", "caption": "How a request reaches the admin console today.", "source": "flowchart LR\n  I[Internet] --> L[Login page]\n  L --> P[One shared password]\n  P --> C[Admin console]\n  C --> K[Master key]\n  C --> A[Every clinic account]"},
     {"type": "section", "title": "Any branch can borrow the master key"},
     {"type": "text", "text": "The build pipeline checks configuration changes on every push, from any branch, and it does so holding the administrator secret. Anyone who can push a branch can print that secret, and with it read the file that stores every app's own secret.\n\nThe fix is to keep the secret behind a protected environment that only the main branch may use. It takes about a day."},
     {"type": "section", "title": "What can wait, and what is fine"},

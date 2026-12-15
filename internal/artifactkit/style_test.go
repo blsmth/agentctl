@@ -87,6 +87,17 @@ func TestThemeStylesContrast(t *testing.T) {
 			if r := contrastRatio(resolve(vals, "--warn"), tint); r < 4.5 {
 				t.Errorf("%s: --warn %s on its 8%% tint %s: %.2f:1, need 4.5:1", name, resolve(vals, "--warn"), tint, r)
 			}
+			// diff lines: the added and removed text on its 12% tint over the code card
+			for _, tok := range []string{"--good", "--bad"} {
+				text := resolve(vals, tok)
+				if tok == "--good" {
+					text = mixHex(text, resolve(vals, "--fg"), 0.75) // kit.css: pre.code .ln.add
+				}
+				tintBG := mixHex(resolve(vals, tok), resolve(vals, "--card"), 0.12)
+				if r := contrastRatio(text, tintBG); r < 4.5 {
+					t.Errorf("%s: diff %s text %s on %s: %.2f:1, need 4.5:1", name, tok, text, tintBG, r)
+				}
+			}
 			accents := []string{"--accent", "--c1", "--c2", "--c3", "--c4", "--c5", "--c6-ink"}
 			for _, tok := range accents {
 				if r := contrastRatio(resolve(vals, "--on-accent"), resolve(vals, tok)); r < 4.5 {
