@@ -30,6 +30,7 @@ import (
 	"github.com/blsmth/agentctl/internal/config"
 	"github.com/blsmth/agentctl/internal/launchd"
 	"github.com/blsmth/agentctl/internal/pidfile"
+	"github.com/blsmth/agentctl/internal/systemd"
 )
 
 // Names shared with internal/serve.
@@ -228,6 +229,9 @@ type Controller struct {
 	GOOS string
 	// Agent runs launchctl; its Run is the only way out to a process.
 	Agent launchd.Agent
+	// Systemd runs systemctl/loginctl on Linux; nil makes Start and StopAll
+	// return the command to run instead.
+	Systemd systemd.Runner
 	// Running reports the live serve pid (RunningPID).
 	Running func(dir string) (int, bool)
 	// URL asks the running server for its URL; an error means it does not
@@ -261,15 +265,18 @@ func New() (Controller, error) {
 	if err != nil {
 		return Controller{}, err
 	}
+	sysRun := systemd.ExecRunner
 	terminate := func(pid int) error { return syscall.Kill(pid, syscall.SIGTERM) }
 	if testing.Testing() {
 		agent.Run = func(string, ...string) ([]byte, error) { return nil, errTestLaunchctl }
+		sysRun = func(string, ...string) ([]byte, error) { return nil, errTestLaunchctl }
 		terminate = func(int) error { return errTestLaunchctl }
 	}
 	return Controller{
 		Dir:       dir,
 		GOOS:      runtime.GOOS,
 		Agent:     agent,
+		Systemd:   sysRun,
 		Running:   RunningPID,
 		URL:       QueryURL,
 		Terminate: terminate,
@@ -316,7 +323,21 @@ func (c Controller) Start() (string, error) {
 // startProcess starts the serve process (see Start).
 func (c Controller) startProcess() (string, error) {
 	if c.GOOS != "darwin" {
-		return "Run: systemctl --user start " + SystemdUnit, nil
+		if c.Systemd == nil {
+			return "Run: systemctl --user start " + SystemdUnit, nil
+		}
+		if _, err := systemd.Ctl(c.Systemd, "start", SystemdUnit); err != nil {
+			return "", fmt.Errorf("starting agentctl serve: %w", err)
+		}
+		var url string
+		if !c.waitFor(func() bool {
+			u, err := c.URL(c.Dir)
+			url = u
+			return err == nil
+		}) {
+			return "", errors.New("serve was started but is not answering yet; check `agentctl serve logs`")
+		}
+		return "serve started at " + url, nil
 	}
 	if !c.Agent.Installed(Label) {
 		return "", ErrNotInstalled
@@ -371,7 +392,13 @@ func (c Controller) Stop() (string, error) {
 // is. On other systems it returns the systemctl command to run.
 func (c Controller) StopAll() (string, error) {
 	if c.GOOS != "darwin" {
-		return "Run: systemctl --user stop " + SystemdUnit, nil
+		if c.Systemd == nil {
+			return "Run: systemctl --user stop " + SystemdUnit, nil
+		}
+		if _, err := systemd.Ctl(c.Systemd, "stop", SystemdUnit); err != nil {
+			return "", fmt.Errorf("stopping agentctl serve: %w", err)
+		}
+		return stoppedMessage(true), nil
 	}
 	_, alive := c.Running(c.Dir)
 	booted := false

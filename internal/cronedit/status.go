@@ -13,6 +13,7 @@ import (
 	"github.com/blsmth/agentctl/internal/fleet"
 	"github.com/blsmth/agentctl/internal/launchd"
 	"github.com/blsmth/agentctl/internal/prompttemplate"
+	"github.com/blsmth/agentctl/internal/systemd"
 )
 
 // RecentRuns is how many runs a list row carries; DetailRuns how many the
@@ -333,17 +334,28 @@ func WindowsFromRows(rows []fleet.Row) []cron.Window {
 	return out
 }
 
-// SchedulerInstalled reports whether the ticker's LaunchAgent plist is on
-// disk. Off macOS it cannot tell and reports true.
+// SchedulerInstalled reports whether the ticker is installed: the
+// LaunchAgent plist on macOS, the systemd timer file on Linux. Elsewhere it
+// cannot tell and reports true.
 func SchedulerInstalled() bool {
-	if runtime.GOOS != "darwin" {
+	return schedulerInstalledFor(runtime.GOOS)
+}
+
+func schedulerInstalledFor(goos string) bool {
+	var rel func(home string) string
+	switch goos {
+	case "darwin":
+		rel = func(home string) string { return launchd.PlistPath(home, cron.LaunchdLabel) }
+	case "linux":
+		rel = func(home string) string { return systemd.UnitPath(home, cron.SystemdTimerFile) }
+	default:
 		return true
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return true
 	}
-	_, err = os.Stat(launchd.PlistPath(home, cron.LaunchdLabel))
+	_, err = os.Stat(rel(home))
 	return err == nil
 }
 

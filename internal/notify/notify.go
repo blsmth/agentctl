@@ -57,7 +57,7 @@ func lookBin(name string) string {
 }
 
 // DefaultCmd returns the platform-appropriate default notification command.
-// On macOS it uses alerter, and on Linux notify-send, each only when that
+// On macOS it uses alerter, and on Linux notify-send (only with a desktop session: DBUS_SESSION_BUS_ADDRESS, DISPLAY or WAYLAND_DISPLAY set), each only when that
 // binary is on PATH or in a standard bin dir (then by absolute path);
 // otherwise it returns an empty string (no-op).
 func DefaultCmd() string {
@@ -69,11 +69,25 @@ func DefaultCmd() string {
 		}
 		return cmdWord(p) + " --title {{title}} --subtitle {{subtitle}} --message {{message}} --sound default --timeout 10"
 	case "linux":
+		if !hasDisplay(os.Getenv) {
+			return ""
+		}
 		if p := lookBin("notify-send"); p != "" {
 			return cmdWord(p) + " {{title}} {{message}}"
 		}
 	}
 	return ""
+}
+
+// hasDisplay reports whether a desktop session is reachable: notify-send on a
+// headless box errors on every event, so DefaultCmd stays quiet there.
+func hasDisplay(getenv func(string) string) bool {
+	for _, k := range []string{"DBUS_SESSION_BUS_ADDRESS", "DISPLAY", "WAYLAND_DISPLAY"} {
+		if getenv(k) != "" {
+			return true
+		}
+	}
+	return false
 }
 
 // Options is the full set of inputs to a notification: title/subtitle/

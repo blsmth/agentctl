@@ -45,6 +45,12 @@ const SchedulesFile = "schedules.json"
 // LaunchdLabel is the LaunchAgent label of the cron ticker.
 const LaunchdLabel = "com.blsmth.agentctl.cron"
 
+// Systemd user unit names of the cron ticker on Linux.
+const (
+	SystemdServiceFile = "agentctl-cron.service"
+	SystemdTimerFile   = "agentctl-cron.timer"
+)
+
 // ImproveAgent is the agent an improve job runs when it names none. It must
 // equal improve.DefaultFleetAgent (a test in internal/cmd pins that).
 const ImproveAgent = "fleet-improver"

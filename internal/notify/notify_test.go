@@ -113,6 +113,7 @@ func TestDefaultCmd_LinuxNotifySend(t *testing.T) {
 	}
 	bin := t.TempDir()
 	t.Setenv("PATH", bin)
+	t.Setenv("DISPLAY", ":0")
 	old := extraBinDirs
 	extraBinDirs = nil
 	t.Cleanup(func() { extraBinDirs = old })
@@ -122,6 +123,13 @@ func TestDefaultCmd_LinuxNotifySend(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(bin, "notify-send"), []byte("#!/bin/sh\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	t.Setenv("DISPLAY", "")
+	t.Setenv("WAYLAND_DISPLAY", "")
+	t.Setenv("DBUS_SESSION_BUS_ADDRESS", "")
+	if got := DefaultCmd(); got != "" {
+		t.Errorf("DefaultCmd() on a headless box = %q, want empty", got)
+	}
+	t.Setenv("DISPLAY", ":0")
 	if got := DefaultCmd(); got != "notify-send {{title}} {{message}}" {
 		t.Errorf("DefaultCmd() = %q", got)
 	}
@@ -317,5 +325,26 @@ func TestDefaultCmd_FindsNotifierOutsidePATH(t *testing.T) {
 	}
 	if got := DefaultCmd(); !strings.HasPrefix(got, "'"+bin+"'") && !strings.HasPrefix(got, bin+" ") {
 		t.Errorf("DefaultCmd() = %q, want it to start with %s", got, bin)
+	}
+}
+
+func TestHasDisplay(t *testing.T) {
+	tests := []struct {
+		name string
+		env  map[string]string
+		want bool
+	}{
+		{"headless", nil, false},
+		{"x11", map[string]string{"DISPLAY": ":0"}, true},
+		{"wayland", map[string]string{"WAYLAND_DISPLAY": "wayland-0"}, true},
+		{"session bus", map[string]string{"DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/1000/bus"}, true},
+		{"empty values", map[string]string{"DISPLAY": "", "WAYLAND_DISPLAY": ""}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := hasDisplay(func(k string) string { return tt.env[k] }); got != tt.want {
+				t.Errorf("hasDisplay = %v, want %v", got, tt.want)
+			}
+		})
 	}
 }

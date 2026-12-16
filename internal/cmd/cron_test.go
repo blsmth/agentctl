@@ -258,9 +258,11 @@ func TestCronInstall(t *testing.T) {
 		}
 	})
 
-	t.Run("linux prints a crontab line", func(t *testing.T) {
+	t.Run("linux --crontab prints a crontab line", func(t *testing.T) {
 		calls = nil
 		env.goos = "linux"
+		env.crontab = true
+		defer func() { env.crontab = false }()
 		var out bytes.Buffer
 		if err := env.install(&out); err != nil {
 			t.Fatal(err)
@@ -513,7 +515,9 @@ func TestCronHealthLines(t *testing.T) {
 			want: []string{"plist not installed", "never ticked"}},
 		{name: "kill switch and failing jobs", h: cronHealth{jobs: 1, darwin: true, installed: true, loaded: true, killSwitch: true, failing: []string{"nightly"}},
 			want: []string{"DISABLED by cron.enabled=false", "nightly: last 3 runs failed"}},
-		{name: "linux", h: cronHealth{jobs: 1, enabled: 1}, want: []string{"crontab (not checked)"}},
+		{name: "other os", h: cronHealth{jobs: 1, enabled: 1}, want: []string{"crontab (not checked)"}},
+		{name: "linux timer installed", h: cronHealth{jobs: 1, enabled: 1, linux: true, installed: true}, want: []string{"systemd timer installed"}},
+		{name: "linux timer missing", h: cronHealth{jobs: 1, enabled: 1, linux: true}, want: []string{"systemd timer not installed"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

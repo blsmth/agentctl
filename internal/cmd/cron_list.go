@@ -411,9 +411,10 @@ func tildify(p string) string {
 type cronHealth struct {
 	jobs, enabled int
 	killSwitch    bool
-	installed     bool // plist on disk (macOS)
+	installed     bool // plist (macOS) or systemd timer (Linux) on disk
 	loaded        bool // launchctl knows the job
 	darwin        bool
+	linux         bool // installed means the systemd timer file is on disk
 	lastTick      time.Time
 	failing       []string
 	// unpinned are the legacy prompt_key jobs (fires read the key).
@@ -426,7 +427,7 @@ const cronFailingRuns = 3
 // gatherCronHealth reads the cron files and asks launchd whether the ticker
 // is loaded. loaded is a seam (it runs launchctl).
 func gatherCronHealth(loaded func() bool) (cronHealth, bool) {
-	h := cronHealth{darwin: runtime.GOOS == "darwin"}
+	h := cronHealth{darwin: runtime.GOOS == "darwin", linux: runtime.GOOS == "linux"}
 	path, err := cron.JobsPath()
 	if err != nil {
 		return h, false
@@ -457,13 +458,17 @@ func gatherCronHealth(loaded func() bool) (cronHealth, bool) {
 			h.failing = cron.FailingJobs(runs, cronFailingRuns)
 		}
 	}
-	return h, h.jobs > 0 || (h.darwin && h.installed)
+	return h, h.jobs > 0 || ((h.darwin || h.linux) && h.installed)
 }
 
 // cronHealthLines renders the health section.
 func cronHealthLines(h cronHealth, now time.Time) []string {
 	var sched string
 	switch {
+	case h.linux && h.installed:
+		sched = "systemd timer installed"
+	case h.linux:
+		sched = "systemd timer not installed (agentctl cron install)"
 	case !h.darwin:
 		sched = "crontab (not checked)"
 	case !h.installed:
