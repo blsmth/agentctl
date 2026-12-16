@@ -374,3 +374,38 @@ func TestSeedActiveGaugeFromWindowState(t *testing.T) {
 		t.Errorf("working after idle = %v, want 0", got)
 	}
 }
+
+// agentctl_context_pct follows the windowstate CtxPct (the value the chrome bar
+// shows), takes the fullest window per agent, and is dropped with the window.
+func TestContextPctFromWindowState(t *testing.T) {
+	reg := prometheus.NewRegistry()
+	srv := NewServer(reg, time.Now())
+	rt := filepath.Join(t.TempDir(), "alpha", ".agentctl")
+	srv.SetProjects([]Project{{Name: "alpha", RuntimeDir: rt}})
+
+	writeWindow(t, rt, "@1", windowstate.WindowState{Instance: "go-engineer:1", AgentName: "go-engineer", CtxPct: 42, LogPath: writeLog(t, t.TempDir(), 1, 1)})
+	writeWindow(t, rt, "@2", windowstate.WindowState{Instance: "go-engineer:2", AgentName: "go-engineer", CtxPct: 17, LogPath: writeLog(t, t.TempDir(), 1, 1)})
+	srv.Step()
+	if got := sample(t, reg, "agentctl_context_pct", map[string]string{"project": "alpha", "agent": "go-engineer"}); got != 42 {
+		t.Errorf("context_pct = %v, want 42", got)
+	}
+
+	writeWindow(t, rt, "@1", windowstate.WindowState{Instance: "go-engineer:1", AgentName: "go-engineer", CtxPct: 55, LogPath: writeLog(t, t.TempDir(), 1, 1)})
+	srv.Step()
+	if got := sample(t, reg, "agentctl_context_pct", map[string]string{"project": "alpha", "agent": "go-engineer"}); got != 55 {
+		t.Errorf("context_pct after update = %v, want 55", got)
+	}
+
+	for _, id := range []string{"@1", "@2"} {
+		if err := os.Remove(filepath.Join(windowstate.WindowsDirFor(rt), id+".json")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	srv.Step()
+	mfs, _ := reg.Gather()
+	for _, mf := range mfs {
+		if mf.GetName() == "agentctl_context_pct" && len(mf.GetMetric()) != 0 {
+			t.Errorf("context_pct series left after windows closed: %v", mf.GetMetric())
+		}
+	}
+}

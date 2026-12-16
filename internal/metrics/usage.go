@@ -12,6 +12,7 @@ import (
 type UsageSet struct {
 	collector *Collector
 	streams   map[string]*usageStream
+	ctx       map[[2]string]bool // (project, agent) pairs with a context gauge series
 }
 
 type usageStream struct {
@@ -23,7 +24,7 @@ type usageStream struct {
 
 // NewUsageSet returns an empty set reporting into c.
 func NewUsageSet(c *Collector) *UsageSet {
-	return &UsageSet{collector: c, streams: make(map[string]*usageStream)}
+	return &UsageSet{collector: c, streams: make(map[string]*usageStream), ctx: make(map[[2]string]bool)}
 }
 
 // Attach points key's stream at path, creating it on first use and switching
@@ -87,4 +88,21 @@ func (u *UsageSet) Keys() []string {
 		out = append(out, k)
 	}
 	return out
+}
+
+// SetContext publishes the context-window percentage per (project, agent) and
+// removes the gauge series of pairs no longer present, so a closed window does
+// not leave a stale value behind. The values come from the windowstate record
+// (the same ctx % the chrome bar and hub show), not a second calculation.
+func (u *UsageSet) SetContext(pcts map[[2]string]int) {
+	for k := range u.ctx {
+		if _, ok := pcts[k]; !ok {
+			u.collector.contextPct.DeleteLabelValues(k[1], k[0])
+			delete(u.ctx, k)
+		}
+	}
+	for k, pct := range pcts {
+		u.collector.contextPct.WithLabelValues(k[1], k[0]).Set(float64(pct))
+		u.ctx[k] = true
+	}
 }

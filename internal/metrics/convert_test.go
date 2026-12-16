@@ -1,6 +1,7 @@
 package metrics
 
 import (
+	"math"
 	"testing"
 
 	dto "github.com/prometheus/client_model/go"
@@ -108,14 +109,14 @@ func TestToTimeSeries_Histogram(t *testing.T) {
 	// Find +Inf bucket series (name=my_hist AND le=+Inf).
 	var infSeries *pbTimeSeries
 	for i := range series {
-		if findLabel(series[i].Labels, "__name__") == "my_hist" &&
+		if findLabel(series[i].Labels, "__name__") == "my_hist_bucket" &&
 			findLabel(series[i].Labels, "le") == "+Inf" {
 			infSeries = &series[i]
 			break
 		}
 	}
 	if infSeries == nil {
-		t.Fatal("expected a series named my_hist with le=+Inf")
+		t.Fatal("expected a series named my_hist_bucket with le=+Inf")
 	}
 	if infSeries.Samples[0].Value != 10 {
 		t.Errorf("expected +Inf count=10, got %v", infSeries.Samples[0].Value)
@@ -213,4 +214,55 @@ func findByLabel(series []pbTimeSeries, labelName, labelValue string) *pbTimeSer
 		}
 	}
 	return nil
+}
+
+// Bucket series carry the _bucket suffix and an le label, and a +Inf bucket
+// already present in the family is not emitted twice.
+func TestToTimeSeries_HistogramBucketNames(t *testing.T) {
+	ub1, ubInf := 0.5, math.Inf(1)
+	cc1, ccInf := uint64(3), uint64(4)
+	fam := histogramFamily("my_hist", 2.0, 4, []*dto.Bucket{
+		{UpperBound: &ub1, CumulativeCount: &cc1},
+		{UpperBound: &ubInf, CumulativeCount: &ccInf},
+	})
+	series := toTimeSeries([]*dto.MetricFamily{fam}, map[string]string{"instance": "x"})
+
+	counts := map[string]int{}
+	for _, s := range series {
+		name := findLabel(s.Labels, "__name__")
+		if name == "my_hist" {
+			t.Errorf("series with bare histogram name: %v", s.Labels)
+		}
+		if name == "my_hist_bucket" && findLabel(s.Labels, "le") == "" {
+			t.Errorf("bucket series without le: %v", s.Labels)
+		}
+		if findLabel(s.Labels, "instance") != "x" {
+			t.Errorf("series %s lost extra label", name)
+		}
+		counts[name+"|"+findLabel(s.Labels, "le")]++
+	}
+	for _, k := range []string{"my_hist_bucket|0.5", "my_hist_bucket|+Inf", "my_hist_sum|", "my_hist_count|"} {
+		if counts[k] != 1 {
+			t.Errorf("%s emitted %d times, want 1 (all: %v)", k, counts[k], counts)
+		}
+	}
+	if len(series) != 4 {
+		t.Errorf("got %d series, want 4", len(series))
+	}
+}
+
+// Summary series keep the bare name for quantiles and suffix _sum/_count.
+func TestToTimeSeries_SummaryNames(t *testing.T) {
+	mt := dto.MetricType_SUMMARY
+	q, qv, sum, cnt := 0.5, 1.5, 3.0, uint64(2)
+	fam := &dto.MetricFamily{Name: strPtr("my_sum"), Type: &mt, Metric: []*dto.Metric{{
+		Summary: &dto.Summary{SampleCount: &cnt, SampleSum: &sum, Quantile: []*dto.Quantile{{Quantile: &q, Value: &qv}}},
+	}}}
+	series := toTimeSeries([]*dto.MetricFamily{fam}, nil)
+	if len(series) != 3 {
+		t.Fatalf("got %d series, want 3", len(series))
+	}
+	if findByLabel(series, "quantile", "0.5") == nil || findByLabel(series, "__name__", "my_sum_sum") == nil || findByLabel(series, "__name__", "my_sum_count") == nil {
+		t.Errorf("unexpected summary series: %v", series)
+	}
 }

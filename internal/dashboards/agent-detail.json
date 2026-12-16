@@ -21,8 +21,8 @@
       "title": "Token Usage Over Time",
       "type": "timeseries",
       "targets": [
-        { "datasource": null, "expr": "rate(agentctl_tokens_total{agent=~\"$agent\",direction=\"input\"}[$interval])", "legendFormat": "input", "refId": "A" },
-        { "datasource": null, "expr": "rate(agentctl_tokens_total{agent=~\"$agent\",direction=\"output\"}[$interval])", "legendFormat": "output", "refId": "B" }
+        { "datasource": null, "expr": "rate(agentctl_tokens_total{agent=~\"$agent\",instance=~\"$instance\",direction=\"input\"}[$interval])", "legendFormat": "input", "refId": "A" },
+        { "datasource": null, "expr": "rate(agentctl_tokens_total{agent=~\"$agent\",instance=~\"$instance\",direction=\"output\"}[$interval])", "legendFormat": "output", "refId": "B" }
       ]
     },
     {
@@ -34,7 +34,7 @@
       "title": "Tool Usage Breakdown (top 10)",
       "type": "barchart",
       "targets": [
-        { "datasource": null, "expr": "topk(10, sum by (tool) (agentctl_tool_use_total{agent=~\"$agent\"}))", "legendFormat": "{{tool}}", "refId": "A" }
+        { "datasource": null, "expr": "topk(10, sum by (tool) (agentctl_tool_use_total{agent=~\"$agent\",instance=~\"$instance\"}))", "legendFormat": "{{tool}}", "refId": "A" }
       ]
     },
     {
@@ -46,7 +46,7 @@
       "title": "Context Window Usage",
       "type": "timeseries",
       "targets": [
-        { "datasource": null, "expr": "agentctl_context_pct{agent=~\"$agent\"}", "legendFormat": "{{agent}}", "refId": "A" }
+        { "datasource": null, "expr": "agentctl_context_pct{agent=~\"$agent\",instance=~\"$instance\"}", "legendFormat": "{{agent}}", "refId": "A" }
       ]
     },
     {
@@ -58,7 +58,7 @@
       "title": "Turns Over Time",
       "type": "timeseries",
       "targets": [
-        { "datasource": null, "expr": "rate(agentctl_turns_total{agent=~\"$agent\"}[$interval])", "legendFormat": "{{agent}}", "refId": "A" }
+        { "datasource": null, "expr": "rate(agentctl_turns_total{agent=~\"$agent\",instance=~\"$instance\"}[$interval])", "legendFormat": "{{agent}}", "refId": "A" }
       ]
     },
     {
@@ -70,7 +70,7 @@
       "title": "Session Cost",
       "type": "stat",
       "targets": [
-        { "datasource": null, "expr": "agentctl_cost_estimate_dollars{agent=~\"$agent\"}", "legendFormat": "{{agent}}", "refId": "A" }
+        { "datasource": null, "expr": "agentctl_cost_estimate_dollars{agent=~\"$agent\",instance=~\"$instance\"}", "legendFormat": "{{agent}}", "refId": "A" }
       ]
     },
     {
@@ -82,7 +82,7 @@
       "title": "State Timeline",
       "type": "state-timeline",
       "targets": [
-        { "datasource": null, "expr": "agentctl_state_transitions_total{agent=~\"$agent\"}", "legendFormat": "{{state}}", "refId": "A" }
+        { "datasource": null, "expr": "agentctl_state_transitions_total{agent_name=~\"$agent\",instance=~\"$instance\"}", "legendFormat": "{{to_state}}", "refId": "A" }
       ]
     },
     {
@@ -94,7 +94,7 @@
       "title": "Blocked Duration Heatmap",
       "type": "heatmap",
       "targets": [
-        { "datasource": null, "expr": "sum by (le) (rate(agentctl_blocked_duration_seconds_bucket{agent=~\"$agent\"}[$interval]))", "format": "heatmap", "legendFormat": "{{le}}", "refId": "A" }
+        { "datasource": null, "expr": "sum by (le) (rate(agentctl_blocked_duration_seconds_bucket{agent_name=~\"$agent\",instance=~\"$instance\"}[$interval]))", "format": "heatmap", "legendFormat": "{{le}}", "refId": "A" }
       ]
     }
   ],
@@ -121,14 +121,14 @@
       {
         "current": {},
         "datasource": null,
-        "definition": "label_values(agentctl_agents_active, agent)",
+        "definition": "label_values(agentctl_turns_total, agent)",
         "hide": 0,
         "includeAll": true,
         "label": "Agent",
         "multi": false,
         "name": "agent",
         "options": [],
-        "query": { "query": "label_values(agentctl_agents_active, agent)", "refId": "StandardVariableQuery" },
+        "query": { "query": "label_values(agentctl_turns_total, agent)", "refId": "StandardVariableQuery" },
         "refresh": 2,
         "type": "query"
       },
