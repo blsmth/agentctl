@@ -2,6 +2,7 @@ package metrics
 
 import (
 	"fmt"
+	"math"
 	"sort"
 	"time"
 
@@ -48,17 +49,23 @@ func toTimeSeries(families []*dto.MetricFamily, extraLabels map[string]string) [
 				if h == nil {
 					continue
 				}
-				// _bucket series
+				// _bucket series, named <name>_bucket. client_golang may
+				// already include a +Inf bucket; skip it, the explicit
+				// +Inf series below carries the total count.
+				bucketLabels := relabelName(baseLabels, name+"_bucket")
 				for _, b := range h.GetBucket() {
+					if math.IsInf(b.GetUpperBound(), +1) {
+						continue
+					}
 					le := fmt.Sprintf("%g", b.GetUpperBound())
-					labels := buildLabelsWithExtra(baseLabels, "le", le)
+					labels := buildLabelsWithExtra(bucketLabels, "le", le)
 					out = append(out, pbTimeSeries{
 						Labels:  labels,
 						Samples: []pbSample{{Value: float64(b.GetCumulativeCount()), Timestamp: ts}},
 					})
 				}
 				// +Inf bucket
-				infLabels := buildLabelsWithExtra(baseLabels, "le", "+Inf")
+				infLabels := buildLabelsWithExtra(bucketLabels, "le", "+Inf")
 				out = append(out, pbTimeSeries{
 					Labels:  infLabels,
 					Samples: []pbSample{{Value: float64(h.GetSampleCount()), Timestamp: ts}},

@@ -21,7 +21,7 @@
       "title": "Total Cost",
       "type": "stat",
       "targets": [
-        { "datasource": null, "expr": "sum(agentctl_cost_estimate_dollars{agent=~\"$agent\",instance=~\"$instance\"})", "legendFormat": "total", "refId": "A" }
+        { "datasource": null, "expr": "sum(agentctl_cost_estimate_dollars{agent=~\"$agent\",model=~\"$model\",instance=~\"$instance\"})", "legendFormat": "total", "refId": "A" }
       ]
     },
     {
@@ -33,7 +33,7 @@
       "title": "Cost by Model",
       "type": "piechart",
       "targets": [
-        { "datasource": null, "expr": "sum by (model) (agentctl_cost_estimate_dollars{agent=~\"$agent\",instance=~\"$instance\"})", "legendFormat": "{{model}}", "refId": "A" }
+        { "datasource": null, "expr": "sum by (model) (agentctl_cost_estimate_dollars{agent=~\"$agent\",model=~\"$model\",instance=~\"$instance\"})", "legendFormat": "{{model}}", "refId": "A" }
       ]
     },
     {
@@ -45,7 +45,7 @@
       "title": "Cost Over Time by Agent",
       "type": "timeseries",
       "targets": [
-        { "datasource": null, "expr": "agentctl_cost_estimate_dollars{agent=~\"$agent\",instance=~\"$instance\"}", "legendFormat": "{{agent}}", "refId": "A" }
+        { "datasource": null, "expr": "agentctl_cost_estimate_dollars{agent=~\"$agent\",model=~\"$model\",instance=~\"$instance\"}", "legendFormat": "{{agent}}", "refId": "A" }
       ]
     },
     {
@@ -54,10 +54,10 @@
       "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
       "id": 4,
       "options": { "barRadius": 0.1, "groupWidth": 0.7, "legend": { "calcs": [], "displayMode": "list", "placement": "bottom" }, "orientation": "horizontal", "tooltip": { "mode": "single" } },
-      "title": "Token Usage by Model",
+      "title": "Token Usage by Type",
       "type": "barchart",
       "targets": [
-        { "datasource": null, "expr": "sum by (model, direction) (agentctl_tokens_total{agent=~\"$agent\",model=~\"$model\",instance=~\"$instance\"})", "legendFormat": "{{model}} {{direction}}", "refId": "A" }
+        { "datasource": null, "expr": "sum by (direction, cache_type) (agentctl_tokens_total{agent=~\"$agent\",instance=~\"$instance\"})", "legendFormat": "{{direction}} {{cache_type}}", "refId": "A" }
       ]
     },
     {
@@ -71,7 +71,7 @@
       "targets": [
         {
           "datasource": null,
-          "expr": "sum(agentctl_tokens_total{direction=\"cache_read\",agent=~\"$agent\",model=~\"$model\",instance=~\"$instance\"}) / (sum(agentctl_tokens_total{direction=\"input\",agent=~\"$agent\",model=~\"$model\",instance=~\"$instance\"}) + sum(agentctl_tokens_total{direction=\"cache_read\",agent=~\"$agent\",model=~\"$model\",instance=~\"$instance\"}) + sum(agentctl_tokens_total{direction=\"cache_create\",agent=~\"$agent\",model=~\"$model\",instance=~\"$instance\"}))",
+          "expr": "sum(agentctl_tokens_total{cache_type=\"read\",agent=~\"$agent\",instance=~\"$instance\"}) / sum(agentctl_tokens_total{direction=\"input\",agent=~\"$agent\",instance=~\"$instance\"})",
           "legendFormat": "cache hit rate",
           "refId": "A"
         }
@@ -86,7 +86,7 @@
       "title": "Daily Cost Trend",
       "type": "timeseries",
       "targets": [
-        { "datasource": null, "expr": "increase(agentctl_cost_estimate_dollars{agent=~\"$agent\",instance=~\"$instance\"}[1d])", "legendFormat": "{{agent}}", "refId": "A" }
+        { "datasource": null, "expr": "increase(agentctl_cost_estimate_dollars{agent=~\"$agent\",model=~\"$model\",instance=~\"$instance\"}[1d])", "legendFormat": "{{agent}}", "refId": "A" }
       ]
     }
   ],
@@ -113,28 +113,28 @@
       {
         "current": {},
         "datasource": null,
-        "definition": "label_values(agentctl_agents_active, agent)",
+        "definition": "label_values(agentctl_turns_total, agent)",
         "hide": 0,
         "includeAll": true,
         "label": "Agent",
         "multi": false,
         "name": "agent",
         "options": [],
-        "query": { "query": "label_values(agentctl_agents_active, agent)", "refId": "StandardVariableQuery" },
+        "query": { "query": "label_values(agentctl_turns_total, agent)", "refId": "StandardVariableQuery" },
         "refresh": 2,
         "type": "query"
       },
       {
         "current": {},
         "datasource": null,
-        "definition": "label_values(agentctl_tokens_total, model)",
+        "definition": "label_values(agentctl_cost_estimate_dollars, model)",
         "hide": 0,
         "includeAll": true,
         "label": "Model",
         "multi": false,
         "name": "model",
         "options": [],
-        "query": { "query": "label_values(agentctl_tokens_total, model)", "refId": "StandardVariableQuery" },
+        "query": { "query": "label_values(agentctl_cost_estimate_dollars, model)", "refId": "StandardVariableQuery" },
         "refresh": 2,
         "type": "query"
       }

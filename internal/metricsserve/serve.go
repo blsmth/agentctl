@@ -172,6 +172,7 @@ func parseStatus(s string) state.AgentStatus {
 // syncUsage attaches a usage stream for every window record with a log.
 func (s *Server) syncUsage() {
 	keep := make(map[string]bool)
+	ctx := make(map[[2]string]int)
 	for _, p := range s.projects {
 		for id, ws := range windowstate.AllFrom(windowstate.WindowsDirFor(p.RuntimeDir)) {
 			if ws.LogPath == "" {
@@ -184,6 +185,11 @@ func (s *Server) syncUsage() {
 			key := p.RuntimeDir + "|" + id
 			keep[key] = true
 			s.usage.Attach(key, p.Name, base, ws.LogPath)
+			// Several windows can share an agent name: report the fullest.
+			ck := [2]string{p.Name, base}
+			if ws.CtxPct > ctx[ck] || !hasKey(ctx, ck) {
+				ctx[ck] = ws.CtxPct
+			}
 		}
 	}
 	// Streams of a project missing from discovery keep their offsets until
@@ -203,6 +209,12 @@ func (s *Server) syncUsage() {
 		}
 	}
 	s.usage.Retain(keep)
+	s.usage.SetContext(ctx)
+}
+
+func hasKey(m map[[2]string]int, k [2]string) bool {
+	_, ok := m[k]
+	return ok
 }
 
 // DiscoverProjects lists the projects behind every live agentctl tmux session
