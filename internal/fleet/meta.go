@@ -121,17 +121,34 @@ func (m Meta) Dispatched() bool { return m.Mode != "" && m.Mode != "bare" }
 // off the raw SpawnedBy, not Parent(), which blanks untrusted values.
 func (m Meta) Detached() bool { return m.Dispatched() && m.SpawnedBy == "" }
 
-// LoadMeta reads every windowstate record in a group's runtime directory,
+// SnapshotMeta returns all metadata captured with the rows, including IDs
+// without rows. Group copies share the map and its contents as read-only.
+// Manually constructed local groups without a snapshot read from disk.
+func (g Group) SnapshotMeta() map[string]Meta {
+	if g.Host != "" {
+		return map[string]Meta{}
+	}
+	if g.meta != nil {
+		return g.meta
+	}
+	return LoadMeta(g)
+}
+
+// LoadMeta freshly reads every windowstate record in a group's runtime directory,
 // keyed by window ID. Returns an empty (non-nil) map when the group has no
 // runtime dir or the directory is unreadable — a group whose windowstate is
 // missing still renders from tmux, just without launch metadata. A remote
 // group (Host set) has no local records: its map is always empty.
 func LoadMeta(g Group) map[string]Meta {
-	out := make(map[string]Meta)
 	if g.Host != "" {
-		return out
+		return map[string]Meta{}
 	}
-	for id, ws := range windowstate.AllFrom(windowstate.WindowsDirFor(g.RuntimeDir)) {
+	return metaFromRecords(allFromFn(windowstate.WindowsDirFor(g.RuntimeDir)))
+}
+
+func metaFromRecords(records map[string]windowstate.WindowState) map[string]Meta {
+	out := make(map[string]Meta, len(records))
+	for id, ws := range records {
 		m := Meta{
 			WindowID:         id,
 			Mode:             ws.Mode,

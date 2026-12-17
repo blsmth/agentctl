@@ -110,6 +110,8 @@ func (r RollupStatus) String() string {
 // as tmux and the hooks are; when tmux cannot list the session the group has
 // no rows.
 type Group struct {
+	meta map[string]Meta
+
 	Session string
 	Project string
 	Rollup  RollupStatus
@@ -160,9 +162,8 @@ func (g Group) Live() bool { return g.HostState == nil }
 // not the registry, is the primary discovery source.
 func Load() ([]Group, error) { return load(false) }
 
-// LoadWithShells is Load for the hub: each group also carries its "shell"
-// windows as Shell rows (never part of the rollup). status, fleet watching
-// and the other readers use Load and never see them.
+// LoadWithShells includes neutral shell rows for the hub and serve.
+// Shells never contribute to the rollup.
 func LoadWithShells() ([]Group, error) { return load(true) }
 
 // listSessionsFn lists the live tmux sessions; a var so tests can fail it.
@@ -305,19 +306,18 @@ func loadGroup(e registry.Entry, withShells bool) Group {
 		RuntimeDir: e.RuntimeDir,
 		ProjectDir: e.ProjectDir,
 	}
-	agents, shells, err := loadAgentsAndShells(e.SessionName, e.RuntimeDir)
+	view, err := readSession(e.SessionName, e.RuntimeDir)
 	if err != nil {
+		g.meta = map[string]Meta{}
 		return g
 	}
-	if !withShells {
-		shells = nil
-	}
-	rows := TagAgents(e.SessionName, project, agents)
-	TagMeta(rows, LoadMeta(Group{RuntimeDir: e.RuntimeDir}))
+	g.meta = metaFromRecords(view.records)
+	rows := TagAgents(e.SessionName, project, view.agents)
+	TagMeta(rows, g.meta)
 	TagLogs(rows)
 	g.Rollup = RollupRows(rows)
-	if len(shells) > 0 {
-		for _, s := range shells {
+	if withShells {
+		for _, s := range ShellWindows(view.wins) {
 			rows = append(rows, Row{Session: e.SessionName, Project: project, AgentState: s, Shell: true})
 		}
 		rows = SortRows(rows)

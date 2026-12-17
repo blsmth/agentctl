@@ -26,32 +26,29 @@ var listWindowsFn = tmux.ListWindowsInErr
 // when it is fresh. It never requires state.json. A failed list-windows is
 // returned as an error with a nil slice.
 func LoadAgents(session, runtimeDir string) ([]state.AgentState, error) {
-	wins, err := listWindowsFn(session)
-	if err != nil {
-		return nil, fmt.Errorf("listing windows: %w", err)
-	}
-	records := windowstate.AllFrom(windowstate.WindowsDirFor(runtimeDir))
-	var snap *state.Snapshot
-	if runtimeDir != "" {
-		snap, _ = state.LoadSnapshotFrom(runtimeDir + "/state.json")
-	}
-	return BuildAgents(wins, records, snap, time.Now()), nil
+	view, err := readSession(session, runtimeDir)
+	return view.agents, err
 }
 
-// loadAgentsAndShells is LoadAgents plus the session's "shell" windows,
-// from a single list-windows call. Only the hub wants the shells; every other
-// caller keeps using LoadAgents, which skips them.
-func loadAgentsAndShells(session, runtimeDir string) (agents, shells []state.AgentState, err error) {
+type sessionView struct {
+	wins    []tmux.WindowInfo
+	records map[string]windowstate.WindowState
+	agents  []state.AgentState
+}
+
+var allFromFn = windowstate.AllFrom
+
+func readSession(session, runtimeDir string) (sessionView, error) {
 	wins, err := listWindowsFn(session)
 	if err != nil {
-		return nil, nil, fmt.Errorf("listing windows: %w", err)
+		return sessionView{}, fmt.Errorf("listing windows: %w", err)
 	}
-	records := windowstate.AllFrom(windowstate.WindowsDirFor(runtimeDir))
+	records := allFromFn(windowstate.WindowsDirFor(runtimeDir))
 	var snap *state.Snapshot
 	if runtimeDir != "" {
 		snap, _ = state.LoadSnapshotFrom(runtimeDir + "/state.json")
 	}
-	return BuildAgents(wins, records, snap, time.Now()), ShellWindows(wins), nil
+	return sessionView{wins: wins, records: records, agents: BuildAgents(wins, records, snap, time.Now())}, nil
 }
 
 // ShellWindows returns one state per window named "shell", with the same
@@ -74,7 +71,7 @@ func ShellWindows(wins []tmux.WindowInfo) []state.AgentState {
 // ignored. The persistent "shell" window is skipped; improve windows are listed.
 // Windows without a record are listed as untracked (idle, named from tmux).
 //
-// snap is optional enrichment: when non-nil and younger than
+// snap is optional enrichment: when non-nil and no older than
 // EnrichmentMaxAge, the monitor-only token and start-time fields are merged
 // in by window ID. Nothing else ever depends on it.
 func BuildAgents(wins []tmux.WindowInfo, records map[string]windowstate.WindowState, snap *state.Snapshot, now time.Time) []state.AgentState {
