@@ -43,7 +43,7 @@ func TestHarnessFromArgs(t *testing.T) {
 func TestSetHarnessUnknownKeepsDefault(t *testing.T) {
 	prev := active
 	t.Cleanup(func() { active = prev })
-	if err := SetHarness("codex"); err == nil {
+	if err := SetHarness("agy"); err == nil {
 		t.Fatal("want error for unknown harness")
 	}
 	if active.Name() != "claude" {

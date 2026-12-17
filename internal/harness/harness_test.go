@@ -15,13 +15,14 @@ func TestLookup(t *testing.T) {
 		{"claude", Claude, false},
 		{"pi", Pi, false},
 		{"PI", Pi, false},
-		{"codex", "", true},
+		{"codex", Codex, false},
+		{"agy", "", true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			h, err := Lookup(tt.name)
 			if tt.wantErr {
-				if err == nil || !strings.Contains(err.Error(), "valid: claude, pi") {
+				if err == nil || !strings.Contains(err.Error(), "valid: claude, codex, pi") {
 					t.Fatalf("Lookup(%q) err = %v, want unknown-harness error listing valid names", tt.name, err)
 				}
 				return

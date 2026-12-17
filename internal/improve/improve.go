@@ -436,7 +436,12 @@ func Launch(opts Options) (Result, error) {
 	}
 	logging.Log("improve: prompt written to %s (%d bytes)", promptFile, len(prompt))
 
-	sessionID := ids.NewUUID()
+	// A harness that picks its own session ID (Codex) reports it at
+	// SessionStart.
+	sessionID := ""
+	if caps.PreassignSessionID {
+		sessionID = ids.NewUUID()
+	}
 
 	// Same backend as the agent itself unless overridden: a local-model
 	// agent's improvement session must not quietly run on Anthropic.
@@ -460,6 +465,7 @@ func Launch(opts Options) (Result, error) {
 	// Build the command with per-session hook configuration.
 	prep, err := h.PrepareWorkspace(harness.Workspace{
 		Dir:           dispatch.LaunchDir(),
+		WorkDir:       workDir,
 		WriteSettings: func() (string, error) { return dispatch.WriteAgentSettings(agentName, ac, workDir), nil },
 		Backend:       hb,
 	})
@@ -485,6 +491,7 @@ func Launch(opts Options) (Result, error) {
 			logging.Warn("improve: writing system prompt for %s: %v", agentName, err)
 		} else {
 			inv.SystemPromptFile = f
+			inv.SystemPrompt = sys
 		}
 	}
 	baseFlags, err := h.Command(inv)

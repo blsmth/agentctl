@@ -117,6 +117,7 @@ func Restore(req RestoreRequest) (string, error) {
 
 	prep, err := h.PrepareWorkspace(harness.Workspace{
 		Dir:           launchDirFn(),
+		WorkDir:       req.WorkDir,
 		WriteSettings: func() (string, error) { return WriteAgentSettings(req.AgentName, ac, req.WorkDir), nil },
 		Backend:       hb,
 	})

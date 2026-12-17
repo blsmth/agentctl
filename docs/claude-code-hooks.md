@@ -359,6 +359,22 @@ The command prefix is bare `agentctl` when the running binary is the one on `PAT
 
 The canonical event map is `BuildHooksConfig` in `internal/hooks/hooks.go`; `agentctl init`, dispatch's per-agent settings and worktree settings all render from it, so the set cannot drift between them.
 
+### Codex CLI hooks
+
+Codex windows (`harness: codex`) use the same handlers, invoked as `agentctl <hook> --harness codex` from `$CODEX_HOME/hooks.json`, which every Codex launch and `agentctl hooks-install --harness codex` keep in place and trusted (see [Harnesses](configuration.md#harnesses-claude-code-pi-and-codex)). The commands do nothing outside a window with `AGENTCTL_HARNESS=codex`.
+
+| Codex event | agentctl hook | Effect |
+|---|---|---|
+| SessionStart (lazy: at the first prompt) | `hook-session-start` | Links the window to the session and its rollout (`transcript_path`); orientation goes back as `hookSpecificOutput.additionalContext` |
+| UserPromptSubmit | `hook-user-prompt` | working |
+| PreToolUse | `hook-pre-tool` | working; Edit/Write tamper rules on every file an `apply_patch` names |
+| PreToolUse, matcher `^Bash$` | `hook-validate-bash` | The bash gate; a deny is `permissionDecision: "deny"` plus exit 2 |
+| PermissionRequest | `hook-notify` | Decoded as a `permission_prompt` notification: blocked |
+| PostToolUse | `hook-post-tool` | working |
+| Stop | `hook-check-done` | idle, or done (dispatch completion) for a worker |
+| Interrupt | `hook-interrupt` | idle (Codex fires no Stop for an interrupted turn) |
+| SessionEnd | `hook-session-end` | Runs in a detached copy (Codex allows 3 s); clears working state |
+
 ### Adding New Hooks
 
 1. Add a handler function in `internal/hooks/` (start with `guardAgentctl()`, then decode stdin with `decodeInput`).

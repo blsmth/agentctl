@@ -48,7 +48,7 @@ func HarnessFromArgs(args []string) string {
 // readHookInput reads the hook payload from stdin and decodes it into the
 // canonical (Claude Code) shape through the active harness.
 func readHookInput() (harness.Event, error) {
-	raw, err := io.ReadAll(os.Stdin)
+	raw, err := hookStdin()
 	if err != nil {
 		return harness.Event{}, fmt.Errorf("reading stdin: %w", err)
 	}

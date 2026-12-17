@@ -3,6 +3,7 @@ package cmd
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,8 +13,10 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/blsmth/agentctl/internal/codexhome"
 	"github.com/blsmth/agentctl/internal/config"
 	"github.com/blsmth/agentctl/internal/fleet"
+	"github.com/blsmth/agentctl/internal/harness"
 	"github.com/blsmth/agentctl/internal/hooks"
 	"github.com/blsmth/agentctl/internal/logging"
 	"github.com/blsmth/agentctl/internal/metricsproc"
@@ -107,6 +110,7 @@ func RunHealth() {
 	// silently rebound to a no-op like the shell builtin "true" exits 0 and
 	// would pass any check that stops there.
 	printHookDriftReport(healthCheckHookDrift(cwdOrEmpty()))
+	printCodexHooksHealth(os.Stdout, codexhome.Dir(), harness.CodexHooks())
 
 	// Agent definitions whose tools: list contradicts their role. Warn only.
 	printAgentToolsHealth(os.Stdout, cwdOrEmpty())
@@ -665,4 +669,26 @@ func healthDecideOrphans(candidates []healthMonitorCandidate, liveSessionPaths m
 		}
 	}
 	return report
+}
+
+// printCodexHooksHealth reports agentctl's Codex hooks once Codex has been
+// used here (any agentctl hook in $CODEX_HOME/hooks.json): a hook missing
+// or changed, or one Codex would skip because its trust hash in config.toml
+// is missing or stale.
+func printCodexHooksHealth(w io.Writer, dir string, want []codexhome.Hook) {
+	if !codexhome.Installed(dir) {
+		return
+	}
+	problems, err := codexhome.Check(dir, want)
+	switch {
+	case err != nil:
+		fmt.Fprintf(w, "Codex:   could not check hooks: %v\n", err)
+	case len(problems) == 0:
+		fmt.Fprintf(w, "Codex:   hooks installed and trusted (%s)\n", filepath.Join(dir, codexhome.HooksFile))
+	default:
+		fmt.Fprintf(w, "Codex:   HOOKS NEED REPAIR -- run `agentctl hooks-install --harness codex` (or launch a Codex agent)\n")
+		for _, p := range problems {
+			fmt.Fprintf(w, "    %s\n", p)
+		}
+	}
 }

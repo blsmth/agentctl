@@ -37,6 +37,7 @@ var unsetPrefixes = []string{
 	"CLAUDE",           // CLAUDE_CONFIG_DIR, CLAUDECODE, CLAUDE_CODE_* (session, messaging, OAuth token)
 	"ANTHROPIC_",       // credentials and base URL
 	"PI_CODING_AGENT_", // pi's config and session dirs
+	"CODEX_",           // CODEX_HOME (hooks.json, config.toml, sessions) and the vars Codex gives tool shells
 }
 
 // unsetVars are removed exactly.

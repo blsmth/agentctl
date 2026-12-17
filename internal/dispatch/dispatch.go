@@ -286,13 +286,19 @@ func Launch(req Request) (Result, error) {
 	// (hooks, permissions, backend routing); for pi, the bridge extension.
 	prep, err := h.PrepareWorkspace(harness.Workspace{
 		Dir:           launchDirFn(),
+		WorkDir:       workDir,
 		WriteSettings: func() (string, error) { return writeLaunchSettings(req.AgentName, ac, workDir, repoDir, useWorktree) },
 		Backend:       hb,
 	})
 	if err != nil {
 		return Result{}, err
 	}
-	sessionID := ids.NewUUID()
+	// A harness that picks its own session ID (Codex) reports it at
+	// SessionStart; until then the window has none.
+	sessionID := ""
+	if caps.PreassignSessionID {
+		sessionID = ids.NewUUID()
+	}
 	sessionName := SessionNameFor(req.AgentName, windowName, workDir, repoDir, useWorktree)
 	permissionMode := launchPermissionMode(req, spec, ac)
 	inv := baseInvocation(req.AgentName, sessionName, ac, prep)
@@ -308,6 +314,7 @@ func Launch(req Request) (Result, error) {
 	}
 	logging.Debug("dispatch: full system prompt %s (%d bytes, task in system: %v):\n%s", sysFile, len(lp.System), lp.TaskInSystem, lp.System)
 	inv.SystemPromptFile = sysFile
+	inv.SystemPrompt = lp.System
 
 	// 11. Build shell command.
 	// For interactive (non-autonomous) modes with no user message, omit the
@@ -484,6 +491,9 @@ func planLaunch(req Request) (launchPlan, error) {
 	ac := cfg.ForAgent(req.AgentName)
 	h, err := resolveHarness(cfg, req.AgentName, req.Harness, req.WorkDir)
 	if err != nil {
+		return launchPlan{}, err
+	}
+	if err := harness.Preflight(h); err != nil {
 		return launchPlan{}, err
 	}
 

@@ -160,6 +160,8 @@ func TestToolNameAndInput(t *testing.T) {
 func TestSessionFileNames(t *testing.T) {
 	const pi = "2026-11-17T20-08-01-304Z_241cdf3b-204d-43dd-aeaf-a29e54628c45.jsonl"
 	const id = "241cdf3b-204d-43dd-aeaf-a29e54628c45"
+	const codexID = "01a2847a-2187-78f1-96c5-e1d6773a281a"
+	const codex = "rollout-2026-12-17T09-48-46-" + codexID + ".jsonl"
 	if got := PiSessionID(pi); got != id {
 		t.Errorf("PiSessionID = %q", got)
 	}
@@ -174,6 +176,9 @@ func TestSessionFileNames(t *testing.T) {
 		{id + ".jsonl", id, true},
 		{"x_" + id + ".jsonl", "other", false},
 		{id + ".jsonl", "", false},
+		{codex, codexID, true},
+		{codex, id, false},
+		{"rollout-" + codexID + ".jsonl", codexID, false}, // no timestamp
 	} {
 		if got := LogMatchesSession(tt.base, tt.sid); got != tt.want {
 			t.Errorf("LogMatchesSession(%q, %q) = %v", tt.base, tt.sid, got)
@@ -184,5 +189,11 @@ func TestSessionFileNames(t *testing.T) {
 	}
 	if got := SessionIDFromLog(id + ".jsonl"); got != id {
 		t.Errorf("SessionIDFromLog(claude) = %q", got)
+	}
+	if got := SessionIDFromLog(codex); got != codexID {
+		t.Errorf("SessionIDFromLog(codex) = %q", got)
+	}
+	if got := CodexSessionID(id + ".jsonl"); got != "" {
+		t.Errorf("CodexSessionID(claude) = %q", got)
 	}
 }

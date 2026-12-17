@@ -1,0 +1,9 @@
+{
+  "session_id": "01a2847a-2187-78f1-96c5-e1d6773a281a",
+  "turn_id": "01a2847b-d8c7-79a0-b7c7-f1b49c04bb79",
+  "transcript_path": "/private/tmp/codex-capture/home/sessions/2026/12/17/rollout-2026-12-17T09-48-46-01a2847a-2187-78f1-96c5-e1d6773a281a.jsonl",
+  "cwd": "/private/tmp/codex-capture/repo",
+  "hook_event_name": "Interrupt",
+  "model": "gpt-6.3-astra",
+  "permission_mode": "default"
+}

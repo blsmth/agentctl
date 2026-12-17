@@ -13,7 +13,9 @@ import (
 	"github.com/blsmth/agentctl/internal/audit"
 	"github.com/blsmth/agentctl/internal/cliout"
 	"github.com/blsmth/agentctl/internal/cmd"
+	"github.com/blsmth/agentctl/internal/codexhome"
 	"github.com/blsmth/agentctl/internal/dispatch"
+	"github.com/blsmth/agentctl/internal/harness"
 	"github.com/blsmth/agentctl/internal/hooks"
 	"github.com/blsmth/agentctl/internal/improve"
 	"github.com/blsmth/agentctl/internal/improverun"
@@ -223,7 +225,7 @@ type LaunchCmd struct {
 	NoWorktree     bool   `name:"no-worktree" help:"Launch directly in the main checkout instead of an isolated git worktree"`
 	Backend        string `help:"Named backend from config (Ollama, Nous Portal); 'none' forces Anthropic"`
 	Account        string `help:"Claude account from config accounts (default: agent setting, account_rules, default_account)"`
-	Harness        string `help:"Agent program to run the agent on: claude or pi (default: agent config, then frontmatter, then claude)"`
+	Harness        string `help:"Agent program to run the agent on: claude, pi or codex (default: agent config, then frontmatter, then claude)"`
 	Model          string `help:"Model to run (overrides the agent's model; 'inherit' clears it)"`
 	Effort         string `help:"Effort level: low, medium, high, xhigh, max, auto ('inherit' clears the agent's)"`
 	PermissionMode string `name:"permission-mode" help:"claude --permission-mode for this launch; overrides the agent config"`
@@ -665,7 +667,7 @@ type DispatchCmd struct {
 	Model      string        `help:"Model override (e.g. sonnet, opus, haiku)" short:"m"`
 	Backend    string        `help:"Named backend from config (Ollama, Nous Portal); 'none' forces Anthropic"`
 	Account    string        `help:"Claude account from config accounts (default: agent setting, account_rules, dispatching window, default_account)"`
-	Harness    string        `help:"Agent program to run the agent on: claude or pi (default: agent config, then frontmatter, then claude)"`
+	Harness    string        `help:"Agent program to run the agent on: claude, pi or codex (default: agent config, then frontmatter, then claude)"`
 	Repo       string        `help:"GitHub repo as owner/name (default: resolved from the working directory)"`
 	NoWorktree bool          `name:"no-worktree" help:"Skip worktree creation"`
 	Wait       bool          `help:"Block until agent completes (exit 0 done, 1 window gone, 2 timeout, 3 launch failed)"`
@@ -1489,10 +1491,24 @@ func (c *SyncCmd) Run() error {
 }
 
 type HooksInstallCmd struct {
-	Global bool `name:"global" help:"Install hooks globally (~/.claude/settings.json) instead of project-local (.claude/settings.local.json)"`
+	Global  bool   `name:"global" help:"Install hooks globally (~/.claude/settings.json) instead of project-local (.claude/settings.local.json)"`
+	Harness string `help:"Harness to install hooks for: claude (default) or codex ($CODEX_HOME/hooks.json, trusted in config.toml; dispatch does this on every Codex launch)"`
 }
 
 func (c *HooksInstallCmd) Run() error {
+	switch strings.ToLower(c.Harness) {
+	case "", harness.Claude:
+	case harness.Codex:
+		res, err := codexhome.Install(codexhome.Dir(), harness.CodexHooks())
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+			cliout.Exit(1)
+		}
+		fmt.Printf("Codex hooks configured in %s (trusted in %s)\n", res.HooksPath, res.ConfigPath)
+		return nil
+	default:
+		return fmt.Errorf("hooks-install: no hooks to install for harness %q (valid: claude, codex)", c.Harness)
+	}
 	path, err := cmd.InstallHooks(c.Global)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)

@@ -35,7 +35,7 @@ One Go module (`github.com/blsmth/agentctl`). [Kong](https://github.com/alecthom
 - **dispatch**, **dispatchplan**, **dispatchapproval** — dispatch/worktree orchestration, precedence rules, single-use approval markers; [docs/dispatch.md](docs/dispatch.md).
 - **issueprompt** — issue + ticket spec task text shared by the launch and the approval preview; untrusted-text cleaning.
 - **improve**, **improverun** — manual self-improvement sessions and their run records.
-- **harness** — agent program per window (Claude or pi); [config](docs/configuration.md#harnesses-claude-code-and-pi).
+- **harness**, **codexhome** — agent program per window (Claude, pi or Codex); Codex hooks.json/config.toml trust; [config](docs/configuration.md#harnesses-claude-code-pi-and-codex).
 - **transcript** — normalizes non-Claude transcripts into Claude JSONL shape.
 - **hooks** — Claude Code hook handlers, gates, tamper rules; [docs/claude-code-hooks.md](docs/claude-code-hooks.md), [docs/permissions.md](docs/permissions.md).
 - **tui**, **render**, **statusline** — Bubble Tea UIs, shared presentation helpers, `agentctl statusline`.

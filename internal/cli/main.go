@@ -549,9 +549,17 @@ var unguardedHooks = map[string]bool{
 }
 
 // hookIsNoop reports whether args invoke a hook whose handler will return
-// without doing anything: a guarded hook outside an agentctl session.
+// without doing anything: a guarded hook outside an agentctl session, or a
+// Codex hook (global, in $CODEX_HOME/hooks.json) outside an agentctl Codex
+// window.
 func hookIsNoop(args []string) bool {
-	return len(args) > 1 && isHookCmd(args[1]) && !unguardedHooks[args[1]] && os.Getenv("AGENTCTL") != "1"
+	if len(args) <= 1 || !isHookCmd(args[1]) {
+		return false
+	}
+	if hooks.GlobalHookNoop(hooks.HarnessFromArgs(args[2:]), os.Getenv) {
+		return true
+	}
+	return !unguardedHooks[args[1]] && os.Getenv("AGENTCTL") != "1"
 }
 
 // isStatuslineIngestCmd reports whether args is a bare `agentctl statusline`

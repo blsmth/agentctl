@@ -1,0 +1,15 @@
+{
+  "session_id": "01a2847e-1e31-7323-8d74-2278b5cd839f",
+  "turn_id": "01a2847e-21bb-76e2-872d-ed659a9f7575",
+  "transcript_path": "/private/tmp/codex-capture/home/sessions/2026/12/17/rollout-2026-12-17T09-53-07-01a2847e-1e31-7323-8d74-2278b5cd839f.jsonl",
+  "cwd": "/private/tmp/codex-capture/repo",
+  "hook_event_name": "PreToolUse",
+  "model": "gpt-6.2-sol",
+  "permission_mode": "default",
+  "tool_name": "apply_patch",
+  "tool_input": {
+    "command": "*** Begin Patch\n*** Update File: notes.txt\n@@\n world\n+patched\n*** End Patch"
+  },
+  "tool_use_id": "exec-9db03eb3-5ccb-44fb-8b53-4c1517014e8c",
+  "tool_target_is_remote": false
+}

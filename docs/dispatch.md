@@ -20,7 +20,7 @@ agentctl dispatch --issue 42 --wait --timeout 1h    # block until the agent comp
 agentctl dispatch --issue 42 --print-prompt         # print what would be sent; launch nothing
 ```
 
-`--issue`, `--prompt` and `--prompt-key` are mutually exclusive, and `--agent` is required with `--prompt`/`--prompt-key`. Write a long prompt to the context store first (`agentctl context set <key> ...` in its own Bash call) and pass `--prompt-key <key>`, so the approval popup can show it. See [Backends](configuration.md#backends-ollama-and-nous-portal), [Accounts](configuration.md#accounts-multiple-claude-logins) and [Harnesses](configuration.md#harnesses-claude-code-and-pi).
+`--issue`, `--prompt` and `--prompt-key` are mutually exclusive, and `--agent` is required with `--prompt`/`--prompt-key`. Write a long prompt to the context store first (`agentctl context set <key> ...` in its own Bash call) and pass `--prompt-key <key>`, so the approval popup can show it. See [Backends](configuration.md#backends-ollama-and-nous-portal), [Accounts](configuration.md#accounts-multiple-claude-logins) and [Harnesses](configuration.md#harnesses-claude-code-pi-and-codex).
 
 When an agent runs `agentctl dispatch` through Bash, the approval popup (and the phone, with `agentctl serve` running) asks a human first, per [`dispatch_approval`](configuration.md#dispatch_approval) (default: everything except `code-reviewer` PR reviews).
 
@@ -48,7 +48,7 @@ Or use the TUI: `ctrl+b T` opens the ticket launcher, where you can browse issue
 2. **Infer agent** — Matches issue labels to agents (`go` → `go-engineer`, `python` → `python-engineer`, etc.) or defaults to `go-engineer`. Override with `--agent`.
 3. **Create worktree** — Creates a git worktree at `.worktrees/agent-<name>-issue-<N>/` on branch `agent/<name>/issue-<N>`. The agent gets a clean, isolated copy of the repo.
 4. **Build prompt** — Builds the stable system prompt file (preamble, shared conventions, mode rules, the agent's context entries) and the first user message (the issue body, worktree path, branch, orchestrator location and finishing steps); see [prompt-architecture.md](prompt-architecture.md).
-5. **Launch** — Opens a new tmux window running `claude --agent <name>` (or the agent's [harness](configuration.md#harnesses-claude-code-and-pi)) with the assembled prompt, under the resolved account and backend. Worker dispatches use `--permission-mode auto` unless the agent's `permission_mode` says otherwise. The agent starts working immediately.
+5. **Launch** — Opens a new tmux window running `claude --agent <name>` (or the agent's [harness](configuration.md#harnesses-claude-code-pi-and-codex)) with the assembled prompt, under the resolved account and backend. Worker dispatches use `--permission-mode auto` unless the agent's `permission_mode` says otherwise. The agent starts working immediately.
 6. **Autonomous execution** — The agent reads the codebase, implements the change, writes tests, commits with `Closes #N`, pushes, and opens a PR.
 7. **Completion** — Done is derived automatically by the Stop hook: once the agent's turn ends cleanly (git clean, build passes) in an autonomous mode, the hook marks the window done (the window name gets a ✓) and spawns a detached `agentctl dispatch-complete`, which finds the PR, swaps labels, opens it in the browser ([`open_pr_in_browser`](configuration.md#top-level-keys)) and runs `dispatch_complete` hooks. `agentctl signal done` still exists as an optional *early* signal an agent can call if it wants to flag completion before its final turn ends.
 

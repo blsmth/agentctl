@@ -84,7 +84,8 @@ type Frontmatter struct {
 	Tools       string `yaml:"tools"`
 	Model       string `yaml:"model"`
 	Extends     string `yaml:"extends"`
-	// Harness names the agent program to run this agent on ("claude", "pi").
+	// Harness names the agent program to run this agent on ("claude", "pi",
+	// "codex").
 	// The agents.<name>.harness config key wins over it.
 	Harness string `yaml:"harness"`
 	// Role is "orchestrator" for an agent whose job is coordinating other

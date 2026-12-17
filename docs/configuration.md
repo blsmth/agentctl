@@ -518,7 +518,7 @@ Under `agents.<name>`. Defaults for a new agent: `alerts: true`, `alert_config.b
 | `work_journal` | bool | inherit | Enable journaling for this agent (needs `llm.provider`). |
 | `backend` | string | none | Name of a `backends` entry to launch this agent against instead of Anthropic. Global-only. |
 | `account` | string | none | Name of an `accounts` entry this agent launches under. Global-only. |
-| `harness` | string | `claude` | Agent program to run this agent on: `claude` (Claude Code) or `pi`. Wins over a `harness:` line in the agent definition's frontmatter; `agentctl dispatch --harness` and `agentctl launch --harness` win over both. An unknown name fails the launch. Global-only. See [Harnesses](#harnesses-claude-code-and-pi). |
+| `harness` | string | `claude` | Agent program to run this agent on: `claude` (Claude Code), `pi` or `codex`. Wins over a `harness:` line in the agent definition's frontmatter; `agentctl dispatch --harness` and `agentctl launch --harness` win over both. An unknown name fails the launch. Global-only. See [Harnesses](#harnesses-claude-code-pi-and-codex). |
 | `dispatch.on_complete` | string | inherit | Per-agent completion command. Global-only. |
 | `hooks` | object | none | Per-agent lifecycle hooks. Global-only. |
 
@@ -737,9 +737,9 @@ agentctl dispatch --issue 12 --account personal
 
 `account add` creates the dir (0700), symlinks the shared allowlist from `~/.claude` (`agents/`, `shared/`, `skills/`, `commands/`, `CLAUDE.md`, `settings.json`, `hooks/`, `plugins/`; entries that do not exist are skipped, and an existing non-symlink file is never overwritten), registers the account, then prints `CLAUDE_CONFIG_DIR=<dir> claude auth login` (plain `claude auth login` for `~/.claude`, which is also never linked into itself) and, inside tmux, opens it in a popup. Credentials, `projects/`, `sessions/`, history and org policy files stay private to each dir. Agent memory is per account, because Claude Code only trusts its memory dir inside its own config dir.
 
-## Harnesses (Claude Code and pi)
+## Harnesses (Claude Code, pi and Codex)
 
-A harness is the terminal coding-agent program that runs in an agent's window. The default is Claude Code; [pi](https://github.com/earendil-works/pi) (`pi` CLI, 1.0+) is the second. The harness is chosen per launch, highest first:
+A harness is the terminal coding-agent program that runs in an agent's window. The default is Claude Code; [pi](https://github.com/earendil-works/pi) (`pi` CLI, 1.0+) and OpenAI's [Codex CLI](https://github.com/openai/codex) (`codex`, 0.178+) are the others. The harness is chosen per launch, highest first:
 
 1. `agentctl dispatch --harness <name>` or `agentctl launch --harness <name>`
 2. `agents.<name>.harness` in the global config
@@ -765,6 +765,15 @@ What changes on pi:
 - **Not available on pi:** accounts (an explicit `--account` is an error), `SendMessage` / `ListAgents` (workers are not taught them and report through the PR; the dispatcher sees them finish in `agentctl status list`), the statusline, and pane classification (`status --verify` reports `unknown`).
 - **Transcripts.** pi session files (`~/.pi/agent/sessions/`, or `$PI_CODING_AGENT_SESSION_DIR`) are read in place, so the chrome bar's tokens and context %, the work journal and `agentctl cost` work. Tokens are priced through the same table as Claude sessions; a Claude model run through pi is billed `metered` (pi calls the API with its own credentials).
 - **tmux.** agentctl enables `extended-keys` (and `extended-keys-format csi-u` on tmux 3.5+) on the tmux server so pi can tell Shift+Enter from Enter. Both are server options; `on` only affects programs that ask for extended keys.
+
+What changes on Codex:
+
+- **Launch.** `codex --no-daemon [-m <model>] [-c model_reasoning_effort="<e>"] -a <approval> -s <sandbox> -c developer_instructions="<system prompt>" [-- <first message>]`. Codex has no `--agent` and no flag that reads instructions from a file, so the agent's full body with its `@shared` includes and the usual preamble go in as `developer_instructions`, encoded as a TOML string inside the launch script (never typed through tmux). A Claude model (`sonnet`, `claude-*`) in the agent's config is dropped so Codex keeps its own default. `effort_level` maps to `model_reasoning_effort` (`max` → `xhigh`, `auto` leaves the default). Restore runs `codex resume --no-daemon <session>`, falling back to a fresh session; a window whose first prompt never came has no session and starts fresh. `codex` missing from `PATH` fails the launch before a worktree or window is made.
+- **Permission modes.** Interactive launches get `-a on-request -s workspace-write` (Codex's own approval prompts; the window shows ⏸ while one is open). `plan` gets `-s read-only`. Worker modes (`auto`, `bypassPermissions`, `dontAsk`) get `-a never -s danger-full-access`: Codex's `workspace-write` sandbox keeps every `.git` dir read-only, so a worker could not commit in its worktree (whose git dir lives in the main checkout). agentctl's PreToolUse gate (blocked commands, the global deny list, the approval popups, the tamper rules) is the guard there, as it is for Claude's auto mode.
+- **Hooks.** Codex reads hooks from `$CODEX_HOME/hooks.json` (default `~/.codex`) and runs only hooks trusted in `$CODEX_HOME/config.toml`. Every Codex launch (and `agentctl hooks-install --harness codex`) merges agentctl's hooks into `hooks.json`, after any of yours, and appends their `[hooks.state."…"] trusted_hash` entries to `config.toml`, plus `[projects."<dir>"] trust_level = "trusted"` for the launch directory so the TUI does not stop on "Trust this folder?". Both files are edited under a lock and written atomically; your hooks, keys and comments are kept, a symlinked file is written at its target, and a file agentctl cannot parse or safely edit fails the launch rather than being rewritten. A folder you marked `untrusted` is left alone. The hook commands end in `--harness codex` and do nothing unless the window has `AGENTCTL_HARNESS=codex`, so your own `codex` sessions are unaffected. `agentctl health` reports hooks that are missing, changed or no longer trusted.
+- **States.** SessionStart is lazy: Codex starts its session at the first prompt, so a window launched without a first message has no session ID until you type. UserPromptSubmit and PreToolUse mark the window working, PermissionRequest blocked, Stop idle (and done for a worker, which runs dispatch completion), Interrupt (Esc, which fires no Stop) idle. SessionEnd's work runs in a detached process, since Codex gives that hook 3 seconds.
+- **Approvals.** The bash gate runs on every `Bash` call and the Edit/Write tamper rules on every file an `apply_patch` names. A deny goes back as `permissionDecision: "deny"` with the reason, shown in the TUI as "Blocked by hook". agentctl never answers `ask` (Codex treats it as unsupported and runs the tool): popups resolve to allow or deny inside the hook.
+- **Not available on Codex yet:** transcript parsing (tokens, cost, context %, the work journal), pane classification, accounts, backends, `SendMessage` / `ListAgents` and the statusline.
 
 ## Environment variables
 

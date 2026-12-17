@@ -235,6 +235,7 @@ func launchResume(name string, sessionID string, workDir string, writeSettings W
 	sessionName := resumeSessionName(name, windowName, sessionID, workDir)
 	prep, err := h.PrepareWorkspace(harness.Workspace{
 		Dir:           dispatch.LaunchDir(),
+		WorkDir:       workDir,
 		WriteSettings: func() (string, error) { return writeSettings(name, ac, workDir), nil },
 		Backend:       hb,
 	})
