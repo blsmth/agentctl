@@ -183,8 +183,19 @@ type termPing struct {
 	Type string `json:"type"`
 }
 
+// terminalOriginOK is the handshake's Origin check: same origin, or a
+// controller authenticated by its Bearer token that sends no Origin (a
+// command-line client, not a browser; a browser always sends Origin and
+// cannot attach a Bearer header to a WebSocket handshake).
+func terminalOriginOK(r *http.Request) bool {
+	if sameOrigin(r) {
+		return true
+	}
+	return viaBearer(r.Context()) && r.Header.Get("Origin") == ""
+}
+
 func (s *Server) handleTerminal(w http.ResponseWriter, r *http.Request) {
-	if !sameOrigin(r) {
+	if !terminalOriginOK(r) {
 		writeError(w, http.StatusForbidden, codeForbiddenOrigin, "cross-origin terminal request refused")
 		return
 	}
@@ -212,7 +223,8 @@ func (s *Server) handleTerminal(w http.ResponseWriter, r *http.Request) {
 	if err := rc.SetWriteDeadline(time.Time{}); err != nil {
 		logging.Debug("serve: lifting write deadline: %v", err)
 	}
-	// Origin was verified above, exactly (scheme and host).
+	// Origin was verified above (terminalOriginOK): exactly this server, or
+	// absent on a controller's Bearer handshake.
 	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
 	if err != nil {
 		logging.Debug("serve: terminal upgrade: %v", err)
@@ -232,10 +244,11 @@ type termStats struct {
 // pipes until either side ends or the server closes. Every exit path kills
 // the PTY process and the viewer session.
 func (s *Server) runTerminal(r *http.Request, conn *websocket.Conn, d Device, t WindowTarget) {
-	readOnly := !s.opts.Config.AllowWrite
+	// Input needs allow_write and, for a controller, the act scope.
+	readOnly := !s.opts.Config.AllowWrite || !d.Allows(ScopeAct)
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
-	phoneOff := s.phone.turnedOff()
+	phoneOff := s.phone.turnedOffFor(d)
 	go func() {
 		select {
 		case <-s.done:
@@ -281,7 +294,7 @@ func (s *Server) runTerminal(r *http.Request, conn *websocket.Conn, d Device, t 
 	}
 	go pipeOutput(ctx, cancel, p, conn, &st)
 	go pipeInput(ctx, cancel, conn, p, readOnly, &st)
-	s.watchTerminal(ctx, conn, p, t.WindowID, cols, rows, readOnly)
+	s.watchTerminal(ctx, conn, p, d, t.WindowID, cols, rows, readOnly)
 	_ = conn.Close(websocket.StatusNormalClosure, "")
 }
 
@@ -321,8 +334,10 @@ func (s *Server) touchPhoneView(r *http.Request, windowID string) {
 }
 
 // watchTerminal resends the window size when it changes and sends keepalive
-// pings, until ctx ends or the window disappears.
-func (s *Server) watchTerminal(ctx context.Context, conn *websocket.Conn, p PTY, windowID string, cols, rows int, readOnly bool) {
+// pings, until ctx ends or the window disappears. A controller's terminal
+// also ends at the first ping after its revocation (it has no phone-off
+// backstop).
+func (s *Server) watchTerminal(ctx context.Context, conn *websocket.Conn, p PTY, d Device, windowID string, cols, rows int, readOnly bool) {
 	size := time.NewTicker(s.term.sizeEvery)
 	defer size.Stop()
 	ping := time.NewTicker(s.pingEvery)
@@ -333,6 +348,10 @@ func (s *Server) watchTerminal(ctx context.Context, conn *websocket.Conn, p PTY,
 		case <-ctx.Done():
 			return
 		case <-ping.C:
+			if d.IsController() && !s.stillPaired(d) {
+				_ = conn.Close(websocket.StatusPolicyViolation, "credential revoked")
+				return
+			}
 			if writeControl(ctx, conn, termPing{Type: "ping"}) != nil {
 				return
 			}
@@ -439,13 +458,18 @@ func (s *Server) terminalClosed(r *http.Request, d Device, t WindowTarget, viewe
 }
 
 func (s *Server) terminalAudit(r *http.Request, d Device, t WindowTarget) auditEntry {
-	return auditEntry{
+	e := auditEntry{
 		Time:       s.now().UTC().Format(time.RFC3339Nano),
 		DeviceID:   d.ID,
 		DeviceName: d.Name,
+		ClientKind: d.Kind(),
 		RemoteIP:   remoteIP(r),
 		Action:     "terminal",
 		Session:    clip(t.Session),
 		Window:     clip(t.WindowID),
 	}
+	if d.IsController() {
+		e.OnBehalfOf = clip(strings.TrimSpace(r.Header.Get(OnBehalfOfHeader)))
+	}
+	return e
 }

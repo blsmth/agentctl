@@ -448,7 +448,8 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 
 	ping := time.NewTicker(s.pingEvery)
 	defer ping.Stop()
-	phoneOff := s.phone.turnedOff()
+	d, _ := DeviceFrom(r.Context())
+	phoneOff := s.phone.turnedOffFor(d)
 	for {
 		select {
 		case <-r.Context().Done():
@@ -459,6 +460,11 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 			// The app's reconnect then sees 503 phone_off.
 			return
 		case <-ping.C:
+			if d.IsController() && !s.stillPaired(d) {
+				// Revoked: a controller has no phone-off backstop, so its
+				// stream ends here (its reconnect then gets 401).
+				return
+			}
 			if _, err := fmt.Fprint(w, ": ping\n\n"); err != nil || rc.Flush() != nil {
 				return
 			}

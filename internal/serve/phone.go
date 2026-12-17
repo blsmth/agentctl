@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 
@@ -85,6 +86,28 @@ func (p *phoneSwitch) turnedOff() <-chan struct{} {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.offC
+}
+
+// turnedOffFor is turnedOff for a stream opened by d: a controller's stream
+// never ends on phone-off (nil channel), since phone-off is about the phone
+// app.
+func (p *phoneSwitch) turnedOffFor(d Device) <-chan struct{} {
+	if d.IsController() {
+		return nil
+	}
+	return p.turnedOff()
+}
+
+// stillPaired reports whether d is still in devices.json with the same
+// token. Long-lived controller streams and terminals check it on their ping
+// tick so a revocation (`serve devices rm`, DELETE /v1/controllers/self)
+// ends them. A store read error counts as revoked (fail closed).
+func (s *Server) stillPaired(d Device) bool {
+	list, err := s.devices.List()
+	if err != nil {
+		return false
+	}
+	return slices.ContainsFunc(list, func(x Device) bool { return x.ID == d.ID && x.TokenSHA256 == d.TokenSHA256 })
 }
 
 // run re-reads the switch every interval until ctx ends.

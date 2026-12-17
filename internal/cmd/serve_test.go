@@ -115,6 +115,52 @@ func TestPrintPairingWithoutBootstrap(t *testing.T) {
 	}
 }
 
+func TestPrintControllerPairing(t *testing.T) {
+	tests := []struct {
+		name    string
+		info    serve.PairInfo
+		want    []string
+		notWant []string
+	}{
+		{
+			name:    "lan only",
+			info:    serve.PairInfo{Code: "CODE1", Controller: true, Scopes: []string{"read", "act"}, URL: "https://10.0.0.5:8443", Fingerprint: "AA:BB"},
+			want:    []string{"CODE1", "read,act", "https://10.0.0.5:8443", "AA:BB", "serve devices rm"},
+			notWant: []string{"public url", "▄", "█"},
+		},
+		{
+			name: "with public url",
+			info: serve.PairInfo{Code: "CODE2", Controller: true, Scopes: []string{"read"}, URL: "https://10.0.0.5:8443", PublicURL: "https://host.example.com:8443", Fingerprint: "AA"},
+			want: []string{"CODE2", "public url", "https://host.example.com:8443"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var b bytes.Buffer
+			printControllerPairing(&b, tt.info)
+			for _, w := range tt.want {
+				if !strings.Contains(b.String(), w) {
+					t.Errorf("missing %q in:\n%s", w, b.String())
+				}
+			}
+			for _, w := range tt.notWant {
+				if strings.Contains(b.String(), w) {
+					t.Errorf("unexpected %q in:\n%s", w, b.String())
+				}
+			}
+		})
+	}
+}
+
+func TestRunServePairControllerRejectsBadScopes(t *testing.T) {
+	for _, scopes := range []string{"", "read,admin"} {
+		var b bytes.Buffer
+		if err := RunServePairController(&b, "", scopes); err == nil || !strings.Contains(err.Error(), "--scopes") {
+			t.Errorf("scopes %q: err = %v", scopes, err)
+		}
+	}
+}
+
 func TestPrintDevices(t *testing.T) {
 	tests := []struct {
 		name string
@@ -129,6 +175,14 @@ func TestPrintDevices(t *testing.T) {
 				{ID: "def456", Name: "ipad", Created: time.Date(2026, 1, 2, 3, 4, 0, 0, time.Local), LastSeen: time.Date(2026, 2, 3, 4, 5, 0, 0, time.Local)},
 			},
 			want: []string{"ID", "abc123", "iphone", "never", "def456", "2026-02-03 04:05"},
+		},
+		{
+			name: "kinds and scopes",
+			list: []serve.Device{
+				{ID: "abc123", Name: "iphone", Created: time.Date(2026, 1, 2, 3, 4, 0, 0, time.Local)},
+				{ID: "ctl001", Name: "macbook", Created: time.Date(2026, 1, 2, 3, 4, 0, 0, time.Local), Scopes: []string{"read", "approve"}},
+			},
+			want: []string{"KIND", "SCOPES", "phone", "controller", "read,approve"},
 		},
 	}
 	for _, tt := range tests {

@@ -388,7 +388,7 @@ Jobs (`agentctl cron add <name> --schedule '30 7 * * 1-5' --agent A --dir D (--p
 
 **Hub.** The hub shows the same list on each project group's Schedules tab (`Sessions · Schedules M` next to the project name, `T` or a click flips it; jobs of projects with no session in a collapsed block at the bottom), a job card and a create/edit form with the same picker and review, calling `internal/cronedit` in process (serve need not run); see [keybindings](keybindings.md#hub-list-keys).
 
-**Schedules API** (`agentctl serve`, for the phone and any client; the hub calls the same core in process). Reads need a paired device; writes are Write routes like `/v1/dispatch` (device cookie, `serve.allow_write`, the `X-Agentctl-CSRF: 1` header, the per-device rate limit, a JSON body of at most 64 KB, and an audit line with the job name, agent and project but never the prompt). The `schedules` feature is advertised in `/healthz`.
+**Schedules API** (`agentctl serve`, for the phone and any client; the hub calls the same core in process). Reads need a paired device; writes are phone-only write routes like `/v1/dispatch` (a phone's device cookie, never a controller token, `serve.allow_write`, the `X-Agentctl-CSRF: 1` header, the per-device rate limit, a JSON body of at most 64 KB, and an audit line with the job name, agent and project but never the prompt). The `schedules` feature is advertised in `/healthz`.
 
 | Route | Body | Response |
 |---|---|---|

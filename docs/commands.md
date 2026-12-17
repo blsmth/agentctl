@@ -122,8 +122,8 @@ Limits: 25 MB per revision, 500 files per directory, 1 GB for the store (`add` t
 | `agentctl serve start` / `stop` / `toggle` | Turn phone access on or off (push notifications, phone approvals and the phone app); serve keeps running for artifact links. `start` also starts the installed LaunchAgent when serve is down. prefix+`W` and the hub's `S` toggle it. |
 | `agentctl serve stop --all` | Stop the server itself (artifact links too) until the next login; the LaunchAgent stays installed. |
 | `agentctl serve status` | Whether it runs, its URL, devices, cert expiry and CA fingerprint. |
-| `agentctl serve pair` | Open a 5-minute pairing window and print QR codes (`--name`). |
-| `agentctl serve devices [rm <device>]` | List or revoke paired devices. |
+| `agentctl serve pair` | Open a 5-minute pairing window and print QR codes (`--name`); `--controller [--scopes ...]` pairs another machine's agentctl instead (code, URL and CA fingerprint, no QR codes). |
+| `agentctl serve devices [rm <device>]` | List or revoke paired devices and controllers (kind and scopes columns). |
 | `agentctl serve logs` | Tail `serve.log` or, with `--audit`, `audit.jsonl` (`-n`, `--follow`). |
 | `agentctl serve ca rotate` | Replace the CA and server certificate; every device pairs again. |
 | `agentctl metrics serve` | The per-machine Prometheus process (started automatically when `metrics.enabled`). |

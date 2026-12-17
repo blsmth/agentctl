@@ -1,9 +1,11 @@
 // Package serve implements `agentctl serve`: a per-machine HTTPS server that
-// the phone web app talks to. See docs/design/mobile-web-app.md.
+// the phone web app (and paired controllers: another machine's agentctl)
+// talks to. See docs/design/mobile-web-app.md.
 //
 // Request pipeline (Server.chain): source-CIDR filter, security headers,
 // CSRF header check for non-GET methods, then the Router, which applies
-// per-route device-cookie auth and the allow_write gate.
+// per-route device auth (phone cookie or controller Bearer token), the
+// controller scope check and the allow_write gate.
 package serve
 
 import (
@@ -429,6 +431,7 @@ func (s *Server) routes(rt *Router) {
 	s.registerTerminal(rt)
 	s.registerApprovals(rt)
 	s.registerArtifacts(rt)
+	s.registerControllers(rt)
 }
 
 // registerCore registers the foundation endpoints.
@@ -480,6 +483,14 @@ type PairInfo struct {
 	LANPairURL   string `json:"lan_pair_url,omitempty"`
 	BootstrapURL string `json:"bootstrap_url,omitempty"`
 	Fingerprint  string `json:"fingerprint"`
+	// Controller marks a controller code (`serve pair --controller`), for
+	// POST /v1/controllers/pair; PairURL and the bootstrap are then unset.
+	// URL is the LAN base (the local CA's address) and PublicURL the
+	// public hostname's base while its certificate is valid.
+	Controller bool     `json:"controller,omitempty"`
+	Scopes     []string `json:"scopes,omitempty"`
+	URL        string   `json:"url,omitempty"`
+	PublicURL  string   `json:"public_url,omitempty"`
 }
 
 // lanBase is https://<AdvertiseHost>:<port>, the address the local-CA leaf
@@ -558,6 +569,43 @@ func (s *Server) OpenPairing(name string) (PairInfo, error) {
 	}
 	logging.Log("serve: pairing window open until %s", expires.Format(time.RFC3339))
 	return info, nil
+}
+
+// OpenControllerPairing opens (or restarts) the pairing window with a
+// controller code for scopes (validated by NormalizeScopes). It replaces
+// any outstanding phone code (one code at a time) and starts no bootstrap
+// listener: a controller pins the CA fingerprint instead of installing a
+// profile. Phone-off does not block it.
+func (s *Server) OpenControllerPairing(name string, scopes []string) (PairInfo, error) {
+	if s.opts.CA == nil {
+		return PairInfo{}, errors.New("no CA loaded")
+	}
+	scopes, err := NormalizeScopes(scopes)
+	if err != nil {
+		return PairInfo{}, err
+	}
+	s.bootMu.Lock()
+	defer s.bootMu.Unlock()
+	code, expires, err := s.pairing.openKind(name, scopes, s.now())
+	if err != nil {
+		return PairInfo{}, err
+	}
+	if s.bootTimer != nil {
+		s.bootTimer.Stop()
+	}
+	s.bootGen++
+	gen := s.bootGen
+	s.bootTimer = time.AfterFunc(expires.Sub(s.now()), func() { s.expirePairing(gen) })
+	logging.Log("serve: controller pairing window open until %s (scopes %v)", expires.Format(time.RFC3339), scopes)
+	return PairInfo{
+		Code:        code,
+		Expires:     expires,
+		Fingerprint: s.opts.CA.Fingerprint(),
+		Controller:  true,
+		Scopes:      scopes,
+		URL:         s.lanBase(),
+		PublicURL:   s.publicBase(),
+	}, nil
 }
 
 // startBootstrapLocked starts the bootstrap listener if it is not running

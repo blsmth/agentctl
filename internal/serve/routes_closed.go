@@ -48,7 +48,7 @@ func (s *Server) registerClosed(rt *Router) {
 	if rt.allowWrite {
 		rt.Feature("resume")
 	}
-	rt.Write("POST /v1/closed/{handle}/resume", writeRoute(s, "closed-resume", s.handleClosedResume))
+	rt.PhoneWrite("POST /v1/closed/{handle}/resume", writeRoute(s, "closed-resume", s.handleClosedResume))
 }
 
 // closedItem is one row of GET /v1/closed.

@@ -573,7 +573,7 @@ func (s *Server) registerApprovals(rt *Router) {
 	rt.Feature("approvals")
 	rt.Device("GET /v1/approvals", s.handleApprovals)
 	rt.Device("GET /v1/approvals/{id}", s.handleApprovalGet)
-	rt.Write("POST /v1/approvals/{id}", writeRoute(s, "approval", s.handleApprovalAnswer))
+	rt.Approve("POST /v1/approvals/{id}", writeRoute(s, "approval", s.handleApprovalAnswer))
 }
 
 func (s *Server) handleApprovals(w http.ResponseWriter, _ *http.Request) {
