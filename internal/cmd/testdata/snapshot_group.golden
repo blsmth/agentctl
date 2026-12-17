@@ -1,0 +1,22 @@
+{
+  "session": "agentctl-p",
+  "key": "/p",
+  "project": "p",
+  "dir": "/p",
+  "rollup": "idle",
+  "windows": [
+    {
+      "session": "agentctl-p",
+      "project": "p",
+      "window_id": "@1",
+      "window_index": 0,
+      "agent": "worker",
+      "state": "idle",
+      "done": false,
+      "label": "worker",
+      "handle": "aaaa",
+      "launch": "started"
+    }
+  ],
+  "shells": []
+}

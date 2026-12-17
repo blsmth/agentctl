@@ -118,8 +118,8 @@ func collectStatusRows(opts StatusOptions) ([]statusRow, []fleet.Group, error) {
 	return statusRowsFromGroups(groups, opts), groups, nil
 }
 
-// statusRowsFromGroups joins each group's rows with its windowstate metadata
-// and applies the caller's filters. Pure apart from reading windowstate.
+// statusRowsFromGroups filters rows, joins their captured metadata and
+// optionally verifies local panes.
 func statusRowsFromGroups(groups []fleet.Group, opts StatusOptions) []statusRow {
 	wantState := opts.State
 	if opts.Blocked {
@@ -136,7 +136,7 @@ func statusRowsFromGroups(groups []fleet.Group, opts StatusOptions) []statusRow 
 			rows = append(rows, remoteStatusRows(g, wantState)...)
 			continue
 		}
-		meta := fleet.LoadMeta(g)
+		meta := g.SnapshotMeta()
 		for _, r := range g.Rows {
 			if !stateMatches(r, wantState) {
 				continue
@@ -898,15 +898,15 @@ func whoamiAgree(sources []whoamiSource) bool {
 	return true
 }
 
-// lookupWindowBySession finds the window whose windowstate records sessionID,
-// across every live session rather than just the caller's project.
+// lookupWindowBySession searches metadata captured for successfully listed
+// sessions, including records without a matching live window.
 func lookupWindowBySession(sessionID string) string {
 	groups, err := fleet.Load()
 	if err != nil {
 		return ""
 	}
 	for _, g := range groups {
-		for id, m := range fleet.LoadMeta(g) {
+		for id, m := range g.SnapshotMeta() {
 			if m.SessionID == sessionID {
 				return id
 			}
