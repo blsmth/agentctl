@@ -46,7 +46,8 @@ func readIssueStore(dir string) ([]Issue, error) {
 // ghIssueView answers `gh issue view N [--repo r] [--json fields]` from the
 // issue store: the repo resolves as for PRs, the issue by number.
 func ghIssueView(env ghEnv, a ghArgs, o ghOut) int {
-	if _, err := env.repoProject(a); err != nil {
+	project, err := env.repoProject(a)
+	if err != nil {
 		return o.fail(1, "%v", err)
 	}
 	if len(a.pos) == 0 {
@@ -62,15 +63,15 @@ func ghIssueView(env ghEnv, a ghArgs, o ghOut) int {
 	}
 	for _, is := range issues {
 		if is.Number == n {
-			return writeIssue(is, a, o)
+			return writeIssue(is, project, a, o)
 		}
 	}
 	return o.fail(1, "GraphQL: Could not resolve to an issue or pull request with the number of %d. (repository.issue)", n)
 }
 
-// writeIssue prints is as `gh issue view --json fields` does, or a short
-// plain view without --json.
-func writeIssue(is Issue, a ghArgs, o ghOut) int {
+// writeIssue prints is, an issue of project, as `gh issue view --json
+// fields` does, or a short plain view without --json.
+func writeIssue(is Issue, project string, a ghArgs, o ghOut) int {
 	state := is.State
 	if state == "" {
 		state = "OPEN"
@@ -79,7 +80,8 @@ func writeIssue(is Issue, a ghArgs, o ghOut) int {
 	for _, l := range is.Labels {
 		labels = append(labels, map[string]string{"name": l})
 	}
-	all := map[string]any{"number": is.Number, "title": is.Title, "body": is.Body, "state": state, "labels": labels}
+	url := fmt.Sprintf("https://github.com/%s/%s/issues/%d", demoOwner, project, is.Number)
+	all := map[string]any{"url": url, "number": is.Number, "title": is.Title, "body": is.Body, "state": state, "labels": labels}
 	if !a.has("--json") {
 		fmt.Fprintf(o.stdout, "%s #%d\n%s\n\n%s\n", is.Title, is.Number, state, strings.TrimSpace(is.Body))
 		return 0

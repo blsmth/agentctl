@@ -105,10 +105,10 @@ func TestDispatchPreviewIssue_Toggle(t *testing.T) {
 		want string
 	}{
 		{"issue only", &remoteapproval.IssueInfo{Title: "T", PromptLines: 3}, "View prompt (issue, 3 lines)"},
-		{"with spec", &remoteapproval.IssueInfo{Title: "T", PromptLines: 84, SpecKey: "ticket-427-spec", SpecBytes: 3277},
-			"View prompt (issue + ticket-427-spec 3.2 KB, 84 lines)"},
-		{"spec only", &remoteapproval.IssueInfo{Unavailable: "offline", PromptLines: 5, SpecKey: "ticket-427-spec", SpecBytes: 10},
-			"View prompt (spec only: ticket-427-spec 10 B, 5 lines)"},
+		{"with spec", &remoteapproval.IssueInfo{Title: "T", PromptLines: 84, SpecKey: "ticket-o__r-427-spec", SpecBytes: 3277},
+			"View prompt (issue + ticket-o__r-427-spec 3.2 KB, 84 lines)"},
+		{"spec only", &remoteapproval.IssueInfo{Unavailable: "offline", PromptLines: 5, SpecKey: "ticket-o__r-427-spec", SpecBytes: 10},
+			"View prompt (spec only: ticket-o__r-427-spec 10 B, 5 lines)"},
 		{"truncated", &remoteapproval.IssueInfo{Title: "T", PromptLines: 900, Truncated: true}, "(issue, 900 lines)  shown truncated"},
 	}
 	for _, tt := range tests {
@@ -120,7 +120,7 @@ func TestDispatchPreviewIssue_Toggle(t *testing.T) {
 		})
 	}
 	// Narrow: the spec marker drops rather than wrapping.
-	m := issueModel(&remoteapproval.IssueInfo{PromptLines: 84, SpecKey: "ticket-427-spec", SpecBytes: 3277}, "x", WithContentWidth(40))
+	m := issueModel(&remoteapproval.IssueInfo{PromptLines: 84, SpecKey: "ticket-o__r-427-spec", SpecBytes: 3277}, "x", WithContentWidth(40))
 	if got := lipgloss.Width(m.toggleText()); got > 40 {
 		t.Errorf("narrow toggle is %d cells: %q", got, ansi.Strip(m.toggleText()))
 	}
@@ -157,14 +157,14 @@ func TestDispatchPreviewIssue_RawShowsCommand(t *testing.T) {
 // named once, the short form replaces it, and "shown truncated" outlasts
 // the spec key.
 func TestDispatchPreviewIssue_NarrowToggle(t *testing.T) {
-	info := &remoteapproval.IssueInfo{Title: "T", PromptLines: 84, SpecKey: "ticket-427-spec", SpecBytes: 3277, Truncated: true}
+	info := &remoteapproval.IssueInfo{Title: "T", PromptLines: 84, SpecKey: "ticket-o__r-427-spec", SpecBytes: 3277, Truncated: true}
 	tests := []struct {
 		width   int
 		want    string
 		notWant string
 	}{
-		{100, "(issue + ticket-427-spec 3.2 KB, 84 lines)  shown truncated", ""},
-		{70, "(issue + spec, 84 lines)  shown truncated", "ticket-427-spec"},
+		{100, "(issue + ticket-o__r-427-spec 3.2 KB, 84 lines)  shown truncated", ""},
+		{70, "(issue + spec, 84 lines)  shown truncated", "ticket-o__r-427-spec"},
 		{40, "(issue + spec, 84 lines)", "shown truncated"},
 	}
 	for _, tt := range tests {

@@ -11,7 +11,7 @@ import (
 // is exactly the text the approval popup previews (issueprompt.Task), with
 // and without a ticket spec.
 func TestIssueTaskMatchesPreview(t *testing.T) {
-	spec := ctxstore.Entry{Key: "ticket-427-spec", Agent: "orchestrator", Content: "Do X then Y."}
+	spec := ctxstore.Entry{Key: "ticket-o__r-427-spec", Agent: "orchestrator", Content: "Do X then Y."}
 	tests := []struct {
 		name  string
 		specs []ctxstore.Entry

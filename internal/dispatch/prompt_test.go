@@ -730,7 +730,7 @@ func TestOrchestratorQuickReference(t *testing.T) {
 		}
 		for _, want := range []string{
 			"agentctl status list", "agentctl status peek", "--dir <repo>", "gh pr checks <N> --watch",
-			"exit code 8", "agentctl sweep --dry-run", "agentctl cleanup --yes", "Nothing is injected into worker prompts except `ticket-<N>-spec`",
+			"exit code 8", "agentctl sweep --dry-run", "agentctl cleanup --yes", "Nothing is injected into worker prompts except the issue's ticket spec", "Ticket spec key: `ticket-<owner>__<repo>-<N>-spec`",
 			"agentctl context clear", "agentctl account list", "agentctl cost",
 		} {
 			if !strings.Contains(p, want) {

@@ -180,36 +180,122 @@ func TestFormat(t *testing.T) {
 	}
 }
 
-func TestTicketSpec(t *testing.T) {
-	setup(t)
-	for _, k := range []string{"ticket-2-spec", "ticket-3-spec", "notes"} {
-		if err := ctxstore.Set(k, ctxstore.Entry{Content: k, Agent: "some-agent"}); err != nil {
-			t.Fatal(err)
-		}
+func TestTicketSpecKey(t *testing.T) {
+	tests := []struct {
+		repo string
+		n    int
+		want string
+	}{
+		{"blsmth/agentctl", 275, "ticket-blsmth__agentctl-275-spec"},
+		{"Blsmth/AgentCtl", 275, "ticket-blsmth__agentctl-275-spec"},
+		{"apppackio/apppack-backend", 275, "ticket-apppackio__apppack-backend-275-spec"},
+		{"o/repo-12", 3, "ticket-o__repo-12-3-spec"},
+		{"my-org/.github", 1, "ticket-my-org__.github-1-spec"},
+		{"o/snake__case_repo", 9, "ticket-o__snake__case_repo-9-spec"},
+		{"", 5, ""},
+		{"agentctl", 5, ""},
+		{"o/r/x", 5, ""},
+		{"git@github.com:o/r.git", 5, ""},
+		{"o/r", 0, ""},
 	}
-	e, ok, err := ctxstore.TicketSpec(2)
-	if err != nil || !ok || e.Key != "ticket-2-spec" {
-		t.Fatalf("TicketSpec(2) = %v, %v, %v", e, ok, err)
-	}
-	if _, ok, _ := ctxstore.TicketSpec(9); ok {
-		t.Error("TicketSpec(9) found a spec that does not exist")
+	for _, tt := range tests {
+		t.Run(tt.repo, func(t *testing.T) {
+			got := ctxstore.TicketSpecKey(tt.repo, tt.n)
+			if got != tt.want {
+				t.Fatalf("TicketSpecKey(%q, %d) = %q, want %q", tt.repo, tt.n, got, tt.want)
+			}
+			if got == "" {
+				return
+			}
+			repo, n, ok := ctxstore.ParseTicketSpecKey(got)
+			if !ok || repo != strings.ToLower(tt.repo) || n != tt.n {
+				t.Errorf("ParseTicketSpecKey(%q) = %q, %d, %v; want %q, %d", got, repo, n, ok, strings.ToLower(tt.repo), tt.n)
+			}
+			// The store accepts the key (validateKey: no '/', no leading '.').
+			setup(t)
+			if err := ctxstore.Set(got, ctxstore.Entry{Content: "x"}); err != nil {
+				t.Errorf("Set(%q): %v", got, err)
+			}
+		})
 	}
 }
 
-func TestTicketSpec_Truncates(t *testing.T) {
+func TestParseTicketSpecKey_Rejects(t *testing.T) {
+	for _, k := range []string{"ticket-275-spec", "ticket-o__r-spec", "ticket-o__r-0-spec", "ticket-O__r-1-spec", "notes", "ticket-o_r-1-spec"} {
+		if repo, n, ok := ctxstore.ParseTicketSpecKey(k); ok {
+			t.Errorf("ParseTicketSpecKey(%q) = %q, %d, true; want not a scoped key", k, repo, n)
+		}
+	}
+}
+
+func TestTicketSpecKeyPattern(t *testing.T) {
+	if got := ctxstore.TicketSpecKeyPattern("Blsmth/AgentCtl"); got != "ticket-blsmth__agentctl-<N>-spec" {
+		t.Errorf("pattern = %q", got)
+	}
+	if got := ctxstore.TicketSpecKeyPattern(""); got != "" {
+		t.Errorf("pattern for no repo = %q, want empty", got)
+	}
+}
+
+func TestLookupTicketSpec(t *testing.T) {
+	const scoped, legacy = "ticket-blsmth__agentctl-275-spec", "ticket-275-spec"
+	tests := []struct {
+		name      string
+		keys      []string
+		repo      string
+		wantFound string // content of the entry found, "" for none
+		wantNote  string
+	}{
+		{"scoped only", []string{scoped}, "blsmth/agentctl", scoped, ""},
+		{"scoped and legacy", []string{scoped, legacy}, "blsmth/agentctl", scoped, ""},
+		{"repo casing", []string{scoped}, "BLSMTH/agentctl", scoped, ""},
+		{"legacy only", []string{legacy}, "blsmth/agentctl", "",
+			"legacy ticket-275-spec not injected (not repo-scoped); re-set it as ticket-blsmth__agentctl-275-spec"},
+		{"other repo's spec", []string{"ticket-apppackio__apppack-backend-275-spec"}, "blsmth/agentctl", "", ""},
+		{"same N, other repo", []string{scoped, "ticket-apppackio__apppack-backend-275-spec"}, "apppackio/apppack-backend", "ticket-apppackio__apppack-backend-275-spec", ""},
+		{"none", nil, "blsmth/agentctl", "", ""},
+		{"repo unknown", []string{legacy, scoped}, "", "",
+			"ticket spec not checked: the issue's GitHub repo is unknown here; the launch injects ticket-<owner>__<repo>-275-spec for the repo it resolves, if that is set"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			setup(t)
+			for _, k := range tt.keys {
+				if err := ctxstore.Set(k, ctxstore.Entry{Content: k}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			l, err := ctxstore.LookupTicketSpec(tt.repo, 275)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := l.Entry.Content; l.Found != (tt.wantFound != "") || got != tt.wantFound {
+				t.Errorf("found %v %q, want %q", l.Found, got, tt.wantFound)
+			}
+			if l.Found && l.Entry.Key != tt.wantFound {
+				t.Errorf("key = %q", l.Entry.Key)
+			}
+			if got := l.Note(); got != tt.wantNote {
+				t.Errorf("Note() = %q, want %q", got, tt.wantNote)
+			}
+		})
+	}
+}
+
+func TestLookupTicketSpec_Truncates(t *testing.T) {
 	setup(t)
 	old := ctxstore.MaxEntryBytes
 	ctxstore.MaxEntryBytes = 100
 	t.Cleanup(func() { ctxstore.MaxEntryBytes = old })
-	if err := ctxstore.Set("ticket-1-spec", ctxstore.Entry{Content: strings.Repeat("é", 200)}); err != nil {
+	if err := ctxstore.Set("ticket-o__r-1-spec", ctxstore.Entry{Content: strings.Repeat("é", 200)}); err != nil {
 		t.Fatal(err)
 	}
-	e, ok, err := ctxstore.TicketSpec(1)
-	if err != nil || !ok {
-		t.Fatalf("got %v, %v", ok, err)
+	l, err := ctxstore.LookupTicketSpec("o/r", 1)
+	if err != nil || !l.Found {
+		t.Fatalf("got %v, %v", l.Found, err)
 	}
-	c := e.Content
-	if !strings.HasSuffix(c, "[truncated, full text: agentctl context get ticket-1-spec]") || !utf8.ValidString(c) || len(c) > 100+70 {
+	c := l.Entry.Content
+	if !strings.HasSuffix(c, "[truncated, full text: agentctl context get ticket-o__r-1-spec]") || !utf8.ValidString(c) || len(c) > 100+70 {
 		t.Errorf("content = %q", c)
 	}
 }

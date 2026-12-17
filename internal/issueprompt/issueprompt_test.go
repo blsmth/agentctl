@@ -13,14 +13,14 @@ func TestMain(m *testing.M) {
 }
 
 func TestTask(t *testing.T) {
-	spec := ctxstore.Entry{Key: "ticket-5-spec", Agent: "orch", Content: "spec body"}
+	spec := ctxstore.Entry{Key: "ticket-o__r-5-spec", Agent: "orch", Content: "spec body"}
 	tests := []struct {
 		name  string
 		specs []ctxstore.Entry
 		want  string
 	}{
 		{"no spec", nil, "## Issue #5: Title\n\nBody"},
-		{"spec", []ctxstore.Entry{spec}, "## Issue #5: Title\n\nBody\n\n## Shared Context\n\n## Context: ticket-5-spec (from orch)\n\nspec body"},
+		{"spec", []ctxstore.Entry{spec}, "## Issue #5: Title\n\nBody\n\n## Shared Context\n\n## Context: ticket-o__r-5-spec (from orch)\n\nspec body"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -80,6 +80,20 @@ func TestFormatSize(t *testing.T) {
 	for in, want := range map[int]string{0: "0 B", 1023: "1023 B", 1024: "1.0 KB", 3277: "3.2 KB"} {
 		if got := FormatSize(in); got != want {
 			t.Errorf("FormatSize(%d) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestWithNote(t *testing.T) {
+	tests := []struct{ prompt, note, want string }{
+		{"P", "", "P"},
+		{"P", "n", "P\n\n> note: n"},
+		{"", "n", "> note: n"},
+		{"", "", ""},
+	}
+	for _, tt := range tests {
+		if got := WithNote(tt.prompt, tt.note); got != tt.want {
+			t.Errorf("WithNote(%q, %q) = %q, want %q", tt.prompt, tt.note, got, tt.want)
 		}
 	}
 }

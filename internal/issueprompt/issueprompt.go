@@ -1,8 +1,8 @@
 // Package issueprompt renders the issue part of a `dispatch --issue N`
-// worker's first message: the issue section and the ticket-<N>-spec
-// section. internal/dispatch composes the launch with it and the dispatch
-// approval hook (internal/hooks) previews the same text, so the two cannot
-// drift. It also cleans untrusted GitHub text for display.
+// worker's first message: the issue section and the ticket spec section
+// (its repo-scoped key, see ctxstore.TicketSpecKey). internal/dispatch
+// composes the launch with it and the dispatch approval hook
+// (internal/hooks) previews the same text, so the two cannot drift. It also cleans untrusted GitHub text for display.
 package issueprompt
 
 import (
@@ -41,6 +41,20 @@ func Task(n int, title, body string, specs []ctxstore.Entry) string {
 		parts = append(parts, s)
 	}
 	return strings.Join(parts, "\n\n")
+}
+
+// WithNote appends a preview-only note (ctxstore.TicketSpecLookup.Note) to
+// prompt as its own "> note: ..." paragraph; prompt unchanged when note is
+// "". The launch never sends it: only previews of the launch show it.
+func WithNote(prompt, note string) string {
+	if note == "" {
+		return prompt
+	}
+	line := "> note: " + note
+	if prompt == "" {
+		return line
+	}
+	return prompt + "\n\n" + line
 }
 
 // Clean makes untrusted text (an issue title, body or label from GitHub, a

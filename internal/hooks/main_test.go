@@ -54,7 +54,7 @@ func TestMain(m *testing.M) {
 	ghIssueView = func(context.Context, string, []string) ([]byte, error) {
 		return nil, errors.New("gh disabled in tests")
 	}
-	ticketSpec = func(int) (ctxstore.Entry, bool, error) { return ctxstore.Entry{}, false, nil }
+	ticketSpec = func(string, int) (ctxstore.TicketSpecLookup, error) { return ctxstore.TicketSpecLookup{}, nil }
 	code := m.Run()
 	cleanup()
 	os.Exit(code)

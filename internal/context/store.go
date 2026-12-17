@@ -269,33 +269,118 @@ func Search(tag string) ([]Entry, error) {
 // with a visible pointer to the full text. It is a var so tests can shrink it.
 var MaxEntryBytes = 8 * 1024
 
-var ticketSpecKey = regexp.MustCompile(`^ticket-(\d+)-spec$`)
+// Ticket spec keys. The store is machine-wide and issue numbers repeat
+// across repos, so a spec is keyed by the issue's GitHub repo too:
+//
+//	ticket-<owner>__<name>-<N>-spec   e.g. ticket-blsmth__agentctl-275-spec
+//
+// The owner/name slug is lowercased and its "/" becomes "__" (keys cannot
+// hold "/"). It parses back unambiguously: a GitHub owner has no "_", so the
+// first "__" ends it, and N is the last run of digits before "-spec".
+// TicketSpecKey is the one place that builds the form.
+//
+// The legacy form ticket-<N>-spec (no repo) is never injected; previews only
+// point at it so it can be re-set under the scoped key.
+var (
+	ticketSpecKeyRE = regexp.MustCompile(`^ticket-([a-z0-9-]+)__([a-z0-9._-]+)-(\d+)-spec$`)
+	repoSlugRE      = regexp.MustCompile(`^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$`)
+)
 
-// TicketSpecNumber returns N for a key of the form ticket-<N>-spec.
-func TicketSpecNumber(key string) (int, bool) {
-	m := ticketSpecKey.FindStringSubmatch(key)
-	if m == nil {
-		return 0, false
+// TicketSpecKey is the context key of the spec for issue n of the GitHub
+// repo slug repo ("owner/name", any case), or "" when repo is not a valid
+// slug or n is not positive.
+func TicketSpecKey(repo string, n int) string {
+	if n <= 0 {
+		return ""
 	}
-	n, err := strconv.Atoi(m[1])
-	if err != nil {
-		return 0, false
-	}
-	return n, true
+	return ticketSpecKeyFor(repo, strconv.Itoa(n))
 }
 
-// TicketSpecKey is the key of issue n's spec.
-func TicketSpecKey(n int) string { return fmt.Sprintf("ticket-%d-spec", n) }
+// TicketSpecKeyPattern is repo's ticket spec key with "<N>" for the issue
+// number, e.g. ticket-blsmth__agentctl-<N>-spec, for prompts that tell an
+// agent which key to set; "" when repo is not a valid slug.
+func TicketSpecKeyPattern(repo string) string { return ticketSpecKeyFor(repo, "<N>") }
 
-// TicketSpec returns issue n's spec entry (key ticket-<n>-spec), cut at
-// MaxEntryBytes, for injection into `dispatch --issue n`. It is the only
-// entry ever injected into a launch. ok is false when there is none.
-func TicketSpec(n int) (Entry, bool, error) {
-	e, ok, err := Get(TicketSpecKey(n))
-	if err != nil || !ok {
-		return Entry{}, false, err
+func ticketSpecKeyFor(repo, n string) string {
+	if !repoSlugRE.MatchString(repo) {
+		return ""
 	}
-	return truncateEntry(e), true, nil
+	owner, name, _ := strings.Cut(strings.ToLower(repo), "/")
+	return "ticket-" + owner + "__" + name + "-" + n + "-spec"
+}
+
+// ParseTicketSpecKey returns the lowercased repo slug and issue number of a
+// repo-scoped ticket spec key (TicketSpecKey's form). ok is false for any
+// other key, the legacy ticket-<N>-spec included.
+func ParseTicketSpecKey(key string) (repo string, n int, ok bool) {
+	m := ticketSpecKeyRE.FindStringSubmatch(key)
+	if m == nil {
+		return "", 0, false
+	}
+	n, err := strconv.Atoi(m[3])
+	if err != nil || n <= 0 {
+		return "", 0, false
+	}
+	return m[1] + "/" + m[2], n, true
+}
+
+// LegacyTicketSpecKey is the pre-repo-scoped key ticket-<n>-spec. It is only
+// ever checked for, to tell the user to re-set it; nothing injects it.
+func LegacyTicketSpecKey(n int) string { return fmt.Sprintf("ticket-%d-spec", n) }
+
+// TicketSpecLookup is what `dispatch --issue N` of a repo finds in the store.
+type TicketSpecLookup struct {
+	// Key is the repo-scoped key looked up; "" when the repo is unknown.
+	Key string
+	// Entry is the spec cut at MaxEntryBytes; set when Found.
+	Entry Entry
+	Found bool
+	// Legacy is set when a legacy ticket-<N>-spec exists. It is not injected.
+	Legacy bool
+	// N is the issue number looked up.
+	N int
+}
+
+// LookupTicketSpec reads issue n's spec for repo (an owner/name slug) as
+// `dispatch --issue n` injects it: the repo-scoped key only, cut at
+// MaxEntryBytes. It is the only entry ever injected into a launch. An
+// invalid or empty repo finds nothing and never falls back to the legacy key.
+func LookupTicketSpec(repo string, n int) (TicketSpecLookup, error) {
+	l := TicketSpecLookup{Key: TicketSpecKey(repo, n), N: n}
+	if l.Key != "" {
+		e, ok, err := Get(l.Key)
+		if err != nil {
+			return l, err
+		}
+		if ok {
+			l.Entry, l.Found = truncateEntry(e), true
+			return l, nil
+		}
+	}
+	if n > 0 {
+		_, legacy, err := Get(LegacyTicketSpecKey(n))
+		if err != nil {
+			return l, err
+		}
+		l.Legacy = legacy
+	}
+	return l, nil
+}
+
+// Note is the one line a dispatch preview shows when it shows no spec but
+// the user may expect one: the repo is unknown to the preview (the launch
+// may still resolve it and inject a spec, so the note does not claim none
+// is injected), or only a legacy key exists. "" otherwise.
+func (l TicketSpecLookup) Note() string {
+	switch {
+	case l.Found:
+		return ""
+	case l.Key == "" && l.N > 0:
+		return fmt.Sprintf("ticket spec not checked: the issue's GitHub repo is unknown here; the launch injects ticket-<owner>__<repo>-%d-spec for the repo it resolves, if that is set", l.N)
+	case l.Legacy:
+		return fmt.Sprintf("legacy %s not injected (not repo-scoped); re-set it as %s", LegacyTicketSpecKey(l.N), l.Key)
+	}
+	return ""
 }
 
 // MarkUsed records now as the entry's last-used time without touching its

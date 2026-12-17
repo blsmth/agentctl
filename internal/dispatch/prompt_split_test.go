@@ -33,12 +33,12 @@ func TestSystemFileStableAcrossLaunches(t *testing.T) {
 			req: Request{AgentName: "go-engineer", Mode: ModeDispatch, Ticket: 42, TicketTitle: "Fix the widget", TicketBody: "Widget broken.",
 				RepoSlug: "o/r", Orchestrator: Orchestrator{WindowID: "@35", Pane: "%35", Name: "lead"}, ExtraInstructions: "be quick"},
 			facts:   launchFacts{WorkDir: "/r/.worktrees/a", RepoDir: "/r", Branch: "agent/go-engineer/issue-42", InWorktree: true, Window: "go-engineer:3", Started: time.Unix(1, 0)},
-			entries: []ctxstore.Entry{standing, {Key: "ticket-42-spec", Agent: "go-engineer", Content: "spec 42"}},
+			entries: []ctxstore.Entry{standing, {Key: "ticket-o__r-42-spec", Agent: "go-engineer", Content: "spec 42"}},
 		}, launch{
 			req: Request{AgentName: "go-engineer", Mode: ModeDispatch, Ticket: 7, TicketTitle: "Other", TicketBody: "Something else entirely.",
 				RepoSlug: "o/r", Orchestrator: Orchestrator{WindowID: "@99", Pane: "%120"}},
 			facts:   launchFacts{WorkDir: "/r/.worktrees/b", RepoDir: "/r", Branch: "agent/go-engineer/issue-7", InWorktree: true, Window: "go-engineer:4", Started: time.Unix(99999, 0)},
-			entries: []ctxstore.Entry{standing, {Key: "ticket-7-spec", Agent: "go-engineer", Content: "spec 7"}},
+			entries: []ctxstore.Entry{standing, {Key: "ticket-o__r-7-spec", Agent: "go-engineer", Content: "spec 7"}},
 		}},
 		{"adhoc", launch{
 			req:     Request{AgentName: "go-engineer", Mode: ModeAdhoc, CustomPrompt: "Do A.", PromptKey: "a-prompt", RepoSlug: "o/r", Orchestrator: Orchestrator{WindowID: "@1", Pane: "%1"}},
@@ -119,7 +119,7 @@ func TestFirstMessageLayout(t *testing.T) {
 	facts := launchFacts{WorkDir: "/r/.worktrees/w", RepoDir: "/r", Branch: "agent/go-engineer/issue-42", InWorktree: true,
 		Window: "go-engineer:3", Started: time.Date(2026, 11, 24, 21, 5, 43, 0, time.UTC)}
 	entries := []ctxstore.Entry{
-		{Key: "ticket-42-spec", Agent: "go-engineer", Content: "THE SPEC"},
+		{Key: "ticket-blsmth__agentctl-42-spec", Agent: "go-engineer", Content: "THE SPEC"},
 		{Key: "standing", Agent: "go-engineer", Content: "STANDING"},
 	}
 	lp := buildLaunchPrompt(req, modes[ModeDispatch], facts, entries, "")
@@ -127,7 +127,7 @@ func TestFirstMessageLayout(t *testing.T) {
 
 	order := []string{
 		"## Issue #42: Fix the widget\n\nThe widget is broken.",
-		"## Context: ticket-42-spec",
+		"## Context: ticket-blsmth__agentctl-42-spec",
 		AdditionalInstructionsHeading + "\n\nMind the docs.",
 		"## Launch facts",
 		"- Started: 2026-11-24T21:05:43Z",

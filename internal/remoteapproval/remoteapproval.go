@@ -158,7 +158,7 @@ type IssueInfo struct {
 	// Unavailable is the short reason the issue could not be fetched
 	// (timeout, gh error, offline); the approval still asks.
 	Unavailable string `json:"unavailable"`
-	// SpecKey and SpecBytes name the ticket-<N>-spec context entry the
+	// SpecKey and SpecBytes name the repo-scoped ticket spec entry the
 	// launch injects (first 8KB), and its injected size; "" when none.
 	SpecKey   string `json:"spec_key"`
 	SpecBytes int    `json:"spec_bytes"`

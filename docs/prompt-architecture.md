@@ -64,14 +64,14 @@ Claude follows instructions in user messages more reliably than in the system pr
 5. Session (agent, repo, mode; no timestamp)
 ```
 
-No context store entries are in the system file. The only entry a launch is given is the issue's `ticket-<N>-spec`, which goes in the first message with the task.
+No context store entries are in the system file. The only entry a launch is given is the issue's repo-scoped ticket spec, `ticket-<owner>__<repo>-<N>-spec` ([dispatch.md](dispatch.md#ticket-spec-keys)), which goes in the first message with the task. An orchestrator's preamble names that key pattern for its launch repo, which makes the system file repo-specific (as the Session block already is).
 
 ### First user message
 
 ```
 1. Task
    - the issue (`## Issue #N: title` and body) for ticket modes, then its
-     `ticket-<N>-spec` context entry
+     `ticket-<owner>__<repo>-<N>-spec` context entry
    - `## Task` with the ad-hoc prompt (and its `Source: context key` /
      `Source: template` line), or `## Instructions` for custom
    - review-pr: the PR block (metadata, diffstat, CI, changed files,

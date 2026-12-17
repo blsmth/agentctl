@@ -557,12 +557,19 @@ func (p *launchPlan) composeLaunch(site launchSite, windowName string) (launchPr
 	req, cfg, caps := &p.req, p.cfg, p.caps
 
 	// 5. The one context store entry a launch gets injected: its issue's
-	// ticket-<N>-spec, whichever agent it was stored for.
+	// repo-scoped ticket spec (ctxstore.TicketSpecKey), whichever agent it
+	// was stored for. A legacy ticket-<N>-spec is never injected; specNote
+	// tells a preview why nothing was.
 	var contextEntries []ctxstore.Entry
+	var specNote string
 	if p.ac.CrossContext && req.Ticket > 0 {
-		if e, ok, err := ctxstore.TicketSpec(req.Ticket); err == nil && ok {
-			contextEntries = []ctxstore.Entry{e}
+		l, err := ctxstore.LookupTicketSpec(req.RepoSlug, req.Ticket)
+		if err != nil {
+			logging.Log("dispatch: reading ticket spec for %s#%d: %v", req.RepoSlug, req.Ticket, err)
+		} else if l.Found {
+			contextEntries = []ctxstore.Entry{l.Entry}
 		}
+		specNote = l.Note()
 	}
 
 	// 6. Resolve the launching agent's own .md body and expand its
@@ -607,7 +614,9 @@ func (p *launchPlan) composeLaunch(site launchSite, windowName string) (launchPr
 	if !facts.worktree() {
 		facts.Checkout = inspectCheckout(site.workDir)
 	}
-	return buildLaunchPrompt(*req, p.spec, facts, contextEntries, ap.SharedConventions), messagesAuthor
+	lp := buildLaunchPrompt(*req, p.spec, facts, contextEntries, ap.SharedConventions)
+	lp.SpecNote = specNote
+	return lp, messagesAuthor
 }
 
 // prepareReview finishes a ModeReviewPR request once the account and harness

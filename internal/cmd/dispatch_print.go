@@ -74,6 +74,9 @@ func writePreview(w io.Writer, p dispatch.Preview) {
 	for _, r := range rows {
 		fmt.Fprintf(w, "%-11s %s\n", r[0]+":", r[1])
 	}
+	if p.SpecNote != "" {
+		fmt.Fprintln(w, "note:       "+p.SpecNote)
+	}
 	if p.TaskInSystem {
 		fmt.Fprintln(w, "note:       the task was too large for the first message and is at the end of the system prompt")
 	}
