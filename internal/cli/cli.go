@@ -1411,7 +1411,7 @@ func (c *StatusListCmd) Run() error {
 
 type StatusPeekCmd struct {
 	Window string `arg:"" help:"Session handle, window ID (@275), index (275), pane (%1280 or @275.%1280, shows that pane), agent name or Claude session name (a ListAgents name or location works); prefix a paired host's name for its windows (homelab:@12)"`
-	Lines  int    `help:"How many trailing lines of the cleaned pane output to show" default:"40"`
+	Lines  int    `help:"How many trailing lines of the conversation to show, without the input box and statusline (default: the last 40 lines of the screen, footer included)"`
 	JSON   bool   `help:"Output as JSON"`
 }
 

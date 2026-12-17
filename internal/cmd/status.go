@@ -720,6 +720,17 @@ func lastLines(text string, n int) string {
 	return strings.Join(lines[len(lines)-n:], "\n")
 }
 
+// peekTail cleans captured pane text and keeps the last n lines. With cut
+// (an explicit --lines) the Claude Code input footer goes first; Codex panes
+// are left alone because their footer has no cheap cut.
+func peekTail(text string, n int, cut bool, harnessName string) string {
+	text = stripPanePadding(text)
+	if cut && harnessName != "codex" {
+		text = panestate.TrimInputFooter(text)
+	}
+	return lastLines(text, n)
+}
+
 // RunPeek prints a window's pane contents plus the derived verdict.
 func RunPeek(window string, lines int, jsonOut bool) error {
 	if host, ref, ok := parseHostRef(window); ok {
@@ -758,12 +769,7 @@ func RunPeek(window string, lines int, jsonOut bool) error {
 	// padding and keeps the last `lines` lines (capture-pane -S reaches
 	// scrollback, which Claude Code panes do not have, so it alone never
 	// shortens the visible screen).
-	text = stripPanePadding(text)
-	if explicit && sr.row.Harness != "codex" {
-		// Codex panes are left alone: their footer has no cheap cut.
-		text = panestate.TrimInputFooter(text)
-	}
-	text = lastLines(text, lines)
+	text = peekTail(text, lines, explicit, sr.row.Harness)
 
 	if jsonOut {
 		enc := json.NewEncoder(os.Stdout)

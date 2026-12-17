@@ -224,3 +224,18 @@ func TestPeekSidePaneSeam(t *testing.T) {
 		t.Errorf("json = %v, %v", j, err)
 	}
 }
+
+func TestPeekTailFooter(t *testing.T) {
+	bar := strings.Repeat("─", 40)
+	pane := "● reply one\n● reply two\n" + bar + "\n❯ \n" + bar + "\n  statusline\n  ⏵⏵ mode"
+	full := stripPanePadding(pane)
+	if got := peekTail(pane, 40, false, ""); got != full {
+		t.Errorf("default peek lost the footer:\n%s", got)
+	}
+	if got := peekTail(pane, 2, true, ""); got != "● reply one\n● reply two" {
+		t.Errorf("--lines 2 = %q", got)
+	}
+	if got := peekTail(pane, 40, true, "codex"); got != full {
+		t.Errorf("codex pane cut:\n%s", got)
+	}
+}

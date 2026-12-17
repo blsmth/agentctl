@@ -20,6 +20,7 @@ func TestTrimInputFooter(t *testing.T) {
 		{"idle", idle, convo},
 		{"busy", busy, convo + "\n✻ Working… (12s · esc to interrupt)"},
 		{"labelled multi-line draft", labelled, convo},
+		{"numbered list above the box", "1. foo\n2. bar\n" + convo + "\n" + footRule + "\n❯ \n" + footRule + "\n  status", "1. foo\n2. bar\n" + convo},
 		{"permission dialog kept", dialog, dialog},
 		{"shell pane", "$ ls\nfoo\n$ ", "$ ls\nfoo\n$ "},
 		{"pane mid-launch", "Welcome\n" + footRule, "Welcome\n" + footRule},

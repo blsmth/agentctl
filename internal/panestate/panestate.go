@@ -339,9 +339,6 @@ func StagedInput(text string) bool {
 // rule, and any pane showing a permission dialog or question (its options
 // carry a "❯" cursor and must stay visible).
 func TrimInputFooter(text string) string {
-	if _, ok := ParseDialog(text); ok {
-		return text
-	}
 	lines := strings.Split(text, "\n")
 	var seps []int
 	for i, l := range lines {
@@ -354,6 +351,11 @@ func TrimInputFooter(text string) string {
 	}
 	top := seps[len(seps)-2]
 	if top+1 >= len(lines) || !strings.HasPrefix(strings.TrimSpace(lines[top+1]), "❯") {
+		return text
+	}
+	// Only the footer candidate is checked for a dialog: a numbered list in
+	// the conversation above must not block the cut.
+	if _, ok := ParseDialog(strings.Join(lines[top:], "\n")); ok {
 		return text
 	}
 	return strings.TrimRight(strings.Join(lines[:top], "\n"), "\n")
