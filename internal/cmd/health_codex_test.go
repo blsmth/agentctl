@@ -30,6 +30,26 @@ func TestPrintCodexHooksHealth(t *testing.T) {
 			t.Errorf("output = %q", b.String())
 		}
 	})
+	t.Run("older install without hook-title", func(t *testing.T) {
+		dir := t.TempDir()
+		var old []codexhome.Hook
+		for _, h := range hooks {
+			if !strings.Contains(h.Command, " hook-title ") {
+				old = append(old, h)
+			}
+		}
+		if len(old) == len(hooks) {
+			t.Fatal("no hook-title in the Codex hook set")
+		}
+		if _, err := codexhome.Install(dir, old); err != nil {
+			t.Fatal(err)
+		}
+		var b bytes.Buffer
+		printCodexHooksHealth(&b, dir, hooks)
+		if out := b.String(); !strings.Contains(out, "HOOKS NEED REPAIR") || !strings.Contains(out, `"hook-title" missing`) {
+			t.Errorf("output = %q", out)
+		}
+	})
 	t.Run("untrusted", func(t *testing.T) {
 		dir := t.TempDir()
 		if _, err := codexhome.Install(dir, hooks); err != nil {

@@ -38,7 +38,9 @@ var detachHookFn = func(args, env []string) error { return detach.StartSelf(args
 // a detached copy of this process and returns at once. Codex gives
 // SessionEnd at most 3 seconds and runs it synchronously, while
 // hook-session-end may write the session sidecar, a work journal (an LLM
-// call) and reclaim a worktree. The payload goes along in the environment.
+// call) and reclaim a worktree. hook-title has no time limit to beat but
+// must not make Codex wait on its LLM request, as Codex runs every hook
+// synchronously. The payload goes along in the environment.
 // It reports whether the hook was handed off; when it was not (already the
 // detached copy, another harness, or the spawn failed) the caller runs the
 // handler itself.

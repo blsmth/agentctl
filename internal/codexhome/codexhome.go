@@ -163,6 +163,11 @@ func TrustKey(hooksPath string, h Hook, group int) string {
 // must finish, and deny, before it fires.
 const ValidateBashTimeout = 600
 
+// TitleTimeout is the hook-title timeout in seconds, the same as Claude
+// Code's (hooks.titleHookTimeoutSeconds). The Codex-side hook only detaches
+// a copy of itself, so it returns long before.
+const TitleTimeout = 30
+
 // AgentctlHooks returns agentctl's Codex hooks, with every command run as
 // `<prefix> <hook> --harness codex`. Each is its own matcher group.
 //
@@ -170,16 +175,25 @@ const ValidateBashTimeout = 600
 // hook-notify, which the Codex decoder turns into Claude Code's
 // permission_prompt notification: the window shows blocked. Interrupt (Esc
 // during a turn, which fires no Stop) goes to hook-interrupt.
+//
+// hook-title (the row title: first prompt, then the first Stop's refinement)
+// comes after each event's own hook, so the groups already installed keep
+// their indices and trust keys. Codex has no async hooks; hook-title hands
+// its request to a detached process and returns at once. SessionStart gets
+// none: Codex's is lazy and fires with the first prompt, whose
+// UserPromptSubmit already titles the window.
 func AgentctlHooks(prefix string) []Hook {
 	cmd := func(hook string) string { return prefix + " " + hook + " " + HarnessArg }
 	return []Hook{
 		{Event: "SessionStart", Command: cmd("hook-session-start"), Timeout: 30},
 		{Event: "UserPromptSubmit", Command: cmd("hook-user-prompt"), Timeout: 30},
+		{Event: "UserPromptSubmit", Command: cmd("hook-title"), Timeout: TitleTimeout},
 		{Event: "PreToolUse", Command: cmd("hook-pre-tool"), Timeout: 30},
 		{Event: "PreToolUse", Matcher: "^Bash$", Command: cmd("hook-validate-bash"), Timeout: ValidateBashTimeout},
 		{Event: "PermissionRequest", Command: cmd("hook-notify"), Timeout: 30},
 		{Event: "PostToolUse", Command: cmd("hook-post-tool"), Timeout: 30},
 		{Event: "Stop", Command: cmd("hook-check-done"), Timeout: 600},
+		{Event: "Stop", Command: cmd("hook-title"), Timeout: TitleTimeout},
 		{Event: "Interrupt", Command: cmd("hook-interrupt"), Timeout: sessionEndMaxTimeout},
 		{Event: "SessionEnd", Command: cmd("hook-session-end"), Timeout: sessionEndMaxTimeout},
 	}
