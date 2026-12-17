@@ -1,0 +1,30 @@
+[
+  {
+    "session": "agentctl-p",
+    "project": "p",
+    "window_id": "@1",
+    "window_index": 0,
+    "agent": "worker",
+    "state": "idle",
+    "done": false,
+    "label": "worker",
+    "handle": "aaaa",
+    "session_id": "aaaa",
+    "launch": "started"
+  },
+  {
+    "session": "agentctl-agentctl",
+    "project": "agentctl",
+    "window_id": "@1",
+    "window_index": 0,
+    "agent": "remote",
+    "state": "idle",
+    "done": false,
+    "mode": "dispatch",
+    "context_pct": 12,
+    "activity": "Editing x.go",
+    "label": "remote",
+    "handle": "nas:bbbb",
+    "host": "nas"
+  }
+]

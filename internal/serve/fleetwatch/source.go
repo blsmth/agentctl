@@ -60,12 +60,12 @@ func (LiveSource) Fleet() ([]Group, error) {
 	return FromFleet(groups), nil
 }
 
-// FromFleet converts fleet groups, loading each group's windowstate metadata.
+// FromFleet converts fleet groups with the metadata captured alongside their rows.
 func FromFleet(groups []fleet.Group) []Group {
 	out := make([]Group, 0, len(groups))
 	ix := fleet.NewIndex(groups, closedSessions())
 	for _, g := range groups {
-		meta := fleet.LoadMeta(g)
+		meta := g.SnapshotMeta()
 		agents := g
 		agents.Rows = nil
 		shells := []Shell{}
