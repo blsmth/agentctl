@@ -34,7 +34,7 @@ func TestEnvPinsRuntimeDirAndDropsIdentity(t *testing.T) {
 		"AGENTCTL_INSTANCE=3", "AGENTCTL_RUNTIME_DIR=/other/.agentctl", "AGENTCTL_KEY_WINDOW=@2", "AGENTCTL_KEY_CLIENT=c",
 	}
 	got := Env(Target{Session: "agentctl-p", RuntimeDir: "/code/p/.agentctl"}, parent)
-	want := []string{"PATH=/bin", "TMUX_PANE=%9", "AGENTCTL_RUNTIME_DIR=/code/p/.agentctl"}
+	want := []string{"PATH=/bin", "TMUX_PANE=%9", "AGENTCTL_RUNTIME_DIR=/code/p/.agentctl", "AGENTCTL_SWEEP_CHILD=1"}
 	if !slices.Equal(got, want) {
 		t.Errorf("Env = %v, want %v", got, want)
 	}

@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -10,8 +11,10 @@ import (
 
 	"github.com/blsmth/agentctl/internal/cleanup"
 	"github.com/blsmth/agentctl/internal/config"
+	"github.com/blsmth/agentctl/internal/fleet"
 	"github.com/blsmth/agentctl/internal/reconcile"
 	"github.com/blsmth/agentctl/internal/state"
+	"github.com/blsmth/agentctl/internal/sweeprun"
 	"github.com/blsmth/agentctl/internal/tmux"
 	"github.com/blsmth/agentctl/internal/windowstate"
 )
@@ -281,5 +284,108 @@ func TestRunSweepImproveWithLiveChild(t *testing.T) {
 	}
 	if len(rep.Attention) != 1 || rep.Attention[0].WindowID != "@2" || !strings.Contains(rep.Attention[0].Detail, "1 live child session(s)") {
 		t.Errorf("attention = %+v", rep.Attention)
+	}
+}
+
+func TestDelegateSweep(t *testing.T) {
+	root := t.TempDir()
+	mk := func(name string) string {
+		d := filepath.Join(root, name, ".agentctl")
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	own, other := mk("own"), mk("other")
+	link := filepath.Join(root, "link")
+	if err := os.Symlink(own, link); err != nil {
+		t.Fatal(err)
+	}
+	groups := []fleet.Group{
+		{Session: "agentctl-own", RuntimeDir: own, ProjectDir: filepath.Dir(own)},
+		{Session: "agentctl-same", RuntimeDir: own, ProjectDir: filepath.Dir(own)},
+		{Session: "agentctl-other", RuntimeDir: other, ProjectDir: filepath.Dir(other)},
+		{Session: "agentctl-norun", ProjectDir: "/x"},
+		{Session: "agentctl-remote", Host: "box", RuntimeDir: other, ProjectDir: "/remote/p"},
+		{Session: "agentctl-gone", RuntimeDir: filepath.Join(root, "gone", ".agentctl")},
+	}
+	tests := []struct {
+		name      string
+		session   string
+		ownDir    string
+		child     bool
+		opts      SweepOptions
+		wantErr   string
+		delegated bool
+	}{
+		{name: "own session in process", session: "agentctl-own", ownDir: own},
+		{name: "same project dir in process", session: "agentctl-same", ownDir: own},
+		{name: "symlinked own runtime dir", session: "agentctl-own", ownDir: link},
+		{name: "other project", session: "agentctl-other", ownDir: own, delegated: true},
+		{name: "other project dry run bare", session: "agentctl-other", ownDir: own, opts: SweepOptions{DryRun: true, IncludeBare: true}, delegated: true},
+		{name: "child never re-execs", session: "agentctl-other", ownDir: own, child: true, wantErr: "pinned runtime dir"},
+		{name: "child own session in process", session: "agentctl-own", ownDir: own, child: true},
+		{name: "hub", session: "agentctl-hub", ownDir: own, wantErr: "hub"},
+		{name: "hub view", session: "agentctl-hubview-3", ownDir: own, wantErr: "hub"},
+		{name: "unknown", session: "nope", ownDir: own, wantErr: "not a known"},
+		{name: "remote group", session: "agentctl-remote", ownDir: own, wantErr: "runs on host box"},
+		{name: "runtime dir missing", session: "agentctl-gone", ownDir: own, wantErr: "no runtime dir"},
+		{name: "no runtime dir", session: "agentctl-norun", ownDir: own, wantErr: "not a known"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var got []sweeprun.Target
+			var gotDry []bool
+			run := func(_ context.Context, tg sweeprun.Target, dry bool) (sweeprun.Report, error) {
+				got, gotDry = append(got, tg), append(gotDry, dry)
+				return sweeprun.Report{Session: tg.Session, DryRun: dry}, nil
+			}
+			rep, delegated, err := delegateSweep(t.Context(), sweepDelegation{
+				Session: tt.session, OwnRuntimeDir: tt.ownDir, IsChild: tt.child,
+				Load: func() ([]fleet.Group, error) { return groups, nil }, Run: run,
+			}, tt.opts)
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("err = %v, want %q", err, tt.wantErr)
+				}
+				if len(got) != 0 {
+					t.Fatalf("seam called on error: %v", got)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if delegated != tt.delegated || (len(got) == 1) != tt.delegated {
+				t.Fatalf("delegated = %v, seam calls = %d, want delegated %v", delegated, len(got), tt.delegated)
+			}
+			if !tt.delegated {
+				return
+			}
+			want := sweeprun.Target{Session: tt.session, RuntimeDir: other, ProjectDir: filepath.Dir(other), IncludeBare: tt.opts.IncludeBare}
+			if got[0] != want || gotDry[0] != tt.opts.DryRun || rep.Session != tt.session {
+				t.Errorf("target = %+v dry=%v rep=%+v, want %+v dry=%v", got[0], gotDry[0], rep, want, tt.opts.DryRun)
+			}
+		})
+	}
+}
+
+// The window running sweep is never closed, even when it lives in the target
+// session (the child inherits TMUX_PANE, so selfID resolves there).
+func TestRunSweepKeepsCallerWindow(t *testing.T) {
+	states := map[string]windowstate.WindowState{"@1": {State: "idle", Done: true}, "@2": {State: "idle", Done: true}}
+	var closed []string
+	d := sweepDeps{
+		Windows:     func() []tmux.WindowInfo { return []tmux.WindowInfo{{ID: "@1", Name: "me"}, {ID: "@2", Name: "x"}} },
+		States:      func() map[string]windowstate.WindowState { return states },
+		ReadState:   func(id string) (windowstate.WindowState, bool) { return states[id], true },
+		Capture:     func(string) string { return "" },
+		Agent:       func(string) (string, string) { return "", "" },
+		DirExists:   func(string) bool { return false },
+		CloseWindow: func(id string) error { closed = append(closed, id); return nil },
+	}
+	runSweep(d, "agentctl-other", "@1", SweepOptions{})
+	if len(closed) != 1 || closed[0] != "@2" {
+		t.Fatalf("closed = %v, want only @2", closed)
 	}
 }
