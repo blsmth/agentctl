@@ -306,6 +306,8 @@ func TestDelegateSweep(t *testing.T) {
 		{Session: "agentctl-same", RuntimeDir: own, ProjectDir: filepath.Dir(own)},
 		{Session: "agentctl-other", RuntimeDir: other, ProjectDir: filepath.Dir(other)},
 		{Session: "agentctl-norun", ProjectDir: "/x"},
+		{Session: "agentctl-remote", Host: "box", RuntimeDir: other, ProjectDir: "/remote/p"},
+		{Session: "agentctl-gone", RuntimeDir: filepath.Join(root, "gone", ".agentctl")},
 	}
 	tests := []struct {
 		name      string
@@ -326,6 +328,8 @@ func TestDelegateSweep(t *testing.T) {
 		{name: "hub", session: "agentctl-hub", ownDir: own, wantErr: "hub"},
 		{name: "hub view", session: "agentctl-hubview-3", ownDir: own, wantErr: "hub"},
 		{name: "unknown", session: "nope", ownDir: own, wantErr: "not a known"},
+		{name: "remote group", session: "agentctl-remote", ownDir: own, wantErr: "runs on host box"},
+		{name: "runtime dir missing", session: "agentctl-gone", ownDir: own, wantErr: "no runtime dir"},
 		{name: "no runtime dir", session: "agentctl-norun", ownDir: own, wantErr: "not a known"},
 	}
 	for _, tt := range tests {

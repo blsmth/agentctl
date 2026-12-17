@@ -444,14 +444,26 @@ func delegateSweep(ctx context.Context, d sweepDelegation, opts SweepOptions) (r
 		return rep, false, fmt.Errorf("loading sessions: %w", err)
 	}
 	var g *fleet.Group
+	remoteHost := ""
 	for i := range groups {
-		if groups[i].Session == d.Session {
-			g = &groups[i]
-			break
+		if groups[i].Session != d.Session {
+			continue
 		}
+		if groups[i].Host != "" {
+			remoteHost = groups[i].Host
+			continue
+		}
+		g = &groups[i]
+		break
+	}
+	if g == nil && remoteHost != "" {
+		return rep, false, fmt.Errorf("%s runs on host %s; sweep only works on this machine's sessions", d.Session, remoteHost)
 	}
 	if g == nil || g.RuntimeDir == "" {
 		return rep, false, fmt.Errorf("%q is not a known agentctl project session", d.Session)
+	}
+	if st, err := os.Stat(g.RuntimeDir); err != nil || !st.IsDir() {
+		return rep, false, fmt.Errorf("%q has no runtime dir on this machine (%s)", d.Session, g.RuntimeDir)
 	}
 	if sameDir(g.RuntimeDir, d.OwnRuntimeDir) {
 		return rep, false, nil
