@@ -58,6 +58,15 @@ func Install(dir string, hooks []Hook) (Result, error) {
 				return fmt.Errorf("%s: %w", res.ConfigPath, err)
 			}
 			cfg, cfgChanged = next, cfgChanged || ch
+			// Codex skips a hook whose state has enabled = false (its /hooks
+			// toggle writes that) whatever its hash: turn agentctl's back on.
+			if hookDisabled(cfg, key) {
+				next, ch, err := setValue(cfg, tablePath{"hooks", "state", key}, "enabled", "true", true, true)
+				if err != nil {
+					return fmt.Errorf("%s: %w", res.ConfigPath, err)
+				}
+				cfg, cfgChanged = next, cfgChanged || ch
+			}
 		}
 		if cfgChanged {
 			if err := writeAtomic(res.ConfigPath, cfg); err != nil {
@@ -146,9 +155,16 @@ func Check(dir string, hooks []Hook) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	doc, err := decodeTOML(cfg)
+	if err != nil {
+		return nil, fmt.Errorf("parsing %s: %w", ConfigFile, err)
+	}
 	slices.SortFunc(installed, func(a, b placed) int { return strings.Compare(a.Hook.Event, b.Hook.Event) })
 	for _, p := range installed {
 		key := TrustKey(hooksPath, p.Hook, p.Group)
+		if _, v, _ := lookup(doc, tablePath{"hooks", "state", key}, "enabled"); v == false {
+			problems = append(problems, fmt.Sprintf("%s hook %q is disabled in %s (Codex skips it)", p.Hook.Event, hookName(p.Hook.Command), ConfigFile))
+		}
 		switch got := trusted[key]; got {
 		case Hash(p.Hook):
 		case "":

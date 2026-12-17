@@ -288,3 +288,13 @@ func trustedHashes(data []byte) (map[string]string, error) {
 	}
 	return out, nil
 }
+
+// hookDisabled reports whether hooks.state.<key>.enabled is false in data.
+func hookDisabled(data []byte, key string) bool {
+	doc, err := decodeTOML(data)
+	if err != nil {
+		return false
+	}
+	_, v, _ := lookup(doc, tablePath{"hooks", "state", key}, "enabled")
+	return v == false
+}

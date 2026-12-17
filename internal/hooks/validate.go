@@ -248,6 +248,17 @@ func ValidateBash() {
 		// client, launch failure, or another invocation already owns the
 		// gate) -- stay silent and let Claude Code's normal permission flow
 		// decide, same as every other pass-through path.
+		//
+		// A harness without that fallback (Codex, whose workers run -a
+		// never; pi, which has no permission system) runs the tool on
+		// silence, so an always-gated command (dispatch needing approval,
+		// cron, template, agents revert) is denied instead: it must never
+		// run without a human's verdict.
+		if gate != PreviewKindBash && !active.Caps().PermissionFallback {
+			denyCommand(agentName, command, "The approval popup could not be shown, or another approval for this command is still pending. "+
+				"Nothing ran; retry the command on its own once any open popup is answered.", actx)
+			return
+		}
 	}
 
 	// Allow -- exit 0 with no output.

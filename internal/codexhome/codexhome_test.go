@@ -402,3 +402,48 @@ func TestIsAgentctlCommand(t *testing.T) {
 		}
 	}
 }
+
+// TestDisabledHookRepairedAndReported: Codex skips a hook whose state has
+// enabled = false however its hash reads. Check reports it and Install
+// turns it back on.
+func TestDisabledHookRepairedAndReported(t *testing.T) {
+	dir := writeHome(t, "", "")
+	res, err := Install(dir, testHooks())
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := read(t, res.ConfigPath)
+	real, _ := filepath.EvalSymlinks(res.HooksPath)
+	header := `[hooks.state."` + real + `:pre_tool_use:1:0"]` + "\n"
+	i := strings.Index(cfg, header)
+	if i < 0 {
+		t.Fatalf("no validate-bash trust table:\n%s", cfg)
+	}
+	cfg = cfg[:i+len(header)] + "enabled = false\n" + cfg[i+len(header):]
+	if err := os.WriteFile(res.ConfigPath, []byte(cfg), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	problems, err := Check(dir, testHooks())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(problems, "\n"); !strings.Contains(got, `"hook-validate-bash" is disabled`) {
+		t.Fatalf("problems = %q, want the disabled validate-bash hook", problems)
+	}
+
+	res2, err := Install(dir, testHooks())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res2.TrustChanged {
+		t.Error("Install did not rewrite config.toml")
+	}
+	after := read(t, res.ConfigPath)
+	if !strings.Contains(after, header+"enabled = true\n") || strings.Contains(after, "enabled = false") {
+		t.Errorf("hook not re-enabled in place:\n%s", after)
+	}
+	if problems, err := Check(dir, testHooks()); err != nil || len(problems) != 0 {
+		t.Errorf("Check after repair = %v, %v", problems, err)
+	}
+}

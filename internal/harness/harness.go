@@ -76,6 +76,12 @@ type Caps struct {
 	// PaneClassifier: ClassifyPane can read this harness's pane (dialogs,
 	// busy footer, idle prompt). Without it panes classify as Unknown.
 	PaneClassifier bool
+	// PermissionFallback: when a hook stays silent the harness's own
+	// permission flow decides (Claude Code asks, or applies the user's
+	// permission rules). Without it silence runs the tool (pi has no
+	// permission system; a Codex worker runs -a never), so an approval gate
+	// that could not show its popup must deny instead.
+	PermissionFallback bool
 	// TrustDialog: the harness can stop on a folder-trust dialog before it
 	// loads any hooks (Claude Code asks once per new path, so every fresh
 	// worktree), which no hook can report. Launch paths start a launch

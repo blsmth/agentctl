@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/blsmth/agentctl/internal/codexhome"
+	"github.com/blsmth/agentctl/internal/config"
 	"github.com/blsmth/agentctl/internal/harness"
 	"github.com/blsmth/agentctl/internal/windowstate"
 )
@@ -264,5 +265,52 @@ func TestDetachCodexHook_NotForClaude(t *testing.T) {
 	t.Cleanup(func() { active = prev })
 	if detachCodexHook("hook-session-end") {
 		t.Error("claude SessionEnd detached")
+	}
+}
+
+// TestValidateBash_UndecidedGateWithoutPermissionFallback: when an
+// always-gated command's popup cannot be shown (or another invocation owns
+// the gate), Claude stays silent so its own permission flow decides, but a
+// harness that runs the tool on silence (Codex, pi) must deny.
+func TestValidateBash_UndecidedGateWithoutPermissionFallback(t *testing.T) {
+	tests := []struct {
+		harness  string
+		wantDeny bool
+	}{
+		{harness.Claude, false},
+		{harness.Codex, true},
+		{harness.Pi, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.harness, func(t *testing.T) {
+			useCodex(t, "hook-validate-bash")
+			if err := SetHarness(tt.harness); err != nil {
+				t.Fatal(err)
+			}
+			d := stubDeps(t)
+			d.LoadConfig = func() *config.Config { return &config.Config{DispatchApproval: config.DispatchApprovalAll} }
+			SetDepsForTest(d)
+			t.Setenv("AGENTCTL_WINDOW_ID", "@1")
+			orig := dispatchGate
+			calls := 0
+			dispatchGate = func(_, _, _ string) (bool, bool, string) { calls++; return false, false, "" }
+			t.Cleanup(func() { dispatchGate = orig })
+
+			payload := `{"session_id":"s","cwd":"/w","tool_name":"Bash","tool_input":{"command":"agentctl dispatch --issue 5"}}`
+			if tt.harness == harness.Pi {
+				payload = `{"session_id":"s","cwd":"/w","tool_name":"bash","input":{"command":"agentctl dispatch --issue 5"}}`
+			}
+			stdout, _, codes := captureDenyEmitter(t, func() { withStdin(t, payload, ValidateBash) })
+			if calls != 1 {
+				t.Fatalf("dispatch gate called %d times", calls)
+			}
+			denied := len(codes) == 1 && codes[0] == 2
+			if denied != tt.wantDeny {
+				t.Errorf("denied = %v (exits %v, stdout %q), want %v", denied, codes, stdout, tt.wantDeny)
+			}
+			if !tt.wantDeny && len(stdout) != 0 {
+				t.Errorf("claude got output %q, want silence", stdout)
+			}
+		})
 	}
 }
