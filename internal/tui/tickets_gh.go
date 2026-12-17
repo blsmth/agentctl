@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -99,7 +100,7 @@ func tkFetchTicketsCmd(dir, state string) tea.Cmd {
 		if prErr == nil {
 			var prs []ghPR
 			if json.Unmarshal(prOut, &prs) == nil {
-				linkedPRs = linkPRsToIssues(prs)
+				linkedPRs = linkPRsToIssues(prs, slug)
 			}
 		}
 
@@ -110,13 +111,14 @@ func tkFetchTicketsCmd(dir, state string) tea.Cmd {
 // linkPRsToIssues maps issue numbers to the open PR for each: the issues a
 // PR closes (closingIssuesReferences), and otherwise the issue its branch
 // name carries (extractIssueFromBranch, for agent/<agent>/issue-N). A
-// closing reference wins over a branch-name guess.
-func linkPRsToIssues(prs []ghPR) map[int]ghPR {
+// closing reference wins over a branch-name guess. Only references to an
+// issue in repoSlug count: "Closes other/repo#5" is not this repo's #5.
+func linkPRsToIssues(prs []ghPR, repoSlug string) map[int]ghPR {
 	linked := make(map[int]ghPR)
 	byClose := make(map[int]bool)
 	for _, pr := range prs {
 		for _, c := range pr.Closes {
-			if c.Number > 0 {
+			if c.Number > 0 && (c.URL == "" || strings.Contains(c.URL, "/"+repoSlug+"/issues/")) {
 				linked[c.Number], byClose[c.Number] = pr, true
 			}
 		}

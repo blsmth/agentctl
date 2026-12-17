@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"strings"
 	"time"
@@ -70,7 +71,10 @@ func BranchExists(repoDir, branch string) string {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), lsRemoteTimeout)
 	defer cancel()
-	err := exec.CommandContext(ctx, "git", "-C", repoDir, "ls-remote", "--exit-code", "--heads", "origin", "refs/heads/"+branch).Run()
+	cmd := exec.CommandContext(ctx, "git", "-C", repoDir, "ls-remote", "--exit-code", "--heads", "origin", "refs/heads/"+branch)
+	// Never block on a credential prompt for an HTTPS remote.
+	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
+	err := cmd.Run()
 	if err == nil {
 		return "on origin"
 	}

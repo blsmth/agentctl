@@ -117,7 +117,8 @@ type ghPR struct {
 	// is how a PR on a custom-named branch (dispatch.branch_template,
 	// --branch) is matched to its issue.
 	Closes []struct {
-		Number int `json:"number"`
+		Number int    `json:"number"`
+		URL    string `json:"url"`
 	} `json:"closingIssuesReferences"`
 }
 

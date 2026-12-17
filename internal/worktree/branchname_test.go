@@ -47,13 +47,16 @@ func TestValidateBranchName(t *testing.T) {
 
 func TestBranchExists(t *testing.T) {
 	local := setupFakeRemote(t)
+	// The clone has no local branch when the remote's HEAD names a branch
+	// that was never pushed (init.defaultBranch=master on CI runners).
+	gitRun(t, local, "checkout", "-q", "-B", "main", "origin/main")
 	gitRun(t, local, "branch", "feature/local-only")
 	// A branch only on origin, never fetched into this clone.
 	other := filepath.Join(t.TempDir(), "other")
 	gitRun(t, filepath.Dir(other), "clone", gitOutput(t, local, "remote", "get-url", "origin"), other)
 	gitRun(t, other, "config", "user.email", "test@example.com")
 	gitRun(t, other, "config", "user.name", "Test")
-	gitRun(t, other, "push", "origin", "HEAD:refs/heads/feature/remote-only")
+	gitRun(t, other, "push", "origin", "origin/main:refs/heads/feature/remote-only")
 
 	tests := []struct {
 		branch, want string

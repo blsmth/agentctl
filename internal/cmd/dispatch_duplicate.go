@@ -91,10 +91,10 @@ func duplicateIssueWarnings(issue int, repoSlug, workDir string) []string {
 		return out
 	}
 	var prs []struct {
-		Number          int    `json:"number"`
-		HeadRefName     string `json:"headRefName"`
-		URL             string `json:"url"`
-		Closes          []closingIssueRef `json:"closingIssuesReferences"`
+		Number      int               `json:"number"`
+		HeadRefName string            `json:"headRefName"`
+		URL         string            `json:"url"`
+		Closes      []closingIssueRef `json:"closingIssuesReferences"`
 	}
 	if json.Unmarshal(raw, &prs) != nil {
 		return out
