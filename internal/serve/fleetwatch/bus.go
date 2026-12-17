@@ -3,6 +3,7 @@ package fleetwatch
 import (
 	"context"
 	"path/filepath"
+	"strings"
 	"slices"
 	"sync"
 	"time"
@@ -302,6 +303,18 @@ func (b *Bus) publishLocked(ev Event) {
 	}
 }
 
+// relevantEvent reports whether ev can change a fleet view: a create, write,
+// remove or rename of a *.json record. Lock files (CHMOD on every flock'd
+// update), .tmp files of the write-then-rename, .gone tombstones and
+// CHMOD-only events are noise. Matching on the name suffix works for both
+// the kqueue and inotify backends.
+func relevantEvent(ev fsnotify.Event) bool {
+	if !strings.HasSuffix(ev.Name, ".json") {
+		return false
+	}
+	return ev.Op&(fsnotify.Create|fsnotify.Write|fsnotify.Remove|fsnotify.Rename) != 0
+}
+
 func drain(c chan Event) {
 	for {
 		select {
@@ -342,7 +355,10 @@ func (b *Bus) Run(ctx context.Context) {
 		select {
 		case <-ctx.Done():
 			return
-		case <-events:
+		case ev := <-events:
+			if !relevantEvent(ev) {
+				continue
+			}
 			// Hooks rewrite windowstate on every tool call: coalesce a burst
 			// into one rebuild Debounce after its first event.
 			if fire == nil {

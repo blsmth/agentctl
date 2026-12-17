@@ -1008,6 +1008,13 @@ func renderRichLine3(p *Payload, cols int) (string, bool) {
 	return sb.String(), true
 }
 
+// ctxPushRefresh is how old CtxPushedAt may get before an otherwise unchanged
+// push rewrites the record to refresh it. It is a fifth of
+// windowstate.CtxPctFreshness (5 min), so a window whose ctx% never changes
+// still refreshes well inside the freshness window and the monitor never
+// reclaims a statusline-owned CtxPct, even with a few missed pushes.
+const ctxPushRefresh = 60 * time.Second
+
 // persistWindowState writes the subset of the payload owned by this ticket
 // into the current window's windowstate record via the existing
 // locked read-modify-write helper. It deliberately never touches Branch,
@@ -1030,7 +1037,9 @@ func persistWindowState(p *Payload, windowID string, scanPR bool) *PR {
 	}
 
 	var pr *PR
-	err := windowstate.Update(windowID, func(ws *windowstate.WindowState) {
+	err := windowstate.UpdateMaybe(windowID, func(ws *windowstate.WindowState) bool {
+		before := *ws
+		prevPushed := ws.CtxPushedAt
 		if pct, ok := p.ContextWindow.UsedPercentage(); ok {
 			ws.CtxPct = int(math.Round(pct))
 			ws.CtxPctSource = "statusline"
@@ -1071,6 +1080,16 @@ func persistWindowState(p *Payload, windowID string, scanPR bool) *PR {
 		} else if p.Cost != nil {
 			ws.CostUSD = 0 // untrusted figure for this model: never keep a stale one either
 		}
+		// Skip a push whose only change is a still-fresh CtxPushedAt: it
+		// would rewrite the record (and wake every watcher) for nothing.
+		if ws.CtxPushedAt.Equal(prevPushed) || (!prevPushed.IsZero() && ws.CtxPushedAt.Sub(prevPushed) < ctxPushRefresh) {
+			after := *ws
+			after.CtxPushedAt = prevPushed
+			if after.Equal(before) {
+				return false
+			}
+		}
+		return true
 	})
 	if err != nil && !errors.Is(err, windowstate.ErrGone) {
 		logging.Log("statusline: updating windowstate for %s: %v", windowID, err)

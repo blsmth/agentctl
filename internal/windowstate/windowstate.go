@@ -770,7 +770,11 @@ func (s store) lockWindow(windowID string) (func(), error) {
 	if err != nil {
 		return nil, fmt.Errorf("opening lock file for %s: %w", windowID, err)
 	}
-	_ = lockFile.Chmod(0o600) // tighten a lock file created 0644 by an older version
+	// Tighten a lock file created 0644 by an older version. Only chmod when
+	// needed: a chmod emits an fsnotify CHMOD event on every lock.
+	if fi, serr := lockFile.Stat(); serr != nil || fi.Mode().Perm() != 0o600 {
+		_ = lockFile.Chmod(0o600)
+	}
 	if err := syscall.Flock(int(lockFile.Fd()), syscall.LOCK_EX); err != nil {
 		lockFile.Close() //nolint:errcheck
 		return nil, fmt.Errorf("acquiring lock for %s: %w", windowID, err)
@@ -813,6 +817,13 @@ func Transact(windowID string, fn func(*WindowState)) (old, updated WindowState,
 // transact is Transact on s. With mustExist, a window with no record gets
 // ErrNoRecord and nothing is written (no record is created).
 func (s store) transact(windowID string, mustExist bool, fn func(*WindowState)) (old, updated WindowState, err error) {
+	return s.transactMaybe(windowID, mustExist, func(ws *WindowState) bool { fn(ws); return true })
+}
+
+// transactMaybe is transact where fn reports whether to write: false skips
+// the write (and the rename's fsnotify events) and returns the record as read
+// under the lock, so a skip never drops another writer's change.
+func (s store) transactMaybe(windowID string, mustExist bool, fn func(*WindowState) bool) (old, updated WindowState, err error) {
 	if s.dir == "" {
 		return old, updated, fmt.Errorf("windowstate: Init not called")
 	}
@@ -835,7 +846,9 @@ func (s store) transact(windowID string, mustExist bool, fn func(*WindowState)) 
 		return old, updated, err
 	}
 	old = ws.clone()
-	fn(&ws)
+	if !fn(&ws) {
+		return old, old, nil
+	}
 	if ws.State != old.State {
 		ws.StateSince = time.Now()
 	}
@@ -853,6 +866,18 @@ func Update(windowID string, fn func(*WindowState)) error {
 	_, _, err := Transact(windowID, fn)
 	return err
 }
+
+// UpdateMaybe is Update where fn returns false to skip the write: the file is
+// left untouched, so a no-op push causes no filesystem events for watchers.
+// fn sees the record as read under the flock. Changes fn made to ws are
+// discarded when it returns false.
+func UpdateMaybe(windowID string, fn func(*WindowState) bool) error {
+	_, _, err := local().transactMaybe(windowID, false, fn)
+	return err
+}
+
+// Equal reports whether ws and o hold the same data, extra fields included.
+func (ws WindowState) Equal(o WindowState) bool { return reflect.DeepEqual(ws, o) }
 
 // ErrNoRecord is returned by UpdateIn for a window with no state file.
 var ErrNoRecord = errors.New("windowstate: no record for window")

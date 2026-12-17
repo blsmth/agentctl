@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 // useDirs points the package at runtimeDir/windows for the test.
@@ -199,5 +200,66 @@ func TestRemoveCleansTempFilesAndLockIsTightened(t *testing.T) {
 	}
 	if _, err := os.Lstat(other); err != nil {
 		t.Errorf("other window's temp file removed: %v", err)
+	}
+}
+
+func TestLockWindowChmodOnlyWhenNeeded(t *testing.T) {
+	useDirs(t, t.TempDir())
+	lock := filePath("@1") + ".lock"
+	if err := os.MkdirAll(windowsDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	// An old 0644 lock is tightened.
+	if err := os.WriteFile(lock, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(lock, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	unlock, err := lockWindow("@1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	unlock()
+	if fi, _ := os.Stat(lock); fi.Mode().Perm() != 0o600 {
+		t.Errorf("lock mode = %v, want 0600", fi.Mode().Perm())
+	}
+	// A 0600 lock is left alone: its ctime does not move.
+	before, _ := os.Stat(lock)
+	time.Sleep(20 * time.Millisecond)
+	unlock, err = lockWindow("@1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	unlock()
+	after, _ := os.Stat(lock)
+	if ctimeOf(before) != ctimeOf(after) {
+		t.Error("lockWindow chmodded an already-0600 lock")
+	}
+}
+
+func TestUpdateMaybeSkip(t *testing.T) {
+	useDirs(t, t.TempDir())
+	if err := Update("@1", func(ws *WindowState) { ws.State = "idle" }); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := os.Stat(filePath("@1"))
+	if err := UpdateMaybe("@1", func(ws *WindowState) bool { ws.State = "working"; return false }); err != nil {
+		t.Fatal(err)
+	}
+	after, _ := os.Stat(filePath("@1"))
+	if !os.SameFile(before, after) {
+		t.Error("skipped UpdateMaybe rewrote the record")
+	}
+	ws, _ := Read("@1")
+	if ws.State != "idle" {
+		t.Errorf("State = %q, want idle (skipped change discarded)", ws.State)
+	}
+	if err := UpdateMaybe("@1", func(ws *WindowState) bool { ws.State = "working"; return true }); err != nil {
+		t.Fatal(err)
+	}
+	ws, _ = Read("@1")
+	if ws.State != "working" {
+		t.Errorf("State = %q, want working", ws.State)
 	}
 }
