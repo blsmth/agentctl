@@ -312,6 +312,7 @@ func TestDefaultCmd_FindsNotifierOutsidePATH(t *testing.T) {
 		t.Skip("no default notifier on this OS")
 	}
 	t.Setenv("PATH", t.TempDir())
+	t.Setenv("DISPLAY", ":0") // linux gates notify-send on a desktop session
 	dir := t.TempDir()
 	old := extraBinDirs
 	extraBinDirs = []string{dir}
