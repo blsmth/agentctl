@@ -94,7 +94,7 @@ func TestBuildAgents(t *testing.T) {
 			},
 		},
 		{
-			name: "fresh snapshot enriches by window id", snap: snapOf(time.Second), wantIDs: []string{"@5", "@2", "@7", "@8"},
+			name: "snapshot at cutoff enriches by window id", snap: snapOf(EnrichmentMaxAge), wantIDs: []string{"@5", "@2", "@7", "@8"},
 			check: func(t *testing.T, got []state.AgentState) {
 				a := got[0]
 				if a.InputTokens != 10 || a.OutputTokens != 5 || a.LastTurnInput != 7 || a.StartTime != 99 {
@@ -106,7 +106,7 @@ func TestBuildAgents(t *testing.T) {
 			},
 		},
 		{
-			name: "stale snapshot ignored", snap: snapOf(time.Minute), wantIDs: []string{"@5", "@2", "@7", "@8"},
+			name: "snapshot just past cutoff ignored", snap: snapOf(EnrichmentMaxAge + time.Nanosecond), wantIDs: []string{"@5", "@2", "@7", "@8"},
 			check: func(t *testing.T, got []state.AgentState) {
 				if got[0].InputTokens != 0 || got[0].StartTime != 0 {
 					t.Errorf("stale snapshot merged: %+v", got[0])
