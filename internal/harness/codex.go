@@ -80,9 +80,20 @@ func claudeModel(model string) bool {
 	return strings.HasPrefix(strings.ToLower(model), "claude-")
 }
 
+// codexNoTTY turns off TTY exec sessions. With them the model can start a
+// shell as a long-running session (exec_command with tty: true, which the
+// PreToolUse hook sees only as `bash`) and type commands into it with
+// write_stdin, which fires no hook at all: every command typed that way
+// would bypass agentctl's bash gate, the only guard for a worker. With TTY
+// sessions off Codex refuses tty: true, and a non-TTY session's stdin is
+// closed ("write_stdin failed: stdin is closed for this session"), so every
+// command the model runs is an exec_command the hook sees. Verified live
+// on codex 0.178; `--disable unified_exec` alone changes nothing.
+const codexNoTTY = "--disable unified_exec_tty"
+
 // Command returns the codex command line:
 //
-//	codex --no-daemon [-m <model>] [-c model_reasoning_effort=<e>] -a <approval> -s <sandbox>
+//	codex --no-daemon --disable unified_exec_tty [-m <model>] [-c model_reasoning_effort=<e>] -a <approval> -s <sandbox>
 //	      [-c developer_instructions=<TOML string>] [-- <message>]
 //
 // or, to continue a session, `codex resume --no-daemon ... <id>` (`codex
@@ -104,7 +115,7 @@ func (codexHarness) Command(inv Invocation) (string, error) {
 	case inv.ForkSession:
 		return "", fmt.Errorf("codex: fork needs a session to fork from")
 	}
-	b.WriteString(" --no-daemon")
+	b.WriteString(" --no-daemon " + codexNoTTY)
 	if inv.Model != "" && !claudeModel(inv.Model) {
 		b.WriteString(" -m " + shellquote.Quote(inv.Model))
 	}

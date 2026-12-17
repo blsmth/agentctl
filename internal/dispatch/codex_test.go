@@ -58,6 +58,10 @@ func TestLaunch_CodexHarness(t *testing.T) {
 	if argv[0] != "codex" || argv[1] != "--no-daemon" {
 		t.Fatalf("command = %q", argv)
 	}
+	// TTY exec sessions would let write_stdin type commands past the gate.
+	if i := slices.Index(argv, "--disable"); i < 0 || argv[i+1] != "unified_exec_tty" {
+		t.Errorf("worker launch lacks --disable unified_exec_tty: %q", argv)
+	}
 	for _, want := range [][]string{{"-a", "never"}, {"-s", "danger-full-access"}} {
 		i := slices.Index(argv, want[0])
 		if i < 0 || argv[i+1] != want[1] {
@@ -155,7 +159,7 @@ func TestRestore_CodexWithoutSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	cmd := rec.Only().AgentCommand()
-	if strings.Contains(cmd, "resume") || !strings.HasPrefix(cmd, "codex --no-daemon") {
+	if strings.Contains(cmd, "resume") || !strings.HasPrefix(cmd, "codex --no-daemon --disable unified_exec_tty ") {
 		t.Errorf("restore command = %q", cmd)
 	}
 
@@ -163,7 +167,7 @@ func TestRestore_CodexWithoutSession(t *testing.T) {
 	if _, err := Restore(RestoreRequest{AgentName: "golden", InstanceName: "golden:3", WorkDir: env.Project, Harness: "codex", SessionID: "01a2847a-2187-78f1-96c5-e1d6773a281a"}); err != nil {
 		t.Fatal(err)
 	}
-	if cmd := rec2.Only().AgentCommand(); !strings.HasPrefix(cmd, "codex resume --no-daemon") || !strings.Contains(cmd, "|| codex --no-daemon") {
+	if cmd := rec2.Only().AgentCommand(); !strings.HasPrefix(cmd, "codex resume --no-daemon --disable unified_exec_tty ") || !strings.Contains(cmd, "|| codex --no-daemon --disable unified_exec_tty ") {
 		t.Errorf("restore command = %q", cmd)
 	}
 }

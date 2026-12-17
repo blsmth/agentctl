@@ -13,6 +13,7 @@ import (
 	"github.com/blsmth/agentctl/internal/logging"
 	"github.com/blsmth/agentctl/internal/windowstate"
 	"github.com/blsmth/agentctl/internal/winname"
+	"mvdan.cc/sh/v3/syntax"
 )
 
 // GlobalHookNoop reports whether a hook invoked for harnessName must do
@@ -180,4 +181,139 @@ func protectedPatchTarget(toolInput json.RawMessage, cwd string) (editTarget, bo
 		}
 	}
 	return editTarget{}, false
+}
+
+// interactivePrograms are shells and REPLs that, started with no script,
+// read commands from stdin.
+var interactivePrograms = map[string]bool{
+	"sh": true, "bash": true, "zsh": true, "dash": true, "ksh": true, "fish": true, "csh": true, "tcsh": true,
+	"python": true, "python3": true, "ipython": true, "node": true, "deno": true, "bun": true,
+	"ruby": true, "irb": true, "perl": true, "php": true, "lua": true, "tclsh": true, "R": true,
+	"ghci": true, "julia": true, "sqlite3": true, "psql": true, "mysql": true,
+}
+
+// commandWrappers run their argument as the command (after their own
+// options or VAR=value words).
+var commandWrappers = map[string]bool{
+	"exec": true, "command": true, "builtin": true, "env": true, "nohup": true, "nice": true,
+	"sudo": true, "time": true, "stdbuf": true, "setsid": true,
+}
+
+// interactiveSessionReason is the deny reason for a bare shell or REPL.
+const interactiveSessionReason = "\U0001F6D1 BLOCKED: starting an interactive shell or REPL (no script, no -c) is not allowed in agentctl Codex windows: " +
+	"commands typed into it with write_stdin would skip agentctl's checks. Run each command directly instead " +
+	"(`ls`, `go test ./...`), or pass the code as an argument (`bash -c '...'`, `python3 script.py`)."
+
+// startsInteractiveSession reports whether command starts a shell or REPL
+// that would read its commands from the exec session's stdin: a bare
+// `bash`, `python3 -i`, `env FOO=1 zsh -l`, `sh -s`, `python3 -`. A
+// program given a script, code or a version/help flag, or whose stdin is
+// a pipe, a redirect or a here-doc, reads nothing from the session.
+//
+// Codex sessions run with TTY exec sessions off (harness codexNoTTY),
+// which closes a session's stdin, so this is defense in depth should a
+// Codex version reopen it. An unparseable command is left to the other
+// checks.
+func startsInteractiveSession(command string) bool {
+	f, err := syntax.NewParser().Parse(strings.NewReader(command), "")
+	if err != nil {
+		return false
+	}
+	piped := map[*syntax.Stmt]bool{}
+	syntax.Walk(f, func(n syntax.Node) bool {
+		if b, ok := n.(*syntax.BinaryCmd); ok && (b.Op == syntax.Pipe || b.Op == syntax.PipeAll) {
+			piped[b.Y] = true
+		}
+		return true
+	})
+	found := false
+	syntax.Walk(f, func(n syntax.Node) bool {
+		st, ok := n.(*syntax.Stmt)
+		if !ok || found || piped[st] || stdinRedirected(st) {
+			return !found
+		}
+		if call, ok := st.Cmd.(*syntax.CallExpr); ok && interactiveCall(call) {
+			found = true
+		}
+		return !found
+	})
+	return found
+}
+
+// stdinRedirected reports whether st reads stdin from a file or here-doc.
+func stdinRedirected(st *syntax.Stmt) bool {
+	for _, r := range st.Redirs {
+		switch r.Op {
+		case syntax.RdrIn, syntax.RdrInOut, syntax.Hdoc, syntax.DashHdoc, syntax.WordHdoc:
+			if r.N == nil || r.N.Value == "0" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// interactiveCall reports whether call runs an interactive program with
+// only option arguments.
+func interactiveCall(call *syntax.CallExpr) bool {
+	var words []string
+	for _, w := range call.Args {
+		words = append(words, wordText(w))
+	}
+	// Skip wrappers, their options and VAR=value words.
+	for len(words) > 0 {
+		w := words[0]
+		switch {
+		case commandWrappers[filepath.Base(w)], strings.HasPrefix(w, "-"), isAssignmentWord(w), isDigits(w):
+			words = words[1:]
+			continue
+		}
+		break
+	}
+	if len(words) == 0 || !interactivePrograms[filepath.Base(words[0])] {
+		return false
+	}
+	for _, a := range words[1:] {
+		switch a {
+		case "--version", "-V", "-v", "--help", "-h":
+			return false
+		}
+		if a == "-" {
+			continue // read the program from stdin
+		}
+		if !strings.HasPrefix(a, "-") {
+			return false // a script or an option's value: not stdin
+		}
+		switch a {
+		case "-c", "-e", "-m", "-E", "--command", "--eval", "-r", "--run":
+			return false // code given on the command line
+		}
+	}
+	return true
+}
+
+// isAssignmentWord reports whether w is a NAME=value word.
+func isAssignmentWord(w string) bool {
+	name, _, ok := strings.Cut(w, "=")
+	if !ok || name == "" {
+		return false
+	}
+	for i, r := range name {
+		if !(r == '_' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || i > 0 && r >= '0' && r <= '9') {
+			return false
+		}
+	}
+	return true
+}
+
+func isDigits(w string) bool {
+	if w == "" {
+		return false
+	}
+	for _, r := range w {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
 }

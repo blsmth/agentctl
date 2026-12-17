@@ -113,6 +113,13 @@ func ValidateBash() {
 		return
 	}
 
+	// A Codex exec session can stay open and take typed input
+	// (write_stdin) that no hook sees: never start a shell or REPL there.
+	if active.Name() == harness.Codex && startsInteractiveSession(command) {
+		denyCommand(agentName, command, interactiveSessionReason, actx)
+		return
+	}
+
 	cfg := deps.LoadConfig()
 
 	// Check per-agent blocked commands.

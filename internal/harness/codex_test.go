@@ -28,25 +28,25 @@ func TestCodexCommand(t *testing.T) {
 		want string
 	}{
 		{"interactive", Invocation{Agent: "go-engineer", Name: "x", SessionID: "ignored"},
-			`codex --no-daemon -a on-request -s workspace-write`},
+			`codex --no-daemon --disable unified_exec_tty -a on-request -s workspace-write`},
 		{"worker", Invocation{PermissionMode: "auto", Model: "gpt-6.2-sol", Effort: "max", Message: "do it"},
-			`codex --no-daemon -m 'gpt-6.2-sol' -c 'model_reasoning_effort="xhigh"' -a never -s danger-full-access -- 'do it'`},
+			`codex --no-daemon --disable unified_exec_tty -m 'gpt-6.2-sol' -c 'model_reasoning_effort="xhigh"' -a never -s danger-full-access -- 'do it'`},
 		{"bypass", Invocation{PermissionMode: "bypassPermissions"},
-			`codex --no-daemon -a never -s danger-full-access`},
+			`codex --no-daemon --disable unified_exec_tty -a never -s danger-full-access`},
 		{"plan", Invocation{PermissionMode: "plan"},
-			`codex --no-daemon -a on-request -s read-only`},
+			`codex --no-daemon --disable unified_exec_tty -a on-request -s read-only`},
 		{"claude model and auto effort dropped", Invocation{Model: "sonnet", Effort: "auto"},
-			`codex --no-daemon -a on-request -s workspace-write`},
+			`codex --no-daemon --disable unified_exec_tty -a on-request -s workspace-write`},
 		{"claude model id dropped", Invocation{Model: "claude-opus-5-5"},
-			`codex --no-daemon -a on-request -s workspace-write`},
+			`codex --no-daemon --disable unified_exec_tty -a on-request -s workspace-write`},
 		{"message starting with a dash", Invocation{Message: "-v please"},
-			`codex --no-daemon -a on-request -s workspace-write -- '-v please'`},
+			`codex --no-daemon --disable unified_exec_tty -a on-request -s workspace-write -- '-v please'`},
 		{"developer instructions escaped", Invocation{SystemPrompt: "Say \"hi\"\nC:\\dir it's"},
-			`codex --no-daemon -a on-request -s workspace-write -c 'developer_instructions="Say \"hi\"\nC:\\dir it'\''s"'`},
+			`codex --no-daemon --disable unified_exec_tty -a on-request -s workspace-write -c 'developer_instructions="Say \"hi\"\nC:\\dir it'\''s"'`},
 		{"resume", Invocation{Resume: "01a2847a-2187-78f1-96c5-e1d6773a281a", SystemPrompt: "not again"},
-			`codex resume --no-daemon -a on-request -s workspace-write '01a2847a-2187-78f1-96c5-e1d6773a281a'`},
+			`codex resume --no-daemon --disable unified_exec_tty -a on-request -s workspace-write '01a2847a-2187-78f1-96c5-e1d6773a281a'`},
 		{"fork", Invocation{Resume: "01a2847a", ForkSession: true},
-			`codex fork --no-daemon -a on-request -s workspace-write '01a2847a'`},
+			`codex fork --no-daemon --disable unified_exec_tty -a on-request -s workspace-write '01a2847a'`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -91,9 +91,9 @@ func TestCodexRestoreCommand(t *testing.T) {
 		resume bool
 		want   string
 	}{
-		{"resume", "01a2", true, `codex resume --no-daemon -m 'gpt-6.2-sol' -a on-request -s workspace-write '01a2' || codex --no-daemon -m 'gpt-6.2-sol' -a on-request -s workspace-write`},
-		{"duplicate", "01a2", false, `codex --no-daemon -m 'gpt-6.2-sol' -a on-request -s workspace-write`},
-		{"no session yet", "", true, `codex --no-daemon -m 'gpt-6.2-sol' -a on-request -s workspace-write`},
+		{"resume", "01a2", true, `codex resume --no-daemon --disable unified_exec_tty -m 'gpt-6.2-sol' -a on-request -s workspace-write '01a2' || codex --no-daemon --disable unified_exec_tty -m 'gpt-6.2-sol' -a on-request -s workspace-write`},
+		{"duplicate", "01a2", false, `codex --no-daemon --disable unified_exec_tty -m 'gpt-6.2-sol' -a on-request -s workspace-write`},
+		{"no session yet", "", true, `codex --no-daemon --disable unified_exec_tty -m 'gpt-6.2-sol' -a on-request -s workspace-write`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
