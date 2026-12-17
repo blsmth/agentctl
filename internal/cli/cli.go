@@ -158,6 +158,7 @@ type CLI struct {
 	// Per-machine processes
 	Metrics  MetricsCmd  `cmd:"" help:"Prometheus metrics (serve: the per-machine metrics process)"`
 	Serve    ServeCmd    `cmd:"" help:"Run the HTTPS server for the mobile web app (install, pair, devices, status)"`
+	Host     HostCmd     `cmd:"" help:"Remote agentctl hosts this machine controls (add, list, rm, doctor)"`
 	Cron     CronCmd     `cmd:"" help:"Scheduled agent runs (add, edit, list, runs, run, pause, resume, rm, install)"`
 	Template TemplateCmd `cmd:"" help:"Prompt templates: saved, reusable dispatch prompts (list, show, add, edit, rm)"`
 }
@@ -1779,6 +1780,62 @@ type ServeDevicesRmCmd struct {
 }
 
 func (c *ServeDevicesRmCmd) Run() error { return cmd.RunServeDevicesRm(os.Stdout, c.Device) }
+
+// ---------------------------------------------------------------------------
+// Remote hosts
+// ---------------------------------------------------------------------------
+
+// HostCmd groups `agentctl host`: pairing this machine with another
+// machine's agentctl serve as a controller.
+type HostCmd struct {
+	Add    HostAddCmd    `cmd:"" help:"Pair with a remote agentctl serve as a controller (code from 'serve pair --controller' on the host); human-only"`
+	List   HostListCmd   `cmd:"" help:"List paired hosts and whether they answer"`
+	Rm     HostRmCmd     `cmd:"" help:"Revoke this machine's credential on a host and forget it; human-only"`
+	Doctor HostDoctorCmd `cmd:"" help:"Check a paired host: trust, version and feature skew, allow_write, phone-off, credential, clock, agents"`
+}
+
+type HostAddCmd struct {
+	Name        string `arg:"" help:"Name for the host (lowercase letters, digits, dashes; not 'local')"`
+	URL         string `arg:"" name:"url" help:"The host's serve URL, https://host:port"`
+	Code        string `required:"" help:"Pairing code from 'agentctl serve pair --controller' on the host"`
+	Fingerprint string `help:"SHA-256 fingerprint of the host's CA as 'serve pair --controller' prints it (needed unless the host's certificate is publicly trusted)"`
+}
+
+func (c *HostAddCmd) Run() error {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	return cmd.RunHostAdd(ctx, os.Stdout, cmd.HostAddOptions{Name: c.Name, URL: c.URL, Code: c.Code, Fingerprint: c.Fingerprint})
+}
+
+type HostListCmd struct {
+	JSON bool `name:"json" help:"Print JSON"`
+}
+
+func (c *HostListCmd) Run() error {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	return cmd.RunHostList(ctx, os.Stdout, c.JSON)
+}
+
+type HostRmCmd struct {
+	Name string `arg:"" help:"Host name"`
+}
+
+func (c *HostRmCmd) Run() error {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	return cmd.RunHostRm(ctx, os.Stdout, c.Name)
+}
+
+type HostDoctorCmd struct {
+	Name string `arg:"" help:"Host name"`
+}
+
+func (c *HostDoctorCmd) Run() error {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	return cmd.RunHostDoctor(ctx, os.Stdout, c.Name, strings.TrimPrefix(versionString(), "agentctl "))
+}
 
 // ---------------------------------------------------------------------------
 // Prompt templates

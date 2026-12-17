@@ -353,7 +353,8 @@ var globalDenyPatterns = []globalDenyEntry{
 
 // serveTamperReason is the deny reason for commands that could subvert
 // remote approvals.
-const serveTamperReason = "\U0001F6D1 BLOCKED: this touches agentctl serve's state, control socket or process. " +
+const serveTamperReason = "\U0001F6D1 BLOCKED: this touches agentctl serve's state, control socket or process, " +
+	"or pairs or drops a remote host (`agentctl host add|rm` is human-only: it hands out a controller credential). " +
 	"Remote approvals depend on it; ask the user to do this themselves. " +
 	"To read serve's logs use `agentctl serve logs` (add --audit for audit.jsonl)."
 
@@ -380,6 +381,9 @@ var serveTamperPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`\b(?:pkill|killall)\b[^\n|;&]*agentctl`),
 	regexp.MustCompile(`\bkill\b[^\n]*\bagentctl\b[^\n]*\bserve\b`),
 	regexp.MustCompile(`\bagentctl\b["')]*\s+["']?serve["']?\s+["']?(?:install|uninstall|pair|ca|start|stop|toggle)\b`),
+	// Pairing or dropping a remote host hands out (or drops) a controller
+	// credential: human-only, like `serve pair`.
+	regexp.MustCompile(`\bagentctl\b["')]*\s+["']?host["']?\s+["']?(?:add|rm)\b`),
 	// The same from source is goRunServeTamper.
 }
 
@@ -388,16 +392,30 @@ var serveTamperSubcommands = map[string]bool{
 	"install": true, "uninstall": true, "pair": true, "ca": true, "start": true, "stop": true, "toggle": true,
 }
 
+// hostTamperSubcommands are the human-only `agentctl host` subcommands.
+var hostTamperSubcommands = map[string]bool{"add": true, "rm": true}
+
+// humanOnlySubcommands maps a command group to its subcommands the serve
+// tamper rule denies.
+var humanOnlySubcommands = map[string]map[string]bool{
+	"serve": serveTamperSubcommands,
+	"host":  hostTamperSubcommands,
+}
+
 // goRunServeTamper reports whether command runs one of
-// serveTamperSubcommands through a go run of the agentctl root package
-// (goRunAgentctlArgs), e.g. `go run . serve stop`.
+// humanOnlySubcommands through a go run of the agentctl root package
+// (goRunAgentctlArgs), e.g. `go run . serve stop`, `go run . host add`.
 func goRunServeTamper(command string) bool {
 	for _, args := range goRunAgentctlArgs(command) {
-		if len(args) < 2 || args[0].text != "serve" {
+		if len(args) < 2 {
 			continue
 		}
-		// An expansion (serve $S, serve {stop,}) could be any subcommand.
-		if serveTamperSubcommands[args[1].text] || args[1].expands || strings.ContainsAny(args[1].text, "{*?[") {
+		subs := humanOnlySubcommands[args[0].text]
+		if subs == nil {
+			continue
+		}
+		// An expansion (serve $S, host {add,}) could be any subcommand.
+		if subs[args[1].text] || args[1].expands || strings.ContainsAny(args[1].text, "{*?[") {
 			return true
 		}
 	}
@@ -484,18 +502,22 @@ func serveFileRef(s string) bool {
 }
 
 // agentctlServeTamper reports whether a real agentctl invocation in sc runs
-// one of serveTamperSubcommands (leading options skipped).
+// one of humanOnlySubcommands (leading options skipped).
 func agentctlServeTamper(sc shellScript) bool {
 	for _, c := range sc.agentctlCommands() {
 		args := c.args()
 		for len(args) > 0 && strings.HasPrefix(args[0].text, "-") {
 			args = args[1:]
 		}
-		if len(args) < 2 || args[0].text != "serve" {
+		if len(args) < 2 {
 			continue
 		}
-		// An expansion (serve $S, serve {stop,}) could be any subcommand.
-		if serveTamperSubcommands[args[1].text] || strings.ContainsAny(args[1].raw, "$`{*?[") {
+		subs := humanOnlySubcommands[args[0].text]
+		if subs == nil {
+			continue
+		}
+		// An expansion (serve $S, host {add,}) could be any subcommand.
+		if subs[args[1].text] || strings.ContainsAny(args[1].raw, "$`{*?[") {
 			return true
 		}
 	}

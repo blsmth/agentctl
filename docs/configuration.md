@@ -17,7 +17,7 @@ agentctl follows the XDG base directory spec and splits user-level files by role
 |---|---|---|
 | Config | `$XDG_CONFIG_HOME/agentctl` (default `~/.config/agentctl`) | `config.json`, `schedules.json` (`agentctl cron` jobs), user-authored `themes/*.json`, `brands/<name>/` (artifact brand profiles written by hand; see [Branding](design/artifacts.md#branding-client-ready-pages)) |
 | Data | `$XDG_DATA_HOME/agentctl` (default `~/.local/share/agentctl`) | `context/` (context store), `journal/` (work journal) |
-| State | `$XDG_STATE_HOME/agentctl` (default `~/.local/state/agentctl`) | `registry/` (live sessions), `ratelimits.json`, `hub/` (hub session working directory), `serve/` (`agentctl serve` certificates, devices, log), `cron/` (`agentctl cron` tick lock, state, run history, log), `titles/` (hourly request cap for short row titles), `pricing/` (machine-wide model price cache), `llm-usage/` (ledger of agentctl's own background LLM calls), `closed/` (ledger of closed agent windows behind `status list --closed` and the hub's Closed section) |
+| State | `$XDG_STATE_HOME/agentctl` (default `~/.local/state/agentctl`) | `registry/` (live sessions), `ratelimits.json`, `hub/` (hub session working directory), `serve/` (`agentctl serve` certificates, devices, log; `serve/hosts/` holds [remote host](#remote-hosts) credentials), `cron/` (`agentctl cron` tick lock, state, run history, log), `titles/` (hourly request cap for short row titles), `pricing/` (machine-wide model price cache), `llm-usage/` (ledger of agentctl's own background LLM calls), `closed/` (ledger of closed agent windows behind `status list --closed` and the hub's Closed section) |
 
 A relative `XDG_*` value is invalid per the spec and is ignored. `AGENTCTL_REGISTRY_DIR` still overrides the registry location.
 
@@ -353,6 +353,24 @@ A headless Debian/Ubuntu box (normal user, tmux, git, gh, claude, Go) can run ag
 4. Log in over ssh: `claude auth login` (Claude Code keeps OAuth in `<config dir>/.credentials.json` on Linux; agentctl never reads the macOS keychain) and `gh auth login`.
 5. Set `serve.allow_write: true` so the phone app can act, and leave phone access on (`serve start`; phone-off hides the app and pushes).
 6. `notify_cmd` defaults to `notify-send` only when `DBUS_SESSION_BUS_ADDRESS`, `DISPLAY` or `WAYLAND_DISPLAY` is set, so a headless box stays quiet. Set `artifacts.pdf_browser` to chromium for `artifact pdf`.
+
+#### Remote hosts
+
+The laptop pairs with a host's `agentctl serve` as a **controller** (a device with scopes; see [Controllers](design/mobile-web-app.md#controllers)) and keeps the credential locally. Pairing only stores the credential and checks it; nothing else uses it yet.
+
+1. On the host: `agentctl serve pair --controller [--name macbook] [--scopes read,act,approve,dispatch]`. It prints a one-time code (valid 5 minutes), the LAN URL and the host CA's fingerprint.
+2. On the laptop: `agentctl host add <name> <url> --code <code> [--fingerprint <sha256>]`. It reaches the host's `/healthz` first. A certificate that chains to a publicly trusted root (the host's `serve.public_hostname`) needs no fingerprint. Otherwise `--fingerprint` is required: the last certificate the host presents must be a CA with that SHA-256, and the server certificate must verify against it for the URL's host name (the CA's name constraints apply). That CA is then pinned: later calls trust it and nothing else. It then redeems the code and prints the scopes the host granted.
+
+Names are a lowercase letter followed by up to 30 lowercase letters, digits or dashes. `local` is reserved. A ref such as `homelab:@12` or `homelab:a3f9` names a window or handle on a host, and a prefix counts as a host only when it is a paired host's name.
+
+| Command | |
+|---|---|
+| `agentctl host add <name> <url> --code <code> [--fingerprint <sha256>]` | Pair (human-only). The URL is `https://host:port` with no path. The fingerprint accepts `AA:BB:...`, plain hex or `sha256:` + hex. |
+| `agentctl host list [--json]` | Name, URL, scopes, whether `/healthz` answers (3s timeout), the host's version and the last event the laptop's serve received from it. Never prints the token. |
+| `agentctl host rm <name>` | Revoke the credential on the host (`DELETE /v1/controllers/self`, best effort), then delete the record (human-only). If the host is unreachable it prints the `serve devices rm` to run there. |
+| `agentctl host doctor <name>` | Checks TLS trust, version skew, the features the laptop needs (`controller-v1`, `fleet`, `events`, `approvals`), `serve.allow_write` (warns when `act` was granted but writes are off), phone-off on the host (which also hides the host's approvals from the laptop), whether the credential is still accepted, clock skew over 30s (`/v1/host` `server_time`) and which global agents exist on only one side. Exits non-zero when a check fails. |
+
+Records live in `$XDG_STATE_HOME/agentctl/serve/hosts/<name>.json` (dir 0700, file 0600): URL, pinned CA (`ca_pem`, `ca_sha256`; empty for a publicly trusted host), controller id, Bearer token, scopes, pairing time and the host's version then. A record with group or other permission bits, or a symlink, is refused. Calls to a host ignore proxy variables, never follow redirects, and send `Authorization: Bearer` plus `X-Agentctl-CSRF: 1`. Agents cannot read the records (the Read/Grep/Glob guard, and the Bash and Write/Edit rules for the serve state dir) or run `host add|rm` (the serve-tamper rule; the CLI also refuses both when run from an agent session). See [permissions.md](permissions.md#built-in-guards) for the residual risk.
 
 ### cron
 
