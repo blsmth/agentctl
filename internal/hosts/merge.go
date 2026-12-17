@@ -1,0 +1,226 @@
+package hosts
+
+import (
+	"context"
+	"fmt"
+	"sync"
+	"time"
+
+	"github.com/blsmth/agentctl/internal/config"
+	"github.com/blsmth/agentctl/internal/fleet"
+	"github.com/blsmth/agentctl/internal/logging"
+	"github.com/blsmth/agentctl/internal/servectl"
+)
+
+// Direct fetch tuning for readers running without the laptop's serve.
+const (
+	// directFetchEvery is how old a cache (or the last failed attempt) must
+	// be before a reader fetches the host itself.
+	directFetchEvery = 10 * time.Second
+	// directFetchTimeout bounds one direct fetch, so a down host costs a
+	// reader at most this long.
+	directFetchTimeout = 2 * time.Second
+)
+
+// Merger adds the paired hosts' cached fleets to this machine's. The zero
+// value is not usable; see DefaultMerger.
+type Merger struct {
+	Store    *Store
+	StateDir string
+	// StaleAfter is how old a cache may get before its rows read as last
+	// known; 0 reads remote_hosts.stale_after_seconds, only once a host is
+	// paired.
+	StaleAfter time.Duration
+	Now        func() time.Time
+	// ServeRunning reports whether this machine's serve is up, and so keeps
+	// the caches fresh itself (hostwatch). Asked only when a cache is old.
+	ServeRunning func() bool
+	// Fetch fetches a host's own windows directly (GET /v1/fleet?local=1).
+	Fetch func(ctx context.Context, h Host) ([]Group, error)
+}
+
+// DefaultMerger is the Merger over the agentctl state dir and config.
+func DefaultMerger() (*Merger, error) {
+	store, err := DefaultStore()
+	if err != nil {
+		return nil, err
+	}
+	return &Merger{
+		Store:    store,
+		StateDir: store.Root(),
+		Now:      time.Now,
+		ServeRunning: func() bool {
+			dir, err := servectl.Dir()
+			return err == nil && servectl.Probe(dir) != servectl.StateOff
+		},
+		Fetch: fetchFleet,
+	}, nil
+}
+
+func fetchFleet(ctx context.Context, h Host) ([]Group, error) {
+	c, err := NewClient(h)
+	if err != nil {
+		return nil, err
+	}
+	return c.Fleet(ctx)
+}
+
+// MergeFleet returns local followed by every paired host's groups (see
+// Merger.Remote). With no hosts paired it returns local unchanged and does
+// no I/O beyond listing the hosts dir.
+func MergeFleet(local []fleet.Group) []fleet.Group {
+	return append(local, RemoteGroups()...)
+}
+
+// RemoteGroups is the paired hosts' groups from DefaultMerger, or nil.
+func RemoteGroups() []fleet.Group {
+	m, err := DefaultMerger()
+	if err != nil {
+		return nil
+	}
+	return m.Remote(context.Background())
+}
+
+// Remote returns each paired host's groups, hosts in name order and groups
+// in the host's order, with Host set on every group, row and window. A host
+// whose rows are not current (unreachable, revoked, or a cache older than
+// StaleAfter) has HostState set on its groups; one with no rows to show
+// gets a single empty group carrying the HostState, so readers can still
+// say it is down.
+//
+// The laptop's serve keeps the caches fresh. Without it, a cache (or failed
+// attempt) older than 10s is refreshed by fetching the host directly, with
+// a 2s timeout, every host in parallel; the result is written back to the
+// cache.
+func (m *Merger) Remote(ctx context.Context) []fleet.Group {
+	list, err := m.Store.List()
+	if err != nil {
+		logging.Debug("hosts: %v", err)
+	}
+	if len(list) == 0 {
+		return nil
+	}
+	if m.StaleAfter <= 0 {
+		m.StaleAfter = config.Load().RemoteHosts.EffectiveStaleAfter()
+	}
+	now := m.Now()
+	caches := make([]FleetCache, len(list))
+	missing := make([]bool, len(list))
+	var due []int
+	for i, h := range list {
+		c, err := ReadCache(m.StateDir, h.Name)
+		if err != nil && !cacheMissing(err) {
+			logging.Debug("hosts: %v", err)
+		}
+		caches[i], missing[i] = c, err != nil
+		if m.fetchDue(c, err != nil, h, now) {
+			due = append(due, i)
+		}
+	}
+	if len(due) > 0 && !m.ServeRunning() {
+		m.fetchAll(ctx, list, caches, missing, due)
+	}
+	var out []fleet.Group
+	for i, h := range list {
+		out = append(out, m.groupsOf(h, caches[i], missing[i], now)...)
+	}
+	return out
+}
+
+// fetchDue reports whether a reader should fetch h itself (serve allowing):
+// its cache is missing, or both its last update and last attempt are older
+// than directFetchEvery. A revoked credential is not retried until the
+// record changes.
+func (m *Merger) fetchDue(c FleetCache, missing bool, h Host, now time.Time) bool {
+	if missing {
+		return true
+	}
+	if c.Revoked && c.PairedAt.Equal(h.PairedAt) {
+		return false
+	}
+	last := c.FetchedAt
+	if c.CheckedAt.After(last) {
+		last = c.CheckedAt
+	}
+	return now.Sub(last) >= directFetchEvery
+}
+
+// fetchAll fetches the due hosts in parallel and folds each answer into its
+// cache (on disk too).
+func (m *Merger) fetchAll(ctx context.Context, list []Host, caches []FleetCache, missing []bool, due []int) {
+	var wg sync.WaitGroup
+	for _, i := range due {
+		wg.Go(func() {
+			fctx, cancel := context.WithTimeout(ctx, directFetchTimeout)
+			defer cancel()
+			groups, err := m.Fetch(fctx, list[i])
+			now := m.Now()
+			caches[i] = foldFetch(caches[i], list[i], groups, err, now)
+			missing[i] = false
+			if werr := WriteCache(m.StateDir, list[i].Name, caches[i]); werr != nil {
+				logging.Debug("hosts: %v", werr)
+			}
+		})
+	}
+	wg.Wait()
+}
+
+// foldFetch is c after a direct fetch of h that returned groups or err at now.
+func foldFetch(c FleetCache, h Host, groups []Group, err error, now time.Time) FleetCache {
+	c.CheckedAt = now
+	c.PairedAt = h.PairedAt
+	if err == nil {
+		return FleetCache{FetchedAt: now, CheckedAt: now, Connected: true, PairedAt: h.PairedAt, Groups: groups}
+	}
+	if c.Connected || c.DisconnectedAt.IsZero() {
+		c.DisconnectedAt = now
+	}
+	c.Connected = false
+	c.Error = err.Error()
+	c.Revoked = IsAuthError(err)
+	return c
+}
+
+// groupsOf converts host h's cache to fleet groups.
+func (m *Merger) groupsOf(h Host, c FleetCache, missing bool, now time.Time) []fleet.Group {
+	hs := m.hostState(c, missing, now)
+	out := make([]fleet.Group, 0, len(c.Groups))
+	for _, cg := range c.Groups {
+		g := fleet.Group{
+			Host:       h.Name,
+			HostState:  hs,
+			Session:    cg.Session,
+			Project:    cg.Project,
+			ProjectDir: cg.Dir,
+			Rollup:     fleet.ParseRollup(cg.Rollup),
+		}
+		for _, w := range cg.Windows {
+			w.Host = h.Name
+			g.Rows = append(g.Rows, fleet.RowFromWindow(w))
+		}
+		out = append(out, g)
+	}
+	if len(out) == 0 && hs != nil {
+		out = append(out, fleet.Group{Host: h.Name, HostState: hs, Rollup: fleet.RollupIdle})
+	}
+	return out
+}
+
+// hostState is nil for a live cache, else why its rows are last known.
+func (m *Merger) hostState(c FleetCache, missing bool, now time.Time) *fleet.HostState {
+	if missing {
+		return &fleet.HostState{Error: "not reached yet"}
+	}
+	stale := c.FetchedAt.IsZero() || now.Sub(c.FetchedAt) > m.StaleAfter
+	if c.Connected && !stale {
+		return nil
+	}
+	hs := &fleet.HostState{Connected: c.Connected, Since: c.FetchedAt, Error: c.Error, Revoked: c.Revoked}
+	if !c.Connected && !c.DisconnectedAt.IsZero() {
+		hs.Since = c.DisconnectedAt
+	}
+	if c.Connected && hs.Error == "" {
+		hs.Error = fmt.Sprintf("no update for %s", now.Sub(c.FetchedAt).Round(time.Second))
+	}
+	return hs
+}

@@ -158,10 +158,14 @@ func Status(w fleet.Window) string {
 	}
 }
 
-// Active reports whether any window is working or blocked.
+// Active reports whether any of this machine's windows is working or
+// blocked. A remote host's windows (Host set) never keep this machine awake.
 func Active(groups []Group) bool {
 	for _, g := range groups {
 		for _, w := range g.Windows {
+			if w.Host != "" {
+				continue
+			}
 			if s := Status(w); s == "blocked" || s == "working" {
 				return true
 			}

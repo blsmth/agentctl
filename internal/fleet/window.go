@@ -117,6 +117,25 @@ type Window struct {
 	// ("rate_limit", "server_error", "billing_error", ...; Claude Code's
 	// StopFailure); omitted when none since launch.
 	LastError string `json:"last_error,omitempty"`
+
+	// Host is the paired remote host the window runs on; omitted for this
+	// machine's windows. A host never sets it on its own windows: the
+	// laptop stamps it when it merges a host's fleet (hosts.MergeFleet).
+	Host string `json:"host,omitempty"`
+	// RemoteParent names the controller window that dispatched this one to
+	// this host (`dispatch --host`); omitted for every other window. A value,
+	// not a pointer, so Window stays comparable (fleetwatch diffs with ==).
+	RemoteParent RemoteParent `json:"remote_parent,omitzero"`
+}
+
+// RemoteParent is the controller-side dispatcher of a window launched on a
+// host by `dispatch --host`: the controller's ID on the host, and the window,
+// session and agent that dispatched it on the controller.
+type RemoteParent struct {
+	ControllerID string `json:"controller_id,omitempty"`
+	Window       string `json:"window,omitempty"`
+	SessionID    string `json:"session_id,omitempty"`
+	Agent        string `json:"agent,omitempty"`
 }
 
 var prURLRepoRe = regexp.MustCompile(`^https?://[^/]+/([^/]+/[^/]+)/pull/\d+`)

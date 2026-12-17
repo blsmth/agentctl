@@ -36,7 +36,12 @@ type Event struct {
 	Err error
 }
 
-// Events streams the host's GET /v1/events until ctx ends, reconnecting
+// eventsPath is the stream Events opens: only the host's own windows, so a
+// host that is itself a controller never relays a third machine's.
+const eventsPath = "/v1/events?local=1"
+
+// Events streams the host's GET /v1/events (its own windows only) until ctx
+// ends, reconnecting
 // after a failure with a backoff that doubles from 1s to 30s and resets once
 // a stream opens. A stream that goes quiet for longer than the idle timeout
 // (several keepalive intervals) is dropped and reopened. The channel is
@@ -90,7 +95,7 @@ var errStreamIdle = errors.New("event stream idle")
 func (c *Client) streamOnce(ctx context.Context, ch chan<- Event, connected func()) error {
 	sctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
-	req, err := c.newRequest(sctx, http.MethodGet, "/v1/events", nil)
+	req, err := c.newRequest(sctx, http.MethodGet, eventsPath, nil)
 	if err != nil {
 		return err
 	}

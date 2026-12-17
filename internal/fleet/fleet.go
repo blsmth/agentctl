@@ -67,6 +67,13 @@ type Row struct {
 	// WaitingOn lists the working or blocked child windows an otherwise idle
 	// orchestrator is waiting on. Set by TagWaiting; display only.
 	WaitingOn []WaitChild
+
+	// Host is the paired remote host the row runs on ("" = this machine), and
+	// Remote the window as the host rendered it (RowFromWindow); both unset
+	// for local rows. A remote row's WindowID and Session name the host's
+	// tmux, never a local window.
+	Host   string
+	Remote *Window
 }
 
 // RollupStatus is a rolled-up status across a set of rows, in the group-level
@@ -117,7 +124,33 @@ type Group struct {
 	// or the registry's ProjectDir). Used as the cwd when launching a new
 	// agent into this session from the hub.
 	ProjectDir string
+
+	// Host is the paired remote host the group runs on ("" = this machine).
+	// A remote group has no RuntimeDir, and its ProjectDir is a path on the
+	// host: nothing local may act on it (see hosts.MergeFleet).
+	Host string
+	// HostState is set on a remote group whose rows are the last known ones:
+	// the host is unreachable, revoked, or its cache went stale. Nil while
+	// the host is live.
+	HostState *HostState
 }
+
+// HostState is why a remote group's rows may be out of date.
+type HostState struct {
+	// Connected is false when the laptop lost the host (or never reached it).
+	Connected bool
+	// Since is when the rows were last known good: the disconnect time, or
+	// the last update of a stale cache. Zero when never reached.
+	Since time.Time
+	// Error says what went wrong ("" for a cache that merely went stale).
+	Error string
+	// Revoked marks a host that refused the controller credential (401/403).
+	Revoked bool
+}
+
+// Live reports whether the group's rows are current: a local group, or a
+// remote one with no HostState.
+func (g Group) Live() bool { return g.HostState == nil }
 
 // Load discovers every live agentctl session — primarily via tmux's
 // #{session_path} (ListSessionsWithPaths), enriched by the registry — and
@@ -409,6 +442,9 @@ func OrderGroups(groups []Group) []Group {
 // Returns nil if no agent is blocked anywhere.
 func FirstBlocked(groups []Group) *Row {
 	for i := range groups {
+		if groups[i].Host != "" {
+			continue // a remote window is not a local jump target
+		}
 		for j := range groups[i].Rows {
 			if groups[i].Rows[j].State == "blocked" {
 				return &groups[i].Rows[j]

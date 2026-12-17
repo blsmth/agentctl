@@ -365,19 +365,21 @@ type fleetLoadedMsg struct {
 type fleetLineKind int
 
 const (
-	fleetLineHeader      fleetLineKind = iota // a group's session/project/rollup header
-	fleetLinePlaceholder                      // "no agents" / "snapshot unavailable"
-	fleetLineRow                              // a selectable agent row
-	fleetLineDivider                          // a non-selectable rule between two groups
-	fleetLineSubheader                        // a non-selectable "dispatched (N)" label
-	fleetLineClosed                           // a selectable closed (ledger) row of a Closed tab; see fleet_closed.go
-	fleetLineClosedMore                       // a selectable "show 10 more" line ending a Closed tab
-	fleetLineSchedLabel                       // a non-selectable Schedules label or warning; see fleet_schedules.go
-	fleetLineSchedule                         // a selectable cron job row (or "+ new schedule")
-	fleetLineSchedHead                        // a selectable, collapsible schedules block header; see fleet_schedgroup.go
-	fleetLineSearchEmpty                      // a non-selectable "no matches" line while a search matches nothing
-	fleetLineArtifact                         // a selectable artifact row on a group's Artifacts tab; see fleet_arttab.go
-	fleetLineGroupPad                         // a non-selectable spacer padding a short group body to fleetGroupMinBody
+	fleetLineHeader       fleetLineKind = iota // a group's session/project/rollup header
+	fleetLinePlaceholder                       // "no agents" / "snapshot unavailable"
+	fleetLineRow                               // a selectable agent row
+	fleetLineDivider                           // a non-selectable rule between two groups
+	fleetLineSubheader                         // a non-selectable "dispatched (N)" label
+	fleetLineClosed                            // a selectable closed (ledger) row of a Closed tab; see fleet_closed.go
+	fleetLineClosedMore                        // a selectable "show 10 more" line ending a Closed tab
+	fleetLineSchedLabel                        // a non-selectable Schedules label or warning; see fleet_schedules.go
+	fleetLineSchedule                          // a selectable cron job row (or "+ new schedule")
+	fleetLineSchedHead                         // a selectable, collapsible schedules block header; see fleet_schedgroup.go
+	fleetLineSearchEmpty                       // a non-selectable "no matches" line while a search matches nothing
+	fleetLineArtifact                          // a selectable artifact row on a group's Artifacts tab; see fleet_arttab.go
+	fleetLineGroupPad                          // a non-selectable spacer padding a short group body to fleetGroupMinBody
+	fleetLineRemoteHeader                      // a non-selectable remote host group header; see fleet_remote.go
+	fleetLineRemoteRow                         // a non-selectable remote host agent row (read-only)
 )
 
 // fleetGroupMinBody is the minimum number of lines between a group's header
@@ -431,7 +433,11 @@ type fleetLine struct {
 // selectable reports whether the cursor may rest on this line. Dividers and
 // sub-section labels are decoration only.
 func (l fleetLine) selectable() bool {
-	return l.kind != fleetLineDivider && l.kind != fleetLineSubheader && l.kind != fleetLineSchedLabel && l.kind != fleetLineSearchEmpty && l.kind != fleetLineGroupPad
+	switch l.kind {
+	case fleetLineDivider, fleetLineSubheader, fleetLineSchedLabel, fleetLineSearchEmpty, fleetLineGroupPad, fleetLineRemoteHeader, fleetLineRemoteRow:
+		return false
+	}
+	return true
 }
 
 // ── FleetModel ────────────────────────────────────────────────────────────────
@@ -465,6 +471,9 @@ type FleetModel struct {
 
 	groups []fleet.Group
 	lines  []fleetLine
+	// remote is the paired hosts' groups (fleet_remote.go), drawn after
+	// groups and never selectable.
+	remote []fleet.Group
 
 	// display is the config the row chips depend on (context thresholds,
 	// default account), refreshed with every fleet load.
@@ -903,7 +912,7 @@ func newFleetModel() FleetModel {
 
 // Init kicks off the first load and starts the poll loop.
 func (m FleetModel) Init() tea.Cmd {
-	return tea.Batch(fleetLoadCmd(), fleetTickCmd(), fleetZoomSyncCmd(m.hubChrome), fleetServeProbeOnce(), m.closedLoadCmd(), m.schedLoadCmd(), fleetEmptyLoadCmd())
+	return tea.Batch(fleetLoadCmd(), fleetRemoteLoadCmd(), fleetTickCmd(), fleetZoomSyncCmd(m.hubChrome), fleetServeProbeOnce(), m.closedLoadCmd(), m.schedLoadCmd(), fleetEmptyLoadCmd())
 }
 
 // fleetServeProbeOnce is the first serve probe. Init has a value receiver,
@@ -1014,7 +1023,7 @@ func (m FleetModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		refreshThemeIfChanged()
 		show := m.maybeShowCmd()
 		probe := m.serveProbeCmd()
-		return m, tea.Batch(fleetLoadCmd(), fleetTickCmd(), show, fleetViewerPollCmd(), fleetZoomSyncCmd(m.hubChrome), probe, m.activityPollCmd(), m.closedLoadCmd(), m.schedTickCmd(), m.artifactsLoadCmd())
+		return m, tea.Batch(fleetLoadCmd(), fleetRemoteLoadCmd(), fleetTickCmd(), show, fleetViewerPollCmd(), fleetZoomSyncCmd(m.hubChrome), probe, m.activityPollCmd(), m.closedLoadCmd(), m.schedTickCmd(), m.artifactsLoadCmd())
 
 	case fleetClosedLoadedMsg:
 		m.applyClosedLoaded(msg)
@@ -1219,6 +1228,10 @@ func (m FleetModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.setSuccess("closed " + msg.name + " (worktree kept; see agentctl sweep)")
 		return m, fleetLoadCmd()
+
+	case fleetRemoteLoadedMsg:
+		m.applyRemote(msg.groups)
+		return m, nil
 
 	case fleetLoadedMsg:
 		justApplied := false
@@ -1887,7 +1900,7 @@ func (m *FleetModel) syncSelectionFromCursor() {
 	case fleetLineSchedule, fleetLineSchedHead, fleetLineArtifact:
 		m.selSession, m.selWindowID, m.selIsHeader = "", "", false
 		m.selSchedule = schedLineKey(l)
-	case fleetLineDivider, fleetLineSubheader, fleetLineSchedLabel, fleetLineSearchEmpty, fleetLineGroupPad:
+	case fleetLineDivider, fleetLineSubheader, fleetLineSchedLabel, fleetLineSearchEmpty, fleetLineGroupPad, fleetLineRemoteHeader, fleetLineRemoteRow:
 		// Unreachable in practice — moveCursor/resolveSelection never park
 		// the cursor on a divider or subheader — but defend against adopting a
 		// divider's zero-value Group as the selection rather than leaving
@@ -2363,6 +2376,7 @@ func (m *FleetModel) rebuildLines() {
 	if searching && len(lines) == 0 {
 		lines = []fleetLine{{kind: fleetLineSearchEmpty}}
 	}
+	lines = append(lines, m.remoteLines(len(lines) > 0)...)
 	m.lines = lines
 	// The usual model is fleet-wide; column widths come from drawn rows only,
 	// so a folded or filtered-out row cannot cost visible rows their age.
@@ -2898,6 +2912,10 @@ func (m FleetModel) renderLine(i int, cw int) string {
 		return fleetDimStyle.Render(truncateToWidth(m.searchEmptyText(), cw-fleetSidebarRightGutter))
 	case fleetLineGroupPad:
 		return fleetProjectBar(l.group.Project)
+	case fleetLineRemoteHeader:
+		return m.renderRemoteHeader(l.group, cw)
+	case fleetLineRemoteRow:
+		return m.renderRemoteRow(l, cw)
 	case fleetLineSubheader:
 		// The group's bar keeps the spine unbroken; the label aligns under
 		// agent names: bar + cursor slot + glyph + space.

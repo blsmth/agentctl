@@ -713,6 +713,9 @@ type Config struct {
 	// is stripped from the project-local layer (a project that could set
 	// allow_cidrs or allow_write could open the machine to its network).
 	Serve ServeConfig `json:"serve,omitzero"`
+	// RemoteHosts configures how paired remote hosts show here (hub and
+	// status). Global config only.
+	RemoteHosts RemoteHostsConfig `json:"remote_hosts,omitzero"`
 	// Cron holds the global defaults and kill switch for `agentctl cron`
 	// (internal/cron). Global config only; the jobs live in schedules.json.
 	Cron CronConfig `json:"cron,omitzero"`
@@ -1572,6 +1575,10 @@ func sanitizeProjectConfig(project, global *Config) {
 		warn("serve", globalOnly)
 		project.Serve = ServeConfig{}
 	}
+	if project.RemoteHosts != (RemoteHostsConfig{}) {
+		warn("remote_hosts", globalOnly)
+		project.RemoteHosts = RemoteHostsConfig{}
+	}
 	// Scheduling is global-only: a cloned repo must never be able to switch
 	// cron on or loosen its throttles.
 	if !reflect.DeepEqual(project.Cron, CronConfig{}) {
@@ -1972,6 +1979,8 @@ func applyProjectChanges(layer, before, after, global *Config) {
 	restore("llm", layer.LLM != protected.LLM)
 	restore("serve", !reflect.DeepEqual(layer.Serve, protected.Serve))
 	layer.Serve = protected.Serve
+	restore("remote_hosts", layer.RemoteHosts != protected.RemoteHosts)
+	layer.RemoteHosts = protected.RemoteHosts
 	restore("cron", !reflect.DeepEqual(layer.Cron, protected.Cron))
 	layer.Cron = protected.Cron
 	restore("titles", !reflect.DeepEqual(layer.Titles, protected.Titles))

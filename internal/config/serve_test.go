@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 const serveGlobal = `{
@@ -234,5 +235,18 @@ func TestEffectivePublicHostname(t *testing.T) {
 				t.Errorf("got %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestRemoteHostsGlobalOnly(t *testing.T) {
+	cfg := loadWith(t, `{"remote_hosts":{"stale_after_seconds":120}}`, `{"remote_hosts":{"stale_after_seconds":1}}`)
+	if got := cfg.RemoteHosts.EffectiveStaleAfter(); got != 2*time.Minute {
+		t.Errorf("stale after = %v, want the global 2m", got)
+	}
+	if !warnedContaining(`"remote_hosts"`) {
+		t.Error("expected a global-only warning for remote_hosts")
+	}
+	if got := (RemoteHostsConfig{}).EffectiveStaleAfter(); got != DefaultRemoteStaleAfter {
+		t.Errorf("default = %v", got)
 	}
 }

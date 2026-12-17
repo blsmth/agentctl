@@ -21,12 +21,18 @@ type groupOrderState struct {
 
 // GroupKey is the stable identity of a group in the saved order: the project
 // directory (two repos can share a basename, so the display name will not do),
-// falling back to the session name when the directory is unknown.
+// falling back to the session name when the directory is unknown. A remote
+// group's key is prefixed with its host ("homelab:/home/me/code/x"), so it
+// never collides with a local project at the same path.
 func GroupKey(g Group) string {
+	key := g.Session
 	if g.ProjectDir != "" {
-		return g.ProjectDir
+		key = g.ProjectDir
 	}
-	return g.Session
+	if g.Host != "" {
+		return g.Host + ":" + key
+	}
+	return key
 }
 
 // GroupOrderPath is the saved group order's path in the state dir.

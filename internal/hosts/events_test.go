@@ -56,6 +56,11 @@ func TestEventsStreamAndReconnect(t *testing.T) {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
+		if r.URL.Query().Get("local") != "1" {
+			// A controller asks for the host's own windows only.
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
 		n := conns.Add(1)
 		w.Header().Set("Content-Type", "text/event-stream")
 		w.WriteHeader(http.StatusOK)

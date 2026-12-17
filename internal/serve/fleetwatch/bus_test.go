@@ -245,6 +245,7 @@ func TestActive(t *testing.T) {
 		{"idle and done", []fleet.Window{win("@1", "idle", false), win("@2", "idle", true)}, false},
 		{"working", []fleet.Window{win("@1", "working", false)}, true},
 		{"blocked", []fleet.Window{win("@1", "idle", false), win("@2", "blocked", false)}, true},
+		{"remote working and blocked", []fleet.Window{remote(win("@1", "working", false)), remote(win("@2", "blocked", false))}, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -329,4 +330,10 @@ func TestPublishReachesSubscribers(t *testing.T) {
 	default:
 		t.Fatal("no event published")
 	}
+}
+
+// remote marks w as a paired remote host's window.
+func remote(w fleet.Window) fleet.Window {
+	w.Host = "homelab"
+	return w
 }

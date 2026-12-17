@@ -20,6 +20,18 @@ func isChildOf(spawnedBy, spawnedBySession, parentWID, parentSession string) boo
 	return parentSession == "" || spawnedBySession == parentSession
 }
 
+// isRemoteChildOf reports whether a remote window was dispatched to its host
+// (`dispatch --host`) by parentWID on this machine: its remote_parent names
+// this machine's controller ID on that host and the parent window, and the
+// parent's session when that is known. Like isChildOf, a record without the
+// dispatcher's session is not trusted.
+func isRemoteChildOf(rp fleet.RemoteParent, controllerID, parentWID, parentSession string) bool {
+	if controllerID == "" || rp.ControllerID != controllerID || rp.Window == "" || rp.Window != parentWID {
+		return false
+	}
+	return rp.SessionID != "" && (parentSession == "" || rp.SessionID == parentSession)
+}
+
 // childRows keeps the rows dispatched by opts.ChildrenOf (the caller's own
 // window when empty), then appends the parent's closed children when
 // opts.IncludeClosed is set.
@@ -37,7 +49,17 @@ func childRows(rows []statusRow, groups []fleet.Group, opts StatusOptions) ([]st
 
 	var out []statusRow
 	live := map[string]bool{}
+	var controllers map[string]string
 	for _, sr := range rows {
+		if sr.row.Remote != nil {
+			if controllers == nil {
+				controllers = hostControllerIDsFn()
+			}
+			if isRemoteChildOf(sr.row.Remote.RemoteParent, controllers[sr.group.Host], parentWID, parentSession) {
+				out = append(out, sr)
+			}
+			continue
+		}
 		if isChildOf(sr.meta.SpawnedBy, sr.meta.SpawnedBySession, parentWID, parentSession) {
 			out = append(out, sr)
 			if sr.row.SessionID != "" {
@@ -70,7 +92,7 @@ func resolveParent(groups []fleet.Group, ref string) (wid, session string, err e
 // parent, skipping sessions already listed live.
 func closedChildRows(groups []fleet.Group, parentWID, parentSession string, live map[string]bool) []statusRow {
 	recs := allClosed()
-	ix := fleet.NewIndex(groups, recs)
+	ix := fleet.NewIndex(localGroups(groups), recs)
 	var out []statusRow
 	for _, r := range recs {
 		if !isChildOf(r.SpawnedBy, r.SpawnedBySession, parentWID, parentSession) {

@@ -1,0 +1,60 @@
+# Paired remote hosts in the hub: homelab is live (its cache stays fresh for
+# the scene), nas went down 25m ago and shows its last known rows dimmed.
+# Remote lines are drawn after the local groups and cannot be selected.
+description: Hub with a live and an unreachable paired remote host (read-only rows)
+terminal:
+  cols: 200
+  rows: 40
+  hub_left: 80
+projects:
+  - name: acme-api
+    commits: [Initial commit, Add orders endpoint]
+windows:
+  - key: orch
+    project: acme-api
+    agent: orchestrator
+    state: working
+    title: Rolling Out Rate Limiter
+    transcript: orchestrator
+    spinner: "Waiting on workers… (2m 10s · ↓ 3.4k tokens · esc to interrupt)"
+    ctx_pct: 38
+    since: 2m
+    select: true
+  - key: docs
+    project: acme-api
+    agent: docs-writer
+    state: idle
+    title: Rewriting Quickstart Guide
+    transcript: docs-quickstart
+    since: 18m
+hosts:
+  - name: homelab
+    groups:
+      - project: agentctl
+        windows:
+          - agent: go-engineer
+            state: working
+            title: Fleet Federation Read Path
+            issue: 508
+          - agent: code-reviewer
+            state: blocked
+            title: Review Host Watcher
+          - agent: qa
+            state: idle
+            done: true
+            title: QA Pass On Hub
+  - name: nas
+    down: true
+    down_ago: 25m
+    groups:
+      - project: infra
+        windows:
+          - agent: go-engineer
+            state: working
+            title: Rotate Backup Keys
+steps:
+  - attach: orch
+  - prefix: g
+  - wait: agentctl hub
+  - sleep: 3s
+  - screenshot

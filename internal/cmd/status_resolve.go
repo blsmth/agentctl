@@ -77,7 +77,7 @@ func targetFromSession(rows []statusRow, s fleet.Session) (statusTarget, error) 
 // loadTarget loads every live session and resolves ref against them and the
 // closed ledger.
 func loadTarget(ref string) (statusTarget, error) {
-	rows, groups, err := collectStatusRows(StatusOptions{})
+	rows, groups, err := collectStatusRows(StatusOptions{Local: true})
 	if err != nil {
 		return statusTarget{}, err
 	}

@@ -175,7 +175,7 @@ func logForWindow(id string) (string, error) {
 // remoteWindowRecord reads the record of a window in another project's
 // session (anything `agentctl status` lists).
 func remoteWindowRecord(id string) windowstate.WindowState {
-	rows, _, err := collectStatusRows(StatusOptions{})
+	rows, _, err := collectStatusRows(StatusOptions{Local: true})
 	if err != nil {
 		return windowstate.WindowState{}
 	}

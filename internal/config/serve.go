@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 	"strings"
+	"time"
 )
 
 // DefaultServeListen is the address `agentctl serve` binds when serve.listen
@@ -237,4 +238,23 @@ func (p ServePushConfig) EffectiveBlockedReminderMinutes() int {
 		return defaultBlockedReminderMinutes
 	}
 	return max(*p.BlockedReminderMinutes, 0)
+}
+
+// DefaultRemoteStaleAfter is remote_hosts.stale_after_seconds when unset.
+const DefaultRemoteStaleAfter = 60 * time.Second
+
+// RemoteHostsConfig is the `remote_hosts` block: how this machine shows the
+// paired remote hosts (`agentctl host add`). Global config only.
+type RemoteHostsConfig struct {
+	// StaleAfterSeconds is how old a host's cached fleet may get before its
+	// rows read as last known (hub and status). Default 60.
+	StaleAfterSeconds int `json:"stale_after_seconds,omitempty"`
+}
+
+// EffectiveStaleAfter is StaleAfterSeconds as a duration, with the default.
+func (r RemoteHostsConfig) EffectiveStaleAfter() time.Duration {
+	if r.StaleAfterSeconds <= 0 {
+		return DefaultRemoteStaleAfter
+	}
+	return time.Duration(r.StaleAfterSeconds) * time.Second
 }

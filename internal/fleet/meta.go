@@ -124,9 +124,13 @@ func (m Meta) Detached() bool { return m.Dispatched() && m.SpawnedBy == "" }
 // LoadMeta reads every windowstate record in a group's runtime directory,
 // keyed by window ID. Returns an empty (non-nil) map when the group has no
 // runtime dir or the directory is unreadable — a group whose windowstate is
-// missing still renders from tmux, just without launch metadata.
+// missing still renders from tmux, just without launch metadata. A remote
+// group (Host set) has no local records: its map is always empty.
 func LoadMeta(g Group) map[string]Meta {
 	out := make(map[string]Meta)
+	if g.Host != "" {
+		return out
+	}
 	for id, ws := range windowstate.AllFrom(windowstate.WindowsDirFor(g.RuntimeDir)) {
 		m := Meta{
 			WindowID:         id,
