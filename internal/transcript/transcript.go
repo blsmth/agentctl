@@ -3,7 +3,7 @@
 // reader (logstream, sessions, cost, the chrome bar) works unchanged on any
 // harness's session file. It is a leaf package.
 //
-// Only pi is handled today. pi session files (docs/session-format.md in the
+// pi and Codex are handled (Codex in codex.go). pi session files (docs/session-format.md in the
 // pi package, version 3) are JSONL trees of {"type", "id", "parentId",
 // "timestamp", ...} entries; a "message" entry wraps an AgentMessage whose
 // role is user, assistant, toolResult or system. Claude Code records are
@@ -43,7 +43,13 @@ func IsPi(rec map[string]any) bool {
 // Normalize returns rec in Claude Code's shape. Claude records (anything
 // that is not a pi record) are returned unchanged.
 func Normalize(rec map[string]any) map[string]any {
-	if rec == nil || !IsPi(rec) {
+	if rec == nil {
+		return rec
+	}
+	if IsCodex(rec) {
+		return normalizeCodex(rec)
+	}
+	if !IsPi(rec) {
 		return rec
 	}
 	t, _ := rec["type"].(string)

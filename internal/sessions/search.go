@@ -19,6 +19,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/blsmth/agentctl/internal/logging"
+	"github.com/blsmth/agentctl/internal/transcript"
 )
 
 // searchAllTimeMaxAge stands in for "no --since filter": FindRecentSessions
@@ -438,6 +439,7 @@ func parseLineRecords(line string) []record {
 	if err := json.Unmarshal([]byte(line), &entry); err != nil {
 		return nil
 	}
+	entry = transcript.Normalize(entry)
 
 	entryType, _ := entry["type"].(string)
 	ts := parseTimestamp(entry)

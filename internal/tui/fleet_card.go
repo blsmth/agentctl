@@ -12,6 +12,7 @@ import (
 
 	"github.com/blsmth/agentctl/internal/config"
 	"github.com/blsmth/agentctl/internal/fleet"
+	"github.com/blsmth/agentctl/internal/harness"
 	"github.com/blsmth/agentctl/internal/render"
 	"github.com/blsmth/agentctl/internal/sessions"
 	"github.com/blsmth/agentctl/internal/theme"
@@ -125,7 +126,7 @@ func cardStatsCmd(r fleet.Row, cached *cardCacheEntry) tea.Cmd {
 		if cached != nil && cached.mtime.Equal(fi.ModTime()) && cached.size == fi.Size() {
 			return nil
 		}
-		sum, err := sessions.ParseSummary(sessions.Session{ID: r.SessionID, Agent: r.AgentName, LogFile: r.LogPath})
+		sum, err := sessions.ParseSummary(sessions.Session{ID: r.SessionID, Agent: r.AgentName, LogFile: r.LogPath, Harness: r.Harness})
 		if err != nil || sum == nil {
 			return nil
 		}
@@ -144,6 +145,9 @@ func statsFromSummary(sum *sessions.Summary, backend string) cardStats {
 		turns:     sum.TurnCount,
 	}
 	billing := sessions.ClassifyBilling(sum.ModelName, backend, config.Load().Backends)
+	if sum.Session.Harness == harness.Codex {
+		billing = sessions.BillingFor(sum.Session, sum.ModelName, nil)
+	}
 	if c := sessions.CostOfSummary(sum, billing); c.Known {
 		st.cost, st.hasCost = c, true
 	}

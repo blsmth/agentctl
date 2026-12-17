@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/blsmth/agentctl/internal/config"
+	"github.com/blsmth/agentctl/internal/harness"
 	"github.com/blsmth/agentctl/internal/tokens"
 )
 
@@ -109,8 +110,25 @@ func RecordedBackend(sessionID string) string {
 // through another harness (pi) is not covered by the Claude subscription:
 // that harness calls the API with its own credentials, so it is metered.
 func BillingFor(s Session, model string, backends map[string]config.BackendConfig) Billing {
+	if s.Harness == harness.Codex {
+		return codexBilling(s, model)
+	}
 	if s.Harness != "" && s.Harness != "claude" && strings.HasPrefix(strings.ToLower(strings.TrimSpace(model)), "claude-") {
 		return BillingMetered
 	}
 	return ClassifyBilling(model, RecordedBackend(s.ID), backends)
+}
+
+// codexBilling classifies a Codex session: a ChatGPT login is plan usage
+// (subscription: no money per token, whatever the catalog would charge), an
+// API-key session is metered when the model has a price and unknown when it
+// has none. Codex has no backends.
+func codexBilling(s Session, model string) Billing {
+	if s.LogFile != "" && CodexSubscription(s.LogFile) {
+		return BillingSub
+	}
+	if tokens.Lookup(model).HasPricing() {
+		return BillingMetered
+	}
+	return BillingUnknown
 }

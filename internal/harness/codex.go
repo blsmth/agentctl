@@ -35,6 +35,7 @@ func (codexHarness) Caps() Caps {
 		BlockedSignal:   true,
 		PermissionModes: true,
 		TrustDialog:     true,
+		PaneClassifier:  true,
 	}
 }
 
@@ -91,6 +92,13 @@ func claudeModel(model string) bool {
 // on codex 0.178; `--disable unified_exec` alone changes nothing.
 const codexNoTTY = "--disable unified_exec_tty"
 
+// CodexLaunchMarker is the flag pair every agentctl-launched codex carries in
+// its argv, which the reaper uses to tell those processes from a codex the
+// user started by hand: Codex has no per-instance path in its command line
+// (pi's bridge extension path), so the instance boundary is the tmux server
+// the process descends from (see internal/reaper).
+const CodexLaunchMarker = "--no-daemon " + codexNoTTY
+
 // Command returns the codex command line:
 //
 //	codex --no-daemon --disable unified_exec_tty [-m <model>] [-c model_reasoning_effort=<e>] -a <approval> -s <sandbox>
@@ -115,7 +123,7 @@ func (codexHarness) Command(inv Invocation) (string, error) {
 	case inv.ForkSession:
 		return "", fmt.Errorf("codex: fork needs a session to fork from")
 	}
-	b.WriteString(" --no-daemon " + codexNoTTY)
+	b.WriteString(" " + CodexLaunchMarker)
 	if inv.Model != "" && !claudeModel(inv.Model) {
 		b.WriteString(" -m " + shellquote.Quote(inv.Model))
 	}
@@ -230,11 +238,15 @@ func (codexHarness) SessionLogPath(_, _, transcriptPath string) string {
 // first prompt and reports it at SessionStart.
 func (codexHarness) LaunchLogPath(_, _, _ string) string { return "" }
 
-// ParseTranscript reads a rollout. Codex's records have no Claude Code
-// equivalent yet, so readers find no turns in them.
+// ParseTranscript reads a rollout; internal/transcript normalizes its records
+// into Claude Code's shape (messages, exec tool calls as Bash, per-request
+// usage), and skips record types it does not know.
 func (codexHarness) ParseTranscript(r io.Reader) ([]logstream.Entry, error) {
 	return logstream.ReadAll(r)
 }
 
-// ClassifyPane: agentctl has no reader for Codex's TUI yet.
-func (codexHarness) ClassifyPane(string) panestate.Verdict { return panestate.Unknown }
+// ClassifyPane reads Codex's TUI: the input box, the in-flight status line,
+// and the approval, folder-trust and hooks-review dialogs.
+func (codexHarness) ClassifyPane(text string) panestate.Verdict {
+	return panestate.ClassifyCodex(text)
+}

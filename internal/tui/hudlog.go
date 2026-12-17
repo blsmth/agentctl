@@ -112,7 +112,9 @@ func TailLog(logPath string, fromOffset int64) (TailResult, error) {
 			}
 
 			// Each assistant JSONL entry is one turn.
-			result.Turns++
+			if noTurn, _ := raw[transcript.NoTurnKey].(bool); !noTurn {
+				result.Turns++
+			}
 
 			// Extract model name (keep latest).
 			if m, ok := msg["model"].(string); ok && m != "" {

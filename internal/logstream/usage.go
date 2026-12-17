@@ -15,6 +15,10 @@ type UsageAccumulator struct {
 	TurnCount         int
 	ModelName         string
 
+	// ContextWindow is the model context window the log itself reports (Codex
+	// token_count events), 0 when the log carries none.
+	ContextWindow int
+
 	// Per-turn values from the most recent assistant entry with usage.
 	LastTurnInput       int
 	LastTurnOutput      int
@@ -25,6 +29,10 @@ type UsageAccumulator struct {
 // OnEntry accumulates token usage from assistant entries that carry a Usage block.
 // Non-assistant entries and assistant entries without usage are ignored.
 func (u *UsageAccumulator) OnEntry(entry Entry) {
+	if entry.ContextWindow > 0 {
+		u.ContextWindow = entry.ContextWindow
+		return
+	}
 	if entry.Type != "assistant" || entry.Usage == nil {
 		return
 	}

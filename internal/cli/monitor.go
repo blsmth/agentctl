@@ -782,6 +782,10 @@ func (m *monitorModel) updateMetrics(inst *instanceState, windowID string) {
 	// been discovered yet it stays at 0 and tokens.CtxPct correctly returns 0
 	// without any nil/zero guard needed here.
 	ctxPct := tokens.CtxPct(inst.lastModelName, inst.lastTurnInput)
+	if w := logContextWindow(inst); w > 0 && inst.lastTurnInput > 0 {
+		// The log names its own window (Codex token_count events).
+		ctxPct = min(inst.lastTurnInput*100/w, 100)
+	}
 
 	// Store latest metrics so resolveCtxPct and detectAndFireTransitions can read them.
 	inst.lastCtxPct = ctxPct
@@ -996,6 +1000,9 @@ func (m *monitorModel) persistState(cfg *config.Config, windows []tmux.WindowInf
 		// resolveCtxPct' resolution this tick; otherwise fall back to
 		// the model-aware, reserve-aware derived pair as usual.
 		contextWindow := tokens.UsableWindow(inst.lastModelName)
+		if w := logContextWindow(inst); w > 0 {
+			contextWindow = w
+		}
 		contextTokens := inst.lastTurnInput
 		if inst.ctxPctSource == "statusline" && inst.pushedContextWindow > 0 {
 			contextWindow = inst.pushedContextWindow
@@ -1184,4 +1191,13 @@ func (m *monitorModel) pruneTick() {
 			}
 		}()
 	}
+}
+
+// logContextWindow is the context window the agent's own log reports (Codex
+// token_count events), 0 when the log carries none or no log is read yet.
+func logContextWindow(inst *instanceState) int {
+	if inst == nil || inst.usage == nil {
+		return 0
+	}
+	return inst.usage.ContextWindow
 }
