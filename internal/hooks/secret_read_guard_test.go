@@ -98,6 +98,18 @@ func TestSecretReadTarget(t *testing.T) {
 		{"glob recursive from state", "Glob", in("pattern", "**/*.json", "path", f.state), f.project, true},
 		{"glob relative pattern up", "Glob", in("pattern", "../../.local/state/**/*.json"), f.project, true},
 		{"glob partial dir name", "Glob", in("pattern", "ho*/*.json", "path", f.serve), f.project, true},
+		// ".." segments: after the first wildcard the root can't bound the pattern.
+		{"glob dotdot after wildcard", "Glob", in("pattern", "/tmp/*/../.local/state/agentctl/serve/hosts/*"), f.project, true},
+		{"glob dotdot after wildcard tilde", "Glob", in("pattern", "~/*/../.local/state/agentctl/serve/hosts/*"), f.project, true},
+		{"glob dotdot after wildcard path", "Glob", in("pattern", "*/../../../.local/state/agentctl/serve/hosts/*", "path", f.project), f.project, true},
+		{"glob dotdot after dir wildcard", "Glob", in("pattern", "/tmp/a*/../b"), f.project, true},
+		{"glob dotdot after recursive", "Glob", in("pattern", "**/../x"), f.project, true},
+		{"glob dotdot before wildcard", "Glob", in("pattern", f.home+"/x/../.local/state/agentctl/serve/hosts/*"), f.project, true},
+		{"glob dotdot before wildcard relative", "Glob", in("pattern", "../../.local/state/agentctl/serve/hosts/*.json"), f.project, true},
+		{"glob dotdot before wildcard stays in project", "Glob", in("pattern", "sub/../*.go", "path", f.project), f.project, false},
+		{"glob dotdot name not segment", "Glob", in("pattern", "*/a..b/*.go", "path", f.project), f.project, false},
+		{"grep glob dotdot", "Grep", in("pattern", "token", "path", f.project, "glob", "*/../../.local/**"), f.project, true},
+		{"grep glob plain", "Grep", in("pattern", "token", "path", f.project, "glob", "*.go"), f.project, false},
 		{"glob project", "Glob", in("pattern", "**/*.go"), f.project, false},
 		{"glob project path", "Glob", in("pattern", "**/*.go", "path", f.project), f.project, false},
 		// Other tools are not this guard's business.
