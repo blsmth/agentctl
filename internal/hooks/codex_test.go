@@ -314,3 +314,91 @@ func TestValidateBash_UndecidedGateWithoutPermissionFallback(t *testing.T) {
 		})
 	}
 }
+
+func TestStartsInteractiveSession(t *testing.T) {
+	tests := []struct {
+		cmd  string
+		want bool
+	}{
+		// Denied: a shell or REPL reading the session's stdin.
+		{"bash", true},
+		{"  zsh -l ", true},
+		{"/bin/bash -i", true},
+		{"sh -s", true},
+		{"python3", true},
+		{"python3 -i", true},
+		{"python3 -", true},
+		{"node", true},
+		{"env FOO=1 bash", true},
+		{"exec bash --norc", true},
+		{"nohup sh &", true},
+		{"cd /tmp && bash", true},
+		{"echo hi; python3 -q", true},
+		{"nice -n 10 bash", true},
+		{"FOO=1 zsh", true},
+		{"psql", true},
+		// Allowed: a script, code, a version check, or stdin from elsewhere.
+		{"bash -c 'echo hi'", false},
+		{"bash script.sh", false},
+		{"sh ./x.sh arg", false},
+		{"python3 x.py", false},
+		{"python3 -m pytest", false},
+		{"python3 -c 'print(1)'", false},
+		{"node -e 'console.log(1)'", false},
+		{"node --version", false},
+		{"bash --version", false},
+		{"echo ls | bash", false},
+		{"bash < script.sh", false},
+		{"python3 <<'EOF'\nprint(1)\nEOF", false},
+		{"ls -la", false},
+		{"go test ./...", false},
+		{"git commit -m bash", false},
+		{"echo bash", false},
+		{"bash 'unterminated", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.cmd, func(t *testing.T) {
+			if got := startsInteractiveSession(tt.cmd); got != tt.want {
+				t.Errorf("startsInteractiveSession(%q) = %v, want %v", tt.cmd, got, tt.want)
+			}
+		})
+	}
+}
+
+// TestValidateBash_CodexDeniesInteractiveShell: on Codex the gate denies a
+// bare shell (a long-lived exec session whose typed input no hook sees);
+// Claude's Bash tool has no such session, so the rule is Codex-only.
+func TestValidateBash_CodexDeniesInteractiveShell(t *testing.T) {
+	for _, tt := range []struct {
+		harness, cmd string
+		deny         bool
+	}{
+		{harness.Codex, "bash", true},
+		{harness.Codex, "python3 -i", true},
+		{harness.Codex, "bash -c 'ls'", false},
+		{harness.Codex, "go test ./...", false},
+		{harness.Claude, "bash", false},
+	} {
+		t.Run(tt.harness+"/"+tt.cmd, func(t *testing.T) {
+			useCodex(t, "hook-validate-bash")
+			if err := SetHarness(tt.harness); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("AGENTCTL_WINDOW_ID", "@1")
+			in, _ := json.Marshal(map[string]any{"session_id": "s", "cwd": "/w", "tool_name": "Bash", "tool_input": map[string]string{"command": tt.cmd}})
+			stdout, stderr, codes := captureDenyEmitter(t, func() { withStdin(t, string(in), ValidateBash) })
+			denied := len(codes) == 1 && codes[0] == 2
+			if denied != tt.deny {
+				t.Fatalf("denied = %v (stdout %q), want %v", denied, stdout, tt.deny)
+			}
+			if tt.deny {
+				if decision, reason := decisionOf(t, string(stdout)); decision != "deny" || !strings.Contains(reason, "Run each command directly") {
+					t.Errorf("decision %q reason %q", decision, reason)
+				}
+				if !strings.Contains(string(stderr), "interactive shell") {
+					t.Errorf("stderr = %q", stderr)
+				}
+			}
+		})
+	}
+}
