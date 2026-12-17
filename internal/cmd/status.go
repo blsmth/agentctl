@@ -52,6 +52,15 @@ type statusJSONRow struct {
 	fleet.Window
 	PaneVerdict  string `json:"pane_verdict,omitempty"`
 	PaneDisagree bool   `json:"pane_disagrees,omitempty"`
+	// Identifiers other tools ask tmux or the disk for: the agent's main pane,
+	// its Claude Code session name (only once verified), the project and
+	// runtime dirs of its home session, and its transcript. Kept off
+	// fleet.Window, which is the serve API.
+	Pane        string `json:"pane,omitempty"`
+	SessionName string `json:"session_name,omitempty"`
+	ProjectDir  string `json:"project_dir,omitempty"`
+	RuntimeDir  string `json:"runtime_dir,omitempty"`
+	LogPath     string `json:"log_path,omitempty"`
 	// Closed marks a child merged in from the closed ledger (--include-closed).
 	Closed bool `json:"closed,omitempty"`
 }
@@ -70,6 +79,12 @@ func (sr statusRow) jsonRow() statusJSONRow {
 	j.Window.Label = sr.label
 	j.Window.Handle = sr.handle
 	j.Closed = sr.closed
+	j.Pane = sr.meta.MainPane
+	if sr.meta.SessionNameVerified {
+		j.SessionName = sr.meta.SessionName
+	}
+	j.ProjectDir, j.RuntimeDir = sr.group.ProjectDir, sr.group.RuntimeDir
+	j.LogPath = sr.meta.LogPath
 	// Not set by fleet.ToWindow: serve's bus treats any Window change as a
 	// render change, and a session id change is not one.
 	j.Window.SessionID = sr.row.SessionID
@@ -198,6 +213,33 @@ func sessionMatches(g fleet.Group, want string) bool {
 	return strings.Contains(bare, want) || strings.Contains(g.Project, want)
 }
 
+// anySessionMatches reports whether a --session filter matches any group.
+func anySessionMatches(groups []fleet.Group, want string) bool {
+	for _, g := range groups {
+		if sessionMatches(g, want) {
+			return true
+		}
+	}
+	return false
+}
+
+// noSessionHint explains an empty --session result: which sessions are live,
+// and that hub view sessions hold windows linked from many projects (their
+// own name matches none of those windows' projects).
+func noSessionHint(groups []fleet.Group, want string) string {
+	var names []string
+	for _, g := range groups {
+		if g.Host == "" && g.Session != "" {
+			names = append(names, g.Session)
+		}
+	}
+	live := "none"
+	if len(names) > 0 {
+		live = strings.Join(names, ", ")
+	}
+	return fmt.Sprintf("no live session matches --session %q; live sessions: %s. Hub view sessions (agentctl-hub*) hold linked windows from many projects: filter by project instead.", want, live)
+}
+
 // stateMatches applies the --state filter. "done" and "attention" are not
 // State values but separate flags, so they are handled explicitly rather than
 // by string compare.
@@ -230,6 +272,9 @@ func RunStatus(opts StatusOptions) error {
 	rows, groups, err := collectStatusRows(opts)
 	if err != nil {
 		return err
+	}
+	if opts.Session != "" && !anySessionMatches(groups, opts.Session) {
+		fmt.Fprintln(os.Stderr, noSessionHint(groups, opts.Session))
 	}
 	if opts.Children {
 		if rows, err = childRows(rows, groups, opts); err != nil {
@@ -544,6 +589,8 @@ func RunStatusDetail(window string, jsonOut bool) error {
 
 	fmt.Fprintf(w, "%s\t%s\n", hdr.Render("SESSION"), linkWindow(sr.row.WindowID, cliAccent().Render(dashIfEmpty(sr.handle)))+cliAccent().Render("  "+firstNonEmpty(sr.label, sr.row.Name)))
 	line("window", sr.row.WindowID)
+	line("pane", sr.meta.MainPane)
+	line("session name", sessionNameLine(sr.meta))
 	line("tmux session", sr.group.Session)
 	line("project", sr.group.Project)
 	line("state", renderState(sr.row))
@@ -644,7 +691,7 @@ func findWindow(rows []statusRow, want string) (statusRow, error) {
 	case 1:
 		return byName[0], nil
 	case 0:
-		return statusRow{}, fmt.Errorf("no agent window matches %q (try `agentctl status` to list them)", want)
+		return statusRow{}, fmt.Errorf("%w %q (%s; `agentctl status` lists them)", errNoWindow, want, acceptedRefForms)
 	default:
 		var ids []string
 		for _, sr := range byName {
@@ -652,6 +699,24 @@ func findWindow(rows []statusRow, want string) (statusRow, error) {
 		}
 		return statusRow{}, fmt.Errorf("%q is ambiguous — matches %s; use a window ID", want, strings.Join(ids, ", "))
 	}
+}
+
+// sessionNameLine is the Claude Code session name for the detail view: the
+// current name, else the one requested at launch.
+func sessionNameLine(m fleet.Meta) string {
+	return firstNonEmpty(m.SessionName, m.RequestedSessionName)
+}
+
+// lastLines keeps the last n lines of text (n <= 0 keeps all).
+func lastLines(text string, n int) string {
+	if n <= 0 {
+		return text
+	}
+	lines := strings.Split(strings.TrimRight(text, "\n"), "\n")
+	if len(lines) <= n {
+		return text
+	}
+	return strings.Join(lines[len(lines)-n:], "\n")
 }
 
 // RunPeek prints a window's pane contents plus the derived verdict.
@@ -671,6 +736,13 @@ func RunPeek(window string, lines int, jsonOut bool) error {
 		lines = 40
 	}
 
+	// A pane of the window other than its agent pane (a side shell): show it
+	// raw, with no agent-state verdict (ClassifyPane only describes agent
+	// panes).
+	if tgt.pane != "" && tgt.pane != sr.meta.MainPane {
+		return peekSidePane(sr, tgt.pane, lines, jsonOut)
+	}
+
 	text, err := tmux.CapturePane(sr.group.Session, sr.row.WindowID, lines)
 	if err != nil {
 		return fmt.Errorf("capturing pane for %s: %w", sr.row.WindowID, err)
@@ -679,14 +751,17 @@ func RunPeek(window string, lines int, jsonOut bool) error {
 	prompts := fleet.InputBoxPromptCount(text)
 	staged := fleet.StagedInput(text)
 	// Classification above ran on the raw capture; the output drops statusline
-	// padding.
-	text = stripPanePadding(text)
+	// padding and keeps the last `lines` lines (capture-pane -S reaches
+	// scrollback, which Claude Code panes do not have, so it alone never
+	// shortens the visible screen).
+	text = lastLines(stripPanePadding(text), lines)
 
 	if jsonOut {
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetIndent("", "  ")
 		return enc.Encode(struct {
 			WindowID     string `json:"window_id"`
+			Pane         string `json:"pane,omitempty"`
 			Handle       string `json:"handle,omitempty"`
 			Label        string `json:"label,omitempty"`
 			Agent        string `json:"agent"`
@@ -698,7 +773,7 @@ func RunPeek(window string, lines int, jsonOut bool) error {
 			StagedInput  bool   `json:"staged_input"`
 			PaneContents string `json:"pane_contents"`
 		}{
-			WindowID: sr.row.WindowID, Handle: sr.handle, Label: sr.label, Agent: sr.row.Name, Session: sr.group.Session,
+			WindowID: sr.row.WindowID, Pane: sr.meta.MainPane, Handle: sr.handle, Label: sr.label, Agent: sr.row.Name, Session: sr.group.Session,
 			Recorded: sr.row.State, PaneVerdict: verdict.String(),
 			Disagrees:   !verdict.AgreesWith(sr.row.State),
 			PromptCount: prompts, StagedInput: staged,
@@ -717,6 +792,32 @@ func RunPeek(window string, lines int, jsonOut bool) error {
 		fmt.Println(cliRed().Render(fmt.Sprintf(
 			"⚠️  %d prompt lines — input is staged but unsubmitted (a send-keys delivery did not go through)", prompts)))
 	}
+	fmt.Println(muted.Render(strings.Repeat("─", 72)))
+	fmt.Println(strings.TrimRight(text, "\n"))
+	return nil
+}
+
+// peekSidePane prints a non-agent pane of an agent window.
+func peekSidePane(sr statusRow, pane string, lines int, jsonOut bool) error {
+	text, err := tmux.CapturePaneByID(pane, lines)
+	if err != nil {
+		return fmt.Errorf("capturing pane %s: %w", pane, err)
+	}
+	text = lastLines(stripPanePadding(text), lines)
+	if jsonOut {
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		return enc.Encode(struct {
+			WindowID     string `json:"window_id"`
+			Pane         string `json:"pane"`
+			Handle       string `json:"handle,omitempty"`
+			Agent        string `json:"agent"`
+			Session      string `json:"session"`
+			PaneContents string `json:"pane_contents"`
+		}{sr.row.WindowID, pane, sr.handle, sr.row.Name, sr.group.Session, text})
+	}
+	muted := cliMuted()
+	fmt.Printf("%s  pane %s of %s  (%s)\n", linkWindow(sr.row.WindowID, cliAccent().Render(dashIfEmpty(sr.handle))), pane, firstNonEmpty(sr.label, sr.row.Name), sr.group.Project)
 	fmt.Println(muted.Render(strings.Repeat("─", 72)))
 	fmt.Println(strings.TrimRight(text, "\n"))
 	return nil

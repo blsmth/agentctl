@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/blsmth/agentctl/internal/audit"
 	"github.com/blsmth/agentctl/internal/fleet"
+	"github.com/blsmth/agentctl/internal/paths"
 	"github.com/blsmth/agentctl/internal/theme"
 	"github.com/blsmth/agentctl/internal/toolinput"
 )
@@ -522,4 +524,36 @@ func ResolveSessionFilter(ref string) (sessionID string, ok bool, err error) {
 		return "", false, err
 	}
 	return s.SessionID, true, nil
+}
+
+// AuditWindowScope normalizes the --window reference of `audit log` the way
+// the status commands do (@N, %P, @N.%P, a ListAgents name or location, a
+// handle) and reports whether the window lives in another project, so the
+// caller must read that project's trail as --all-projects does. window is the
+// tmux window ID to filter on, or ref unchanged when it names no live window
+// (a handle of a closed session is resolved by ResolveSessionFilter instead).
+func AuditWindowScope(ref string) (window string, wide bool, err error) {
+	ref = strings.TrimSpace(ref)
+	if ref == "" {
+		return "", false, nil
+	}
+	rows, groups, err := collectStatusRows(StatusOptions{Local: true})
+	if err != nil {
+		return "", false, err
+	}
+	return auditWindowScope(rows, loadSessionIndex(groups), ref, paths.RuntimeDir())
+}
+
+func auditWindowScope(rows []statusRow, ix *fleet.Index, ref, curRuntime string) (string, bool, error) {
+	tgt, err := resolveTarget(rows, ix, ref)
+	switch {
+	case errors.Is(err, errNoWindow):
+		return ref, false, nil
+	case err != nil:
+		return "", false, err
+	case tgt.closed != nil:
+		return ref, false, nil
+	}
+	rd := tgt.row.group.RuntimeDir
+	return tgt.row.row.WindowID, rd != "" && rd != curRuntime, nil
 }
