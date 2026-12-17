@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/blsmth/agentctl/internal/paths"
@@ -46,6 +47,7 @@ func secretReadTarget(toolName string, rawInput json.RawMessage, cwd string) str
 		FilePath string `json:"file_path"`
 		Path     string `json:"path"`
 		Pattern  string `json:"pattern"`
+		Glob     string `json:"glob"`
 	}
 	if err := json.Unmarshal(rawInput, &in); err != nil {
 		return ""
@@ -59,7 +61,13 @@ func secretReadTarget(toolName string, rawInput json.RawMessage, cwd string) str
 		}
 	case "Grep":
 		target = in.Path
+		if globClimbs(in.Glob) {
+			return in.Glob
+		}
 	case "Glob":
+		if globClimbs(in.Pattern) {
+			return in.Pattern
+		}
 		target = globRoot(in.Path, in.Pattern)
 	}
 	p := resolveToolPath(target, cwd)
@@ -73,6 +81,24 @@ func secretReadTarget(toolName string, rawInput json.RawMessage, cwd string) str
 		return p
 	}
 	return ""
+}
+
+// globClimbs reports whether a glob has a ".." path segment after its first
+// wildcard. The root is the literal prefix before the wildcard, so
+// "/tmp/*/../x" would be rooted at /tmp yet can match files above or beside
+// it; the root check cannot bound such a pattern, so it is denied outright.
+// A ".." before the first wildcard is cleaned by the root resolution.
+func globClimbs(pattern string) bool {
+	i := strings.IndexAny(pattern, "*?[{")
+	if i < 0 {
+		return false
+	}
+	// Brace alternatives ("{..,x}") expand into path segments, so split on
+	// their delimiters too.
+	toks := strings.FieldsFunc(pattern[i:], func(r rune) bool {
+		return r == '/' || r == '{' || r == '}' || r == ','
+	})
+	return slices.Contains(toks, "..")
 }
 
 // globRoot is the directory a Glob call searches from: the pattern's
