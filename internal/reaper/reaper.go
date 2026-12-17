@@ -422,11 +422,18 @@ func formatChain(chain []int) string {
 // processes of this agentctl instance: Claude Code processes whose command
 // references settingsDir (FilterClaudeProcesses), and pi processes whose
 // command loads this instance's bridge extension
-// (<runtime dir>/launch/agentctl-pi.ts, a sibling of settingsDir).
+// (<runtime dir>/launch/agentctl-pi.ts, a sibling of settingsDir), and Codex
+// processes launched with agentctl's flags (containsCodex). Instance
+// isolation for Codex rests on the caller's tmux-server ancestry check.
 func FilterAgentProcesses(procs []ProcessInfo, settingsDir string) []ProcessInfo {
 	out := FilterClaudeProcesses(procs, settingsDir)
 	if settingsDir == "" {
 		return out
+	}
+	for _, p := range procs {
+		if p.PID != os.Getpid() && containsCodex(p.Cmd) {
+			out = append(out, p)
+		}
 	}
 	marker := filepath.Join(filepath.Dir(settingsDir), "launch", harness.PiExtensionFile)
 	for _, p := range procs {
@@ -458,6 +465,30 @@ func containsPi(cmd string) bool {
 			continue
 		}
 		if strings.Contains(tok, "pi-coding-agent") || filepath.Base(tok) == "pi" {
+			return true
+		}
+	}
+	return false
+}
+
+// containsCodex reports whether cmd is a Codex CLI launched by agentctl: the
+// executable is "codex" (or node/bun running a codex script) and its argv
+// carries harness.CodexLaunchMarker, which agentctl puts on every Codex
+// window. A codex the user runs by hand lacks the marker and is left alone.
+func containsCodex(cmd string) bool {
+	tokens := strings.Fields(cmd)
+	if len(tokens) == 0 || !strings.Contains(" "+cmd+" ", " "+harness.CodexLaunchMarker+" ") {
+		return false
+	}
+	exeBase := strings.ToLower(filepath.Base(tokens[0]))
+	if exeBase == "codex" {
+		return true
+	}
+	if exeBase != "node" && exeBase != "bun" {
+		return false
+	}
+	for _, tok := range tokens[1:] {
+		if strings.HasPrefix(tok, "/") && (filepath.Base(tok) == "codex" || filepath.Base(tok) == "codex.js") {
 			return true
 		}
 	}

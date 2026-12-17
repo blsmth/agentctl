@@ -22,6 +22,11 @@ func (s *StateTracker) OnEntry(entry Entry) {
 	if entry.Type != "assistant" {
 		return
 	}
+	// A usage-only record (pi cache warming, Codex request usage) says nothing
+	// about the last tool or text.
+	if len(entry.Content) == 0 {
+		return
+	}
 
 	// Scan from the last content block backwards to find the most recent
 	// tool_use or text block (mirrors checkLastMessage's reverse-scan logic).

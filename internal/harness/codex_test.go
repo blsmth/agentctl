@@ -11,10 +11,11 @@ import (
 	"github.com/BurntSushi/toml"
 
 	"github.com/blsmth/agentctl/internal/codexhome"
+	"github.com/blsmth/agentctl/internal/panestate"
 )
 
 func TestCodexCaps(t *testing.T) {
-	want := Caps{ResumeByID: true, BlockingPreTool: true, BlockedSignal: true, PermissionModes: true, TrustDialog: true}
+	want := Caps{ResumeByID: true, BlockingPreTool: true, BlockedSignal: true, PermissionModes: true, TrustDialog: true, PaneClassifier: true}
 	if got := For(Codex).Caps(); got != want {
 		t.Errorf("Caps = %+v, want %+v", got, want)
 	}
@@ -291,5 +292,63 @@ func TestCodexPrepareWorkspace(t *testing.T) {
 
 	if err := Preflight(For(Claude)); err != nil {
 		t.Errorf("claude Preflight = %v", err)
+	}
+}
+
+// TestCodexParseTranscript reads the scrubbed 0.178 rollout through the
+// harness: user prompts, Bash tool calls and the per-request usage come out
+// in Claude's shape.
+func TestCodexParseTranscript(t *testing.T) {
+	f, err := os.Open("../transcript/testdata/codex-rollout.jsonl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	entries, err := For(Codex).ParseTranscript(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var users, bash, usage int
+	for _, e := range entries {
+		if e.Type == "user" && len(e.Raw["message"].(map[string]any)["content"].([]any)) > 0 {
+			if b := e.Raw["message"].(map[string]any)["content"].([]any)[0].(map[string]any); b["type"] == "text" {
+				users++
+			}
+		}
+		for _, b := range e.Content {
+			if b.Type == "tool_use" && b.ToolName == "Bash" && b.ToolInput["command"] != "" {
+				bash++
+			}
+		}
+		if e.Usage != nil {
+			usage++
+		}
+	}
+	if users != 3 || bash != 6 || usage != 8 {
+		t.Errorf("prompts %d, Bash calls %d, usage records %d; want 3 / 6 / 8", users, bash, usage)
+	}
+}
+
+// TestCodexClassifyPane: the real captured panes (internal/panestate/testdata)
+// classify through the harness, and a Claude dialog does not read as Codex's.
+func TestCodexClassifyPane(t *testing.T) {
+	read := func(name string) string {
+		b, err := os.ReadFile(filepath.Join("../panestate/testdata", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	h := For(Codex)
+	for name, want := range map[string]panestate.Verdict{
+		"codex-idle.txt": panestate.Idle, "codex-busy.txt": panestate.Busy, "codex-approval.txt": panestate.AwaitingInput,
+		"codex-trust.txt": panestate.AwaitingInput, "codex-hooks-review.txt": panestate.AwaitingInput,
+	} {
+		if got := h.ClassifyPane(read(name)); got != want {
+			t.Errorf("ClassifyPane(%s) = %v, want %v", name, got, want)
+		}
+	}
+	if got := h.ClassifyPane("Do you want to proceed?\n❯ 1. Yes"); got != panestate.Unknown {
+		t.Errorf("a Claude dialog read as %v", got)
 	}
 }

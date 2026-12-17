@@ -240,6 +240,9 @@ func findAllSessions() (map[string][]Session, error) {
 	if root := piSessionsRoot(); root != "" {
 		findPiSessionsIn(root, result)
 	}
+	if root := codexSessionsRoot(); root != "" {
+		findCodexSessionsIn(root, result)
+	}
 	return result, nil
 }
 
@@ -450,7 +453,9 @@ func ParseSummary(s Session) (*Summary, error) {
 			if msgID != "" {
 				metricIdx, dup = seenMsg[msgID]
 			}
-			if !dup {
+			// Codex writes a request's text and tool calls as records of their own;
+			// its usage record is the turn.
+			if noTurn, _ := entry[transcript.NoTurnKey].(bool); !dup && !noTurn {
 				sum.TurnCount++
 			}
 			turnModel := ""

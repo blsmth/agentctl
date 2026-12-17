@@ -285,8 +285,8 @@ func interactiveCall(call *syntax.CallExpr) bool {
 			return false // a script or an option's value: not stdin
 		}
 		switch a {
-		case "-c", "-e", "-m", "-E", "--command", "--eval", "-r", "--run":
-			return false // code given on the command line
+		case "-c", "-e", "-m", "-E", "--command", "--eval", "-r", "--run", "--test":
+			return false // code (or a test run) given on the command line
 		}
 	}
 	return true

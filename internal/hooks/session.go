@@ -185,6 +185,13 @@ func SessionStart() {
 			if err := sessions.RecordBackend(input.SessionID, backend); err != nil {
 				logging.Warn("hook-session-start: recording backend: %v", err)
 			}
+			// A Codex rollout names no agent, so record it for the session
+			// lists (Claude writes agentSetting, pi's bridge a tag entry).
+			if active.Name() == harness.Codex {
+				if err := sessions.RecordAgent(input.SessionID, os.Getenv("AGENTCTL_AGENT_NAME")); err != nil {
+					logging.Warn("hook-session-start: recording agent: %v", err)
+				}
+			}
 			if logPath == "" {
 				logging.Log("hook-session-start: cleared log_path for window=%s session=%s (cwd unknown, avoiding stale cross-session path)", windowID, input.SessionID)
 			}

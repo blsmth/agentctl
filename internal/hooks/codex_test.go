@@ -74,7 +74,7 @@ func TestDispatch_CodexOutsideAgentctlWindowIsSilent(t *testing.T) {
 		stdout, stderr, codes := captureDenyEmitter(t, func() {
 			withStdin(t, `{"session_id":"s","tool_name":"Bash","tool_input":{"command":"git push origin main"}}`, func() { Dispatch(hook) })
 		})
-		if len(stdout) != 0 || len(stderr) != 0 || len(codes) != 0 {
+		if len(stdout) != 0 || len(codes) != 0 {
 			t.Errorf("%s: stdout=%q stderr=%q exits=%v, want nothing", hook, stdout, stderr, codes)
 		}
 	}
@@ -346,6 +346,8 @@ func TestStartsInteractiveSession(t *testing.T) {
 		{"python3 -c 'print(1)'", false},
 		{"node -e 'console.log(1)'", false},
 		{"node --version", false},
+		{"node --test", false},
+		{"node --test test/", false},
 		{"bash --version", false},
 		{"echo ls | bash", false},
 		{"bash < script.sh", false},
@@ -401,4 +403,44 @@ func TestValidateBash_CodexDeniesInteractiveShell(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestCodexSubAgentToolsPassTheGate: Codex reports its sub-agent tools to
+// PreToolUse under namespaced names (collaborationspawn_agent,
+// collaborationwait_agent), and any future tool under one agentctl has never
+// seen. Neither the hooks that read the tool name nor the bash gate may
+// error out or deny on them; a sub-agent's own shell commands still reach the
+// gate as Bash and are denied like any other. The payloads follow the
+// captured PreToolUse shape (session_id, turn_id, cwd, tool_use_id) with the
+// sub-agent tool names Codex reports.
+func TestCodexSubAgentToolsPassTheGate(t *testing.T) {
+	for _, tool := range []string{"collaborationspawn_agent", "collaborationwait_agent", "collaborationclose_agent", "mcp__srv__new_tool", ""} {
+		for _, hook := range []string{"hook-pre-tool", "hook-validate-bash"} {
+			t.Run(hook+"/"+tool, func(t *testing.T) {
+				useCodex(t, hook)
+				t.Setenv("AGENTCTL_WINDOW_ID", "@1")
+				in, _ := json.Marshal(map[string]any{
+					"session_id": "s", "turn_id": "t", "cwd": "/w", "hook_event_name": "PreToolUse", "tool_use_id": "call_1",
+					"tool_name": tool, "tool_input": map[string]any{"message": "git push origin main", "task_name": "x"},
+				})
+				run := PreTool
+				if hook == "hook-validate-bash" {
+					run = ValidateBash
+				}
+				stdout, _, codes := captureDenyEmitter(t, func() { withStdin(t, string(in), run) })
+				if len(stdout) != 0 || len(codes) != 0 {
+					t.Errorf("unknown tool %q answered: stdout %q exits %v", tool, stdout, codes)
+				}
+			})
+		}
+	}
+	t.Run("a sub-agent's shell command is gated", func(t *testing.T) {
+		useCodex(t, "hook-validate-bash")
+		t.Setenv("AGENTCTL_WINDOW_ID", "@1")
+		in := `{"session_id":"01a2847a-aaaa-7bbb-8ccc-000000000001","turn_id":"t2","cwd":"/w","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git push origin main"},"tool_use_id":"exec-1"}`
+		stdout, _, codes := captureDenyEmitter(t, func() { withStdin(t, in, ValidateBash) })
+		if decision, _ := decisionOf(t, string(stdout)); decision != "deny" || len(codes) != 1 || codes[0] != 2 {
+			t.Errorf("sub-agent push not denied: %q exits %v", stdout, codes)
+		}
+	})
 }

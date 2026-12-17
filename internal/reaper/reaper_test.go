@@ -611,3 +611,30 @@ func TestReapOrphansUnderServer_ScopedToKilledProject(t *testing.T) {
 		t.Errorf("reaped %d, signaled %v; want only 201", n, src.signaled)
 	}
 }
+
+func TestFilterAgentProcesses_Codex(t *testing.T) {
+	const settings = "/repo/.agentctl/settings"
+	const flags = "--no-daemon --disable unified_exec_tty"
+	procs := []ProcessInfo{
+		{PID: 20, Cmd: "codex " + flags + " -m gpt-6.3-astra -a on-request -s workspace-write"},
+		{PID: 21, Cmd: "/opt/homebrew/lib/node_modules/@openai/codex/bin/codex resume " + flags + " 01a2847a-2187"},
+		{PID: 22, Cmd: "node /opt/homebrew/lib/node_modules/@openai/codex/bin/codex.js " + flags},
+		{PID: 23, Cmd: "codex --no-daemon -a on-request"}, // a codex started by hand
+		{PID: 24, Cmd: "codex"},                            // so is a bare one
+		{PID: 25, Cmd: "vim " + flags},                     // not codex
+		{PID: 26, Cmd: "/bin/zsh -lc echo codex " + flags}, // a shell mentioning it
+		{PID: 27, Cmd: "codex " + flags + "x"},             // marker must end at a word
+		{PID: 28, Cmd: "node /usr/lib/node_modules/npm/bin/npm-cli.js " + flags},
+	}
+	var pids []int
+	for _, p := range FilterAgentProcesses(procs, settings) {
+		pids = append(pids, p.PID)
+	}
+	slices.Sort(pids)
+	if want := []int{20, 21, 22}; !slices.Equal(pids, want) {
+		t.Errorf("FilterAgentProcesses pids = %v, want %v", pids, want)
+	}
+	if got := FilterAgentProcesses(procs, ""); len(got) != 0 {
+		t.Errorf("empty settings dir matched %v", got)
+	}
+}

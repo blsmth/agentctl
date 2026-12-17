@@ -98,11 +98,14 @@ func findPiLog(sessionID string) string {
 	return matches[0]
 }
 
-// HarnessOf names the harness that recorded sessionID: "pi" when only a pi
-// session file has that ID, else harness.Default.
+// HarnessOf names the harness that recorded sessionID: "pi" or "codex" when
+// only a session file of that harness has the ID, else harness.Default.
 func HarnessOf(sessionID string) string {
 	if FindLogBySessionID(sessionID) == "" && findPiLog(sessionID) != "" {
 		return harness.Pi
+	}
+	if FindLogBySessionID(sessionID) == "" && findCodexLog(sessionID) != "" {
+		return harness.Codex
 	}
 	return harness.Default
 }

@@ -43,6 +43,10 @@ type Entry struct {
 	Usage   *Usage
 	Model   string
 	Content []ContentBlock
+
+	// ContextWindow is the model context window a Codex token_count event
+	// reports (type transcript.ContextWindowType); zero otherwise.
+	ContextWindow int
 }
 
 // Usage holds token usage from an assistant message.
@@ -263,6 +267,11 @@ func parseEntry(raw []byte) Entry {
 		} else if t, err := time.Parse("2006-01-02T15:04:05Z", ts); err == nil {
 			e.Timestamp = t
 		}
+	}
+
+	if e.Type == transcript.ContextWindowType {
+		e.ContextWindow = int(JSONFloat(m, "contextWindow"))
+		return e
 	}
 
 	if e.Type != "assistant" {

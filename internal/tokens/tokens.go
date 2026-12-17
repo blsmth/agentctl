@@ -21,6 +21,7 @@ const (
 	FamilySonnet  Family = "sonnet"
 	FamilyHaiku   Family = "haiku"
 	FamilyFable   Family = "fable"
+	FamilyGPT     Family = "gpt" // OpenAI models run through Codex
 	FamilyUnknown Family = ""
 )
 
@@ -703,6 +704,12 @@ func Lookup(model string) Model {
 			break
 		}
 		if p, ok := catalogPricing(candidate); ok && candidate == walkName {
+			resolved, matched = catalogModel(candidate, p), true
+			break
+		}
+		// Codex reports bare OpenAI names ("gpt-6.3-astra"); the catalog lists
+		// them as openai/<name>.
+		if p, ok := catalogPricing("openai/" + candidate); ok && candidate == walkName && strings.HasPrefix(candidate, "gpt-") {
 			resolved, matched = catalogModel(candidate, p), true
 			break
 		}
