@@ -111,14 +111,14 @@ func TestScopeTicketSpecKey(t *testing.T) {
 	if !strings.Contains(pre, ticketSpecKeyLine) {
 		t.Fatalf("orchestrator preamble lacks the ticket spec key line:\n%s", pre)
 	}
-	got := scopeTicketSpecKey(pre, "Blsmth/AgentCtl")
+	got := scopeTicketSpecKey(pre, "Blsmth/AgentCtl", false)
 	if !strings.Contains(got, "of this repo (blsmth/agentctl): `ticket-blsmth__agentctl-<N>-spec`") {
 		t.Errorf("scoped preamble lacks the concrete key:\n%s", got)
 	}
 	if strings.Contains(got, ticketSpecKeyLine) {
 		t.Error("generic key line left in place")
 	}
-	if scopeTicketSpecKey(pre, "") != pre {
+	if scopeTicketSpecKey(pre, "", false) != pre {
 		t.Error("a launch without a repo changed the preamble")
 	}
 }

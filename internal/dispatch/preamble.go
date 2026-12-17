@@ -219,18 +219,23 @@ const ticketSpecKeyLine = "- Ticket spec key: `ticket-<owner>__<repo>-<N>-spec`,
 
 // ticketSpecKeyLineFor is ticketSpecKeyLine for a launch in repo (an
 // owner/name slug), or ticketSpecKeyLine when repo is not a valid slug.
-func ticketSpecKeyLineFor(repo string) string {
+// fromRemote marks a slug read from the git remote rather than gh.
+func ticketSpecKeyLineFor(repo string, fromRemote bool) string {
 	pattern := ctxstore.TicketSpecKeyPattern(repo)
 	if pattern == "" {
 		return ticketSpecKeyLine
 	}
-	return "- Ticket spec key for issue <N> of this repo (" + strings.ToLower(repo) + "): `" + pattern + "`. An issue of another repo (`--dir`, `--repo`) uses that repo's slug: `ticket-<owner>__<repo>-<N>-spec`, lowercased with `/` as `__`. A bare `ticket-<N>-spec` is never injected\n"
+	qualifier := ""
+	if fromRemote {
+		qualifier = " (from the git remote; may differ in a fork)"
+	}
+	return "- Ticket spec key for issue <N> of this repo (" + strings.ToLower(repo) + ")" + qualifier + ": `" + pattern + "`. An issue of another repo (`--dir`, `--repo`) uses that repo's slug: `ticket-<owner>__<repo>-<N>-spec`, lowercased with `/` as `__`. A bare `ticket-<N>-spec` is never injected\n"
 }
 
 // scopeTicketSpecKey renders the ticket spec key line of preamble for repo
 // (ticketSpecKeyLineFor); a preamble without the line is returned as is.
-func scopeTicketSpecKey(preamble, repo string) string {
-	return strings.Replace(preamble, ticketSpecKeyLine, ticketSpecKeyLineFor(repo), 1)
+func scopeTicketSpecKey(preamble, repo string, fromRemote bool) string {
+	return strings.Replace(preamble, ticketSpecKeyLine, ticketSpecKeyLineFor(repo, fromRemote), 1)
 }
 
 const orchContextSection = "### Context for workers\n" +

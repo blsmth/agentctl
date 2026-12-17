@@ -204,7 +204,10 @@ func buildSystemFile(req Request, spec modeSpec, facts launchFacts, sharedConven
 		parts = append(parts, preambleWithOrchestratorBackends(spec.Role, req.Orchestrator, req.prReview, req.backendLines))
 	}
 	// The preamble's ticket spec key line names this launch's repo.
-	parts[0] = scopeTicketSpecKey(parts[0], launchRepoSlug(req, facts))
+	if strings.Contains(parts[0], ticketSpecKeyLine) {
+		slug, fromRemote := specKeyRepo(req, facts)
+		parts[0] = scopeTicketSpecKey(parts[0], slug, fromRemote)
+	}
 	if req.CrossAccount && spec.Role != RoleOrchestrator {
 		if reviewer {
 			parts = append(parts, reviewerCrossAccountSection)
@@ -573,6 +576,25 @@ func launchRepoSlug(req Request, facts launchFacts) string {
 		return req.RepoSlug
 	}
 	return tui.TLRepoSlug(launchRepoDir(facts))
+}
+
+// specKeyRepo is the repo the preamble's ticket spec key hint names, resolved
+// as `dispatch --issue` does: req.RepoSlug, else `gh repo view` for the
+// checkout (RepoSlug, cached per dir, bounded by repoSlugTimeout). Only when
+// gh fails does it fall back to the git remote, with fromRemote set so the
+// hint says it may differ in a fork. "" when nothing resolves.
+func specKeyRepo(req Request, facts launchFacts) (slug string, fromRemote bool) {
+	if req.RepoSlug != "" {
+		return req.RepoSlug, false
+	}
+	dir := launchRepoDir(facts)
+	if s, err := RepoSlug(dir); err == nil && s != "" {
+		return s, false
+	}
+	if s := tui.TLRepoSlug(dir); s != "" {
+		return s, true
+	}
+	return "", false
 }
 
 // launchRepoDir is the checkout a launch targets.
