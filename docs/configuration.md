@@ -61,10 +61,11 @@ Dispatch branches are pushed and become PR head refs, so a repo can name them li
 }
 ```
 
-Placeholders: `{agent}` (the agent name), `{repo}` (the repository directory's name), `{issue}` (the issue number), `{slug}` (8 hex characters, new for each launch). `{agent}` and `{repo}` are reduced to letters, digits, `.`, `_` and `-`. Any other `{...}` is an error that fails the dispatch.
+Placeholders: `{agent}` (the agent name), `{repo}` (the repository directory's name), `{issue}` (the issue number), `{title}` (the issue title as a short slug, see below), `{slug}` (8 hex characters, new for each launch). `{agent}` and `{repo}` are reduced to letters, digits, `.`, `_` and `-`. Any other `{...}` is an error that fails the dispatch.
 
 - The template is read from the **target** repository (`--dir`, or the dispatching window's repo), its `.agentctl/config.json` over the global config, not from the dispatching session's project.
 - An issue launch uses `branch_template`. A ticketless launch uses `adhoc_branch_template`, else `branch_template` with `{issue}` rendered as `{slug}` (never `feature/repo-0` or `feature/repo-`).
+- `{title}` is the issue title slugified: a leading `feat:`/`fix(scope):`/`[tag]` prefix and the words a, an, the, to, for, of, and, in, on, with are dropped, the rest is lowercased ASCII (accents folded, other non-ASCII dropped) joined by `-`, and cut to at most 40 characters at a word boundary. `feature/{title}-{issue}` turns issue 214 "Upgrade VPC module to v6 (clear aws_region.name deprecations)" into `feature/upgrade-vpc-module-v6-clear-aws-region-214`. A ticketless launch, or a title with nothing usable (only punctuation, emoji or non-Latin text), renders `{title}` as the `{slug}`; when `{issue}` fell back too, the slug appears once (`feature/<slug>`). Duplicate-dispatch detection matches any `{title}` text, since the title may have been edited. Use `--branch` for a name the title cannot give.
 - The rendered name must be a valid branch name made of letters, digits, `.`, `_`, `/` and `-`; anything else fails the dispatch.
 - A templated name must be new: if the branch exists locally or on origin, or the launch's worktree directory already exists, the dispatch fails rather than reusing it. A template without `{issue}` or `{slug}` (e.g. `feature/{repo}`) therefore allows one live launch at a time. The built-in names keep today's behavior (re-dispatching an issue reuses its worktree).
 - `agentctl dispatch --branch <name>` overrides the template for one launch, with the same checks.

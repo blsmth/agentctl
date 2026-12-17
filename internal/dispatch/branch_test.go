@@ -27,7 +27,11 @@ func TestRenderBranchTemplate(t *testing.T) {
 		{"issue in a ticketless launch renders the slug", "feature/{repo}-{issue}", adhoc, "feature/apppack-backend-83588f6f", ""},
 		{"no placeholders", "fix/codebuild-oidc", issue, "fix/codebuild-oidc", ""},
 		{"repo name sanitized", "feature/{repo}", branchVars{Repo: "my repo;$(id)"}, "feature/my-repo-id", ""},
-		{"unknown placeholder", "feature/{title}", issue, "", "unknown placeholder {title}"},
+		{"title", "feature/{title}-{issue}", branchVars{Issue: 214, Slug: "83588f6f", Title: "Upgrade VPC module to v6 (clear aws_region.name deprecations)"}, "feature/upgrade-vpc-module-v6-clear-aws-region-214", ""},
+		{"title ticketless collapses the slug", "feature/{title}-{issue}", adhoc, "feature/83588f6f", ""},
+		{"empty title in an issue launch falls back to the slug", "feature/{title}-{issue}", branchVars{Issue: 7, Slug: "83588f6f", Title: "!!!"}, "feature/83588f6f-7", ""},
+		{"title with a distinct adhoc slug", "feature/{title}-{slug}", branchVars{Issue: 7, Slug: "83588f6f", Title: "Fix the bug"}, "feature/fix-bug-83588f6f", ""},
+		{"unknown placeholder", "feature/{nope}", issue, "", "unknown placeholder {nope}"},
 		{"unbalanced brace", "feature/{repo", issue, "", "not allowed"},
 		{"empty repo leaves an empty component", "feature/{repo}", branchVars{Repo: "..."}, "", "empty path component"},
 		{"leading dash", "-{repo}", issue, "", "must not start with '-'"},
@@ -256,5 +260,53 @@ func TestLaunchNoBranchTemplateUnchanged(t *testing.T) {
 	}
 	if res.Branch != "agent/golden/issue-12" || filepath.Base(res.WorkDir) != "agent-golden-issue-12" {
 		t.Errorf("branch %q dir %q", res.Branch, res.WorkDir)
+	}
+}
+
+func TestSlugifyTitle(t *testing.T) {
+	tests := []struct{ name, in, want string }{
+		{"plain", "Upgrade VPC module", "upgrade-vpc-module"},
+		{"conventional prefix", "feat: Add retry logic", "add-retry-logic"},
+		{"scoped prefix", "fix(api)!: Handle nil", "handle-nil"},
+		{"bracket prefix", "[brim] Rotate keys", "rotate-keys"},
+		{"non-conventional colon kept", "Upgrade: VPC", "upgrade-vpc"},
+		{"stopwords", "Add a retry to the client for an API and with logs in prod on call of duty", "add-retry-client-api-logs-prod-call-duty"},
+		{"unicode", "Café résumé naïve ñandú", "cafe-resume-naive-nandu"},
+		{"non-latin only", "日本語 🚀", ""},
+		{"all punctuation", "!!! ... ???", ""},
+		{"empty", "", ""},
+		{"over length cuts at a word", "Upgrade VPC module to v6 (clear aws_region.name deprecations)", "upgrade-vpc-module-v6-clear-aws-region"},
+		{"cut exactly on a boundary", "aaaaaaaaaaaaaaaaaaa bbbbbbbbbbbbbbbbbbbb cc", "aaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbbbbbb"},
+		{"one long word hard cut", strings.Repeat("x", 60), strings.Repeat("x", 40)},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := SlugifyTitle(tc.in)
+			if got != tc.want {
+				t.Errorf("SlugifyTitle(%q) = %q, want %q", tc.in, got, tc.want)
+			}
+			if len(got) > 40 {
+				t.Errorf("len = %d > 40", len(got))
+			}
+		})
+	}
+}
+
+func TestIssueBranchPatternTitle(t *testing.T) {
+	defer SetBranchTemplatesForTest(func(string) config.BranchTemplates {
+		return config.BranchTemplates{Issue: "feature/{title}-{issue}"}
+	})()
+	re := IssueBranchPattern("/code/backend", 214)
+	for branch, want := range map[string]bool{
+		"feature/upgrade-vpc-module-v6-214":  true,
+		"feature/renamed-after-edit-214":     true,
+		"feature/upgrade-vpc-module-v6-2140": false,
+		"feature/upgrade-vpc-module-v6-21":   false,
+		"agent/go-engineer/issue-214":        true,
+		"other/upgrade-vpc-module-v6-214":    false,
+	} {
+		if got := re.MatchString(branch); got != want {
+			t.Errorf("match(%q) = %v, want %v", branch, got, want)
+		}
 	}
 }
