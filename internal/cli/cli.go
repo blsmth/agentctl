@@ -1683,8 +1683,8 @@ type ServeCmd struct {
 	Toggle    ServeToggleCmd    `cmd:"" help:"Turn phone access off if it is on, else on (starting serve if it is down)"`
 	Status    ServeStatusCmd    `cmd:"" help:"Show whether the server runs, its URL, devices, cert expiry and CA fingerprint"`
 	Logs      ServeLogsCmd      `cmd:"" help:"Print the tail of serve.log (or audit.jsonl with --audit); read-only"`
-	Pair      ServePairCmd      `cmd:"" help:"Open a 5-minute pairing window and print QR codes for a phone"`
-	Devices   ServeDevicesCmd   `cmd:"" help:"List or revoke paired devices"`
+	Pair      ServePairCmd      `cmd:"" help:"Open a 5-minute pairing window and print QR codes for a phone (--controller: a code for another machine's agentctl)"`
+	Devices   ServeDevicesCmd   `cmd:"" help:"List or revoke paired devices and controllers"`
 	CA        ServeCACmd        `cmd:"" name:"ca" help:"Manage the local certificate authority"`
 }
 
@@ -1742,10 +1742,20 @@ func (c *ServeLogsCmd) Run() error {
 }
 
 type ServePairCmd struct {
-	Name string `help:"Name for the paired device (default: device-<id>)"`
+	Name       string `help:"Name for the paired device (default: device-<id>, or the name the controller sends)"`
+	Controller bool   `help:"Pair a controller (another machine's agentctl, Bearer token) instead of a phone; prints the code, URL and CA fingerprint, no QR codes"`
+	Scopes     string `help:"Comma-separated controller scopes: read, act, approve, dispatch (needs --controller)" default:"read,act,approve,dispatch"`
 }
 
-func (c *ServePairCmd) Run() error { return cmd.RunServePair(os.Stdout, c.Name) }
+func (c *ServePairCmd) Run() error {
+	if !c.Controller {
+		if c.Scopes != cmd.DefaultControllerScopes {
+			return cmd.ErrScopesNeedController
+		}
+		return cmd.RunServePair(os.Stdout, c.Name)
+	}
+	return cmd.RunServePairController(os.Stdout, c.Name, c.Scopes)
+}
 
 type ServeDevicesCmd struct {
 	List ServeDevicesListCmd `cmd:"" default:"1" hidden:"" help:"List paired devices"`

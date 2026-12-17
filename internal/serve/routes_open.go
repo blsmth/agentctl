@@ -38,7 +38,7 @@ func (s *Server) registerOpen(rt *Router) {
 		rt.Feature("open-project")
 	}
 	rt.Device("GET /v1/projects/recent", s.handleRecentProjects)
-	rt.Write("POST /v1/projects/open", writeRoute(s, "open-project", s.handleOpenProject))
+	rt.PhoneWrite("POST /v1/projects/open", writeRoute(s, "open-project", s.handleOpenProject))
 }
 
 // recentProject is one entry of GET /v1/projects/recent.

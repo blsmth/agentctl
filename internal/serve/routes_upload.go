@@ -113,7 +113,8 @@ func (s *Server) dispatchUpload(w http.ResponseWriter, r *http.Request, a *audit
 // uploadPrecheck applies the checks that need no body: the write rate limit
 // and the multipart content type.
 func (s *Server) uploadPrecheck(r *http.Request, a *auditEntry) (outcome, bool) {
-	if wait := s.limiter.reserve(a.DeviceID, s.now()); wait > 0 {
+	d, _ := DeviceFrom(r.Context())
+	if wait := s.limiter.reserve(d.ID, writeRate(d), s.now()); wait > 0 {
 		return failure(http.StatusTooManyRequests, codeRateLimited, "too many write actions; try again shortly"), false
 	}
 	if mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mt != "multipart/form-data" {

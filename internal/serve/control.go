@@ -28,6 +28,7 @@ var ErrNotRunning = errors.New("agentctl serve is not running (start it with `ag
 // controller is what the control socket exposes. *Server implements it.
 type controller interface {
 	OpenPairing(name string) (PairInfo, error)
+	OpenControllerPairing(name string, scopes []string) (PairInfo, error)
 	Status() StatusInfo
 	RequestRestart()
 	// Ping reports the server's pid and build for the approval hook's
@@ -42,6 +43,9 @@ type controller interface {
 type controlRequest struct {
 	Op   string `json:"op"`
 	Name string `json:"name,omitempty"`
+	// Controller and Scopes make op "pair" open a controller code.
+	Controller bool     `json:"controller,omitempty"`
+	Scopes     []string `json:"scopes,omitempty"`
 }
 
 type controlResponse struct {
@@ -121,7 +125,13 @@ func handleControl(conn net.Conn, c controller) {
 	var resp controlResponse
 	switch req.Op {
 	case "pair":
-		info, err := c.OpenPairing(req.Name)
+		var info PairInfo
+		var err error
+		if req.Controller {
+			info, err = c.OpenControllerPairing(req.Name, req.Scopes)
+		} else {
+			info, err = c.OpenPairing(req.Name)
+		}
 		if err != nil {
 			resp.Error = err.Error()
 		} else {
@@ -168,6 +178,19 @@ func controlCall(dir string, req controlRequest) (controlResponse, error) {
 // RequestPairing asks the running server to open a pairing window.
 func RequestPairing(dir, name string) (PairInfo, error) {
 	resp, err := controlCall(dir, controlRequest{Op: "pair", Name: name})
+	if err != nil {
+		return PairInfo{}, err
+	}
+	if resp.Pair == nil {
+		return PairInfo{}, errors.New("control socket: empty pairing response")
+	}
+	return *resp.Pair, nil
+}
+
+// RequestControllerPairing asks the running server to open a controller
+// pairing window for scopes.
+func RequestControllerPairing(dir, name string, scopes []string) (PairInfo, error) {
+	resp, err := controlCall(dir, controlRequest{Op: "pair", Name: name, Controller: true, Scopes: scopes})
 	if err != nil {
 		return PairInfo{}, err
 	}

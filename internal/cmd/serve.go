@@ -173,6 +173,48 @@ func RunServePair(w io.Writer, name string) error {
 	return nil
 }
 
+// DefaultControllerScopes is `serve pair --scopes`'s default: every scope.
+const DefaultControllerScopes = "read,act,approve,dispatch"
+
+// ErrScopesNeedController is `serve pair --scopes` without --controller.
+var ErrScopesNeedController = errors.New("--scopes needs --controller")
+
+// RunServePairController asks the running server to open a controller
+// pairing window for scopes (comma-separated) and prints what the other
+// machine's agentctl needs to pair: code, URL and CA fingerprint.
+func RunServePairController(w io.Writer, name, scopes string) error {
+	list, err := serve.ParseScopes(scopes)
+	if err != nil {
+		return fmt.Errorf("--scopes: %w", err)
+	}
+	dir, err := serve.Dir()
+	if err != nil {
+		return err
+	}
+	info, err := serve.RequestControllerPairing(dir, name, list)
+	if err != nil {
+		return err
+	}
+	printControllerPairing(w, info)
+	return nil
+}
+
+// printControllerPairing prints a controller pairing window: text only, no
+// QR codes (the code is typed on another machine's command line).
+func printControllerPairing(w io.Writer, info serve.PairInfo) {
+	fmt.Fprintf(w, "Controller pairing open until %s (5 minutes, one controller).\n\n", info.Expires.Local().Format("15:04:05"))
+	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+	fmt.Fprintf(tw, "code:\t%s\n", info.Code)
+	fmt.Fprintf(tw, "scopes:\t%s\n", strings.Join(info.Scopes, ","))
+	fmt.Fprintf(tw, "url:\t%s\n", info.URL)
+	fmt.Fprintf(tw, "CA fingerprint:\t%s\n", info.Fingerprint)
+	if info.PublicURL != "" {
+		fmt.Fprintf(tw, "public url:\t%s (publicly trusted certificate: no fingerprint needed)\n", info.PublicURL)
+	}
+	_ = tw.Flush()
+	fmt.Fprintf(w, "\nOn the controller machine, pair with the code against the url, pinning the CA fingerprint.\nRevoke it later with: agentctl serve devices rm <name>\n")
+}
+
 // printPairing prints the pairing window. With a public PairURL (serve holds
 // a valid public certificate) that comes first with its QR code and needs no
 // CA install; the LAN address follows as text with the CA fingerprint and
@@ -226,13 +268,17 @@ func printDevices(w io.Writer, list []serve.Device) {
 		return
 	}
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "ID\tNAME\tPAIRED\tLAST SEEN")
+	fmt.Fprintln(tw, "ID\tNAME\tKIND\tSCOPES\tPAIRED\tLAST SEEN")
 	for _, d := range list {
 		seen := "never"
 		if !d.LastSeen.IsZero() {
 			seen = d.LastSeen.Local().Format("2006-01-02 15:04")
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", d.ID, d.Name, d.Created.Local().Format("2006-01-02 15:04"), seen)
+		scopes := "-"
+		if d.IsController() {
+			scopes = strings.Join(d.Scopes, ",")
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", d.ID, d.Name, d.Kind(), scopes, d.Created.Local().Format("2006-01-02 15:04"), seen)
 	}
 	_ = tw.Flush()
 }

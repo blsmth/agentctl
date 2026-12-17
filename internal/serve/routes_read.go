@@ -448,7 +448,8 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 
 	ping := time.NewTicker(s.pingEvery)
 	defer ping.Stop()
-	phoneOff := s.phone.turnedOff()
+	d, _ := DeviceFrom(r.Context())
+	phoneOff := s.phone.turnedOffFor(d)
 	for {
 		select {
 		case <-r.Context().Done():

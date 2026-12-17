@@ -15,6 +15,8 @@ import (
 
 type fakeController struct {
 	gotName   string
+	gotScopes []string
+	gotKind   string
 	restarted atomic.Bool
 	err       error
 }
@@ -25,6 +27,14 @@ func (f *fakeController) OpenPairing(name string) (PairInfo, error) {
 		return PairInfo{}, f.err
 	}
 	return PairInfo{Code: "CODE", PairURL: "https://h:1/pair?code=CODE", Fingerprint: "AA"}, nil
+}
+
+func (f *fakeController) OpenControllerPairing(name string, scopes []string) (PairInfo, error) {
+	f.gotName, f.gotScopes, f.gotKind = name, scopes, KindController
+	if f.err != nil {
+		return PairInfo{}, f.err
+	}
+	return PairInfo{Code: "CCODE", Controller: true, Scopes: scopes, URL: "https://h:1", Fingerprint: "AA"}, nil
 }
 
 func (f *fakeController) RequestRestart() { f.restarted.Store(true) }
@@ -67,8 +77,16 @@ func TestControlSocket(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if info.Code != "CODE" || fc.gotName != "iphone" {
-		t.Errorf("pair = %+v name %q", info, fc.gotName)
+	if info.Code != "CODE" || fc.gotName != "iphone" || fc.gotKind != "" {
+		t.Errorf("pair = %+v name %q kind %q", info, fc.gotName, fc.gotKind)
+	}
+	cinfo, err := RequestControllerPairing(dir, "macbook", []string{ScopeRead, ScopeAct})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cinfo.Code != "CCODE" || !cinfo.Controller || fc.gotName != "macbook" || fc.gotKind != KindController ||
+		len(fc.gotScopes) != 2 || fc.gotScopes[0] != ScopeRead || fc.gotScopes[1] != ScopeAct {
+		t.Errorf("controller pair = %+v name %q kind %q scopes %v", cinfo, fc.gotName, fc.gotKind, fc.gotScopes)
 	}
 	st, err := QueryStatus(dir)
 	if err != nil {

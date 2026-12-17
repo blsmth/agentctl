@@ -104,6 +104,8 @@ The same Bash hook (`hook-validate-bash`) and `hook-pre-tool` apply rules no con
 
 These are speed bumps against accidents and naive attempts, not a sandbox: the agent runs as your user.
 
+**Residual risk: controller credentials.** A machine paired to another machine's `agentctl serve` as a controller (`agentctl serve pair --controller`, human-only; see [Controllers](design/mobile-web-app.md#controllers)) holds a Bearer token with scopes. An agent on that machine that writes and runs its own program runs as the same uid, so it can read the token wherever agentctl keeps it and use its scopes on the host (approve the host's pending approvals with `approve`, launch with `dispatch`) without a human. This is the same class as the same-uid risk above: the guards stop naive access to the serve state dir, not a program on disk. Pair a controller with only the scopes it needs, and revoke it on the host with `agentctl serve devices rm <name>`. On the host, a controller can never reach the phone-only launch and schedule routes (`/v1/dispatch`, `/v1/shell`, `/v1/schedules` writes, ...), whatever its scopes.
+
 ## Managing permissions in the UI
 
 The **Permissions popup** (`ctrl+b P`) manages project-level allow lists interactively. These apply to all agents in a given project directory.

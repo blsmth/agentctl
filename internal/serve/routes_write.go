@@ -91,16 +91,16 @@ func (s *Server) registerWrite(rt *Router) {
 		rt.Feature("dispatch-skip-review")
 		rt.Feature("dispatch-templates")
 	}
-	rt.Write("POST /v1/dispatch/upload", s.handleDispatchUpload)
-	rt.Write("POST /v1/dispatch", writeRoute(s, "dispatch", s.handleDispatch))
+	rt.PhoneWrite("POST /v1/dispatch/upload", s.handleDispatchUpload)
+	rt.PhoneWrite("POST /v1/dispatch", writeRoute(s, "dispatch", s.handleDispatch))
 	if rt.allowWrite {
 		rt.Feature("shell")
 	}
-	rt.Write("POST /v1/shell", writeRoute(s, "shell", s.handleShell))
+	rt.PhoneWrite("POST /v1/shell", writeRoute(s, "shell", s.handleShell))
 	// The preview only reads, but it runs a subprocess that shells out to
 	// git and gh for every finished window, and is only useful with apply.
-	rt.Write("POST /v1/sweep/preview", sweepDeadline(writeRoute(s, "sweep-preview", s.handleSweepPreview)))
-	rt.Write("POST /v1/sweep", sweepDeadline(writeRoute(s, "sweep", s.handleSweep)))
+	rt.PhoneWrite("POST /v1/sweep/preview", sweepDeadline(writeRoute(s, "sweep-preview", s.handleSweepPreview)))
+	rt.PhoneWrite("POST /v1/sweep", sweepDeadline(writeRoute(s, "sweep", s.handleSweep)))
 }
 
 // windowLocks serializes write actions per window, so two phones cannot

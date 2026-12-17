@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"os/exec"
 	"strings"
@@ -9,6 +10,8 @@ import (
 	"time"
 
 	"github.com/alecthomas/kong"
+
+	"github.com/blsmth/agentctl/internal/cmd"
 )
 
 // cliCase describes a single CLI smoke-test scenario.
@@ -545,5 +548,30 @@ func TestImproveFlagsParse(t *testing.T) {
 	k4, _ := kong.New(&cli4, kong.Name("agentctl"))
 	if _, err := k4.Parse([]string{"agents", "history", "--store", "config", "foo"}); err != nil || cli4.Agents.History.Store != "config" {
 		t.Errorf("agents history --store: %v %+v", err, cli4.Agents.History)
+	}
+}
+
+// TestServePairControllerFlags: `serve pair --controller` defaults to every
+// scope, and --scopes without --controller is refused before contacting
+// the server.
+func TestServePairControllerFlags(t *testing.T) {
+	var cli CLI
+	k, err := kong.New(&cli, kong.Name("agentctl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := k.Parse([]string{"serve", "pair", "--controller", "--name", "macbook"}); err != nil {
+		t.Fatal(err)
+	}
+	if p := cli.Serve.Pair; !p.Controller || p.Name != "macbook" || p.Scopes != cmd.DefaultControllerScopes {
+		t.Errorf("serve pair parsed = %+v", p)
+	}
+	var cli2 CLI
+	k2, _ := kong.New(&cli2, kong.Name("agentctl"))
+	if _, err := k2.Parse([]string{"serve", "pair", "--scopes", "read"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := cli2.Serve.Pair.Run(); !errors.Is(err, cmd.ErrScopesNeedController) {
+		t.Errorf("--scopes without --controller: err = %v", err)
 	}
 }

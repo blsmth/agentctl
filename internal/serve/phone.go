@@ -87,6 +87,16 @@ func (p *phoneSwitch) turnedOff() <-chan struct{} {
 	return p.offC
 }
 
+// turnedOffFor is turnedOff for a stream opened by d: a controller's stream
+// never ends on phone-off (nil channel), since phone-off is about the phone
+// app.
+func (p *phoneSwitch) turnedOffFor(d Device) <-chan struct{} {
+	if d.IsController() {
+		return nil
+	}
+	return p.turnedOff()
+}
+
 // run re-reads the switch every interval until ctx ends.
 func (p *phoneSwitch) run(ctx context.Context, every time.Duration) {
 	t := time.NewTicker(every)

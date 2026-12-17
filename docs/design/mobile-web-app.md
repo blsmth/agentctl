@@ -118,11 +118,24 @@ Edge cases:
    - Creates a one-time pairing code (128-bit random, base32).
 3. The terminal prints: the CA SHA-256 fingerprint, a QR code for `http://<ip>:<port+1>/` (step 1, install CA), and a QR code for `https://<host>:<port>/pair?code=<code>` (step 2). QR rendering: `github.com/mdp/qrterminal/v3`. While a valid public certificate is held, it prints the `https://<public_hostname>:<port>/pair?code=<code>` URL and QR code first (no CA step), and the CA fingerprint, bootstrap URL and LAN pairing URL as a text-only second option (see [Public certificate](#public-certificate-cloudflare-dns-01)). The code is one-time on either host.
 4. `GET /pair?code=…` (HTTPS) validates the code (one-time, constant-time compare), creates a device with a fresh 256-bit token, sets cookie `agentctl_device=<token>; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000`, and redirects to `/`.
-5. Every other request (except `/healthz`, `/manifest.webmanifest`, static assets needed to render the "not paired" page) requires a valid device cookie; otherwise 401 (API) or a "not paired — run `agentctl serve pair`" page (HTML).
+5. Every other request (except `/healthz`, `/manifest.webmanifest`, static assets needed to render the "not paired" page) requires a valid device cookie (or a controller's Bearer token, see [Controllers](#controllers)); otherwise 401 (API) or a "not paired — run `agentctl serve pair`" page (HTML).
 6. CSRF: write endpoints additionally require header `X-Agentctl-CSRF: 1` (cookies are SameSite=Strict too).
 7. `agentctl serve devices` lists devices; `agentctl serve devices rm <id|name>` revokes.
 
 Source-IP check against `allow_cidrs` runs before everything, including `/healthz`.
+
+### Controllers
+
+A controller is another machine's agentctl (the laptop driving a headless host) paired as a device with scopes. It is a `Device` in `devices.json` with `scopes` set; a device without `scopes` is a phone, so an old `devices.json` reads as phones and every phone route behaves as before. `/healthz` advertises `controller-v1`.
+
+- **Scopes**: `read` (every Device route: fleet, panes, events, approvals list, ...), `act` (the Write routes: answer, reply, queue, command, upload, interrupt, close, group order, artifact edits, and terminal input), `approve` (`POST /v1/approvals/{id}`), `dispatch` (the controller dispatch routes, `Router.Dispatch`; none is registered yet). A phone has `read`, `act` and `approve` implicitly and never `dispatch`. Missing scope: 403 `forbidden_scope`.
+- **Phone-only writes** (`Router.PhoneWrite`): `POST /v1/dispatch`, `/v1/dispatch/upload`, `/v1/shell`, `/v1/projects/open`, `/v1/closed/{h}/resume`, `/v1/sweep[/preview]` and every `/v1/schedules` write refuse a controller whatever its scopes. They launch or schedule agents, which a controller must do through `dispatch`-scoped routes that carry the laptop's approval.
+- **Credential**: `Authorization: Bearer <token>`, stored hashed like a phone token. A Bearer token must belong to a controller and the cookie to a phone, so a phone cookie cannot be replayed as a controller and a controller token cannot sign in a browser. A request with a cookie is decided by the cookie alone. The CSRF header is still required on every non-GET request.
+- **Pairing**: `agentctl serve pair --controller [--name macbook] [--scopes read,act,approve,dispatch]` (default: every scope; human-only, like every `serve pair`) opens a controller code and prints the code, the LAN URL, the CA fingerprint and, while a public certificate is valid, the public URL. No QR codes and no bootstrap listener. The controller then calls Public `POST /v1/controllers/pair {code, name}` → `{controller_id, token, scopes, version, features}`. Phones and controllers share the one outstanding code and the 5-minute window: a controller code is refused by `GET /pair` and a phone code by `/v1/controllers/pair` (403 `wrong_kind`), and in both cases the code stays usable by its own kind. The `--name` given on the host wins over the name in the body. Controller pairing works while phone access is off.
+- **Revocation**: `agentctl serve devices rm <name>` on the host (applies on the next request), or `DELETE /v1/controllers/self` from the controller (any scope; a phone gets 403). `serve devices` shows `KIND` and `SCOPES` columns.
+- **Phone-off** does not gate controllers: their routes, event stream and terminals keep working.
+- **Terminal**: input needs `act` (and `allow_write`); without it the controller gets a read-only attach. The Origin check is skipped only for a Bearer-authenticated handshake that sends no `Origin` header (a command-line client; browsers always send one).
+- **Audit and rate**: every audit line carries `client_kind` (`phone` or `controller`). A controller's lines also carry `on_behalf_of`, from its `X-Agentctl-On-Behalf-Of` header (clipped, unverified), and `approval_ref` when a dispatch route records one. Scope refusals on write routes are audited as `forbidden_scope`. A controller's write limit is 60 per minute (a phone's is 30).
 
 ## HTTP API (contract shared by all PRs)
 
@@ -309,8 +322,8 @@ agentctl serve stop            # phone access off; serve keeps running for artif
 agentctl serve stop --all      # bootout the LaunchAgent, plist kept: back at next login; human-only
 agentctl serve toggle          # phone off if a serve process is alive with phone on, else start; human-only
 agentctl serve status          # running?, pid, listen URL, version, phone access, devices count, cert expiry, CA fingerprint
-agentctl serve pair [--name N]
-agentctl serve devices [rm <id|name>]
+agentctl serve pair [--name N] [--controller [--scopes read,act,approve,dispatch]]
+agentctl serve devices [rm <id|name>]   # phones and controllers, with kind and scopes
 agentctl serve logs [-n N] [--audit] [--follow]   # read-only tail of serve.log / audit.jsonl
 ```
 
@@ -337,7 +350,7 @@ While `phone-off` exists the serve process keeps running (same port, certificate
 
 - **No push**: `Sender.Broadcast` and `Sender.SendTo` send nothing (`serve status` shows the last push as "phone access off"), and the ntfy relay is skipped.
 - **No remote approvals**: `remoteapproval.Guard.Open` checks the file before it dials and returns `ErrPhoneOff` (which wraps `ErrNotRunning`), so the hook shows the laptop popup alone, exactly as with serve down. As a backstop, `ServeApproval` refuses a request that raced the toggle, and an approval already open when the phone turns off ends with an error (`phone_off` outcome in the audit log), so the hook drops the phone and the popup decides (it is shown then if there was no laptop client).
-- **Phone app off**: every `Device` and `Write` route answers `503` with code `phone_off` (`Router.phoneOff`, checked after the device cookie, so an unpaired browser still only sees "not paired"). A browser navigation to the app gets the self-contained "Phone access is off" page (`web/phoneoff.html`, no scripts, reloads every 30s, so the app comes back by itself). In an open app, `api.js` reloads into that page on a `phone_off` error, and `live.js` checks `/healthz` (which reports `"phone_off": true`) when its event stream drops. Open SSE streams and live terminals end within a second (a 1s poll of the file in `Server.Start`), pairing is refused (`/pair` and the control-socket `pair` op), and presence reports stop.
+- **Phone app off**: every `Device` and `Write` route answers a phone `503` with code `phone_off` (`Router.phoneOff`, checked after the device cookie; [controllers](#controllers) are not gated, so an unpaired browser still only sees "not paired"). A browser navigation to the app gets the self-contained "Phone access is off" page (`web/phoneoff.html`, no scripts, reloads every 30s, so the app comes back by itself). In an open app, `api.js` reloads into that page on a `phone_off` error, and `live.js` checks `/healthz` (which reports `"phone_off": true`) when its event stream drops. Open SSE streams and live terminals end within a second (a 1s poll of the file in `Server.Start`), pairing is refused (`/pair` and the control-socket `pair` op), and presence reports stop.
 - **Artifacts keep working**: `/a/<capability-id>/...`, the token routes `/a/t/...` and the legacy 10-character entry (which checks the device cookie itself and redirects to its token URL) are `Public` routes and never consult the switch. The app's artifact viewer and `/v1/artifacts` are app routes and are off.
 
 Each request stats the file (no caching), so a toggle takes effect on the next request with no restart.

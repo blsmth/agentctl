@@ -31,6 +31,12 @@ const (
 	// writesPerMinute is the per-device write rate (token bucket, burst of
 	// the same size).
 	writesPerMinute = 30
+	// controllerWritesPerMinute is a controller's write rate: it acts for a
+	// whole laptop (its CLI and proxied phone actions), not one thumb.
+	controllerWritesPerMinute = 60
+	// OnBehalfOfHeader names who a controller acts for (the laptop's phone
+	// device or CLI caller). It is audited, clipped, and trusted no further.
+	OnBehalfOfHeader = "X-Agentctl-On-Behalf-Of"
 	// AuditFile is the write audit log under the serve dir.
 	AuditFile = "audit.jsonl"
 	// maxAuditField bounds request-derived strings in an audit line.
@@ -50,16 +56,26 @@ func (l *writeLimiter) reset() {
 	l.mu.Unlock()
 }
 
-// reserve takes a token for device at now. It returns 0 when the write may
-// proceed, else how long until a token is available (nothing is consumed).
-func (l *writeLimiter) reserve(device string, now time.Time) time.Duration {
+// writeRate is d's writes per minute: writesPerMinute for a phone,
+// controllerWritesPerMinute for a controller.
+func writeRate(d Device) int {
+	if d.IsController() {
+		return controllerWritesPerMinute
+	}
+	return writesPerMinute
+}
+
+// reserve takes a token for device at now from a bucket of perMinute
+// (created on first use). It returns 0 when the write may proceed, else how
+// long until a token is available (nothing is consumed).
+func (l *writeLimiter) reserve(device string, perMinute int, now time.Time) time.Duration {
 	l.mu.Lock()
 	lim, ok := l.m[device]
 	if !ok {
 		if l.m == nil {
 			l.m = make(map[string]*rate.Limiter)
 		}
-		lim = rate.NewLimiter(rate.Every(time.Minute/writesPerMinute), writesPerMinute)
+		lim = rate.NewLimiter(rate.Every(time.Minute/time.Duration(perMinute)), perMinute)
 		l.m[device] = lim
 	}
 	l.mu.Unlock()
@@ -80,12 +96,21 @@ type auditEntry struct {
 	Time       string `json:"time"`
 	DeviceID   string `json:"device_id"`
 	DeviceName string `json:"device_name"`
-	RemoteIP   string `json:"remote_ip"`
-	Action     string `json:"action"`
-	Session    string `json:"session"`
-	Window     string `json:"window"`
-	BodySHA256 string `json:"body_sha256"`
-	Result     string `json:"result"`
+	// ClientKind is "phone" or "controller" (Device.Kind).
+	ClientKind string `json:"client_kind,omitempty"`
+	// OnBehalfOf is a controller's X-Agentctl-On-Behalf-Of header (clipped):
+	// the phone or caller it says it acts for. Unverified; never set for a
+	// phone.
+	OnBehalfOf string `json:"on_behalf_of,omitempty"`
+	// ApprovalRef is the approval a controller write claims (a laptop
+	// dispatch approval), set by the handlers that carry one.
+	ApprovalRef string `json:"approval_ref,omitempty"`
+	RemoteIP    string `json:"remote_ip"`
+	Action      string `json:"action"`
+	Session     string `json:"session"`
+	Window      string `json:"window"`
+	BodySHA256  string `json:"body_sha256"`
+	Result      string `json:"result"`
 	// Agent and Project name what a dispatch launches.
 	Agent   string `json:"agent,omitempty"`
 	Project string `json:"project,omitempty"`
@@ -216,10 +241,14 @@ func (s *Server) auditFor(r *http.Request, d Device, action string) auditEntry {
 		Time:       s.now().UTC().Format(time.RFC3339Nano),
 		DeviceID:   d.ID,
 		DeviceName: d.Name,
+		ClientKind: d.Kind(),
 		RemoteIP:   remoteIP(r),
 		Action:     action,
 		Session:    clip(session),
 		Window:     clip(window),
+	}
+	if d.IsController() {
+		e.OnBehalfOf = clip(strings.TrimSpace(r.Header.Get(OnBehalfOfHeader)))
 	}
 	if _, ok := artifactActionFor(r.URL.Path); ok && !isArtifactCollectionVerb(r.URL.Path) {
 		e.Artifact = clip(strings.Split(strings.TrimPrefix(r.URL.Path, "/"), "/")[2])
@@ -245,8 +274,9 @@ func (s *Server) auditAttempt(e auditEntry) {
 }
 
 // auditRejected records a write attempt refused before its handler ran
-// (allow_write off, CSRF header missing). Requests that carry no valid device
-// cookie are not recorded: they never reached a write route.
+// (allow_write off, CSRF header missing, scope lacking). Requests that carry
+// no valid device credential are not recorded: they never reached a write
+// route.
 func (s *Server) auditRejected(r *http.Request, code string) {
 	action, _, _, ok := writeActionFor(r.URL.Path)
 	if !ok {
@@ -255,11 +285,7 @@ func (s *Server) auditRejected(r *http.Request, code string) {
 	action = artifactMethodAction(r.Method, r.URL.Path, action)
 	d, found := DeviceFrom(r.Context())
 	if !found {
-		c, err := r.Cookie(DeviceCookie)
-		if err != nil || c.Value == "" {
-			return
-		}
-		if d, found = s.devices.Authenticate(c.Value, s.now()); !found {
+		if d, _, found = deviceFromRequest(s.devices, s.now, r); !found {
 			return
 		}
 	}
@@ -336,7 +362,7 @@ func writeRoute[T any](s *Server, action string, h func(r *http.Request, in T, a
 }
 
 func (s *Server) guardWrite(w http.ResponseWriter, r *http.Request, d Device, a *auditEntry, next func([]byte) outcome) outcome {
-	if wait := s.limiter.reserve(d.ID, s.now()); wait > 0 {
+	if wait := s.limiter.reserve(d.ID, writeRate(d), s.now()); wait > 0 {
 		out := failure(http.StatusTooManyRequests, codeRateLimited, "too many write actions; try again shortly")
 		out.header = http.Header{"Retry-After": {strconv.Itoa(int(math.Ceil(wait.Seconds())))}}
 		return out

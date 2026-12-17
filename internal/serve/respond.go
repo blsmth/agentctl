@@ -20,6 +20,12 @@ const (
 	codePaneUnavailable = "pane_unavailable"
 	// codePhoneOff: phone access is switched off on the laptop (phone.go).
 	codePhoneOff = "phone_off"
+	// codeForbiddenScope: the controller credential lacks the route's
+	// scope, or the route is for phones only (middleware.go).
+	codeForbiddenScope = "forbidden_scope"
+	// codeWrongKind: a pairing code used on the other kind's endpoint (a
+	// controller code on GET /pair, a phone code on the controller pair).
+	codeWrongKind = "wrong_kind"
 
 	// Write API (PR4).
 	codeDialogChanged      = "dialog_changed"

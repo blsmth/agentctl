@@ -113,6 +113,10 @@ type deviceAuthenticator interface {
 
 type deviceKey struct{}
 
+// bearerKey marks a request authenticated by an Authorization: Bearer token
+// (a controller) rather than the device cookie.
+type bearerKey struct{}
+
 // DeviceFrom returns the authenticated device for a request that passed a
 // Device or Write route.
 func DeviceFrom(ctx context.Context) (Device, bool) {
@@ -120,22 +124,107 @@ func DeviceFrom(ctx context.Context) (Device, bool) {
 	return d, ok
 }
 
-// deviceFromCookie authenticates the request's device cookie, if any. A
-// Public handler that serves more to a paired device calls it directly.
+// viaBearer reports whether the request's device authenticated with a
+// Bearer token.
+func viaBearer(ctx context.Context) bool {
+	b, _ := ctx.Value(bearerKey{}).(bool)
+	return b
+}
+
+// bearerToken returns the token of an "Authorization: Bearer <token>"
+// header, or "".
+func bearerToken(r *http.Request) string {
+	scheme, tok, ok := strings.Cut(strings.TrimSpace(r.Header.Get("Authorization")), " ")
+	if !ok || !strings.EqualFold(scheme, "Bearer") {
+		return ""
+	}
+	return strings.TrimSpace(tok)
+}
+
+// deviceFromCookie authenticates the request's device cookie, if any. Only
+// a phone signs in with the cookie: a controller token sent as the cookie
+// is refused, so it can never sign in a browser. A Public handler that
+// serves more to a paired phone calls it directly.
 func deviceFromCookie(auth deviceAuthenticator, now func() time.Time, r *http.Request) (Device, bool) {
 	c, err := r.Cookie(DeviceCookie)
 	if err != nil || c.Value == "" {
 		return Device{}, false
 	}
-	return auth.Authenticate(c.Value, now())
+	d, ok := auth.Authenticate(c.Value, now())
+	if !ok || d.IsController() {
+		return Device{}, false
+	}
+	return d, true
 }
 
-// requireDevice rejects requests without a valid device cookie: JSON 401 for
-// API clients, the "not paired" page for browsers.
+// deviceFromRequest authenticates the request: the device cookie when one
+// is sent, else an Authorization: Bearer token. A Bearer token must belong
+// to a controller, so a phone's cookie value cannot be replayed as a
+// controller credential. bearer reports which one authenticated.
+func deviceFromRequest(auth deviceAuthenticator, now func() time.Time, r *http.Request) (d Device, bearer, ok bool) {
+	if c, err := r.Cookie(DeviceCookie); err == nil && c.Value != "" {
+		d, ok = deviceFromCookie(auth, now, r)
+		return d, false, ok
+	}
+	tok := bearerToken(r)
+	if tok == "" {
+		return Device{}, false, false
+	}
+	d, ok = auth.Authenticate(tok, now())
+	if !ok || !d.IsController() {
+		return Device{}, false, false
+	}
+	return d, true, true
+}
+
+// routeScope is what a route demands of the authenticated device beyond
+// being paired.
+type routeScope struct {
+	// scope must be allowed (Device.Allows); "" demands nothing more.
+	scope string
+	// phoneOnly refuses every controller.
+	phoneOnly bool
+}
+
+func (rs routeScope) allows(d Device) bool {
+	if rs.phoneOnly {
+		return !d.IsController()
+	}
+	return rs.scope == "" || d.Allows(rs.scope)
+}
+
+// requireScope returns 403 forbidden_scope unless the request's device
+// satisfies rs. It runs after requireDevice. onDeny, when set, is told of
+// each refusal (for the audit log).
+func requireScope(rs routeScope, onDeny func(*http.Request, string), next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		d, _ := DeviceFrom(r.Context())
+		if rs.allows(d) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		if onDeny != nil {
+			onDeny(r, codeForbiddenScope)
+		}
+		msg := "this credential lacks the " + rs.scope + " scope"
+		if rs.phoneOnly {
+			msg = "this endpoint is for paired phones only"
+		}
+		writeError(w, http.StatusForbidden, codeForbiddenScope, msg)
+	})
+}
+
+// requireDevice rejects requests without a valid device cookie or
+// controller Bearer token: JSON 401 for API clients, the "not paired" page
+// for browsers.
 func requireDevice(auth deviceAuthenticator, now func() time.Time, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if d, ok := deviceFromCookie(auth, now, r); ok {
-			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), deviceKey{}, d)))
+		if d, bearer, ok := deviceFromRequest(auth, now, r); ok {
+			ctx := context.WithValue(r.Context(), deviceKey{}, d)
+			if bearer {
+				ctx = context.WithValue(ctx, bearerKey{}, true)
+			}
+			next.ServeHTTP(w, r.WithContext(ctx))
 			return
 		}
 		if wantsHTML(r) {
