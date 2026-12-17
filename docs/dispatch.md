@@ -9,6 +9,7 @@ agentctl dispatch --issue 42                        # auto-detect agent from lab
 agentctl dispatch --issue 42 --agent go-engineer    # explicit agent
 agentctl dispatch --issue 42 --dir ~/code/other     # explicit working directory
 agentctl dispatch --issue 42 --no-worktree          # skip worktree, use shared repo
+agentctl dispatch --issue 42 --branch fix/login-42  # name the pushed branch (must be new)
 agentctl dispatch --issue 42 --repo owner/name      # explicit GitHub repo (else resolved from the working dir)
 agentctl dispatch --agent go-engineer --prompt '...' # ad-hoc prompt (or --prompt-key <key>)
 agentctl dispatch --review-pr 57                    # review an open PR (code-reviewer by default)
@@ -46,7 +47,7 @@ Or use the TUI: `ctrl+b T` opens the ticket launcher, where you can browse issue
 
 1. **Fetch** — Fetches the issue title, body, and labels via `gh issue view`
 2. **Infer agent** — Matches issue labels to agents (`go` → `go-engineer`, `python` → `python-engineer`, etc.) or defaults to `go-engineer`. Override with `--agent`.
-3. **Create worktree** — Creates a git worktree at `.worktrees/agent-<name>-issue-<N>/` on branch `agent/<name>/issue-<N>`. The agent gets a clean, isolated copy of the repo.
+3. **Create worktree** — Creates a git worktree at `.worktrees/agent-<name>-issue-<N>/` on branch `agent/<name>/issue-<N>`, or the name [`dispatch.branch_template`](configuration.md#dispatch-branch-names) or `--branch` gives. The agent gets a clean, isolated copy of the repo.
 4. **Build prompt** — Builds the stable system prompt file (preamble, shared conventions, mode rules, the agent's context entries) and the first user message (the issue body, worktree path, branch, orchestrator location and finishing steps); see [prompt-architecture.md](prompt-architecture.md).
 5. **Launch** — Opens a new tmux window running `claude --agent <name>` (or the agent's [harness](configuration.md#harnesses-claude-code-and-pi)) with the assembled prompt, under the resolved account and backend. Worker dispatches use `--permission-mode auto` unless the agent's `permission_mode` says otherwise. The agent starts working immediately.
 6. **Autonomous execution** — The agent reads the codebase, implements the change, writes tests, commits with `Closes #N`, pushes, and opens a PR.
@@ -65,9 +66,20 @@ Dispatched agents work in isolated git worktrees by default — no conflicts wit
 Each dispatch creates:
 
 - A worktree at `.worktrees/agent-<name>-issue-<N>/` (gitignored)
-- A branch named `agent/<agent-name>/issue-<N>`
+- A branch named `agent/<agent-name>/issue-<N>` by default
 
 The agent is told its worktree path and branch in the prompt, and instructed to push (not merge to main).
+
+### Branch names
+
+The pushed branch becomes the PR's head ref, which a client reads. A repo can set [`dispatch.branch_template`](configuration.md#dispatch-branch-names) (for example `feature/{repo}-{issue}`) in its `.agentctl/config.json`, and `--branch <name>` names one launch's branch outright:
+
+```bash
+agentctl dispatch --issue 275 --branch feature/apppack-backend-275
+agentctl dispatch --agent terraform-engineer --prompt-key oidc --branch fix/codebuild-oidc
+```
+
+A configured or `--branch` name must be a new branch (not present locally or on origin) made of letters, digits, `.`, `_`, `/` and `-`; otherwise the dispatch fails. `--branch` does not combine with `--no-worktree` or `--review-pr`. The worktree directory keeps its `agent-<agent>-<issue-N|adhoc-id>` name. The approval popup shows a `--branch` name on its worktree line, and the `branch` key of the [dispatch-result line](#the-dispatch-result-line) is the name actually used.
 
 ### Opting out
 
@@ -131,7 +143,7 @@ An agent with `role: orchestrator` in its frontmatter (see [configuration.md](co
 
 `agentctl status list --children [<window>] [--include-closed] [--json]` lists only the windows a window dispatched (no value = the caller's own window, resolved as `status whoami` does). A child matches when its `spawned_by` is the parent and its `spawned_by_session` is set; when the parent's session is live the two sessions must also agree, so a recycled window ID or a parent that started a new session (`/clear`) does not adopt strangers. `--include-closed` merges the parent's closed children from the closed ledger, marked `closed: true`. `--json` rows carry `account`, `session_id`, `parent_session`, `pr_url`/`pr_number`, `review_pr` (review windows) and `verdict` (the latest ledger verdict for the reviewed PR, or for a worker's own PR).
 
-`dispatch --issue N` warns on stderr, then continues, when the issue already has a live not-done window or an open PR on an `agent/*/issue-N` branch (one `gh pr list`; skipped silently if `gh` fails).
+`dispatch --issue N` warns on stderr, then continues, when the issue already has a live not-done window or an open PR that is its work (one `gh pr list`; skipped silently if `gh` fails). A PR counts when GitHub links it to the issue (`Closes #N`), when its branch is one a window launched for the issue recorded (so a `--branch` name is found), or when its branch is `agent/*/issue-N` or the target repo's `dispatch.branch_template` name for N.
 
 ## Reporter agents
 

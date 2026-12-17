@@ -28,7 +28,7 @@ func previewDispatch(opts DispatchOptions) (dispatch.Preview, error) {
 		}
 		return previewLaunch(req)
 	case opts.Issue != 0:
-		req, err := issueRequest(opts.Issue, opts.Agent, opts.Dir, opts.Model, opts.Backend, opts.Account, opts.Harness, opts.Repo, !opts.NoWorktree)
+		req, err := issueRequestOptions(opts)
 		if err != nil {
 			return dispatch.Preview{}, err
 		}

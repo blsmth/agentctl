@@ -28,6 +28,8 @@ func TestSegmentIsPrintOnly(t *testing.T) {
 		{"agentctl dispatch '--print-prompt' --issue 7", false},
 		{"agentctl dispatch --issue 7 -- --print-prompt", false},
 		{"agentctl dispatch --prompt --print-prompt --agent a", false},
+		{"agentctl dispatch --issue 7 --branch --print-prompt", false},
+		{"agentctl dispatch --issue 7 --branch fix/x --print-prompt", true},
 		{"agentctl dispatch --agent a --prompt '--print-prompt'", false},
 		{"agentctl dispatch --print-prompt $FLAGS --issue 7", false},
 		{`agentctl dispatch --print-prompt "$FLAG" --issue 7`, false},

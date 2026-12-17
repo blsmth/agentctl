@@ -668,6 +668,7 @@ type DispatchCmd struct {
 	Harness    string        `help:"Agent program to run the agent on: claude or pi (default: agent config, then frontmatter, then claude)"`
 	Repo       string        `help:"GitHub repo as owner/name (default: resolved from the working directory)"`
 	NoWorktree bool          `name:"no-worktree" help:"Skip worktree creation"`
+	Branch     string        `help:"Name of the new branch the worktree is created on and the worker pushes (overrides dispatch.branch_template; must not exist locally or on origin; not with --review-pr or --no-worktree)"`
 	Wait       bool          `help:"Block until agent completes (exit 0 done, 1 window gone, 2 timeout, 3 launch failed)"`
 	Timeout    time.Duration `help:"Timeout duration for --wait (e.g. 5m, 1h)"`
 	// PrintPrompt is read-only: the dispatch_approval hook lets a segment
@@ -684,7 +685,7 @@ func (c *DispatchCmd) Run() error {
 	cmd.RunDispatch(cmd.DispatchOptions{
 		Issue: c.Issue, ReviewPR: c.ReviewPR, Author: c.Author, Prompt: c.Prompt, PromptKey: c.PromptKey, Template: c.Template, Agent: c.Agent, Dir: c.Dir,
 		Model: c.Model, Backend: c.Backend, Account: c.Account, Harness: c.Harness, NoWorktree: c.NoWorktree,
-		Wait: c.Wait, Timeout: c.Timeout, Repo: c.Repo, PrintPrompt: c.PrintPrompt,
+		NewBranch: c.Branch, Wait: c.Wait, Timeout: c.Timeout, Repo: c.Repo, PrintPrompt: c.PrintPrompt,
 	})
 	return nil
 }

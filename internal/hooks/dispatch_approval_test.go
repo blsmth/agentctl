@@ -303,6 +303,8 @@ func TestValidateBash_ReviewExemptionRequiresCodeReviewer(t *testing.T) {
 		{"--backend", "agentctl dispatch --review-pr 5 --backend ollama", true},
 		{"--account", "agentctl dispatch --review-pr 5 --account work", true},
 		{"--no-worktree", "agentctl dispatch --review-pr 5 --no-worktree", true},
+		{"--branch", "agentctl dispatch --review-pr 5 --branch fix/x", true},
+		{"--branch=", "agentctl dispatch --review-pr 5 --branch=fix/x", true},
 		{"stray word", "agentctl dispatch --review-pr 5 extra", true},
 		{"allowlisted flags", "agentctl dispatch --review-pr 5 --author @12 --repo o/r --model sonnet -k focus --wait --timeout 30m", false},
 		{"allowlisted = forms", "agentctl dispatch --review-pr=5 --author=@12 --repo=o/r --model=sonnet --timeout=1h", false},

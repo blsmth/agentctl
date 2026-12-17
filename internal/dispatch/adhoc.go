@@ -47,8 +47,9 @@ type AdhocRequest struct {
 	// held under. LaunchAdhoc then does not look it up again.
 	RepoSlug      string
 	RepoSlugKnown bool
-	// Branch and ScheduledBy pass through to Request (see there).
+	// Branch, NewBranch and ScheduledBy pass through to Request (see there).
 	Branch      string
+	NewBranch   string
 	ScheduledBy string
 }
 
@@ -105,6 +106,7 @@ func (req AdhocRequest) launchRequest() (Request, error) {
 		Background:        true,
 		Detached:          req.Detached,
 		Branch:            req.Branch,
+		NewBranch:         req.NewBranch,
 		ScheduledBy:       req.ScheduledBy,
 	}, nil
 }

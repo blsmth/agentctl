@@ -24,6 +24,7 @@ func TestReviewExempt(t *testing.T) {
 		{"--review-pr", false},
 		{"--agent code-reviewer", false},
 		{"--review-pr 4 --no-worktree", false},
+		{"--review-pr 4 --branch fix/x", false},
 		{"--review-pr 4 --dir /tmp", false},
 		{"--review-pr 4 --issue 7", false},
 		{"--review-pr 4 --wait=false", false},

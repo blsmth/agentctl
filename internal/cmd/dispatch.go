@@ -23,6 +23,7 @@ import (
 	"github.com/blsmth/agentctl/internal/textutil"
 	"github.com/blsmth/agentctl/internal/tmux"
 	"github.com/blsmth/agentctl/internal/windowstate"
+	"github.com/blsmth/agentctl/internal/worktree"
 )
 
 // repoFlagRE matches a GitHub owner/name slug.
@@ -56,6 +57,10 @@ type DispatchOptions struct {
 	Effort string
 	// Branch overrides the generated worktree branch (cron).
 	Branch string
+	// NewBranch is `--branch`: the branch the worktree is created on and the
+	// worker pushes, overriding dispatch.branch_template. It must be a new
+	// branch name (dispatch.Request.NewBranch).
+	NewBranch string
 	// ScheduledBy is the cron job behind this launch, recorded in
 	// windowstate.
 	ScheduledBy string
@@ -85,8 +90,7 @@ func RunDispatch(opts DispatchOptions) {
 		}
 	}
 	issueNumber, promptText, promptKey, agentName := opts.Issue, opts.Prompt, opts.PromptKey, opts.Agent
-	workDir, model, backend, account, harnessName := opts.Dir, opts.Model, opts.Backend, opts.Account, opts.Harness
-	noWorktree, wait, timeoutDur, repo := opts.NoWorktree, opts.Wait, opts.Timeout, opts.Repo
+	workDir, wait, timeoutDur, repo := opts.Dir, opts.Wait, opts.Timeout, opts.Repo
 
 	// An explicit --agent must name a discovered agent. Besides catching
 	// typos before a worktree is created, this keeps arbitrary strings out of
@@ -153,8 +157,8 @@ func RunDispatch(opts DispatchOptions) {
 		wid, resolvedAgent = res.WindowID, res.AgentName
 		fmt.Printf("Dispatched review of PR #%d → %s (window %s)\n", opts.ReviewPR, resolvedAgent, linkWindow(wid, wid))
 	case issueNumber != 0:
-		warnDuplicateIssue(os.Stderr, issueNumber, duplicateRepoSlug(workDir, repo))
-		res, err = dispatchIssueResult(issueNumber, agentName, workDir, model, backend, account, harnessName, repo, !noWorktree)
+		warnDuplicateIssue(os.Stderr, issueNumber, duplicateRepoSlug(workDir, repo), workDir)
+		res, err = dispatchIssueOptions(opts)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 			cliout.Exit(1)
@@ -269,7 +273,7 @@ func launchFailure(ws windowstate.WindowState) (string, bool) {
 }
 
 // dispatchUsage is the dispatch command's one-line usage.
-const dispatchUsage = "Usage: agentctl dispatch (--issue <N> | --review-pr <N> | --prompt <text> | --prompt-key <key> | --template <name> [--prompt <extra>]) [--agent <name>] [--author @N] [--dir <path>] [--model <name>] [--backend <name>|none] [--account <name>] [--harness <name>] [--repo <owner/name>] [--no-worktree] [--wait] [--timeout <duration>] [--print-prompt]"
+const dispatchUsage = "Usage: agentctl dispatch (--issue <N> | --review-pr <N> | --prompt <text> | --prompt-key <key> | --template <name> [--prompt <extra>]) [--agent <name>] [--author @N] [--dir <path>] [--model <name>] [--backend <name>|none] [--account <name>] [--harness <name>] [--repo <owner/name>] [--branch <name> | --no-worktree] [--wait] [--timeout <duration>] [--print-prompt]"
 
 // authorFlagRE matches an --author window ID.
 var authorFlagRE = regexp.MustCompile(`^@[0-9]+$`)
@@ -288,6 +292,9 @@ func validateDispatchOptions(opts DispatchOptions) error {
 	}
 	if opts.PrintPrompt && (opts.Wait || opts.Timeout != 0) {
 		return errors.New("--print-prompt launches nothing, so --wait and --timeout do not apply")
+	}
+	if err := validateNewBranch(opts); err != nil {
+		return err
 	}
 	if opts.Template != "" {
 		switch {
@@ -318,6 +325,26 @@ func validateDispatchOptions(opts DispatchOptions) error {
 		return errors.New("--agent is required when using --prompt or --prompt-key")
 	}
 	return validateAuthor(opts)
+}
+
+// validateNewBranch checks --branch: a valid branch name, on a launch that
+// creates a worktree, and never for a PR review (its branch is not pushed).
+// Whether the branch already exists is checked by the launch, against the
+// target repository.
+func validateNewBranch(opts DispatchOptions) error {
+	if opts.NewBranch == "" {
+		return nil
+	}
+	switch {
+	case opts.ReviewPR != 0:
+		return errors.New("--branch does not apply to --review-pr (a review's branch is never pushed)")
+	case opts.NoWorktree:
+		return errors.New("--branch and --no-worktree are mutually exclusive (--branch names the worktree's branch)")
+	}
+	if err := worktree.ValidateBranchName(opts.NewBranch); err != nil {
+		return fmt.Errorf("--branch: %w", err)
+	}
+	return nil
 }
 
 // validateAuthor checks --author: only with --review-pr, and a handle or window ID.
@@ -433,6 +460,7 @@ func adhocRequest(opts DispatchOptions) dispatch.AdhocRequest {
 		UseWorktree: !opts.NoWorktree,
 		Detached:    opts.Detached,
 		Branch:      opts.Branch,
+		NewBranch:   opts.NewBranch,
 		ScheduledBy: opts.ScheduledBy,
 	}
 }
@@ -448,6 +476,27 @@ func dispatchIssue(issueNumber int, agentName, workDir, model, backend, account,
 		return "", "", err
 	}
 	return res.WindowID, res.AgentName, nil
+}
+
+// dispatchIssueOptions is the issue launch RunDispatch makes: dispatchIssueResult
+// plus --branch.
+func dispatchIssueOptions(opts DispatchOptions) (dispatch.Result, error) {
+	req, err := issueRequestOptions(opts)
+	if err != nil {
+		return dispatch.Result{}, err
+	}
+	return launchIssue(req)
+}
+
+// issueRequestOptions is issueRequest over the dispatch options, --branch
+// included; it is what an issue dispatch launches or previews.
+func issueRequestOptions(opts DispatchOptions) (dispatch.Request, error) {
+	req, err := issueRequest(opts.Issue, opts.Agent, opts.Dir, opts.Model, opts.Backend, opts.Account, opts.Harness, opts.Repo, !opts.NoWorktree)
+	if err != nil {
+		return dispatch.Request{}, err
+	}
+	req.NewBranch = opts.NewBranch
+	return req, nil
 }
 
 // dispatchIssueResult is dispatchIssue returning the whole launch result.

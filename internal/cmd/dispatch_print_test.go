@@ -63,17 +63,17 @@ func TestPreviewDispatchSharesLaunchRequest(t *testing.T) {
 		launched := stubIssue(t)
 		previewed, _ := capturePreviews(t)
 		dir := t.TempDir()
-		opts := DispatchOptions{Issue: 7, Agent: "go-engineer", Dir: dir, Model: "sonnet", Backend: "none", Account: "work", Harness: "claude"}
+		opts := DispatchOptions{Issue: 7, Agent: "go-engineer", Dir: dir, Model: "sonnet", Backend: "none", Account: "work", Harness: "claude", NewBranch: "feature/r-7"}
 		if _, err := previewDispatch(opts); err != nil {
 			t.Fatal(err)
 		}
-		if _, _, err := dispatchIssue(7, "go-engineer", dir, "sonnet", "none", "work", "claude", "", true); err != nil {
+		if _, err := dispatchIssueOptions(opts); err != nil {
 			t.Fatal(err)
 		}
 		if !reflect.DeepEqual(*previewed, *launched) {
 			t.Errorf("preview request = %+v\nlaunch request  = %+v", *previewed, *launched)
 		}
-		if previewed.TicketBody != "issue body" || previewed.Mode != dispatch.ModeDispatch {
+		if previewed.TicketBody != "issue body" || previewed.Mode != dispatch.ModeDispatch || previewed.NewBranch != "feature/r-7" {
 			t.Errorf("preview request = %+v", *previewed)
 		}
 	})
@@ -105,14 +105,14 @@ func TestPreviewDispatchSharesLaunchRequest(t *testing.T) {
 			launched = r
 			return dispatch.Result{WindowID: "@9"}, nil
 		}
-		opts := DispatchOptions{Prompt: "do it", PromptKey: "k", Agent: "go-engineer", Dir: t.TempDir(), Model: "opus", Effort: "low"}
+		opts := DispatchOptions{Prompt: "do it", PromptKey: "k", Agent: "go-engineer", Dir: t.TempDir(), Model: "opus", Effort: "low", NewBranch: "fix/foo"}
 		if _, err := previewDispatch(opts); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := dispatchPromptResult(opts); err != nil {
 			t.Fatal(err)
 		}
-		if *previewed != launched {
+		if *previewed != launched || launched.NewBranch != "fix/foo" {
 			t.Errorf("preview request = %+v\nlaunch request  = %+v", *previewed, launched)
 		}
 	})

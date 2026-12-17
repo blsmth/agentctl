@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -87,27 +88,47 @@ func tkFetchTicketsCmd(dir, state string) tea.Cmd {
 			return ticketsFetchedMsg{repoSlug: slug, err: err}
 		}
 
-		// Fetch open PRs and build issue number → PR map from branch names.
+		// Fetch open PRs and build issue number → PR map from the issues
+		// each PR closes, else from its branch name.
 		linkedPRs := make(map[int]ghPR)
 		prOut, prErr := tkExec("gh", "pr", "list",
 			"--repo", slug,
 			"--state", "open",
 			"--limit", "50",
-			"--json", "number,title,headRefName,url",
+			"--json", "number,title,headRefName,url,closingIssuesReferences",
 		)
 		if prErr == nil {
 			var prs []ghPR
 			if json.Unmarshal(prOut, &prs) == nil {
-				for _, pr := range prs {
-					if issNum := extractIssueFromBranch(pr.HeadRefName); issNum > 0 {
-						linkedPRs[issNum] = pr
-					}
-				}
+				linkedPRs = linkPRsToIssues(prs, slug)
 			}
 		}
 
 		return ticketsFetchedMsg{issues: issues, repoSlug: slug, linkedPRs: linkedPRs}
 	}
+}
+
+// linkPRsToIssues maps issue numbers to the open PR for each: the issues a
+// PR closes (closingIssuesReferences), and otherwise the issue its branch
+// name carries (extractIssueFromBranch, for agent/<agent>/issue-N). A
+// closing reference wins over a branch-name guess. Only references to an
+// issue in repoSlug count: "Closes other/repo#5" is not this repo's #5.
+func linkPRsToIssues(prs []ghPR, repoSlug string) map[int]ghPR {
+	linked := make(map[int]ghPR)
+	byClose := make(map[int]bool)
+	for _, pr := range prs {
+		for _, c := range pr.Closes {
+			if c.Number > 0 && (c.URL == "" || strings.Contains(c.URL, "/"+repoSlug+"/issues/")) {
+				linked[c.Number], byClose[c.Number] = pr, true
+			}
+		}
+	}
+	for _, pr := range prs {
+		if n := extractIssueFromBranch(pr.HeadRefName); n > 0 && !byClose[n] {
+			linked[n] = pr
+		}
+	}
+	return linked
 }
 
 // listOpenIssues returns up to limit open issues for the repo slug via
