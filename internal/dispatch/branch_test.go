@@ -28,6 +28,7 @@ func TestRenderBranchTemplate(t *testing.T) {
 		{"no placeholders", "fix/codebuild-oidc", issue, "fix/codebuild-oidc", ""},
 		{"repo name sanitized", "feature/{repo}", branchVars{Repo: "my repo;$(id)"}, "feature/my-repo-id", ""},
 		{"title", "feature/{title}-{issue}", branchVars{Issue: 214, Slug: "83588f6f", Title: "Upgrade VPC module to v6 (clear aws_region.name deprecations)"}, "feature/upgrade-vpc-module-v6-clear-aws-region-214", ""},
+		{"no title placeholder keeps a repeated slug", "{slug}-{issue}", adhoc, "83588f6f-83588f6f", ""},
 		{"title ticketless collapses the slug", "feature/{title}-{issue}", adhoc, "feature/83588f6f", ""},
 		{"empty title in an issue launch falls back to the slug", "feature/{title}-{issue}", branchVars{Issue: 7, Slug: "83588f6f", Title: "!!!"}, "feature/83588f6f-7", ""},
 		{"title with a distinct adhoc slug", "feature/{title}-{slug}", branchVars{Issue: 7, Slug: "83588f6f", Title: "Fix the bug"}, "feature/fix-bug-83588f6f", ""},

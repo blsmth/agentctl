@@ -159,7 +159,7 @@ func renderBranchTemplate(tmpl string, v branchVars) (string, error) {
 	if len(unknown) > 0 {
 		return "", fmt.Errorf("unknown placeholder %s (known: %s)", strings.Join(unknown, ", "), strings.Join(BranchPlaceholders, " "))
 	}
-	if titleIsSlug && v.Issue <= 0 && v.Slug != "" {
+	if titleIsSlug && v.Issue <= 0 && v.Slug != "" && strings.Contains(tmpl, "{title}") {
 		// {title} and {issue} both fell back to the slug: keep it once.
 		out = regexp.MustCompile(regexp.QuoteMeta(v.Slug)+`[-_.]*`+regexp.QuoteMeta(v.Slug)).ReplaceAllString(out, v.Slug)
 	}
@@ -265,7 +265,8 @@ func checkNewBranch(repoDir string, b branchPlan) error {
 // IssueBranchPattern matches the branch names an issue launch for issue
 // into the repository at repoRoot is created on: the built-in
 // agent/<agent>/issue-<N>, and the name the repo's dispatch.branch_template
-// renders for issue (any {agent}, any {slug}, any {title}: it may have been edited since). Callers that look for an
+// renders for issue (any {agent}, any {slug}, any {title}: it may have been
+// edited since). Callers that look for an
 // issue's existing work (duplicate-dispatch warnings) match on it instead of
 // assuming the agent/ prefix. A --branch name cannot be predicted: match
 // those on the launch record (windowstate Ticket and Branch) instead.
