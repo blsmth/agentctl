@@ -1520,6 +1520,9 @@ func (m *FleetModel) runKey(key string) (tea.Model, tea.Cmd) {
 		return *m, m.openSelectedPR()
 
 	case "ctrl+c":
+		if m.remoteShownSel != "" {
+			_ = remoteMirrorPrune(nil) // no mirror stream outlives the hub
+		}
 		m.quitting = true
 		return *m, tea.Quit
 
@@ -1777,6 +1780,12 @@ func (m *FleetModel) liveShowCmd() tea.Cmd {
 	}
 	if l, ok := m.selectedRemoteLine(); ok {
 		return m.remoteShowCmd(l) // never a local tmux target
+	}
+	if m.remoteShownSel != "" {
+		// Back on a local row: close the mirror windows (their streams).
+		m.remoteShownSel = ""
+		show := m.liveShowFor(m.selSession, m.selWindowID)
+		return tea.Batch(show, func() tea.Msg { _ = remoteMirrorPrune(nil); return nil })
 	}
 	return m.liveShowFor(m.selSession, m.selWindowID)
 }

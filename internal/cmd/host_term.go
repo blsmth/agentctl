@@ -213,6 +213,9 @@ func (b *termBridge) session(ctx context.Context, keys <-chan []byte) error {
 	if err != nil {
 		return err
 	}
+	for len(keys) > 0 {
+		<-keys // typed while disconnected: not for this connection
+	}
 	conn.SetReadLimit(4 << 20)
 	defer func() { _ = conn.CloseNow() }()
 	cctx, cancel := context.WithCancel(ctx)

@@ -54,3 +54,10 @@ func TestShellQuote(t *testing.T) {
 		t.Errorf("quote = %q", got)
 	}
 }
+
+func TestRemoteMirrorNameIsFormatEscaped(t *testing.T) {
+	got := remoteMirrorNewWindowArgs("h:s#(date):@1", "cmd")
+	if !slices.Contains(got, "h:s##(date):@1") {
+		t.Errorf("window name not escaped: %q", got)
+	}
+}

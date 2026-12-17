@@ -327,9 +327,9 @@ func (m *FleetModel) remotePopupCmd(l fleetLine, send bool) tea.Cmd {
 		var args []string
 		if send {
 			// -EE keeps the popup (and its error) open unless the send worked.
-			args = []string{"display-popup", "-EE", "-w", "70", "-h", "5", "-T", " message " + ref + " "}
+			args = []string{"display-popup", "-EE", "-w", "70", "-h", "5", "-T", " message " + tmux.FormatEscape(ref) + " "}
 		} else {
-			args = []string{"display-popup", "-E", "-w", "95%", "-h", "90%", "-T", " " + ref + " "}
+			args = []string{"display-popup", "-E", "-w", "95%", "-h", "90%", "-T", " " + tmux.FormatEscape(ref) + " "}
 		}
 		verb := "term"
 		if send {
@@ -389,6 +389,11 @@ func (m *FleetModel) remoteShowCmd(l fleetLine) tea.Cmd {
 		name := tmux.RemoteMirrorWindowName(host, session, win)
 		cmdline := tmux.ShellQuote(exe) + " host term " + tmux.ShellQuote(host+":"+win)
 		msg.mirrorID, msg.err = remoteMirrorEnsure(name, cmdline)
+		if msg.err == nil {
+			// Only the shown mirror stays: each one holds a terminal stream
+			// open on the host.
+			_ = remoteMirrorPrune(map[string]bool{name: true})
+		}
 		return msg
 	}
 }

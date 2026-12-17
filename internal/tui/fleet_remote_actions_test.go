@@ -165,6 +165,10 @@ func TestRemoteSelectionShowsMirrorWindow(t *testing.T) {
 	if !slices.Equal(f.shown, []string{tmux.RemoteMirrorSession + "|@77"}) {
 		t.Fatalf("shown = %v", f.shown)
 	}
+	// Only the shown mirror is kept: the others hold streams open on the host.
+	if len(f.pruned) != 1 || len(f.pruned[0]) != 1 || !f.pruned[0]["homelab:s1:@1"] {
+		t.Fatalf("pruned = %v", f.pruned)
+	}
 	// Asking again while it is shown does not touch tmux again.
 	if again := m.showSelectedCmd(); again != nil {
 		t.Errorf("shown mirror re-ensured: %v", rrunCmd(again))
@@ -340,7 +344,7 @@ func TestRemotePruneKeepsListedRows(t *testing.T) {
 	if len(f.pruned) == 0 {
 		t.Fatal("no prune after a remote load")
 	}
-	keep := f.pruned[len(f.pruned)-1]
+	keep := f.pruned[0]
 	if !keep["homelab:s1:@1"] || keep["homelab:s1:@2"] || !keep["nas:s9:@3"] {
 		t.Errorf("keep = %v", keep)
 	}
@@ -428,5 +432,23 @@ func TestRemoteMenuRunsRemoteKeys(t *testing.T) {
 	rdrain(t, m, cmd)
 	if !slices.Equal(f.actor.calls, []string{"interrupt s1 @1"}) {
 		t.Errorf("calls = %v", f.actor.calls)
+	}
+}
+
+func TestRemoteLocalSelectionDropsMirrors(t *testing.T) {
+	m, f := remoteActionModel(t, hosts.ScopeRead)
+	m.liveShown, m.remoteShownSel = tmux.RemoteMirrorSession+"|@77", "homelab:s1|@1"
+	for i, l := range m.lines {
+		if l.kind == fleetLineRow {
+			m.selectLine(i)
+			break
+		}
+	}
+	_ = rrunCmd(m.showSelectedCmd())
+	if len(f.pruned) != 1 || len(f.pruned[0]) != 0 {
+		t.Fatalf("mirrors not pruned on a local selection: %v", f.pruned)
+	}
+	if m.remoteShownSel != "" {
+		t.Error("remoteShownSel kept")
 	}
 }

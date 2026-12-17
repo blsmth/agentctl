@@ -31,11 +31,11 @@ type MirrorWindow struct {
 }
 
 func remoteMirrorNewSessionArgs(name, command string) []string {
-	return []string{"new-session", "-d", "-s", RemoteMirrorSession, "-n", name, "-P", "-F", "#{window_id}", command}
+	return []string{"new-session", "-d", "-s", RemoteMirrorSession, "-n", FormatEscape(name), "-P", "-F", "#{window_id}", command}
 }
 
 func remoteMirrorNewWindowArgs(name, command string) []string {
-	return []string{"new-window", "-d", "-t", ExactSessionTarget(RemoteMirrorSession), "-n", name, "-P", "-F", "#{window_id}", command}
+	return []string{"new-window", "-d", "-t", ExactSessionTarget(RemoteMirrorSession), "-n", FormatEscape(name), "-P", "-F", "#{window_id}", command}
 }
 
 func remoteMirrorListArgs() []string {

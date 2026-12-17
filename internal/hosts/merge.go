@@ -203,6 +203,9 @@ func (m *Merger) groupsOf(h Host, c FleetCache, missing bool, now time.Time) []f
 		}
 		for _, w := range cg.Windows {
 			CleanStrings(&w)
+			if !ValidWindowID(w.WindowID) {
+				continue // never selectable: its ID reaches tmux targets and titles
+			}
 			w.Host = h.Name
 			g.Rows = append(g.Rows, fleet.RowFromWindow(w))
 		}

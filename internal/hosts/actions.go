@@ -176,7 +176,7 @@ func (c *Client) Artifacts(ctx context.Context) ([]RemoteArtifact, error) {
 // ResolveURL makes a path the host returned (a raw_url) absolute on the
 // host's address, on its public hostname when public (a /v1/host
 // agentctl.public_url) is set. A path that is not rooted at the host is
-// refused: a host cannot point the laptop at a third party.
+// refused: the link stays on the host (or the public address the host itself reports).
 func (c *Client) ResolveURL(p, public string) (string, error) {
 	ref, err := url.Parse(p)
 	if err != nil || ref.IsAbs() || ref.Host != "" || !strings.HasPrefix(p, "/") {
