@@ -93,7 +93,12 @@ func globClimbs(pattern string) bool {
 	if i < 0 {
 		return false
 	}
-	return slices.Contains(strings.Split(pattern[i:], "/"), "..")
+	// Brace alternatives ("{..,x}") expand into path segments, so split on
+	// their delimiters too.
+	toks := strings.FieldsFunc(pattern[i:], func(r rune) bool {
+		return r == '/' || r == '{' || r == '}' || r == ','
+	})
+	return slices.Contains(toks, "..")
 }
 
 // globRoot is the directory a Glob call searches from: the pattern's
