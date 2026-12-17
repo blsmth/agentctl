@@ -1,7 +1,9 @@
 # Paired remote hosts in the hub: homelab is live (its cache stays fresh for
 # the scene), nas went down 25m ago and shows its last known rows dimmed.
-# Remote lines are drawn after the local groups and cannot be selected.
-description: Hub with a live and an unreachable paired remote host (read-only rows)
+# Remote rows are selectable: the live view and peek need only read; message,
+# interrupt and close need the act scope (homelab has it, nas is read-only), and
+# sweep is phone-only on any host, so those show disabled with their reason.
+description: Hub with a live and an unreachable paired remote host (selectable rows, disabled actions)
 terminal:
   cols: 200
   rows: 40
@@ -29,6 +31,7 @@ windows:
     since: 18m
 hosts:
   - name: homelab
+    scopes: [read, act]
     groups:
       - project: agentctl
         windows:
@@ -58,3 +61,19 @@ steps:
   - wait: agentctl hub
   - sleep: 3s
   - screenshot
+  # Select a homelab row: the footer offers message, interrupt and close, with
+  # sweep dimmed.
+  - key: Down
+    repeat: 4
+  - sleep: 1s
+  - screenshot: selected
+  # A phone-only action says why it is off.
+  - type: w
+  - sleep: 1s
+  - screenshot: sweep-disabled
+  # Walk on to the read-only host (nas): its footer dims message/interrupt/close.
+  - key: Down
+    repeat: 5
+  - type: x
+  - sleep: 1s
+  - screenshot: read-only

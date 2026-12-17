@@ -109,6 +109,9 @@ type hostAgentctl struct {
 	Version     string `json:"version"`
 	UptimeSec   int64  `json:"uptime_sec"`
 	TmuxWindows *int   `json:"tmux_windows,omitempty"`
+	// PublicURL is the serve.public_hostname base while a valid, publicly
+	// trusted certificate is held; a controller builds artifact links on it.
+	PublicURL string `json:"public_url,omitempty"`
 }
 
 func (s *Server) handleHost(w http.ResponseWriter, r *http.Request) {
@@ -124,6 +127,7 @@ func (s *Server) handleHost(w http.ResponseWriter, r *http.Request) {
 	if n, ok := s.tmuxWindowCount(); ok {
 		b.Agentctl.TmuxWindows = &n
 	}
+	b.Agentctl.PublicURL = s.publicBase()
 	writeJSON(w, http.StatusOK, b)
 }
 

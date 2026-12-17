@@ -110,6 +110,7 @@ You are running inside an agentctl-managed tmux session. The following tools are
 - `agentctl status list --children [@N] [--include-closed] --json` — only the workers you dispatched (default: this window), with `pr_url`, `pr_number`, `verdict`, `done`; closed ones carry `closed: true`. Use it instead of joining the list against `gh pr list`
 - `agentctl status peek <ref> [--lines N]` — a window's pane contents and what they imply. `<ref>` (here and for `status list <ref>`) is whatever you hold: an agent-list name or location (`name [ref]`, `session:@N.%P`), `@N`, a pane `%P`, or a handle. `--json` rows carry `pane`, `session_name`, `project_dir`, `runtime_dir` and `log_path`
 - `agentctl status log @N [--last N] [--since 30m] [--errors] [--full]` — what a session did (tool calls, messages, errors) from its transcript, closed sessions included (handle instead of `@N`). Use it instead of hunting for `~/.claude*/projects/*/<id>.jsonl`
+- A row with `host` set is a window on a paired remote host: its `window_id` and name belong to that machine's tmux, so never match your worker to a same-named or same-numbered remote row. Add `--local` to list only this machine, or check `host` is empty. Remote windows are `<host>:@N` (`agentctl status peek homelab:@12`)
 - Use these instead of `tmux capture-pane`, `tmux list-windows` or reading `.agentctl/windows/*.json`; output is plain text when piped
 
 ### Wait

@@ -165,7 +165,7 @@ func (m FleetModel) buttonDecision(x, y int, button tea.MouseButton) (idx int, a
 		if l.kind == fleetLineHeader {
 			return idx, fleetClickProjPanel
 		}
-		if l.kind == fleetLineRow || l.kind == fleetLineClosed || l.kind == fleetLineSchedule {
+		if l.kind == fleetLineRow || l.kind == fleetLineClosed || l.kind == fleetLineSchedule || (l.kind == fleetLineRemoteRow && l.selectable()) {
 			return idx, fleetClickMenu
 		}
 		return idx, fleetClickIgnore
@@ -212,6 +212,14 @@ func (m FleetModel) buttonDecision(x, y int, button tea.MouseButton) (idx int, a
 		}
 		if sub == 0 && m.onCollapseMarker(idx, x) {
 			return idx, fleetClickCollapse
+		}
+		return idx, fleetClickSelect
+	case fleetLineRemoteRow:
+		if !l.selectable() {
+			return idx, fleetClickIgnore
+		}
+		if sub == 0 && m.onCloseButton(x) {
+			return idx, fleetClickClose
 		}
 		return idx, fleetClickSelect
 	case fleetLineSchedule:
@@ -359,6 +367,16 @@ func (m FleetModel) handleClickBody(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 		return m, m.cronForGroup(m.groupForSession(m.lines[idx].group.Session))
 	case fleetClickClose:
 		m.closeMenu()
+		if l := m.lines[idx]; l.kind == fleetLineRemoteRow {
+			if rc := m.remoteConfirm; rc != nil && rc.selSession == l.row.Session && rc.selWindow == l.row.WindowID {
+				cmd, _ := m.remoteConfirmKey("y") // second click on the armed ✕
+				return m, cmd
+			}
+			m.selectLine(idx)
+			_, _ = m.remoteKey("x")
+			show := m.maybeShowCmd()
+			return m, show
+		}
 		if m.confirmingRow(m.lines[idx].row) {
 			return m, m.confirmClose() // second click on the armed ✕
 		}

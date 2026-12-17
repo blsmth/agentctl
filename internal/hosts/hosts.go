@@ -53,6 +53,17 @@ const (
 // accepts controllers.
 const FeatureController = "controller-v1"
 
+// FeatureHostWatch is the feature this machine's own serve advertises when
+// it follows the paired hosts and keeps their fleet caches (hostwatch).
+const FeatureHostWatch = "hostwatch"
+
+var windowIDPattern = regexp.MustCompile(`^@[0-9]+$`)
+
+// ValidWindowID reports whether id is a tmux window ID ("@12"). A host's rows
+// with any other ID are dropped: the ID is used in API paths, tmux window
+// names and popup titles.
+func ValidWindowID(id string) bool { return windowIDPattern.MatchString(id) }
+
 // LocalName is reserved: it would read as this machine.
 const LocalName = "local"
 

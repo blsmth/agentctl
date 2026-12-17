@@ -74,6 +74,9 @@ type Row struct {
 	// tmux, never a local window.
 	Host   string
 	Remote *Window
+	// Stale marks a remote row of a host whose rows are last known (not live);
+	// display only: the age and state read as "?".
+	Stale bool
 }
 
 // RollupStatus is a rolled-up status across a set of rows, in the group-level
@@ -129,7 +132,7 @@ type Group struct {
 
 	// Host is the paired remote host the group runs on ("" = this machine).
 	// A remote group has no RuntimeDir, and its ProjectDir is a path on the
-	// host: nothing local may act on it (see hosts.MergeFleet).
+	// host: nothing local may act on it (see hosts.RemoteGroups).
 	Host string
 	// HostState is set on a remote group whose rows are the last known ones:
 	// the host is unreachable, revoked, or its cache went stale. Nil while

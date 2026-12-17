@@ -205,7 +205,7 @@ func readAPIError(resp *http.Response) error {
 	}
 	data, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
 	if json.Unmarshal(data, &body) == nil {
-		e.Code, e.Message = body.Code, body.Error
+		e.Code, e.Message = Clean(body.Code), Clean(body.Error)
 	}
 	return e
 }
@@ -263,6 +263,9 @@ type HostInfo struct {
 	Agentctl   struct {
 		Version   string `json:"version"`
 		UptimeSec int64  `json:"uptime_sec"`
+		// PublicURL is the host's serve.public_hostname base while it holds
+		// a valid certificate (links on it open without a LAN route).
+		PublicURL string `json:"public_url,omitempty"`
 	} `json:"agentctl"`
 }
 

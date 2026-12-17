@@ -522,7 +522,7 @@ func TestDialControlAndQueryURL(t *testing.T) {
 			buf := make([]byte, 512)
 			n, _ := c.Read(buf)
 			if strings.Contains(string(buf[:n]), `"status"`) {
-				_, _ = c.Write([]byte(`{"status":{"url":"https://h:1/","public_url":"https://p.example.com:1/"}}` + "\n"))
+				_, _ = c.Write([]byte(`{"status":{"url":"https://h:1/","public_url":"https://p.example.com:1/","features":["fleet","hostwatch"]}}` + "\n"))
 			}
 			_ = c.Close()
 		}
@@ -537,6 +537,17 @@ func TestDialControlAndQueryURL(t *testing.T) {
 	pub, err := QueryPublicURL(dir)
 	if err != nil || pub != "https://p.example.com:1/" {
 		t.Errorf("QueryPublicURL = %q, %v", pub, err)
+	}
+	if !HasFeature(dir, "hostwatch") || HasFeature(dir, "nope") {
+		t.Error("HasFeature disagrees with the advertised features")
+	}
+}
+
+// A serve built before a feature existed does not list it; one that is not
+// running has none.
+func TestHasFeatureOldOrAbsentServe(t *testing.T) {
+	if HasFeature(shortDir(t), "hostwatch") {
+		t.Error("HasFeature true with no serve")
 	}
 }
 

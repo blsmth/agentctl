@@ -1,10 +1,11 @@
 package tui
 
-// Remote host groups in the hub (read-only): the paired hosts' cached fleets
+// Remote host groups in the hub: the paired hosts' cached fleets
 // (hosts.RemoteGroups) are drawn after this machine's groups, under a host
-// chip. Their lines are never selectable, so no key or click can act on a
-// remote window: a remote row's window ID names the host's tmux, not ours.
-// Actions on remote windows come with their own routes.
+// chip. A remote row is selectable, but its window ID names the host's tmux,
+// not ours: every action on it goes through the host's API with the
+// credential's scope (fleet_remote_actions.go), never a local tmux target.
+// Headers and labels are not selectable.
 
 import (
 	"strings"
@@ -30,10 +31,12 @@ var fleetRemoteTZ = time.Local
 // direct-fetch timeout, longer than the poll interval.
 var fleetRemoteBusy atomic.Bool
 
-// fleetRemoteLoadedMsg carries the remote hosts' groups. It is loaded apart
-// from fleetLoadedMsg so a slow host never delays the local rows.
+// fleetRemoteLoadedMsg carries the remote hosts' groups and records (their
+// granted scopes). It is loaded apart from fleetLoadedMsg so a slow host never
+// delays the local rows.
 type fleetRemoteLoadedMsg struct {
 	groups []fleet.Group
+	hosts  []hosts.Host
 }
 
 // fleetRemoteLoadCmd loads the remote groups, or is nil while a load is
@@ -44,7 +47,7 @@ func fleetRemoteLoadCmd() tea.Cmd {
 	}
 	return func() tea.Msg {
 		defer fleetRemoteBusy.Store(false)
-		return fleetRemoteLoadedMsg{groups: fleetRemoteGroups()}
+		return fleetRemoteLoadedMsg{groups: fleetRemoteGroups(), hosts: fleetRemoteHosts()}
 	}
 }
 
@@ -55,6 +58,15 @@ func (m *FleetModel) applyRemote(groups []fleet.Group) {
 	m.remote = groups
 	m.rebuildLines()
 	m.clampScroll()
+	if _, ok := m.selectedRemoteLine(); ok || m.remoteSelected() {
+		m.resolveSelection() // the selected remote row may have moved or gone
+	}
+}
+
+// remoteSelected reports whether the selection is a host-qualified row, which
+// may be gone from the new lines.
+func (m *FleetModel) remoteSelected() bool {
+	return !m.selIsHeader && m.selSession != "" && strings.Contains(m.selSession, ":")
 }
 
 // remoteLines are the lines of the remote groups: a header per group, then
@@ -140,14 +152,16 @@ func remoteStateText(hs fleet.HostState, now time.Time) string {
 	return s
 }
 
-// renderRemoteRow draws a remote row like a local one, never selected or
-// hovered, muted when the host's rows are last known.
-func (m FleetModel) renderRemoteRow(l fleetLine, cw int) string {
+// renderRemoteRow draws a remote row like a local one, muted when the host's
+// rows are last known.
+func (m FleetModel) renderRemoteRow(l fleetLine, selected bool, cw int) string {
 	if l.label != "" {
 		return fleetProjectBar(l.group.Project) + strings.Repeat(" ", fleetDetailIndent-1) + fleetDimStyle.Render(l.label)
 	}
-	out := m.rowLayout(fleetLine{kind: fleetLineRow, row: l.row, treePrefix: l.treePrefix}, false, fleetHoverNone, cw).line
-	if l.dimmed {
+	row := l.row
+	row.Stale = !l.group.Live()
+	out := m.rowLayout(fleetLine{kind: fleetLineRow, row: row, treePrefix: l.treePrefix}, selected, fleetHoverNone, cw).line
+	if l.dimmed && !selected {
 		out = dimContextRow(l.row, out)
 	}
 	return out

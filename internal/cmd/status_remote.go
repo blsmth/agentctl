@@ -12,8 +12,6 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/charmbracelet/x/ansi"
-
 	"github.com/blsmth/agentctl/internal/fleet"
 	"github.com/blsmth/agentctl/internal/hosts"
 )
@@ -325,6 +323,7 @@ func runRemoteDetail(out io.Writer, host, ref string, jsonOut bool) error {
 	if err := json.Unmarshal(raw, &b); err != nil {
 		return fmt.Errorf("%s: decoding the window: %w", host, err)
 	}
+	hosts.CleanStrings(&b) // the host and its agents are untrusted text
 	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 	muted := cliMuted()
 	line := func(k, v string) {
@@ -390,7 +389,7 @@ func runRemotePeek(out io.Writer, host, ref string, lines int, jsonOut bool) err
 	if err := c.Do(ctx, http.MethodGet, windowPath(g.Session, r.WindowID, "/pane?lines="+strconv.Itoa(lines)), nil, &p); err != nil {
 		return fmt.Errorf("%s: %w", host, err)
 	}
-	text := ansi.Strip(p.Text)
+	text := hosts.CleanText(p.Text)
 	verdict := fleet.ClassifyPaneFor(r.Harness, text)
 	prompts := fleet.InputBoxPromptCount(text)
 	staged := fleet.StagedInput(text)
@@ -433,4 +432,13 @@ func runRemotePeek(out io.Writer, host, ref string, lines int, jsonOut bool) err
 	fmt.Fprintln(out, muted.Render(strings.Repeat("─", 72)))
 	fmt.Fprintln(out, strings.TrimRight(text, "\n"))
 	return nil
+}
+
+// staleStateCell marks the state of a row from a host whose rows are last
+// known ("working?"), so it reads as stale without colour.
+func staleStateCell(g fleet.Group, c cell) cell {
+	if !g.Live() && c.text != "" && c.text != "-" {
+		c.text += "?"
+	}
+	return c
 }

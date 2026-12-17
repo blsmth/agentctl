@@ -32,7 +32,7 @@ import (
 
 // StatusOptions configures the `agentctl status` listing.
 type StatusOptions struct {
-	// Local leaves out the paired remote hosts' windows (hosts.MergeFleet).
+	// Local leaves out the paired remote hosts' windows (hosts.RemoteGroups).
 	Local   bool
 	JSON    bool
 	Session string // filter to one tmux session (exact, or a project substring)
@@ -321,7 +321,7 @@ func printStatusTable(out io.Writer, rows []statusRow, opts StatusOptions) {
 			{text: dashIfEmpty(sr.handle), style: lipgloss.NewStyle(), window: localWindow(sr)},
 			{text: dashIfEmpty(truncateDisplay(labels[i], statusLabelWidth)), style: lipgloss.NewStyle()},
 			{text: sr.row.Name, style: cliAccent()},
-			stateCell(sr.row),
+			staleStateCell(sr.group, stateCell(sr.row)),
 		}
 		if opts.Verify {
 			c = append(c, paneCell(sr))

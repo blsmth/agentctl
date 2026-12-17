@@ -2,7 +2,7 @@
 // serve`: one goroutine per paired host (internal/hosts) follows the host's
 // event stream and keeps <StateDir>/hosts/<name>/fleet.json current, which
 // the hub and `agentctl status` merge with this machine's fleet
-// (hosts.MergeFleet). Host records are re-read every Rescan, so `agentctl
+// (hosts.RemoteGroups). Host records are re-read every Rescan, so `agentctl
 // host add|rm` take effect without a restart.
 //
 // A host that refuses the credential (401/403) is marked revoked in its

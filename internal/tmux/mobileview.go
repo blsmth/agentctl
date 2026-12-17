@@ -32,11 +32,11 @@ func IsMobileViewerSession(name string) bool {
 	return strings.HasPrefix(name, MobileViewerSessionPrefix)
 }
 
-// IsAnyViewerSession reports whether name is a hub or phone viewer session:
-// a grouped session that only shares another session's windows and must be
-// excluded wherever agentctl discovers sessions.
+// IsAnyViewerSession reports whether name is a hub or phone viewer session,
+// or the remote mirror session: a session that only shows windows and holds
+// no agents, and must be excluded wherever agentctl discovers sessions.
 func IsAnyViewerSession(name string) bool {
-	return IsViewerSession(name) || IsMobileViewerSession(name)
+	return IsViewerSession(name) || IsMobileViewerSession(name) || IsRemoteMirrorSession(name)
 }
 
 // NewMobileViewerName returns a fresh, random phone viewer session name.

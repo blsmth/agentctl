@@ -426,6 +426,10 @@ func (m *FleetModel) fleetMenuItems(idx int) []fleetMenuItem {
 	if m.lines[idx].kind == fleetLineSchedule {
 		return schedMenuItems(m.lines[idx])
 	}
+	if m.lines[idx].kind == fleetLineRemoteRow {
+		// Each key shows its reason when the credential cannot do it.
+		return []fleetMenuItem{{"live", "enter"}, {"message", "s"}, {"interrupt", "i"}, {"close", "x"}}
+	}
 	var items []fleetMenuItem
 	g := m.groupOfLine(idx)
 	if m.lines[idx].kind == fleetLineRow {
@@ -498,6 +502,11 @@ func (m *FleetModel) runMenuKey(key string) tea.Cmd {
 	if line >= 0 && line < len(m.lines) && m.lines[line].kind == fleetLineSchedule {
 		m.selectLine(line)
 		cmd, _ := m.scheduleKey(key)
+		return cmd
+	}
+	if line >= 0 && line < len(m.lines) && m.lines[line].kind == fleetLineRemoteRow {
+		m.selectLine(line)
+		cmd, _ := m.remoteKey(key)
 		return cmd
 	}
 	switch key {
