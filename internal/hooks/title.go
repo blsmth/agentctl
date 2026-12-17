@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/blsmth/agentctl/internal/backendauth"
 	"github.com/blsmth/agentctl/internal/config"
+	"github.com/blsmth/agentctl/internal/harness"
 	"github.com/blsmth/agentctl/internal/llm"
 	"github.com/blsmth/agentctl/internal/llmusage"
 	"github.com/blsmth/agentctl/internal/logging"
@@ -56,7 +58,9 @@ var titlePriceRefresh = func(ctx context.Context, s config.TitleSettings) {
 }
 
 // Title is hook-title, registered async on Stop, UserPromptSubmit and
-// SessionStart. A window gets at most two titles: the first from its task, or
+// SessionStart for Claude Code, and on UserPromptSubmit and Stop for Codex
+// (which has no async hooks, so Dispatch runs it in a detached copy, see
+// codexTitleSkip and detachCodexHook). A window gets at most two titles: the first from its task, or
 // for a bare window its first real prompt, and one refinement at the first
 // Stop that carries a last assistant message. After that the title is frozen
 // (windowstate ShortTitle.Final): no time-based retitle. A failed refinement
@@ -97,6 +101,27 @@ func Title() {
 		return
 	}
 	runTitle(context.Background(), windowID, input.LastAssistantMessage, input.Prompt, input.Source)
+}
+
+// codexTitleSkip reports whether a Codex hook-title has nothing to do, so it
+// need not detach a copy of itself: not an agentctl window, titles off, or the
+// window's title is already final or set by hand. Only local reads (env, the
+// config files, the window's record); the key check and api_key_cmd are left
+// to the detached copy. Always false for other harnesses and for the detached
+// copy itself, which run Title and its own checks.
+func codexTitleSkip() bool {
+	if active.Name() != harness.Codex || os.Getenv(envHookDetached) == "1" {
+		return false
+	}
+	if os.Getenv("AGENTCTL") != "1" || !titleSettings().Enabled {
+		return true
+	}
+	windowID := resolveHookWindowID()
+	if windowID == "" {
+		return true
+	}
+	ws, err := windowstate.Read(windowID)
+	return err == nil && (ws.ShortTitle.Final || ws.ShortTitle.Manual)
 }
 
 // sessionSourceClear is the SessionStart source after /clear.

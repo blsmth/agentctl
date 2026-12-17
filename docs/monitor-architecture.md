@@ -177,7 +177,7 @@ Hooks are **not** part of the monitor — they're separate `agentctl` subcommand
 | `hook-check-done` | Stop | Verifies clean git status / passing build, sets done (or `TurnDone` for non-autonomous windows), sets `attention`, spawns `dispatch-complete` |
 | `hook-stop-failure` / `hook-post-tool-failure` | Stop / tool failure | Sets state `idle`; StopFailure raises an `errors` attention, a tool failure counts toward one |
 | `hook-session-end` | SessionEnd | Clears to idle; on a terminal reason kills the window and reclaims an `empty`/`landed` worktree |
-| `hook-title` | SessionStart, UserPromptSubmit, Stop (async) | Short row titles ([titles](configuration.md#titles)) |
+| `hook-title` | SessionStart, UserPromptSubmit, Stop (async; Codex: UserPromptSubmit, Stop, detached) | Short row titles ([titles](configuration.md#titles)) |
 
 Additional hooks handle compaction, elicitation, worktree create/remove, subagent lifecycle, task events, and config/cwd changes. See `internal/hooks/` for the full set.
 

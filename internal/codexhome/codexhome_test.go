@@ -447,3 +447,95 @@ func TestDisabledHookRepairedAndReported(t *testing.T) {
 		t.Errorf("Check after repair = %v, %v", problems, err)
 	}
 }
+
+// TestAgentctlHooksRegisterTitle: hook-title runs on UserPromptSubmit and
+// Stop, after each event's own hook (so the groups an older install wrote
+// keep their indices and trust keys), and not on Codex's lazy SessionStart.
+func TestAgentctlHooksRegisterTitle(t *testing.T) {
+	byEvent := map[string][]string{}
+	for _, h := range testHooks() {
+		byEvent[h.Event] = append(byEvent[h.Event], hookName(h.Command))
+		if hookName(h.Command) == "hook-title" {
+			if !strings.HasSuffix(h.Command, " "+HarnessArg) || !IsAgentctlCommand(h.Command) {
+				t.Errorf("hook-title command %q lacks %q", h.Command, HarnessArg)
+			}
+			if h.Timeout != TitleTimeout || h.Matcher != "" {
+				t.Errorf("hook-title on %s = %+v", h.Event, h)
+			}
+		}
+	}
+	for ev, want := range map[string][]string{
+		"UserPromptSubmit": {"hook-user-prompt", "hook-title"},
+		"Stop":             {"hook-check-done", "hook-title"},
+		"SessionStart":     {"hook-session-start"},
+	} {
+		if got := byEvent[ev]; strings.Join(got, ",") != strings.Join(want, ",") {
+			t.Errorf("%s hooks = %v, want %v", ev, got, want)
+		}
+	}
+}
+
+// withoutTitle is the hook set agentctl installed before hook-title.
+func withoutTitle(hooks []Hook) []Hook {
+	var out []Hook
+	for _, h := range hooks {
+		if hookName(h.Command) != "hook-title" {
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
+// TestInstallAddsTitleToOlderInstall: an install from before hook-title is
+// reported as missing it, and the next install adds it with trust entries at
+// group 1 while every earlier group keeps its trust key and hash.
+func TestInstallAddsTitleToOlderInstall(t *testing.T) {
+	dir := writeHome(t, "", "")
+	old, err := Install(dir, withoutTitle(testHooks()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldCfg := read(t, old.ConfigPath)
+
+	problems, err := Check(dir, testHooks())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(problems) != 2 {
+		t.Fatalf("Check on an older install = %q, want hook-title missing on UserPromptSubmit and Stop", problems)
+	}
+	for _, p := range problems {
+		if !strings.Contains(p, `"hook-title" missing or changed`) {
+			t.Errorf("problem %q", p)
+		}
+	}
+
+	res, err := Install(dir, testHooks())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.HooksChanged || !res.TrustChanged {
+		t.Fatalf("hook-title not written: %+v", res)
+	}
+	cfg := read(t, res.ConfigPath)
+	if !strings.HasPrefix(cfg, oldCfg) {
+		t.Errorf("existing trust entries changed:\n--- before\n%s\n--- after\n%s", oldCfg, cfg)
+	}
+	trusted, err := trustedHashes([]byte(cfg))
+	if err != nil {
+		t.Fatal(err)
+	}
+	real, _ := filepath.EvalSymlinks(res.HooksPath)
+	for _, h := range testHooks() {
+		if hookName(h.Command) != "hook-title" {
+			continue
+		}
+		key := TrustKey(real, h, 1)
+		if got := trusted[key]; got != Hash(h) {
+			t.Errorf("trust for %s = %q, want %q", key, got, Hash(h))
+		}
+	}
+	if problems, err := Check(dir, testHooks()); err != nil || len(problems) != 0 {
+		t.Fatalf("Check after reinstall = %v, %v", problems, err)
+	}
+}

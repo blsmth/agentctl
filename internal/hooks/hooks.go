@@ -50,7 +50,13 @@ func Dispatch(subcmd string) bool {
 	case "hook-check-done":
 		CheckDone()
 	case "hook-title":
-		Title()
+		// Codex has no async hooks: the request runs in a detached copy so
+		// Codex never waits on it, and only when there is work to do.
+		if codexTitleSkip() {
+			drainStdin()
+		} else if !detachCodexHook(subcmd) {
+			Title()
+		}
 	case "hook-session-end":
 		if !detachCodexHook(subcmd) {
 			SessionEnd()

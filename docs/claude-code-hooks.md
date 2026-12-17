@@ -367,11 +367,13 @@ Codex windows (`harness: codex`) use the same handlers, invoked as `agentctl <ho
 |---|---|---|
 | SessionStart (lazy: at the first prompt) | `hook-session-start` | Links the window to the session and its rollout (`transcript_path`); orientation goes back as `hookSpecificOutput.additionalContext` |
 | UserPromptSubmit | `hook-user-prompt` | working |
+| UserPromptSubmit | `hook-title` | Row title from the task or, for a bare window, the first prompt; the request runs in a detached copy so Codex never waits on it ([titles](configuration.md#titles)) |
 | PreToolUse | `hook-pre-tool` | working; Edit/Write tamper rules on every file an `apply_patch` names |
 | PreToolUse, matcher `^Bash$` | `hook-validate-bash` | The bash gate; a deny is `permissionDecision: "deny"` plus exit 2 |
 | PermissionRequest | `hook-notify` | Decoded as a `permission_prompt` notification: blocked |
 | PostToolUse | `hook-post-tool` | working |
 | Stop | `hook-check-done` | idle, or done (dispatch completion) for a worker |
+| Stop | `hook-title` | The one title refinement from `last_assistant_message`, in a detached copy |
 | Interrupt | `hook-interrupt` | idle (Codex fires no Stop for an interrupted turn) |
 | SessionEnd | `hook-session-end` | Runs in a detached copy (Codex allows 3 s); clears working state |
 
