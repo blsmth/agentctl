@@ -24,6 +24,7 @@ import (
 
 	"github.com/blsmth/agentctl/internal/closedlog"
 	"github.com/blsmth/agentctl/internal/fleet"
+	"github.com/blsmth/agentctl/internal/panestate"
 	"github.com/blsmth/agentctl/internal/tmux"
 	"github.com/blsmth/agentctl/internal/verdicts"
 	"github.com/blsmth/agentctl/internal/winlink"
@@ -732,6 +733,9 @@ func RunPeek(window string, lines int, jsonOut bool) error {
 		return fmt.Errorf("session %s %q is closed, so there is no pane to show; resume it with `agentctl resume %s`", c.Handle, c.Label, c.Handle)
 	}
 	sr := tgt.row
+	// An explicit --lines asks for the conversation tail, so the input box,
+	// statusline and mode line are cut first; the default view keeps them.
+	explicit := lines > 0
 	if lines <= 0 {
 		lines = 40
 	}
@@ -740,7 +744,7 @@ func RunPeek(window string, lines int, jsonOut bool) error {
 	// raw, with no agent-state verdict (ClassifyPane only describes agent
 	// panes).
 	if tgt.pane != "" && tgt.pane != sr.meta.MainPane {
-		return peekSidePane(sr, tgt.pane, lines, jsonOut)
+		return peekSidePane(os.Stdout, sr, tgt.pane, lines, jsonOut)
 	}
 
 	text, err := tmux.CapturePane(sr.group.Session, sr.row.WindowID, lines)
@@ -754,7 +758,12 @@ func RunPeek(window string, lines int, jsonOut bool) error {
 	// padding and keeps the last `lines` lines (capture-pane -S reaches
 	// scrollback, which Claude Code panes do not have, so it alone never
 	// shortens the visible screen).
-	text = lastLines(stripPanePadding(text), lines)
+	text = stripPanePadding(text)
+	if explicit && sr.row.Harness != "codex" {
+		// Codex panes are left alone: their footer has no cheap cut.
+		text = panestate.TrimInputFooter(text)
+	}
+	text = lastLines(text, lines)
 
 	if jsonOut {
 		enc := json.NewEncoder(os.Stdout)
@@ -797,15 +806,18 @@ func RunPeek(window string, lines int, jsonOut bool) error {
 	return nil
 }
 
+// capturePaneByIDFn captures one pane by ID; a seam for tests.
+var capturePaneByIDFn = tmux.CapturePaneByID
+
 // peekSidePane prints a non-agent pane of an agent window.
-func peekSidePane(sr statusRow, pane string, lines int, jsonOut bool) error {
-	text, err := tmux.CapturePaneByID(pane, lines)
+func peekSidePane(w io.Writer, sr statusRow, pane string, lines int, jsonOut bool) error {
+	text, err := capturePaneByIDFn(pane, lines)
 	if err != nil {
 		return fmt.Errorf("capturing pane %s: %w", pane, err)
 	}
 	text = lastLines(stripPanePadding(text), lines)
 	if jsonOut {
-		enc := json.NewEncoder(os.Stdout)
+		enc := json.NewEncoder(w)
 		enc.SetIndent("", "  ")
 		return enc.Encode(struct {
 			WindowID     string `json:"window_id"`
@@ -817,9 +829,9 @@ func peekSidePane(sr statusRow, pane string, lines int, jsonOut bool) error {
 		}{sr.row.WindowID, pane, sr.handle, sr.row.Name, sr.group.Session, text})
 	}
 	muted := cliMuted()
-	fmt.Printf("%s  pane %s of %s  (%s)\n", linkWindow(sr.row.WindowID, cliAccent().Render(dashIfEmpty(sr.handle))), pane, firstNonEmpty(sr.label, sr.row.Name), sr.group.Project)
-	fmt.Println(muted.Render(strings.Repeat("─", 72)))
-	fmt.Println(strings.TrimRight(text, "\n"))
+	fmt.Fprintf(w, "%s  pane %s of %s  (%s)\n", linkWindow(sr.row.WindowID, cliAccent().Render(dashIfEmpty(sr.handle))), pane, firstNonEmpty(sr.label, sr.row.Name), sr.group.Project)
+	fmt.Fprintln(w, muted.Render(strings.Repeat("─", 72)))
+	fmt.Fprintln(w, strings.TrimRight(text, "\n"))
 	return nil
 }
 

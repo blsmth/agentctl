@@ -331,3 +331,30 @@ func StagedInput(text string) bool {
 	}
 	return InputBoxPromptCount(text) > 1
 }
+
+// TrimInputFooter cuts the Claude Code input footer from captured pane text:
+// from the rule above the input prompt to the end of the pane (the box, the
+// statusline and the mode line). Text without that shape comes back unchanged:
+// a shell or pi pane, a pane mid-launch, a capture that lost the box's top
+// rule, and any pane showing a permission dialog or question (its options
+// carry a "❯" cursor and must stay visible).
+func TrimInputFooter(text string) string {
+	if _, ok := ParseDialog(text); ok {
+		return text
+	}
+	lines := strings.Split(text, "\n")
+	var seps []int
+	for i, l := range lines {
+		if separatorLine(l) {
+			seps = append(seps, i)
+		}
+	}
+	if len(seps) < 2 {
+		return text
+	}
+	top := seps[len(seps)-2]
+	if top+1 >= len(lines) || !strings.HasPrefix(strings.TrimSpace(lines[top+1]), "❯") {
+		return text
+	}
+	return strings.TrimRight(strings.Join(lines[:top], "\n"), "\n")
+}

@@ -186,3 +186,41 @@ func TestRunResume(t *testing.T) {
 		}
 	})
 }
+
+func TestPeekSidePaneSeam(t *testing.T) {
+	old := capturePaneByIDFn
+	t.Cleanup(func() { capturePaneByIDFn = old })
+	var gotPane string
+	capturePaneByIDFn = func(p string, n int) (string, error) {
+		gotPane = p
+		return "$ ls\n\u2800  foo\n\n$ ", nil
+	}
+	rows, _ := resolveFixture()
+
+	var out bytes.Buffer
+	if err := peekSidePane(&out, rows[0], "%9", 10, false); err != nil {
+		t.Fatal(err)
+	}
+	if gotPane != "%9" {
+		t.Errorf("captured pane %q", gotPane)
+	}
+	for _, want := range []string{"pane %9 of go-engineer", "$ ls", "foo"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("missing %q:\n%s", want, out.String())
+		}
+	}
+	for _, bad := range []string{"state:", "disagree", "staged"} {
+		if strings.Contains(out.String(), bad) {
+			t.Errorf("side pane shows verdict/warning %q:\n%s", bad, out.String())
+		}
+	}
+
+	out.Reset()
+	if err := peekSidePane(&out, rows[0], "%9", 10, true); err != nil {
+		t.Fatal(err)
+	}
+	var j map[string]any
+	if err := json.Unmarshal(out.Bytes(), &j); err != nil || j["pane"] != "%9" || j["pane_verdict"] != nil {
+		t.Errorf("json = %v, %v", j, err)
+	}
+}

@@ -89,6 +89,21 @@ func TestParse(t *testing.T) {
 	}
 }
 
+func TestParseKeepsNotesAndStderrWarnings(t *testing.T) {
+	out := []byte(`{"session":"s","closed":[],"attention":[],"in_progress":[],"skipped":[],"notes":["heuristic only"]}`)
+	rep, err := Parse("s", out, []byte("agentctl: gh not found\n\n"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Notes) != 2 || rep.Notes[0] != "heuristic only" || rep.Notes[1] != "gh not found" {
+		t.Errorf("notes = %q", rep.Notes)
+	}
+	// A report without the key (an older child) still parses.
+	if rep, err := Parse("s", []byte(`{"session":"s"}`), nil, nil); err != nil || len(rep.Notes) != 0 {
+		t.Errorf("old report: %+v, %v", rep, err)
+	}
+}
+
 func TestPlan(t *testing.T) {
 	row := func(n string) Row { return Row{Name: n} }
 	tests := []struct {

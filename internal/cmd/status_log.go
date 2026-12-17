@@ -135,10 +135,19 @@ func runStatusLog(out io.Writer, tgt statusTarget, opts StatusLogOptions, loc *t
 		fmt.Fprintln(out, "(no events)")
 		return nil
 	}
+	today := now.In(loc).Format("2006-01-02")
+	lastDay := today
 	for _, e := range evs {
 		ts := "--:--:--"
 		if !e.TS.IsZero() {
-			ts = e.TS.In(loc).Format("15:04:05")
+			lt := e.TS.In(loc)
+			ts = lt.Format("15:04:05")
+			// A day separator before the first event that is not from today,
+			// and again whenever the day changes.
+			if day := lt.Format("2006-01-02"); day != lastDay {
+				fmt.Fprintf(out, "--- %s ---\n", lt.Format("Mon 01-02"))
+				lastDay = day
+			}
 		}
 		sum := eventSummary(e)
 		var rest []string

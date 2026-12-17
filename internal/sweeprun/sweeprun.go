@@ -43,6 +43,9 @@ type Report struct {
 	Attention  []Row  `json:"attention"`
 	InProgress []Row  `json:"in_progress"`
 	Skipped    []Row  `json:"skipped"`
+	// Notes are caveats about how the sweep ran (no LLM configured, warnings
+	// the sweep subprocess wrote to stderr). Older readers ignore the key.
+	Notes []string `json:"notes,omitempty"`
 }
 
 // Failed returns the closed rows that reported an error.
@@ -192,6 +195,13 @@ func Parse(session string, stdout, stderr []byte, runErr error) (Report, error) 
 	}
 	if rep.Session != session {
 		return Report{}, fmt.Errorf("sweep %s: report is for session %q", session, rep.Session)
+	}
+	// A subprocess that succeeded can still have warned on stderr; keep those
+	// lines so a delegating caller does not lose them.
+	for l := range strings.SplitSeq(string(stderr), "\n") {
+		if l = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(l), "agentctl: ")); l != "" {
+			rep.Notes = append(rep.Notes, l)
+		}
 	}
 	return rep, nil
 }

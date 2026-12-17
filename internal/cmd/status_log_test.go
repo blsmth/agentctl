@@ -162,3 +162,28 @@ func TestStatusLogRemoteRefRefused(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+func TestStatusLogDaySeparatorsAndEntities(t *testing.T) {
+	var buf bytes.Buffer
+	if err := runStatusLog(&buf, liveLogTarget("testdata/status_log_days.jsonl"), StatusLogOptions{Last: 100}, time.UTC, logNow); err != nil {
+		t.Fatal(err)
+	}
+	out := buf.String()
+	if strings.Contains(out, "&gt;") || strings.Contains(out, "&amp;") || !strings.Contains(out, `2>&1 | tail -8" completed`) {
+		t.Errorf("entities not decoded:\n%s", out)
+	}
+	if n := strings.Count(out, "--- "); n != 2 {
+		t.Errorf("separators = %d, want 2 (first event not today, then the day change):\n%s", n, out)
+	}
+	checkGolden(t, "status_log_days.golden", buf.Bytes())
+}
+
+func TestStatusLogNoSeparatorWhenAllToday(t *testing.T) {
+	var buf bytes.Buffer
+	if err := runStatusLog(&buf, liveLogTarget("testdata/status_log_claude.jsonl"), StatusLogOptions{}, time.UTC, logNow); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(buf.String(), "--- ") {
+		t.Errorf("separator for today's events:\n%s", buf.String())
+	}
+}

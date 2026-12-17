@@ -1,5 +1,6 @@
 a3f9c1  fix flaky test  agent=go-engineer  state=working
 log: testdata/status_log_pi.jsonl
+--- Tue 11-17 ---
 20:08:01  user   Reply with the single word ready.
 20:08:49  user   Reply with the single word ready.
 20:08:58  text   ready

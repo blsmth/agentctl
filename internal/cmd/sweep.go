@@ -60,6 +60,11 @@ func resolveSweepSession(flag, pane string, paneSession func(string) string) (st
 	return name, nil
 }
 
+// isOwnSweepSession reports whether session is the tmux session owning pane.
+func isOwnSweepSession(session, pane string, paneSession func(string) string) bool {
+	return pane != "" && session != "" && paneSession(pane) == session
+}
+
 // checkSweepSession fails when session does not exist, so a session that died
 // (or a mistyped --session) is an error rather than an empty "closed 0".
 func checkSweepSession(session string, exists func(string) bool) error {
@@ -311,16 +316,22 @@ func RunSweep(opts SweepOptions) error {
 	if err := checkSweepSession(session, tmux.HasSessionNamed); err != nil {
 		return err
 	}
-	rep, delegated, err := delegateSweep(context.Background(), sweepDelegation{
-		Session: session, OwnRuntimeDir: paths.RuntimeDir(), IsChild: os.Getenv(sweeprun.ChildEnv) != "",
-		Load: fleet.Load, Run: sweepRunFunc,
-	}, opts)
-	if err != nil {
-		return err
-	}
-	if delegated {
-		printSweepReport(rep, opts.JSON)
-		return nil
+	var rep sweepReport
+	// The caller's own session needs no fleet lookup: sweep it in process,
+	// even when fleet.Load does not know the session (no agentctl- prefix).
+	if !isOwnSweepSession(session, pane, tmux.SessionNameForPane) {
+		var delegated bool
+		rep, delegated, err = delegateSweep(context.Background(), sweepDelegation{
+			Session: session, OwnRuntimeDir: paths.RuntimeDir(), IsChild: os.Getenv(sweeprun.ChildEnv) != "",
+			Load: fleet.Load, Run: sweepRunFunc,
+		}, opts)
+		if err != nil {
+			return err
+		}
+		if delegated {
+			printSweepReport(rep, opts.JSON)
+			return nil
+		}
 	}
 	// Self is resolved from the pane first; AGENTCTL_SESSION_ID can be inherited.
 	selfID := tmux.WindowIDForPane(pane)
@@ -392,10 +403,10 @@ func RunSweep(opts SweepOptions) error {
 	d.HeuristicOnly = func() { heuristicOnly = true }
 
 	rep = runSweep(d, session, selfID, opts)
-	printSweepReport(rep, opts.JSON)
-	if heuristicOnly && !opts.JSON {
-		fmt.Println(cliMuted().Render(heuristicOnlyNote))
+	if heuristicOnly {
+		rep.Notes = append(rep.Notes, heuristicOnlyNote)
 	}
+	printSweepReport(rep, opts.JSON)
 	return nil
 }
 
@@ -533,4 +544,7 @@ func printSweepReport(rep sweepReport, jsonOut bool) {
 	}
 	fmt.Printf("%s %d, need attention %d, in progress %d\n",
 		strings.ToLower(verb), len(rep.Closed), len(rep.Attention), len(rep.InProgress))
+	for _, n := range rep.Notes {
+		fmt.Println(muted.Render(n))
+	}
 }

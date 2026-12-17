@@ -9,6 +9,7 @@ package sessionlog
 import (
 	"bytes"
 	"fmt"
+	"html"
 	"io"
 	"os"
 	"regexp"
@@ -269,7 +270,7 @@ func appendUser(evs []Event, e logstream.Entry, raw map[string]any, text string)
 	if m := idleRe.FindStringSubmatch(text); m != nil {
 		sum := "from " + m[1] + ": idle"
 		if r := strings.TrimSpace(m[2]); r != "" {
-			sum += " (" + firstLine(r) + ")"
+			sum += " (" + firstLine(unescapeEntities(r)) + ")"
 		}
 		return append(evs, Event{TS: e.Timestamp, Kind: KindMsg, From: m[1], Summary: Truncate(sum, TextWidth)})
 	}
@@ -278,7 +279,7 @@ func appendUser(evs []Event, e logstream.Entry, raw map[string]any, text string)
 		if n := fromNameRe.FindStringSubmatch(m[1]); n != nil && n[1] != "" {
 			from = n[1]
 		}
-		body := strings.TrimSpace(m[2])
+		body := strings.TrimSpace(unescapeEntities(m[2]))
 		return append(evs, Event{TS: e.Timestamp, Kind: KindMsg, From: from, Summary: Truncate("from "+from+": "+firstLine(body), TextWidth), Text: body})
 	}
 	if meta, _ := raw["isMeta"].(bool); meta {
@@ -288,7 +289,7 @@ func appendUser(evs []Event, e logstream.Entry, raw map[string]any, text string)
 	case strings.HasPrefix(text, "<task-notification"):
 		s := "task notification"
 		if m := summaryRe.FindStringSubmatch(text); m != nil {
-			s += ": " + firstLine(strings.TrimSpace(m[1]))
+			s += ": " + firstLine(strings.TrimSpace(unescapeEntities(m[1])))
 		}
 		return append(evs, Event{TS: e.Timestamp, Kind: KindNote, Summary: Truncate(s, TextWidth)})
 	case strings.HasPrefix(text, "<command-"), strings.HasPrefix(text, "<local-command-"), strings.HasPrefix(text, "<bash-"):
@@ -342,6 +343,10 @@ func firstNonEmpty(vs ...string) string {
 
 // OneLine collapses all whitespace runs, newlines included, to single spaces.
 func OneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
+
+// unescapeEntities decodes the XML entities the harness wraps its notices in
+// (&gt; &amp; ...) and strips any escape codes the decoding reveals.
+func unescapeEntities(s string) string { return Sanitize(html.UnescapeString(s)) }
 
 // firstLine is the first non-blank line of s, whitespace collapsed.
 func firstLine(s string) string {
