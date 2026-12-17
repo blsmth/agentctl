@@ -156,7 +156,7 @@ func TestReviewPRSystemPrompt(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			r := req
 			r.reviewSharedCheckout = tt.shared
-			got := buildBoth(r, modes[ModeReviewPR], "/repo/.worktrees/agent-code-reviewer-review-pr-42", buildBranch(r), tt.useWorktree, nil, "")
+			got := buildBoth(r, modes[ModeReviewPR], "/repo/.worktrees/agent-code-reviewer-review-pr-42", defaultBranch(r, newBranchSlug()), tt.useWorktree, nil, "")
 			for _, w := range append(tt.want, "### Your orchestrator", "REVIEW PR #42") {
 				if !strings.Contains(got, w) {
 					t.Errorf("missing %q", w)
@@ -180,7 +180,7 @@ func TestReviewModeSpec(t *testing.T) {
 		t.Error("review-pr is not autonomous")
 	}
 	r := Request{AgentName: "code-reviewer", Mode: ModeReviewPR, ReviewPR: &PullRequest{Number: 7}}
-	b1, b2 := buildBranch(r), buildBranch(r)
+	b1, b2 := defaultBranch(r, newBranchSlug()), defaultBranch(r, newBranchSlug())
 	if !strings.HasPrefix(b1, "agent/code-reviewer/review-pr-7-") || b1 == b2 {
 		t.Errorf("branches = %s, %s; want distinct agent/code-reviewer/review-pr-7-<id>", b1, b2)
 	}

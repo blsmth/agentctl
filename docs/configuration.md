@@ -48,6 +48,29 @@ Keys that make agentctl run a shell command are honored **only from the global c
 
 Rationale: a project-local file can arrive with a cloned repository. Executing commands named by an untrusted repo would be remote code execution. See [SECURITY.md](../SECURITY.md).
 
+## Dispatch branch names
+
+Dispatch branches are pushed and become PR head refs, so a repo can name them like a person would. Set the templates in the repo's own `.agentctl/config.json` (or globally):
+
+```json
+{
+  "dispatch": {
+    "branch_template": "feature/{repo}-{issue}",
+    "adhoc_branch_template": "feature/{repo}-{slug}"
+  }
+}
+```
+
+Placeholders: `{agent}` (the agent name), `{repo}` (the repository directory's name), `{issue}` (the issue number), `{slug}` (8 hex characters, new for each launch). `{agent}` and `{repo}` are reduced to letters, digits, `.`, `_` and `-`. Any other `{...}` is an error that fails the dispatch.
+
+- The template is read from the **target** repository (`--dir`, or the dispatching window's repo), its `.agentctl/config.json` over the global config, not from the dispatching session's project.
+- An issue launch uses `branch_template`. A ticketless launch uses `adhoc_branch_template`, else `branch_template` with `{issue}` rendered as `{slug}` (never `feature/repo-0` or `feature/repo-`).
+- The rendered name must be a valid branch name made of letters, digits, `.`, `_`, `/` and `-`; anything else fails the dispatch.
+- A templated name must be new: if the branch exists locally or on origin, or the launch's worktree directory already exists, the dispatch fails rather than reusing it. A template without `{issue}` or `{slug}` (e.g. `feature/{repo}`) therefore allows one live launch at a time. The built-in names keep today's behavior (re-dispatching an issue reuses its worktree).
+- `agentctl dispatch --branch <name>` overrides the template for one launch, with the same checks.
+- PR reviews (`--review-pr`) keep `agent/<agent>/review-pr-<N>-<id>`: they are never pushed. Cron jobs keep `cron/<job>-<time>`.
+- Only the branch changes: worktree directories stay `.worktrees/agent-<agent>-<issue-N|adhoc-id>/`.
+
 ## Top-level keys
 
 | Key | Type | Default | Scope | Description |
@@ -77,6 +100,8 @@ Rationale: a project-local file can arrive with a cloned repository. Executing c
 | `new_window_position` | string | `left` | global | Where new agent windows open in the tmux window list: `left` (first position) or `right` (appended). Unknown values fall back to `left`. Global config only. Utility windows (tickets, sessions, agents, shell) are unaffected. |
 | `session_retention_days` | int | `30` | project | Days to keep session metadata before purging. |
 | `dispatch.on_complete` | string | empty | global | Deprecated; use `hooks.dispatch_complete`. Still honored as a fallback. Global-only. |
+| `dispatch.branch_template` | string | empty | project | Name of the git branch a worktree dispatch creates and its worker pushes, e.g. `feature/{repo}-{issue}`. Empty keeps `agent/<agent>/issue-<N>` (and `adhoc-`/`session-<id>` for ticketless launches). See [Dispatch branch names](#dispatch-branch-names). |
+| `dispatch.adhoc_branch_template` | string | empty | project | `dispatch.branch_template` for ticketless launches (an ad-hoc `--prompt`, a bare session). Empty falls back to `dispatch.branch_template`. |
 | `hooks` | object | none | global | Event name to list of shell commands. Global-only. See [hooks](#hooks). |
 | `rate_limit.token_cap` | int | `88000` | project | **Deprecated, unused.** Formerly estimated usage when no rate-limit percentage had been pushed; the monitor no longer derives rate limits. Still accepted so existing config files keep loading. |
 | `metrics` | object | disabled | global | Prometheus endpoint and remote write. See [metrics](#metrics). |

@@ -47,10 +47,16 @@ var gitCommonDirOutput = func(dir string) (string, error) {
 // to the shared checkout. It is a plan, not a promise: Create can still fail
 // (an unregistered directory already at the path, a git error).
 func PlannedPath(repoDir, branch string) (path string, ok bool) {
+	return PlannedPathAt(repoDir, branch)
+}
+
+// PlannedPathAt is PlannedPath for CreateAt: the directory is named after
+// key rather than the branch.
+func PlannedPathAt(repoDir, key string) (path string, ok bool) {
 	if dir, err := gitCommonDirOutput(repoDir); err != nil || dir == "" {
 		return "", false
 	}
-	return filepath.Join(MainRepoRoot(repoDir), ".worktrees", branchSlug(branch)), true
+	return filepath.Join(MainRepoRoot(repoDir), ".worktrees", branchSlug(key)), true
 }
 
 // Create creates a new git worktree and returns the absolute path to it.
@@ -75,8 +81,16 @@ func PlannedPath(repoDir, branch string) (path string, ok bool) {
 // If the branch already exists but the worktree directory does not, Create
 // creates the worktree from the existing branch (without -b).
 func Create(repoDir, branch string) (string, error) {
+	return CreateAt(repoDir, branch, branch)
+}
+
+// CreateAt is Create with the worktree directory named after key instead of
+// the branch: <mainRepoRoot>/.worktrees/<slug of key>/. Dispatch uses it so
+// a custom branch name (dispatch.branch_template, --branch) still lands in
+// the agent-<agent>-issue-<N> style directory cleanup and restore expect.
+func CreateAt(repoDir, key, branch string) (string, error) {
 	root := MainRepoRoot(repoDir)
-	slug := branchSlug(branch)
+	slug := branchSlug(key)
 	worktreePath := filepath.Join(root, ".worktrees", slug)
 
 	// Fast path: worktree directory already exists — reuse it if git agrees

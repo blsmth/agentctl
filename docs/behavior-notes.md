@@ -35,7 +35,7 @@ Cross-cutting behaviors, the detailed data flow, dispatch/worktree specifics and
 
 **Worktree layout:**
 - Created at `.worktrees/agent-<name>-issue-<N>/` (gitignored)
-- Branch: `agent/<agent-name>/issue-<N>`
+- Branch: `agent/<agent-name>/issue-<N>`, unless the target repo sets `dispatch.branch_template` or the launch passes `--branch` (see [configuration.md](configuration.md#dispatch-branch-names)); the worktree directory keeps the agent name either way
 - Falls back to shared repo dir if worktree creation fails
 - Opt out with `--no-worktree`
 

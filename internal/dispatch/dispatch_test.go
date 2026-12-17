@@ -19,10 +19,10 @@ func TestBuildBranch_Issue(t *testing.T) {
 		AgentName: "go-engineer",
 		Ticket:    42,
 	}
-	got := buildBranch(req)
+	got := defaultBranch(req, newBranchSlug())
 	want := "agent/go-engineer/issue-42"
 	if got != want {
-		t.Errorf("buildBranch() = %q, want %q", got, want)
+		t.Errorf("defaultBranch() = %q, want %q", got, want)
 	}
 }
 
@@ -31,15 +31,15 @@ func TestBuildBranch_AdHoc(t *testing.T) {
 		AgentName: "go-engineer",
 		Ticket:    0,
 	}
-	got := buildBranch(req)
+	got := defaultBranch(req, newBranchSlug())
 
 	// Should match pattern: agent/go-engineer/adhoc-<8hexchars>
 	prefix := "agent/go-engineer/adhoc-"
 	if len(got) != len(prefix)+8 {
-		t.Errorf("buildBranch() = %q, want length %d (prefix + 8 hex chars)", got, len(prefix)+8)
+		t.Errorf("defaultBranch() = %q, want length %d (prefix + 8 hex chars)", got, len(prefix)+8)
 	}
 	if got[:len(prefix)] != prefix {
-		t.Errorf("buildBranch() prefix = %q, want %q", got[:len(prefix)], prefix)
+		t.Errorf("defaultBranch() prefix = %q, want %q", got[:len(prefix)], prefix)
 	}
 	// Verify the slug is hex.
 	slug := got[len(prefix):]
@@ -60,10 +60,10 @@ func TestBuildBranch_TicketWinsOverModeBare(t *testing.T) {
 		Mode:      ModeBare,
 		Ticket:    42,
 	}
-	got := buildBranch(req)
+	got := defaultBranch(req, newBranchSlug())
 	want := "agent/go-engineer/issue-42"
 	if got != want {
-		t.Errorf("buildBranch() = %q, want %q", got, want)
+		t.Errorf("defaultBranch() = %q, want %q", got, want)
 	}
 }
 
@@ -75,14 +75,14 @@ func TestBuildBranch_ModeBareNoTicket(t *testing.T) {
 		AgentName: "go-engineer",
 		Mode:      ModeBare,
 	}
-	got := buildBranch(req)
+	got := defaultBranch(req, newBranchSlug())
 
 	prefix := "agent/go-engineer/session-"
 	if len(got) != len(prefix)+8 {
-		t.Errorf("buildBranch() = %q, want length %d (prefix + 8 hex chars)", got, len(prefix)+8)
+		t.Errorf("defaultBranch() = %q, want length %d (prefix + 8 hex chars)", got, len(prefix)+8)
 	}
 	if got[:len(prefix)] != prefix {
-		t.Errorf("buildBranch() prefix = %q, want %q", got[:len(prefix)], prefix)
+		t.Errorf("defaultBranch() prefix = %q, want %q", got[:len(prefix)], prefix)
 	}
 }
 
@@ -93,14 +93,14 @@ func TestBuildBranch_ModeAdhocPrefix(t *testing.T) {
 		AgentName: "go-engineer",
 		Mode:      ModeAdhoc,
 	}
-	got := buildBranch(req)
+	got := defaultBranch(req, newBranchSlug())
 
 	prefix := "agent/go-engineer/adhoc-"
 	if len(got) != len(prefix)+8 {
-		t.Errorf("buildBranch() = %q, want length %d (prefix + 8 hex chars)", got, len(prefix)+8)
+		t.Errorf("defaultBranch() = %q, want length %d (prefix + 8 hex chars)", got, len(prefix)+8)
 	}
 	if got[:len(prefix)] != prefix {
-		t.Errorf("buildBranch() prefix = %q, want %q", got[:len(prefix)], prefix)
+		t.Errorf("defaultBranch() prefix = %q, want %q", got[:len(prefix)], prefix)
 	}
 }
 
@@ -190,7 +190,7 @@ func TestLaunchWorkDirResolution_BareStaysInMainCheckout(t *testing.T) {
 		}
 		workDir := repoDir
 		if useWorktree {
-			branch := buildBranch(req)
+			branch := defaultBranch(req, newBranchSlug())
 			wtPath, err := worktree.Create(repoDir, branch)
 			if err != nil {
 				t.Fatalf("worktree.Create: %v", err)

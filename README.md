@@ -77,7 +77,7 @@ agentctl dispatch --issue 42
 agentctl dispatch --issue 43 --agent python-engineer
 ```
 
-Dispatch fetches the issue, creates a worktree at `.worktrees/agent-<name>-issue-<N>/` on branch `agent/<name>/issue-<N>`, launches the agent in its own window, and lets it work toward a PR. Other modes include `triage`, `review`, and `discuss`; see [docs/dispatch.md](docs/dispatch.md).
+Dispatch fetches the issue, creates a worktree at `.worktrees/agent-<name>-issue-<N>/` on branch `agent/<name>/issue-<N>` (configurable with `dispatch.branch_template` or `--branch`), launches the agent in its own window, and lets it work toward a PR. Other modes include `triage`, `review`, and `discuss`; see [docs/dispatch.md](docs/dispatch.md).
 
 Check on everything from a shell:
 

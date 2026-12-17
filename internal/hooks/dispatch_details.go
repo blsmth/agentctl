@@ -15,6 +15,7 @@ import (
 	"github.com/blsmth/agentctl/internal/prompttemplate"
 	"github.com/blsmth/agentctl/internal/remoteapproval"
 	"github.com/blsmth/agentctl/internal/windowstate"
+	"github.com/blsmth/agentctl/internal/worktree"
 )
 
 // dispatchFlags are the flags of a gated dispatch that decide where and how
@@ -22,6 +23,8 @@ import (
 type dispatchFlags struct {
 	plan    dispatchplan.Input
 	account string
+	// branch is --branch, the new branch a worktree launch is created on.
+	branch string
 }
 
 // parseDispatchPlanFlags reads the where/how flags of the gated dispatch in
@@ -34,6 +37,7 @@ func parseDispatchPlanFlags(command string) dispatchFlags {
 		"--agent": &f.plan.Agent, "-a": &f.plan.Agent,
 		"--dir": &f.plan.Dir, "--model": &f.plan.Model, "-m": &f.plan.Model,
 		"--backend": &f.plan.Backend, "--harness": &f.plan.Harness, "--account": &f.account,
+		"--branch": &f.branch,
 	}
 	num := map[string]*int{"--issue": &f.plan.Issue, "-i": &f.plan.Issue, "--review-pr": &f.plan.ReviewPR}
 	set := func(name, value string) {
@@ -128,8 +132,11 @@ func dispatchDetails(cfg *config.Config, command, cwd string, tmpl *prompttempla
 		Worktree:       "worktree",
 		Template:       templateName(tmpl),
 	}
-	if !p.Worktree {
+	switch {
+	case !p.Worktree:
 		d.Worktree = "no worktree"
+	case f.branch != "":
+		d.Worktree = worktreeBranchText(f.branch)
 	}
 	if d.Model == "" {
 		d.Model = "default"
@@ -174,6 +181,16 @@ func dispatchDetails(cfg *config.Config, command, cwd string, tmpl *prompttempla
 		}
 	}
 	return d
+}
+
+// worktreeBranchText is the Worktree detail of a dispatch with --branch: the
+// branch it will push, shown only when it is a name the CLI accepts (which
+// rules out control characters and shell metacharacters reaching the popup).
+func worktreeBranchText(branch string) string {
+	if worktree.ValidateBranchName(branch) != nil {
+		return "worktree, invalid --branch (the dispatch will refuse it)"
+	}
+	return "worktree on new branch " + branch
 }
 
 // planModeText describes the dispatch mode for the approval.

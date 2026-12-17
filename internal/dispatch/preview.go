@@ -38,7 +38,7 @@ type Preview struct {
 }
 
 // plannedWorktreeFn is where a worktree launch would run. A var for tests.
-var plannedWorktreeFn = worktree.PlannedPath
+var plannedWorktreeFn = worktree.PlannedPathAt
 
 // PreviewLaunch resolves req exactly as Launch does (agent role, config,
 // harness, model, account, backend, agent definition, shared includes,
@@ -54,11 +54,11 @@ func PreviewLaunch(req Request) (Preview, error) {
 	}
 	workDir, repoDir := p.req.WorkDir, p.req.WorkDir
 	if p.useWorktree {
-		if path, ok := plannedWorktreeFn(repoDir, p.branch); ok {
+		if path, ok := plannedWorktreeFn(repoDir, p.branch.dirKey); ok {
 			workDir = path
 		}
 	}
-	site := newLaunchSite(workDir, repoDir, p.branch, p.useWorktree)
+	site := newLaunchSite(workDir, repoDir, p.branch.name, p.useWorktree)
 	lp, _ := p.composeLaunch(site, tmux.NextInstanceName(p.req.AgentName))
 	return Preview{
 		AgentName:    p.req.AgentName,

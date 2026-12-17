@@ -45,6 +45,16 @@ type DispatchConfig struct {
 	// Deprecated: use hooks.dispatch_complete instead. OnComplete is still
 	// honoured as a fallback when hooks.dispatch_complete is empty.
 	OnComplete string `json:"on_complete,omitempty"`
+
+	// BranchTemplate names the git branch a worktree dispatch creates and
+	// pushes, e.g. "feature/{repo}-{issue}" (see BranchTemplateFor for the
+	// placeholders). Empty keeps agentctl's agent/<agent>/issue-<N> scheme.
+	// Not command-type: a repo's .agentctl/config.json may set it.
+	BranchTemplate string `json:"branch_template,omitempty"`
+	// AdhocBranchTemplate is BranchTemplate for ticketless launches (an
+	// ad-hoc prompt or a bare session). Empty falls back to BranchTemplate,
+	// with {issue} rendered as {slug}.
+	AdhocBranchTemplate string `json:"adhoc_branch_template,omitempty"`
 }
 
 // AgentConfig holds per-agent settings.
@@ -1211,9 +1221,15 @@ func mergeConfig(base, overlay *Config) {
 	if overlay.Metrics.Enabled {
 		base.Metrics = overlay.Metrics
 	}
-	// Dispatch: overlay if non-zero
+	// Dispatch: overlay each non-zero key
 	if overlay.Dispatch.OnComplete != "" {
-		base.Dispatch = overlay.Dispatch
+		base.Dispatch.OnComplete = overlay.Dispatch.OnComplete
+	}
+	if overlay.Dispatch.BranchTemplate != "" {
+		base.Dispatch.BranchTemplate = overlay.Dispatch.BranchTemplate
+	}
+	if overlay.Dispatch.AdhocBranchTemplate != "" {
+		base.Dispatch.AdhocBranchTemplate = overlay.Dispatch.AdhocBranchTemplate
 	}
 	// RateLimit: overlay if non-zero
 	if overlay.RateLimit.TokenCap != 0 {
@@ -1550,7 +1566,7 @@ func sanitizeProjectConfig(project, global *Config) {
 	}
 	if project.Dispatch.OnComplete != "" {
 		warn("dispatch.on_complete", globalOnly)
-		project.Dispatch = DispatchConfig{}
+		project.Dispatch.OnComplete = ""
 	}
 	if !reflect.DeepEqual(project.Serve, ServeConfig{}) {
 		warn("serve", globalOnly)
@@ -1951,7 +1967,8 @@ func applyProjectChanges(layer, before, after, global *Config) {
 	}
 	restore("notify_cmd", !reflect.DeepEqual(layer.NotifyCmd, protected.NotifyCmd))
 	restore("hooks", !reflect.DeepEqual(layer.Hooks, protected.Hooks))
-	restore("dispatch", layer.Dispatch != protected.Dispatch)
+	restore("dispatch.on_complete", layer.Dispatch.OnComplete != protected.Dispatch.OnComplete)
+	layer.Dispatch.OnComplete = protected.Dispatch.OnComplete
 	restore("llm", layer.LLM != protected.LLM)
 	restore("serve", !reflect.DeepEqual(layer.Serve, protected.Serve))
 	layer.Serve = protected.Serve
@@ -1968,8 +1985,8 @@ func applyProjectChanges(layer, before, after, global *Config) {
 		!reflect.DeepEqual(layer.AccountRules, protected.AccountRules))
 	layer.Accounts, layer.DefaultAccount, layer.AccountRules =
 		protected.Accounts, protected.DefaultAccount, protected.AccountRules
-	layer.NotifyCmd, layer.Hooks, layer.Dispatch, layer.LLM, layer.AutoPoll, layer.DefaultAgent =
-		protected.NotifyCmd, protected.Hooks, protected.Dispatch, protected.LLM, protected.AutoPoll, protected.DefaultAgent
+	layer.NotifyCmd, layer.Hooks, layer.LLM, layer.AutoPoll, layer.DefaultAgent =
+		protected.NotifyCmd, protected.Hooks, protected.LLM, protected.AutoPoll, protected.DefaultAgent
 	layer.Metrics.Endpoint, layer.Metrics.BasicAuth = protected.Metrics.Endpoint, protected.Metrics.BasicAuth
 
 	layer.Agents = make(map[string]AgentConfig, len(protected.Agents))

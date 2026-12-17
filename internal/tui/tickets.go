@@ -113,6 +113,12 @@ type ghPR struct {
 	Title       string `json:"title"`
 	HeadRefName string `json:"headRefName"`
 	URL         string `json:"url"`
+	// Closes are the issues GitHub links the PR to ("Closes #N"), which
+	// is how a PR on a custom-named branch (dispatch.branch_template,
+	// --branch) is matched to its issue.
+	Closes []struct {
+		Number int `json:"number"`
+	} `json:"closingIssuesReferences"`
 }
 
 // tkIssueClosedMsg is sent after an issue close command completes.

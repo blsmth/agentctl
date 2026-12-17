@@ -27,7 +27,11 @@ func TestParseDispatchPlanFlags(t *testing.T) {
 		{"equals form", "agentctl dispatch --agent=a --dir=/srv/y --review-pr=7 -m haiku", dispatchFlags{}},
 		{"prompt mentioning flags", `agentctl dispatch -a a --prompt "use --dir /x and --no-worktree" --issue 3`, dispatchFlags{}},
 		{"last wins", "agentctl dispatch --agent a --agent b --prompt x", dispatchFlags{}},
+		{"branch", "agentctl dispatch --issue 4 --branch fix/foo", dispatchFlags{branch: "fix/foo"}},
+		{"branch equals form, last wins", "agentctl dispatch --issue 4 --branch=a --branch=fix/bar", dispatchFlags{branch: "fix/bar"}},
 	}
+	tests[5].want.plan.Issue = 4
+	tests[6].want.plan.Issue = 4
 	tests[0].want.plan.Issue = 1
 	tests[1].want.plan = planInput("general-purpose", "~/code/blsmth.com", "opus", "local", "pi", true)
 	tests[2].want.plan = planInput("a", "/srv/y", "haiku", "", "", false)
@@ -122,6 +126,24 @@ func TestResolveDispatchDetails(t *testing.T) {
 				Project: "agentctl", Dir: dispatchplan.AbbrevHome(f.asking), DirSource: "current dir", AskingProject: "agentctl",
 				Agent: "go-engineer", AgentSource: "issue labels", Model: "sonnet", ModelSource: "mode default",
 				Mode: "issue #12", Worktree: "worktree", PermissionMode: "auto",
+			},
+		},
+		{
+			"issue with --branch names the branch",
+			"agentctl dispatch --issue 12 --branch fix/codebuild-oidc",
+			remoteapproval.Details{
+				Project: "agentctl", Dir: dispatchplan.AbbrevHome(f.asking), DirSource: "current dir", AskingProject: "agentctl",
+				Agent: "go-engineer", AgentSource: "issue labels", Model: "sonnet", ModelSource: "mode default",
+				Mode: "issue #12", Worktree: "worktree on new branch fix/codebuild-oidc", PermissionMode: "auto",
+			},
+		},
+		{
+			"an invalid --branch is not echoed",
+			"agentctl dispatch --agent go-engineer --prompt x --branch 'a;$(id)'",
+			remoteapproval.Details{
+				Project: "agentctl", Dir: dispatchplan.AbbrevHome(f.asking), DirSource: "current dir", AskingProject: "agentctl",
+				Agent: "go-engineer", AgentSource: "global", Model: "default",
+				Mode: "ad-hoc", Worktree: "worktree, invalid --branch (the dispatch will refuse it)", PermissionMode: "auto",
 			},
 		},
 		{

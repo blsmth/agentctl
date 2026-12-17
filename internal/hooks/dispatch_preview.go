@@ -454,7 +454,7 @@ func segmentHasHelp(seg []cmdToken) bool {
 func isDispatchValueFlag(tok string) bool {
 	switch tok {
 	case "--agent", "-a", "--issue", "-i", "--prompt", "-p", "--prompt-key", "-k", "--review-pr", "--author",
-		"--dir", "--model", "-m", "--backend", "--account", "--harness", "--repo", "--timeout", "--template":
+		"--dir", "--model", "-m", "--backend", "--account", "--harness", "--repo", "--timeout", "--template", "--branch":
 		return true
 	}
 	return false

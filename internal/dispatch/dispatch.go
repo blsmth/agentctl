@@ -97,9 +97,15 @@ type Request struct {
 	// (serve may have been started from a tmux pane, and TMUX_PANE would
 	// otherwise name an unrelated window as the parent).
 	Detached bool
-	// Branch overrides the generated worktree branch name (buildBranch).
-	// cron uses it for its cron/<job>-<YYYYMMDD-HHMM> worktrees.
+	// Branch overrides the generated worktree branch name (planBranch) and
+	// names the worktree directory after it too. cron uses it for its
+	// cron/<job>-<YYYYMMDD-HHMM> worktrees.
 	Branch string
+	// NewBranch is `dispatch --branch`: the branch the worktree is created
+	// on and a worker pushes, overriding dispatch.branch_template. Unlike
+	// Branch it must not exist yet (locally or on origin), and the worktree
+	// directory keeps its agent-<agent>-<issue-N|adhoc-id> name.
+	NewBranch string
 	// ScheduledBy is the cron job launching this window, recorded in
 	// windowstate (with the launch time) for overlap and timeout checks.
 	ScheduledBy string
@@ -242,15 +248,18 @@ func Launch(req Request) (Result, error) {
 	workDir := p.req.WorkDir
 	repoDir := workDir // remember original repo dir so we can detect an actual worktree below
 	if useWorktree {
-		wtPath, err := worktree.Create(workDir, p.branch)
+		if err := checkNewBranch(workDir, p.branch); err != nil {
+			return Result{}, err
+		}
+		wtPath, err := worktree.CreateAt(workDir, p.branch.dirKey, p.branch.name)
 		if err != nil {
 			// Visible, not just logged: the agent now runs in the shared
 			// checkout instead of an isolated worktree.
-			logging.Warn("dispatch: worktree failed (branch=%s), falling back to shared dir: %v", p.branch, err)
-			fmt.Fprintf(os.Stderr, "agentctl: warning: worktree for %s not created (%v); launching in the shared checkout %s\n", p.branch, err, workDir)
+			logging.Warn("dispatch: worktree failed (branch=%s), falling back to shared dir: %v", p.branch.name, err)
+			fmt.Fprintf(os.Stderr, "agentctl: warning: worktree for %s not created (%v); launching in the shared checkout %s\n", p.branch.name, err, workDir)
 		} else {
 			workDir = wtPath
-			logging.Log("dispatch: created worktree at %s (branch %s)", wtPath, p.branch)
+			logging.Log("dispatch: created worktree at %s (branch %s)", wtPath, p.branch.name)
 		}
 	}
 	// inWorktree is whether a worktree actually exists for this launch. When
@@ -259,7 +268,7 @@ func Launch(req Request) (Result, error) {
 	// windowstate and Result carry no branch (ownBranch) rather than one the
 	// window does not have: the agent gets the shared-dir finishing steps,
 	// matching what dispatch completion will look the PR up by.
-	site := newLaunchSite(workDir, repoDir, p.branch, useWorktree)
+	site := newLaunchSite(workDir, repoDir, p.branch.name, useWorktree)
 	inWorktree, ownBranch := site.inWorktree, site.ownBranch
 
 	if p.req.VerifyAgent != nil {
@@ -434,7 +443,7 @@ type launchPlan struct {
 	backendEnv  map[string]string
 	hb          *harness.Backend
 	useWorktree bool
-	branch      string // the worktree branch; "" without a worktree
+	branch      branchPlan // the worktree branch; zero without a worktree
 }
 
 // planLaunch runs Launch's read-only steps: validate the agent name and the
@@ -498,11 +507,10 @@ func planLaunch(req Request) (launchPlan, error) {
 		return launchPlan{}, err
 	}
 
-	var branch string
+	var branch branchPlan
 	if useWorktree {
-		branch = req.Branch
-		if branch == "" {
-			branch = buildBranch(req)
+		if branch, err = planBranch(req); err != nil {
+			return launchPlan{}, err
 		}
 	}
 	return launchPlan{
@@ -689,28 +697,6 @@ func applySpawnedByEnv(extraEnv map[string]string) {
 	if spawnedBySession != "" {
 		extraEnv["AGENTCTL_SPAWNED_BY_SESSION"] = spawnedBySession
 	}
-}
-
-// buildBranch returns the git branch name for the dispatch worktree. Ticket
-// wins over mode when both are present -- an issue number is the more
-// specific, more useful identifier. ModeBare (interactive orchestrator
-// sessions with no ticket) gets a "session-" prefix so a human can tell it
-// apart from real autonomous work at a glance; every other ticketless mode
-// keeps the historical "adhoc-" prefix.
-func buildBranch(req Request) string {
-	if req.Ticket > 0 {
-		return fmt.Sprintf("agent/%s/issue-%d", req.AgentName, req.Ticket)
-	}
-	slug := ids.NewUUID()[:8]
-	if req.ReviewPR != nil {
-		// Suffixed so a second review of the same PR never shares a live
-		// reviewer's worktree.
-		return fmt.Sprintf("agent/%s/review-pr-%d-%s", req.AgentName, req.ReviewPR.Number, slug)
-	}
-	if req.Mode == ModeBare {
-		return fmt.Sprintf("agent/%s/session-%s", req.AgentName, slug)
-	}
-	return fmt.Sprintf("agent/%s/adhoc-%s", req.AgentName, slug)
 }
 
 func modeLogPrefix(req Request) string {
