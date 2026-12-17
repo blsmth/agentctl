@@ -53,6 +53,10 @@ const (
 // accepts controllers.
 const FeatureController = "controller-v1"
 
+// FeatureHostWatch is the feature this machine's own serve advertises when
+// it follows the paired hosts and keeps their fleet caches (hostwatch).
+const FeatureHostWatch = "hostwatch"
+
 // LocalName is reserved: it would read as this machine.
 const LocalName = "local"
 

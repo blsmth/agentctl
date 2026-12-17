@@ -32,9 +32,11 @@ type Merger struct {
 	// paired.
 	StaleAfter time.Duration
 	Now        func() time.Time
-	// ServeRunning reports whether this machine's serve is up, and so keeps
-	// the caches fresh itself (hostwatch). Asked only when a cache is old.
-	ServeRunning func() bool
+	// ServeWatching reports whether this machine's serve is up and advertises
+	// hostwatch, and so keeps the caches fresh itself. A serve started before
+	// hostwatch existed does not, and its caches are never refreshed. Asked
+	// only when a cache is old.
+	ServeWatching func() bool
 	// Fetch fetches a host's own windows directly (GET /v1/fleet?local=1).
 	Fetch func(ctx context.Context, h Host) ([]Group, error)
 }
@@ -49,9 +51,9 @@ func DefaultMerger() (*Merger, error) {
 		Store:    store,
 		StateDir: store.Root(),
 		Now:      time.Now,
-		ServeRunning: func() bool {
+		ServeWatching: func() bool {
 			dir, err := servectl.Dir()
-			return err == nil && servectl.Probe(dir) != servectl.StateOff
+			return err == nil && servectl.HasFeature(dir, FeatureHostWatch)
 		},
 		Fetch: fetchFleet,
 	}, nil
@@ -63,13 +65,6 @@ func fetchFleet(ctx context.Context, h Host) ([]Group, error) {
 		return nil, err
 	}
 	return c.Fleet(ctx)
-}
-
-// MergeFleet returns local followed by every paired host's groups (see
-// Merger.Remote). With no hosts paired it returns local unchanged and does
-// no I/O beyond listing the hosts dir.
-func MergeFleet(local []fleet.Group) []fleet.Group {
-	return append(local, RemoteGroups()...)
 }
 
 // RemoteGroups is the paired hosts' groups from DefaultMerger, or nil.
@@ -88,10 +83,12 @@ func RemoteGroups() []fleet.Group {
 // gets a single empty group carrying the HostState, so readers can still
 // say it is down.
 //
-// The laptop's serve keeps the caches fresh. Without it, a cache (or failed
-// attempt) older than 10s is refreshed by fetching the host directly, with
-// a 2s timeout, every host in parallel; the result is written back to the
-// cache.
+// The laptop's serve keeps the caches fresh, when it runs hostwatch. A reader
+// fetches a host directly (2s timeout, every host in parallel, the result
+// written back to the cache) when serve does not advertise hostwatch and the
+// cache (or last failed attempt) is older than 10s, or when serve does but
+// the cache is missing or older than StaleAfter (hostwatch is stuck or not
+// started yet).
 func (m *Merger) Remote(ctx context.Context) []fleet.Group {
 	list, err := m.Store.List()
 	if err != nil {
@@ -117,7 +114,17 @@ func (m *Merger) Remote(ctx context.Context) []fleet.Group {
 			due = append(due, i)
 		}
 	}
-	if len(due) > 0 && !m.ServeRunning() {
+	if len(due) > 0 && m.ServeWatching() {
+		// serve keeps these fresh: only fetch what it has let go stale.
+		var stale []int
+		for _, i := range due {
+			if missing[i] || caches[i].FetchedAt.IsZero() || now.Sub(caches[i].FetchedAt) > m.StaleAfter {
+				stale = append(stale, i)
+			}
+		}
+		due = stale
+	}
+	if len(due) > 0 {
 		m.fetchAll(ctx, list, caches, missing, due)
 	}
 	var out []fleet.Group
@@ -189,12 +196,13 @@ func (m *Merger) groupsOf(h Host, c FleetCache, missing bool, now time.Time) []f
 		g := fleet.Group{
 			Host:       h.Name,
 			HostState:  hs,
-			Session:    cg.Session,
-			Project:    cg.Project,
-			ProjectDir: cg.Dir,
-			Rollup:     fleet.ParseRollup(cg.Rollup),
+			Session:    Clean(cg.Session),
+			Project:    Clean(cg.Project),
+			ProjectDir: Clean(cg.Dir),
+			Rollup:     fleet.ParseRollup(Clean(cg.Rollup)),
 		}
 		for _, w := range cg.Windows {
+			CleanStrings(&w)
 			w.Host = h.Name
 			g.Rows = append(g.Rows, fleet.RowFromWindow(w))
 		}
@@ -215,7 +223,7 @@ func (m *Merger) hostState(c FleetCache, missing bool, now time.Time) *fleet.Hos
 	if c.Connected && !stale {
 		return nil
 	}
-	hs := &fleet.HostState{Connected: c.Connected, Since: c.FetchedAt, Error: c.Error, Revoked: c.Revoked}
+	hs := &fleet.HostState{Connected: c.Connected, Since: c.FetchedAt, Error: Clean(c.Error), Revoked: c.Revoked}
 	if !c.Connected && !c.DisconnectedAt.IsZero() {
 		hs.Since = c.DisconnectedAt
 	}

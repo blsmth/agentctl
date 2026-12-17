@@ -276,7 +276,9 @@ func killViewerSessions(except string) {
 // session, so the pane never dies. Only viewer panes/sessions are ever
 // created or killed; agent panes are never touched.
 func ShowLiveViewer(homeSession, windowID string, rightWidth int) error {
-	if homeSession == HubSessionName || IsAnyViewerSession(homeSession) || windowID == "" {
+	// The remote mirror session is a valid home: it holds the windows that
+	// show remote agents.
+	if homeSession == HubSessionName || IsViewerSession(homeSession) || IsMobileViewerSession(homeSession) || windowID == "" {
 		return fmt.Errorf("cannot view %q/%q live", homeSession, windowID)
 	}
 	pane := viewerPaneID()

@@ -79,7 +79,7 @@ var fleetNewHints = []fleetHint{
 const fleetHintSep = " · "
 
 func renderHint(h fleetHint) string {
-	if h.label == closedCantResume {
+	if h.label == closedCantResume || strings.HasPrefix(h.label, fleetDisabledMark) {
 		return fleetDimStyle.Render(h.key + " " + h.label)
 	}
 	return menuHintKeyStyle.Render(h.key) + " " + menuHintLabelStyle.Render(h.label)
@@ -144,6 +144,8 @@ func (m FleetModel) footerBody(cw int) string {
 	case m.menuOpen:
 		text, _ := menuItemSpans(m.fleetMenuItems(m.menuLine))
 		b.WriteString(fleetBlockedStyle.Render(truncateToWidth(text+"   esc", cw)))
+	case m.remoteConfirm != nil:
+		b.WriteString(fleetBlockedStyle.Render("  " + truncateToWidth(m.remoteConfirmPrompt(), cw-2)))
 	case m.sweepArmed():
 		b.WriteString(fleetBlockedStyle.Render("  " + m.sweepPrompt(cw-2)))
 	case m.schedConfirm != nil:
@@ -212,6 +214,12 @@ func (m FleetModel) footerHints() []fleetHint {
 		hints = m.artifactHints(*m.selectedArtLine())
 	case m.selectedClosed() != nil || m.selectedClosedMore():
 		hints = m.closedHints()
+	case m.remoteConfirm != nil:
+		hints = fleetRemoteConfirmHints
+	default:
+		if l, ok := m.cursorRemoteLine(); ok {
+			hints = m.remoteHints(l.group.Host)
+		}
 	}
 	return hints
 }
@@ -244,6 +252,7 @@ func fleetHelpItems() []fleetHelpItem {
 		{fleetCronKey, "new cron (project)", fleetCronKey},
 		{fleetNewSessionKey, "new session", fleetNewSessionKey},
 		{"x", "close", "x"},
+		{"s/i", "remote row: message / interrupt (⏎ live; needs the act scope)", ""},
 		{fleetRenameKey, "rename", fleetRenameKey},
 		{"dbl-click", "rename title", ""},
 		{"r-click", "fold parent / menu", ""},

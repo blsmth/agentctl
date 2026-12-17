@@ -379,7 +379,7 @@ const (
 	fleetLineArtifact                          // a selectable artifact row on a group's Artifacts tab; see fleet_arttab.go
 	fleetLineGroupPad                          // a non-selectable spacer padding a short group body to fleetGroupMinBody
 	fleetLineRemoteHeader                      // a non-selectable remote host group header; see fleet_remote.go
-	fleetLineRemoteRow                         // a non-selectable remote host agent row (read-only)
+	fleetLineRemoteRow                         // a remote host agent row, selectable when it has a window; see fleet_remote.go
 )
 
 // fleetGroupMinBody is the minimum number of lines between a group's header
@@ -434,8 +434,10 @@ type fleetLine struct {
 // sub-section labels are decoration only.
 func (l fleetLine) selectable() bool {
 	switch l.kind {
-	case fleetLineDivider, fleetLineSubheader, fleetLineSchedLabel, fleetLineSearchEmpty, fleetLineGroupPad, fleetLineRemoteHeader, fleetLineRemoteRow:
+	case fleetLineDivider, fleetLineSubheader, fleetLineSchedLabel, fleetLineSearchEmpty, fleetLineGroupPad, fleetLineRemoteHeader:
 		return false
+	case fleetLineRemoteRow:
+		return l.row.WindowID != "" // not a "dispatched (N)" label
 	}
 	return true
 }
@@ -474,6 +476,13 @@ type FleetModel struct {
 	// remote is the paired hosts' groups (fleet_remote.go), drawn after
 	// groups and never selectable.
 	remote []fleet.Group
+	// remoteScopes are the scopes each paired host granted this machine;
+	// remoteConfirm is a pending remote close; remoteShownSel is the remote
+	// row whose mirror window was last handed to the live viewer (see
+	// fleet_remote_actions.go).
+	remoteScopes   map[string][]string
+	remoteConfirm  *remoteConfirm
+	remoteShownSel string
 
 	// display is the config the row chips depend on (context thresholds,
 	// default account), refreshed with every fleet load.
@@ -1230,8 +1239,15 @@ func (m FleetModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, fleetLoadCmd()
 
 	case fleetRemoteLoadedMsg:
+		m.applyRemoteHosts(msg.hosts)
 		m.applyRemote(msg.groups)
-		return m, nil
+		return m, tea.Batch(remotePruneCmd(msg.groups), m.maybeShowCmd())
+
+	case fleetRemoteMirrorMsg:
+		return m, m.handleRemoteMirror(msg)
+
+	case fleetRemoteActionMsg:
+		return m, m.handleRemoteAction(msg)
 
 	case fleetLoadedMsg:
 		justApplied := false
@@ -1437,6 +1453,9 @@ func (m *FleetModel) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return *m, cmd
 		}
 	}
+	if cmd, handled := m.remoteConfirmKey(key); handled {
+		return *m, cmd
+	}
 	if m.closeArmed() {
 		switch key {
 		case "y", "Y":
@@ -1457,6 +1476,9 @@ func (m *FleetModel) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 // runKey runs the hub binding for key (as tea.KeyPressMsg.String() spells
 // it). Shared by the keyboard and the clickable "?" key reference.
 func (m *FleetModel) runKey(key string) (tea.Model, tea.Cmd) {
+	if cmd, handled := m.remoteKey(key); handled {
+		return *m, cmd
+	}
 	if cmd, handled := m.emptyKey(key); handled {
 		return *m, cmd
 	}
@@ -1753,6 +1775,9 @@ func (m *FleetModel) liveShowCmd() tea.Cmd {
 	if m.activity.hidesViewer {
 		return nil // the activity pane has the viewer's place
 	}
+	if l, ok := m.selectedRemoteLine(); ok {
+		return m.remoteShowCmd(l) // never a local tmux target
+	}
 	return m.liveShowFor(m.selSession, m.selWindowID)
 }
 
@@ -1854,6 +1879,9 @@ func (m *FleetModel) syncSelectionFromCursor() {
 		if m.closeArmed() && (m.selSession != m.confirmSession || m.selWindowID != m.confirmWindow) {
 			m.cancelClose()
 		}
+		if rc := m.remoteConfirm; rc != nil && (m.selSession != rc.selSession || m.selWindowID != rc.selWindow) {
+			m.remoteConfirm = nil
+		}
 		if m.artDeleteArmed() && m.selSchedule != artSel(m.artDelID) {
 			m.cancelArtDelete()
 		}
@@ -1887,7 +1915,7 @@ func (m *FleetModel) syncSelectionFromCursor() {
 		m.selClosed, m.selSchedule = "", ""
 	}
 	switch l.kind {
-	case fleetLineRow:
+	case fleetLineRow, fleetLineRemoteRow:
 		m.selSession = l.row.Session
 		m.selWindowID = l.row.WindowID
 		m.selIsHeader = false
@@ -1900,7 +1928,7 @@ func (m *FleetModel) syncSelectionFromCursor() {
 	case fleetLineSchedule, fleetLineSchedHead, fleetLineArtifact:
 		m.selSession, m.selWindowID, m.selIsHeader = "", "", false
 		m.selSchedule = schedLineKey(l)
-	case fleetLineDivider, fleetLineSubheader, fleetLineSchedLabel, fleetLineSearchEmpty, fleetLineGroupPad, fleetLineRemoteHeader, fleetLineRemoteRow:
+	case fleetLineDivider, fleetLineSubheader, fleetLineSchedLabel, fleetLineSearchEmpty, fleetLineGroupPad, fleetLineRemoteHeader:
 		// Unreachable in practice — moveCursor/resolveSelection never park
 		// the cursor on a divider or subheader — but defend against adopting a
 		// divider's zero-value Group as the selection rather than leaving
@@ -2025,7 +2053,7 @@ func (m *FleetModel) resolveSelection() {
 				}
 				continue
 			}
-			if l.kind == fleetLineRow && l.row.Session == m.selSession && l.row.WindowID == m.selWindowID {
+			if (l.kind == fleetLineRow || l.kind == fleetLineRemoteRow) && l.row.Session == m.selSession && l.row.WindowID == m.selWindowID {
 				m.splitPane.SetCursor(i)
 				m.syncSelectionFromCursor()
 				m.ensureCursorVisible()
@@ -2915,7 +2943,7 @@ func (m FleetModel) renderLine(i int, cw int) string {
 	case fleetLineRemoteHeader:
 		return m.renderRemoteHeader(l.group, cw)
 	case fleetLineRemoteRow:
-		return m.renderRemoteRow(l, cw)
+		return m.renderRemoteRow(l, selected, cw)
 	case fleetLineSubheader:
 		// The group's bar keeps the spine unbroken; the label aligns under
 		// agent names: bar + cursor slot + glyph + space.

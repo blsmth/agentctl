@@ -18,7 +18,7 @@ import (
 
 var remoteNow = time.Date(2026, 12, 17, 15, 30, 0, 0, time.UTC)
 
-// remoteGroup is a host's group as hosts.MergeFleet returns it.
+// remoteGroup is a host's group as hosts.RemoteGroups returns it.
 func remoteGroup(host string, hs *fleet.HostState, ws ...fleet.Window) fleet.Group {
 	g := fleet.Group{Host: host, HostState: hs, Session: "agentctl-agentctl", Project: "agentctl", ProjectDir: "/home/me/code/agentctl"}
 	for _, w := range ws {
@@ -283,5 +283,34 @@ func TestParseHostRef(t *testing.T) {
 		if host != tc.host || rest != tc.rest || ok != tc.ok {
 			t.Errorf("parseHostRef(%q) = %q %q %v", tc.ref, host, rest, ok)
 		}
+	}
+}
+
+// TestRemoteTextIsCleanedBeforePrinting: a host's detail and pane text carry
+// escape sequences that must not reach this machine's terminal (the raw
+// output, not the style-stripped test writer, is checked).
+func TestRemoteTextIsCleanedBeforePrinting(t *testing.T) {
+	g := remoteGroup("homelab", nil, remoteWin("@12", "go-engineer", "working", "a3f9", "#42 · Fix thing"))
+	api := &fakeAPI{body: map[string]string{
+		"/v1/sessions/agentctl-agentctl/windows/12/pane": `{"text":"ok\u001b]0;pwn\u0007\nnext\u001b[2J\u0007\u009b\n","verdict":"working"}`,
+		"/v1/sessions/agentctl-agentctl/windows/12": `{"window_id":"@12","session":"agentctl-agentctl","project":"agentctl","agent":"go\u001b]0;x\u0007-engineer","state":"working","label":"lbl\u001b[31m","branch":"b\u0007r","detail":{"summary":"sum\u001b]52;c;AAAA\u0007mary"}}`,
+	}}
+	stubRemote(t, []fleet.Group{g}, api)
+	for name, run := range map[string]func(w *bytes.Buffer) error{
+		"detail": func(w *bytes.Buffer) error { return runRemoteDetail(w, "homelab", "@12", false) },
+		"peek":   func(w *bytes.Buffer) error { return runRemotePeek(w, "homelab", "@12", 5, false) },
+	} {
+		var buf bytes.Buffer
+		if err := run(&buf); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if strings.ContainsAny(strings.ReplaceAll(buf.String(), "\x1b[", ""), "\x07\u009b") || strings.Contains(buf.String(), "\x1b]") || strings.Contains(buf.String(), "pwn") {
+			t.Errorf("%s printed host escapes: %q", name, buf.String())
+		}
+	}
+	var buf bytes.Buffer
+	_ = runRemoteDetail(&buf, "homelab", "@12", false)
+	if !strings.Contains(ansi.Strip(buf.String()), "summary") {
+		t.Errorf("detail lost its text: %q", buf.String())
 	}
 }

@@ -120,7 +120,7 @@ type Window struct {
 
 	// Host is the paired remote host the window runs on; omitted for this
 	// machine's windows. A host never sets it on its own windows: the
-	// laptop stamps it when it merges a host's fleet (hosts.MergeFleet).
+	// laptop stamps it when it merges a host's fleet (hosts.RemoteGroups).
 	Host string `json:"host,omitempty"`
 	// RemoteParent names the controller window that dispatched this one to
 	// this host (`dispatch --host`); omitted for every other window. A value,

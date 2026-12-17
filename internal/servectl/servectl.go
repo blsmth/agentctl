@@ -23,6 +23,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"syscall"
 	"testing"
 	"time"
@@ -184,8 +185,17 @@ func QueryPublicURL(dir string) (string, error) {
 
 // statusURLs is the part of the server's status reply servectl reads.
 type statusURLs struct {
-	URL       string `json:"url"`
-	PublicURL string `json:"public_url"`
+	URL       string   `json:"url"`
+	PublicURL string   `json:"public_url"`
+	Features  []string `json:"features"`
+}
+
+// HasFeature reports whether the running serve in dir advertises feature
+// (the same list as /healthz "features"). False when serve does not answer,
+// and for a serve built before the feature existed.
+func HasFeature(dir, feature string) bool {
+	st, err := queryURLs(dir)
+	return err == nil && slices.Contains(st.Features, feature)
 }
 
 // queryURLs sends a status request on the control socket.

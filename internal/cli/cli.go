@@ -1844,6 +1844,8 @@ type HostCmd struct {
 	List   HostListCmd   `cmd:"" help:"List paired hosts and whether they answer"`
 	Rm     HostRmCmd     `cmd:"" help:"Revoke this machine's credential on a host and forget it; human-only"`
 	Doctor HostDoctorCmd `cmd:"" help:"Check a paired host: trust, version and feature skew, allow_write, phone-off, credential, clock, agents"`
+	Term   HostTermCmd   `cmd:"" help:"Show a remote window live (<host>:<window>); ctrl-] leaves"`
+	Send   HostSendCmd   `cmd:"" help:"Queue a message for a remote window (<host>:<window> <text>)"`
 }
 
 type HostAddCmd struct {
@@ -1887,6 +1889,28 @@ func (c *HostDoctorCmd) Run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	return cmd.RunHostDoctor(ctx, os.Stdout, c.Name, strings.TrimPrefix(versionString(), "agentctl "))
+}
+
+type HostTermCmd struct {
+	Window   string `arg:"" help:"<host>:<window>: homelab:@12, or a handle or agent name on that host"`
+	ReadOnly bool   `name:"read-only" help:"Watch only: drop every key"`
+}
+
+func (c *HostTermCmd) Run() error {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	return cmd.RunHostTerm(ctx, cmd.HostTermOptions{Ref: c.Window, ReadOnly: c.ReadOnly, In: os.Stdin, Out: os.Stdout})
+}
+
+type HostSendCmd struct {
+	Window string   `arg:"" help:"<host>:<window>"`
+	Text   []string `arg:"" optional:"" help:"The message (with none, prompts for one line)"`
+}
+
+func (c *HostSendCmd) Run() error {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	return cmd.RunHostSend(ctx, os.Stdout, os.Stdin, c.Window, strings.Join(c.Text, " "))
 }
 
 // ---------------------------------------------------------------------------
@@ -2053,9 +2077,16 @@ type ArtifactListCmd struct {
 	Agent   string `help:"Only artifacts from this agent"`
 	Since   string `help:"Only artifacts updated within this long (e.g. 7d, 12h)"`
 	JSON    bool   `help:"Print as JSON"`
+	Host    string `help:"List a paired remote host's artifacts instead (agentctl host list)"`
 }
 
 func (c *ArtifactListCmd) Run() error {
+	if c.Host != "" {
+		if c.Project != "" || c.Agent != "" || c.Since != "" {
+			return fmt.Errorf("--host lists every artifact on the host: --project, --agent and --since do not apply")
+		}
+		return cmd.RunArtifactListHost(context.Background(), os.Stdout, c.Host, c.JSON)
+	}
 	return cmd.RunArtifactList(os.Stdout, cmd.ArtifactListOptions{Project: c.Project, All: c.All, Agent: c.Agent, Since: c.Since, JSON: c.JSON})
 }
 
@@ -2074,11 +2105,20 @@ type ArtifactCommentsCmd struct {
 func (c *ArtifactCommentsCmd) Run() error { return cmd.RunArtifactComments(os.Stdout, c.ID, c.JSON) }
 
 type ArtifactURLCmd struct {
-	ID  string `arg:"" help:"Artifact id"`
-	Rev int    `help:"Revision (default: the latest)"`
+	ID   string `arg:"" help:"Artifact id"`
+	Rev  int    `help:"Revision (default: the latest)"`
+	Host string `help:"The artifact is on this paired remote host (agentctl host list)"`
 }
 
-func (c *ArtifactURLCmd) Run() error { return cmd.RunArtifactURL(os.Stdout, c.ID, c.Rev) }
+func (c *ArtifactURLCmd) Run() error {
+	if c.Host != "" {
+		if c.Rev != 0 {
+			return fmt.Errorf("--host prints the latest revision's link: --rev does not apply")
+		}
+		return cmd.RunArtifactURLHost(context.Background(), os.Stdout, c.Host, c.ID)
+	}
+	return cmd.RunArtifactURL(os.Stdout, c.ID, c.Rev)
+}
 
 type ArtifactOpenCmd struct {
 	ID  string `arg:"" help:"Artifact id"`

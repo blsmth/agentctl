@@ -440,6 +440,9 @@ func (s *Server) routes(rt *Router) {
 
 // registerCore registers the foundation endpoints.
 func (s *Server) registerCore(rt *Router) {
+	if s.opts.HostWatch != nil {
+		rt.Feature("hostwatch")
+	}
 	rt.Public("GET /healthz", s.handleHealthz)
 	rt.Public("GET /pair", s.handlePair)
 	rt.Device("GET /{$}", s.handleIndex)

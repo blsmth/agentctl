@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -47,8 +48,8 @@ func newFakeMerger(t *testing.T) *fakeMerger {
 	f := &fakeMerger{now: t0}
 	f.Merger = &Merger{
 		Store: NewStore(dir), StateDir: dir, StaleAfter: time.Minute,
-		Now:          func() time.Time { return f.now },
-		ServeRunning: func() bool { return f.serving },
+		Now:           func() time.Time { return f.now },
+		ServeWatching: func() bool { return f.serving },
 		Fetch: func(ctx context.Context, h Host) ([]Group, error) {
 			f.fetches.Add(1)
 			if f.fetch == nil {
@@ -100,7 +101,7 @@ func TestCacheRoundTripAndPerms(t *testing.T) {
 
 func TestRemoteNoHosts(t *testing.T) {
 	f := newFakeMerger(t)
-	f.ServeRunning = func() bool { t.Fatal("probed serve with no hosts"); return false }
+	f.ServeWatching = func() bool { t.Fatal("probed serve with no hosts"); return false }
 	if got := f.Remote(t.Context()); got != nil {
 		t.Fatalf("Remote = %+v", got)
 	}
@@ -118,8 +119,7 @@ func TestRemoteFromCache(t *testing.T) {
 		wantState *fleet.HostState // nil = live
 	}{
 		{"fresh", FleetCache{Connected: true}, 5 * time.Second, nil},
-		{"stale while connected", FleetCache{Connected: true}, 2 * time.Minute,
-			&fleet.HostState{Connected: true, Since: t0, Error: "no update for 2m0s"}},
+		{"quiet but within stale_after", FleetCache{Connected: true}, 50 * time.Second, nil},
 		{"disconnected", FleetCache{Connected: false, Error: "boom", DisconnectedAt: t0.Add(30 * time.Second)}, 40 * time.Second,
 			&fleet.HostState{Connected: false, Since: t0.Add(30 * time.Second), Error: "boom"}},
 		{"revoked", FleetCache{Revoked: true, Error: "401", DisconnectedAt: t0}, 5 * time.Second,
@@ -160,6 +160,68 @@ func TestRemoteFromCache(t *testing.T) {
 				t.Error("fetched directly while serve runs")
 			}
 		})
+	}
+}
+
+// A serve that does not advertise hostwatch (started before it existed)
+// never refreshes the caches, so readers fetch.
+func TestRemoteServeWithoutHostWatchFetches(t *testing.T) {
+	f := newFakeMerger(t)
+	f.serving = false
+	testRecord(t, f.Store, "homelab")
+	if err := WriteCache(f.StateDir, "homelab", FleetCache{FetchedAt: t0, Connected: true, Groups: oneGroup("working")}); err != nil {
+		t.Fatal(err)
+	}
+	f.fetch = func(context.Context, Host) ([]Group, error) { return oneGroup("blocked"), nil }
+	f.now = t0.Add(15 * time.Second)
+	got := f.Remote(t.Context())
+	if f.fetches.Load() != 1 || got[0].Rows[0].State != "blocked" {
+		t.Fatalf("fetches=%d groups=%+v", f.fetches.Load(), got)
+	}
+}
+
+// With hostwatch advertised, a cache older than stale_after_seconds means
+// hostwatch is stuck: fetch anyway.
+func TestRemoteHostWatchStaleCacheFetches(t *testing.T) {
+	f := newFakeMerger(t)
+	f.serving = true
+	testRecord(t, f.Store, "homelab")
+	if err := WriteCache(f.StateDir, "homelab", FleetCache{FetchedAt: t0, Connected: true, Groups: oneGroup("working")}); err != nil {
+		t.Fatal(err)
+	}
+	f.fetch = func(context.Context, Host) ([]Group, error) { return oneGroup("blocked"), nil }
+	f.now = t0.Add(30 * time.Second)
+	f.Remote(t.Context())
+	if f.fetches.Load() != 0 {
+		t.Fatalf("fetched a cache within stale_after")
+	}
+	f.now = t0.Add(2 * time.Minute)
+	got := f.Remote(t.Context())
+	if f.fetches.Load() != 1 || got[0].HostState != nil || got[0].Rows[0].State != "blocked" {
+		t.Fatalf("fetches=%d groups=%+v", f.fetches.Load(), got)
+	}
+}
+
+func TestRemoteCleansHostText(t *testing.T) {
+	f := newFakeMerger(t)
+	f.serving = true
+	testRecord(t, f.Store, "homelab")
+	g := oneGroup("working")
+	g[0].Windows[0].Agent = "go\x1b]0;pwned\x07-engineer"
+	g[0].Windows[0].Recap = "fix \x1b[2Jthe\x1b[31m bug\u009b"
+	g[0].Windows[0].Activity = "ran\x07 ls\n"
+	if err := WriteCache(f.StateDir, "homelab", FleetCache{FetchedAt: t0, Connected: false, Error: "boom\x1b]52;c;AAAA\x07!", DisconnectedAt: t0, Groups: g}); err != nil {
+		t.Fatal(err)
+	}
+	f.now = t0.Add(time.Second)
+	f.fetch = func(context.Context, Host) ([]Group, error) { return nil, errors.New("x") }
+	got := f.Remote(t.Context())
+	r := got[0].Rows[0]
+	if r.Name != "go-engineer" || r.Remote.Recap != "fix the bug" || r.Remote.Activity != "ran ls " {
+		t.Errorf("row not cleaned: %q %q %q", r.Name, r.Remote.Recap, r.Remote.Activity)
+	}
+	if e := got[0].HostState.Error; strings.ContainsAny(e, "\x1b\x07") {
+		t.Errorf("host error not cleaned: %q", e)
 	}
 }
 

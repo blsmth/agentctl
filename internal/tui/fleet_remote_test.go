@@ -34,7 +34,7 @@ func pinRemoteClock(t *testing.T) {
 	t.Cleanup(func() { fleetRemoteTZ, fleetNow = oldTZ, oldNow })
 }
 
-func TestRemoteGroupsRenderReadOnly(t *testing.T) {
+func TestRemoteGroupsRender(t *testing.T) {
 	pinRemoteClock(t)
 	m := mouseTestModel(t, 80, 40)
 	localLines := len(m.lines)
@@ -58,23 +58,28 @@ func TestRemoteGroupsRenderReadOnly(t *testing.T) {
 		default:
 			t.Errorf("line %d: unexpected kind %v after the local lines", localLines+i, l.kind)
 		}
-		if l.selectable() {
-			t.Errorf("remote line %d is selectable", localLines+i)
+		// Only a row with a window is selectable: not headers or labels.
+		if want := l.kind == fleetLineRemoteRow && l.row.WindowID != ""; l.selectable() != want {
+			t.Errorf("remote line %d (kind %v) selectable = %v", localLines+i, l.kind, l.selectable())
 		}
 	}
 	if headers != 2 || rows != 3 {
 		t.Fatalf("headers %d rows %d", headers, rows)
 	}
 
-	// The cursor walks the local lines only.
+	// The cursor walks into the remote rows and never rests on a header.
+	var landed []string
 	for range len(m.lines) + 2 {
 		m.moveCursor(1)
 		if c := m.splitPane.Cursor(); c >= localLines {
-			t.Fatalf("cursor reached remote line %d", c)
+			if k := m.lines[c].kind; k != fleetLineRemoteRow {
+				t.Fatalf("cursor rests on a remote line of kind %v", k)
+			}
+			landed = append(landed, m.selSession+"|"+m.selWindowID)
 		}
 	}
-	if m.selSession != "s1" && m.selSession != "s2" {
-		t.Fatalf("selection left the local groups: %q", m.selSession)
+	if len(landed) == 0 || landed[0] != "homelab:s1|@1" {
+		t.Fatalf("cursor never selected a remote row, or it was not host-qualified: %v", landed)
 	}
 
 	var out []string

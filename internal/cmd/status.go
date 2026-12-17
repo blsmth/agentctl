@@ -31,7 +31,7 @@ import (
 
 // StatusOptions configures the `agentctl status` listing.
 type StatusOptions struct {
-	// Local leaves out the paired remote hosts' windows (hosts.MergeFleet).
+	// Local leaves out the paired remote hosts' windows (hosts.RemoteGroups).
 	Local   bool
 	JSON    bool
 	Session string // filter to one tmux session (exact, or a project substring)

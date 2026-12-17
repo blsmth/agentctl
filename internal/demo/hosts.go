@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/blsmth/agentctl/internal/fleet"
@@ -19,6 +20,9 @@ type RemoteHost struct {
 	// the last known ones.
 	Down    bool   `yaml:"down"`
 	DownAgo string `yaml:"down_ago"`
+	// Scopes are the scopes the host granted this machine (default: read
+	// only, so a scene shows the actions disabled; add act to enable them).
+	Scopes []string `yaml:"scopes"`
 	// Groups are the host's projects and their windows.
 	Groups []RemoteGroup `yaml:"groups"`
 }
@@ -57,6 +61,11 @@ func (s *Scene) validateHosts() []error {
 				errs = append(errs, fmt.Errorf("%s.down_ago: %q is not a duration like 12m", f, h.DownAgo))
 			}
 		}
+		for _, sc := range h.Scopes {
+			if !slices.Contains([]string{hosts.ScopeRead, hosts.ScopeAct, hosts.ScopeApprove, hosts.ScopeDispatch}, sc) {
+				errs = append(errs, fmt.Errorf("%s.scopes: unknown scope %q", f, sc))
+			}
+		}
 		for j, g := range h.Groups {
 			if g.Project == "" {
 				errs = append(errs, fmt.Errorf("%s.groups[%d].project: required", f, j))
@@ -84,8 +93,12 @@ func writeHosts(l Layout, s *Scene, now time.Time) error {
 	stateDir := filepath.Join(l.StateHome(), "agentctl")
 	store := hosts.NewStore(stateDir)
 	for _, h := range s.Hosts {
+		scopes := h.Scopes
+		if len(scopes) == 0 {
+			scopes = []string{hosts.ScopeRead}
+		}
 		rec := hosts.Host{Name: h.Name, URL: "https://127.0.0.1:9", ControllerID: "demo-laptop", Token: "demo",
-			Scopes: []string{hosts.ScopeRead}, PairedAt: now.Add(-24 * time.Hour)}
+			Scopes: scopes, PairedAt: now.Add(-24 * time.Hour)}
 		if err := store.Save(rec); err != nil {
 			return fmt.Errorf("host %s: %w", h.Name, err)
 		}
