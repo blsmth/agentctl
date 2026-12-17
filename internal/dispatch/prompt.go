@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	ctxstore "github.com/blsmth/agentctl/internal/context"
@@ -204,7 +205,10 @@ func buildSystemFile(req Request, spec modeSpec, facts launchFacts, sharedConven
 		parts = append(parts, preambleWithOrchestratorBackends(spec.Role, req.Orchestrator, req.prReview, req.backendLines))
 	}
 	// The preamble's ticket spec key line names this launch's repo.
-	parts[0] = scopeTicketSpecKey(parts[0], launchRepoSlug(req, facts))
+	if strings.Contains(parts[0], ticketSpecKeyLine) {
+		slug, fromRemote := specKeyRepo(req, facts)
+		parts[0] = scopeTicketSpecKey(parts[0], slug, fromRemote)
+	}
 	if req.CrossAccount && spec.Role != RoleOrchestrator {
 		if reviewer {
 			parts = append(parts, reviewerCrossAccountSection)
@@ -573,6 +577,67 @@ func launchRepoSlug(req Request, facts launchFacts) string {
 		return req.RepoSlug
 	}
 	return tui.TLRepoSlug(launchRepoDir(facts))
+}
+
+// specKeyRepo is the repo the preamble's ticket spec key hint names, resolved
+// as `dispatch --issue` does: req.RepoSlug, else `gh repo view` for the
+// checkout (RepoSlug, cached per dir, bounded by repoSlugTimeout). Only when
+// gh fails does it fall back to the git remote, with fromRemote set so the
+// hint says it may differ in a fork. "" when nothing resolves.
+func specKeyRepo(req Request, facts launchFacts) (slug string, fromRemote bool) {
+	if req.RepoSlug != "" {
+		return req.RepoSlug, false
+	}
+	dir := launchRepoDir(facts)
+	if s, ok := specKeyGhSlug(dir); ok {
+		return s, false
+	}
+	if s := tui.TLRepoSlug(dir); s != "" {
+		return s, true
+	}
+	return "", false
+}
+
+// specKeyLookupTimeout bounds the gh lookup of specKeyRepo, which runs on the
+// launch path before the window opens; RepoSlug's own 15s bound is too long
+// to make an orchestrator launch wait for.
+var specKeyLookupTimeout = 3 * time.Second
+
+var (
+	specKeyMu     sync.Mutex
+	specKeyFailed = make(map[string]bool)
+)
+
+// specKeyGhSlug is RepoSlug(dir) bounded by specKeyLookupTimeout. A failure
+// or timeout is remembered per dir for the process, so later launches do not
+// pay for it again.
+func specKeyGhSlug(dir string) (string, bool) {
+	specKeyMu.Lock()
+	failed := specKeyFailed[dir]
+	specKeyMu.Unlock()
+	if failed {
+		return "", false
+	}
+	type result struct {
+		slug string
+		err  error
+	}
+	ch := make(chan result, 1)
+	go func() {
+		s, err := RepoSlug(dir)
+		ch <- result{s, err}
+	}()
+	select {
+	case r := <-ch:
+		if r.err == nil && r.slug != "" {
+			return r.slug, true
+		}
+	case <-time.After(specKeyLookupTimeout):
+	}
+	specKeyMu.Lock()
+	specKeyFailed[dir] = true
+	specKeyMu.Unlock()
+	return "", false
 }
 
 // launchRepoDir is the checkout a launch targets.
