@@ -11,6 +11,7 @@ import (
 
 	"github.com/blsmth/agentctl/internal/config"
 	"github.com/blsmth/agentctl/internal/ids"
+	"github.com/blsmth/agentctl/internal/logging"
 	"github.com/blsmth/agentctl/internal/worktree"
 )
 
@@ -77,8 +78,12 @@ func planBranch(req Request) (branchPlan, error) {
 	if tmpl == "" {
 		return branchPlan{name: def, dirKey: def}, nil
 	}
+	if req.Ticket > 0 && strings.Contains(tmpl, "{title}") && SlugifyTitle(req.TicketTitle) == "" {
+		logging.Warn("dispatch: issue #%d has no usable title for %s; {title} renders as the slug", req.Ticket, key)
+	}
 	name, err := renderBranchTemplate(tmpl, branchVars{
 		Agent: req.AgentName, Repo: filepath.Base(root), Issue: req.Ticket, Slug: slug,
+		Title: req.TicketTitle,
 	})
 	if err != nil {
 		return branchPlan{}, fmt.Errorf("%s %q: %w", key, tmpl, err)
@@ -112,10 +117,11 @@ type branchVars struct {
 	Repo  string // the repository directory's base name
 	Issue int    // 0 for a ticketless launch
 	Slug  string // 8 hex chars, fresh per launch
+	Title string // the issue title; "" for a ticketless launch
 }
 
 // BranchPlaceholders are the placeholders a dispatch.branch_template may use.
-var BranchPlaceholders = []string{"{agent}", "{repo}", "{issue}", "{slug}"}
+var BranchPlaceholders = []string{"{agent}", "{repo}", "{issue}", "{title}", "{slug}"}
 
 var placeholderRE = regexp.MustCompile(`\{[^{}]*\}`)
 
@@ -130,10 +136,16 @@ func renderBranchTemplate(tmpl string, v branchVars) (string, error) {
 	if v.Issue > 0 {
 		issue = strconv.Itoa(v.Issue)
 	}
+	title := SlugifyTitle(v.Title)
+	titleIsSlug := title == ""
+	if titleIsSlug {
+		title = v.Slug
+	}
 	values := map[string]string{
 		"{agent}": refComponent(v.Agent),
 		"{repo}":  refComponent(v.Repo),
 		"{issue}": issue,
+		"{title}": title,
 		"{slug}":  v.Slug,
 	}
 	var unknown []string
@@ -147,10 +159,82 @@ func renderBranchTemplate(tmpl string, v branchVars) (string, error) {
 	if len(unknown) > 0 {
 		return "", fmt.Errorf("unknown placeholder %s (known: %s)", strings.Join(unknown, ", "), strings.Join(BranchPlaceholders, " "))
 	}
+	if titleIsSlug && v.Issue <= 0 && v.Slug != "" && strings.Contains(tmpl, "{title}") {
+		// {title} and {issue} both fell back to the slug: keep it once.
+		out = regexp.MustCompile(regexp.QuoteMeta(v.Slug)+`[-_.]*`+regexp.QuoteMeta(v.Slug)).ReplaceAllString(out, v.Slug)
+	}
 	if err := worktree.ValidateBranchName(out); err != nil {
 		return "", err
 	}
 	return out, nil
+}
+
+var (
+	nonAlnumRE = regexp.MustCompile(`[^a-z0-9]+`)
+	// titlePrefixRE is a leading conventional-commit prefix ("feat:",
+	// "fix(api)!:") or bracketed tag ("[brim]").
+	titlePrefixRE  = regexp.MustCompile(`^(?:\s*(?:\[[^\]]*\]|(?i:feat|fix|chore|docs|refactor|tests?|perf|build|ci|style|revert)(?:\([^)]*\))?!?:))+`)
+	titleStopwords = map[string]bool{"a": true, "an": true, "the": true, "to": true, "for": true, "of": true, "and": true, "in": true, "on": true, "with": true}
+)
+
+// maxTitleSlug is the longest {title} value.
+const maxTitleSlug = 40
+
+// SlugifyTitle reduces an issue title to a short branch-name fragment:
+// leading "feat:"/"[tag]" prefixes and stopwords dropped, lowercase ASCII
+// words joined by "-", at most 40 characters cut at a word boundary. A title
+// with nothing usable (punctuation, emoji, non-Latin text) gives "".
+func SlugifyTitle(title string) string {
+	title = titlePrefixRE.ReplaceAllString(title, "")
+	var words []string
+	for w := range strings.SplitSeq(nonAlnumRE.ReplaceAllString(strings.ToLower(foldASCII(title)), "-"), "-") {
+		if w != "" && !titleStopwords[w] {
+			words = append(words, w)
+		}
+	}
+	s := strings.Join(words, "-")
+	if len(s) <= maxTitleSlug {
+		return s
+	}
+	cut := s[:maxTitleSlug]
+	if s[maxTitleSlug] == '-' {
+		return cut
+	}
+	if i := strings.LastIndexByte(cut, '-'); i > 0 {
+		return cut[:i]
+	}
+	return cut
+}
+
+// foldASCII maps common Latin letters with diacritics to their base letter
+// and drops every other non-ASCII rune.
+func foldASCII(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		switch {
+		case r < 0x80:
+			b.WriteRune(r)
+		case strings.ContainsRune("àáâãäåāă", r), strings.ContainsRune("ÀÁÂÃÄÅĀĂ", r):
+			b.WriteByte('a')
+		case strings.ContainsRune("èéêëēę", r), strings.ContainsRune("ÈÉÊËĒĘ", r):
+			b.WriteByte('e')
+		case strings.ContainsRune("ìíîïī", r), strings.ContainsRune("ÌÍÎÏĪ", r):
+			b.WriteByte('i')
+		case strings.ContainsRune("òóôõöøō", r), strings.ContainsRune("ÒÓÔÕÖØŌ", r):
+			b.WriteByte('o')
+		case strings.ContainsRune("ùúûüū", r), strings.ContainsRune("ÙÚÛÜŪ", r):
+			b.WriteByte('u')
+		case r == 'ç' || r == 'Ç':
+			b.WriteByte('c')
+		case r == 'ñ' || r == 'Ñ':
+			b.WriteByte('n')
+		case r == 'ß':
+			b.WriteString("ss")
+		default:
+			b.WriteByte(' ')
+		}
+	}
+	return b.String()
 }
 
 var nonRefRE = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
@@ -181,18 +265,20 @@ func checkNewBranch(repoDir string, b branchPlan) error {
 // IssueBranchPattern matches the branch names an issue launch for issue
 // into the repository at repoRoot is created on: the built-in
 // agent/<agent>/issue-<N>, and the name the repo's dispatch.branch_template
-// renders for issue (any {agent}, any {slug}). Callers that look for an
+// renders for issue (any {agent}, any {slug}, any {title}: it may have been
+// edited since). Callers that look for an
 // issue's existing work (duplicate-dispatch warnings) match on it instead of
 // assuming the agent/ prefix. A --branch name cannot be predicted: match
 // those on the launch record (windowstate Ticket and Branch) instead.
 func IssueBranchPattern(repoRoot string, issue int) *regexp.Regexp {
 	alts := []string{`agent/[^/]+/issue-` + strconv.Itoa(issue)}
 	// Only a template naming {issue} says which issue a branch is for.
-	if tmpl := branchTemplatesFn(repoRoot).Issue; strings.Contains(tmpl, "{issue}") && !placeholderRE.MatchString(strings.NewReplacer("{agent}", "", "{repo}", "", "{issue}", "", "{slug}", "").Replace(tmpl)) {
+	if tmpl := branchTemplatesFn(repoRoot).Issue; strings.Contains(tmpl, "{issue}") && !placeholderRE.MatchString(strings.NewReplacer("{agent}", "", "{repo}", "", "{issue}", "", "{title}", "", "{slug}", "").Replace(tmpl)) {
 		values := map[string]string{
 			"{agent}": `[A-Za-z0-9._-]+`,
 			"{repo}":  regexp.QuoteMeta(refComponent(filepath.Base(repoRoot))),
 			"{issue}": strconv.Itoa(issue),
+			"{title}": `[a-z0-9-]+`,
 			"{slug}":  `[0-9a-f]{8}`,
 		}
 		var b strings.Builder

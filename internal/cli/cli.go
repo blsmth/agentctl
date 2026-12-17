@@ -670,7 +670,7 @@ type DispatchCmd struct {
 	Harness    string        `help:"Agent program to run the agent on: claude, pi or codex (default: agent config, then frontmatter, then claude)"`
 	Repo       string        `help:"GitHub repo as owner/name (default: resolved from the working directory)"`
 	NoWorktree bool          `name:"no-worktree" help:"Skip worktree creation"`
-	Branch     string        `help:"Name of the new branch the worktree is created on and the worker pushes (overrides dispatch.branch_template; must not exist locally or on origin; not with --review-pr or --no-worktree)"`
+	Branch     string        `help:"Name of the new branch the worktree is created on and the worker pushes (overrides dispatch.branch_template, whose placeholders are {agent} {repo} {issue} {title} {slug}, e.g. feature/{title}-{issue}; must not exist locally or on origin; not with --review-pr or --no-worktree)"`
 	Wait       bool          `help:"Block until agent completes (exit 0 done, 1 window gone, 2 timeout, 3 launch failed)"`
 	Timeout    time.Duration `help:"Timeout duration for --wait (e.g. 5m, 1h)"`
 	// PrintPrompt is read-only: the dispatch_approval hook lets a segment
