@@ -1,0 +1,4 @@
+{"type":"user","timestamp":"2026-12-16T23:58:00.000Z","message":{"role":"user","content":"Start the watch."}}
+{"type":"user","timestamp":"2026-12-16T23:59:30.000Z","message":{"role":"user","content":"<task-notification>\n<summary>Background command \"gh pr checks 521 --watch 2&gt;&amp;1 | tail -8\" completed</summary>\n</task-notification>"}}
+{"type":"user","timestamp":"2026-12-17T00:01:00.000Z","message":{"role":"user","content":"Next day prompt."}}
+{"type":"user","timestamp":"2026-12-17T09:00:00.000Z","message":{"role":"user","content":"Still the same day."}}

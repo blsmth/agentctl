@@ -389,3 +389,56 @@ func TestRunSweepKeepsCallerWindow(t *testing.T) {
 		t.Fatalf("closed = %v, want only @2", closed)
 	}
 }
+
+func TestIsOwnSweepSession(t *testing.T) {
+	paneSession := func(p string) string {
+		if p == "%1" {
+			return "work"
+		}
+		return ""
+	}
+	tests := []struct {
+		name, session, pane string
+		want                bool
+	}{
+		{"own session", "work", "%1", true},
+		{"other session", "agentctl-other", "%1", false},
+		{"no pane", "work", "", false},
+		{"unknown pane", "work", "%2", false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := isOwnSweepSession(tc.session, tc.pane, paneSession); got != tc.want {
+				t.Errorf("got %v", got)
+			}
+		})
+	}
+}
+
+func TestDelegateSweepUnknownExplicitSessionStillErrors(t *testing.T) {
+	_, delegated, err := delegateSweep(t.Context(), sweepDelegation{
+		Session: "stranger", OwnRuntimeDir: t.TempDir(),
+		Load: func() ([]fleet.Group, error) { return nil, nil },
+		Run: func(context.Context, sweeprun.Target, bool) (sweeprun.Report, error) {
+			t.Error("must not run")
+			return sweeprun.Report{}, nil
+		},
+	}, SweepOptions{})
+	if delegated || err == nil || !strings.Contains(err.Error(), "not a known agentctl project session") {
+		t.Errorf("delegated=%v err=%v", delegated, err)
+	}
+}
+
+func TestPrintSweepReportShowsNotes(t *testing.T) {
+	rep := sweepReport{Session: "s", DryRun: true, Notes: []string{heuristicOnlyNote, "warning: gh unavailable"}}
+	out := captureStdout(t, func() { printSweepReport(rep, false) })
+	for _, n := range rep.Notes {
+		if !strings.Contains(out, n) {
+			t.Errorf("text output lacks note %q:\n%s", n, out)
+		}
+	}
+	js := captureStdout(t, func() { printSweepReport(rep, true) })
+	if !strings.Contains(js, `"notes"`) || !strings.Contains(js, "heuristic only") {
+		t.Errorf("json output lacks notes:\n%s", js)
+	}
+}

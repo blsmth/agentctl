@@ -1,0 +1,8 @@
+a3f9c1  fix flaky test  agent=go-engineer  state=working
+log: testdata/status_log_days.jsonl
+--- Wed 12-16 ---
+23:58:00  user   Start the watch.
+23:59:30  note   task notification: Background command "gh pr checks 521 --watch 2>&1 | tail -8" completed
+--- Thu 12-17 ---
+00:01:00  user   Next day prompt.
+09:00:00  user   Still the same day.
