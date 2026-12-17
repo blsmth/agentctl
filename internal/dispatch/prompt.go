@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	ctxstore "github.com/blsmth/agentctl/internal/context"
@@ -588,12 +589,54 @@ func specKeyRepo(req Request, facts launchFacts) (slug string, fromRemote bool) 
 		return req.RepoSlug, false
 	}
 	dir := launchRepoDir(facts)
-	if s, err := RepoSlug(dir); err == nil && s != "" {
+	if s, ok := specKeyGhSlug(dir); ok {
 		return s, false
 	}
 	if s := tui.TLRepoSlug(dir); s != "" {
 		return s, true
 	}
+	return "", false
+}
+
+// specKeyLookupTimeout bounds the gh lookup of specKeyRepo, which runs on the
+// launch path before the window opens; RepoSlug's own 15s bound is too long
+// to make an orchestrator launch wait for.
+var specKeyLookupTimeout = 3 * time.Second
+
+var (
+	specKeyMu     sync.Mutex
+	specKeyFailed = make(map[string]bool)
+)
+
+// specKeyGhSlug is RepoSlug(dir) bounded by specKeyLookupTimeout. A failure
+// or timeout is remembered per dir for the process, so later launches do not
+// pay for it again.
+func specKeyGhSlug(dir string) (string, bool) {
+	specKeyMu.Lock()
+	failed := specKeyFailed[dir]
+	specKeyMu.Unlock()
+	if failed {
+		return "", false
+	}
+	type result struct {
+		slug string
+		err  error
+	}
+	ch := make(chan result, 1)
+	go func() {
+		s, err := RepoSlug(dir)
+		ch <- result{s, err}
+	}()
+	select {
+	case r := <-ch:
+		if r.err == nil && r.slug != "" {
+			return r.slug, true
+		}
+	case <-time.After(specKeyLookupTimeout):
+	}
+	specKeyMu.Lock()
+	specKeyFailed[dir] = true
+	specKeyMu.Unlock()
 	return "", false
 }
 

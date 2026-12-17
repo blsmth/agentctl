@@ -4,7 +4,9 @@ import (
 	"errors"
 	"os/exec"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // remoteRepo is a git checkout whose origin remote is url.
@@ -63,5 +65,30 @@ func TestSpecKeyRepoMatchesIssueResolver(t *testing.T) {
 				t.Errorf("qualifier present = %v, want %v", !tt.qualified, tt.qualified)
 			}
 		})
+	}
+}
+
+func TestSpecKeyRepoBoundsAndRemembersFailure(t *testing.T) {
+	old := specKeyLookupTimeout
+	specKeyLookupTimeout = 20 * time.Millisecond
+	t.Cleanup(func() { specKeyLookupTimeout = old })
+	release := make(chan struct{})
+	t.Cleanup(func() { close(release) })
+	var calls atomic.Int32
+	stubRunner(t, func(string, string, ...string) ([]byte, error) {
+		calls.Add(1)
+		<-release
+		return []byte("o/r"), nil
+	})
+	dir := remoteRepo(t, "https://github.com/fork/repo.git")
+	facts := launchFacts{WorkDir: dir, RepoDir: dir}
+	for range 2 {
+		slug, fromRemote := specKeyRepo(Request{}, facts)
+		if slug != "fork/repo" || !fromRemote {
+			t.Fatalf("specKeyRepo = %q, %v; want the remote fallback", slug, fromRemote)
+		}
+	}
+	if n := calls.Load(); n != 1 {
+		t.Errorf("gh calls = %d, want 1 (timeout remembered)", n)
 	}
 }

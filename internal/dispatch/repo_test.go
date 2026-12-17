@@ -15,6 +15,9 @@ func stubRunner(t *testing.T, fn commandRunner) *int {
 	repoCacheMu.Lock()
 	repoCache = make(map[string]string)
 	repoCacheMu.Unlock()
+	specKeyMu.Lock()
+	specKeyFailed = make(map[string]bool)
+	specKeyMu.Unlock()
 	old := ghRunner
 	calls := 0
 	ghRunner = func(dir, name string, args ...string) ([]byte, error) {
