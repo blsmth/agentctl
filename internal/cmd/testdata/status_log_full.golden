@@ -14,7 +14,7 @@ log: testdata/status_log_claude.jsonl
           FAIL	github.com/x/foo	0.4s
 10:00:10  msg    from agent-go-engineer-adhoc-6f9f0565: Please also check the race detector.
           Thanks.
-10:00:11  msg    from agent-reviewer-1: idle
+10:00:11  msg    from agent-reviewer-1: idle (PR: https://github.com/x/y/pull/1)
 10:00:13  tool   SendMessage  brandon
           sent
 10:00:13  tool   Agent  Explore: Find callers

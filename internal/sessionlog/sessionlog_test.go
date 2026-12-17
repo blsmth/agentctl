@@ -37,7 +37,7 @@ func TestParseClaude(t *testing.T) {
 		"tool|Bash  Run the foo tests five times",
 		"error|FAIL TestFoo: token=hunter2",
 		"msg|from agent-go-engineer-adhoc-6f9f0565: Please also check the race detector.",
-		"msg|from agent-reviewer-1: idle",
+		"msg|from agent-reviewer-1: idle (PR: https://github.com/x/y/pull/1)",
 		"tool|SendMessage  brandon",
 		"tool|Agent  Explore: Find callers",
 		"note|(context compacted)",

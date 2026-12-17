@@ -6,7 +6,7 @@ log: testdata/status_log_claude.jsonl
 10:00:04  tool   Bash  Run the foo tests five times
 10:00:09  error  FAIL TestFoo: token=hunter2
 10:00:10  msg    from agent-go-engineer-adhoc-6f9f0565: Please also check the race detector.
-10:00:11  msg    from agent-reviewer-1: idle
+10:00:11  msg    from agent-reviewer-1: idle (PR: https://github.com/x/y/pull/1)
 10:00:13  tool   SendMessage  brandon
 10:00:13  tool   Agent  Explore: Find callers
 10:00:15  note   (context compacted)

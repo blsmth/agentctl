@@ -44,7 +44,7 @@
   {
     "ts": "2026-12-17T10:00:11Z",
     "kind": "msg",
-    "summary": "from agent-reviewer-1: idle",
+    "summary": "from agent-reviewer-1: idle (PR: https://github.com/x/y/pull/1)",
     "is_error": false
   },
   {

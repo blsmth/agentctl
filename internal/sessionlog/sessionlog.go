@@ -173,6 +173,7 @@ var (
 	reminderRe = regexp.MustCompile(`(?s)<system-reminder>.*?</system-reminder>`)
 	crossRe    = regexp.MustCompile(`(?s)<cross-session-message([^>]*)>(.*?)(?:</cross-session-message>|$)`)
 	fromNameRe = regexp.MustCompile(`from-name="([^"]*)"`)
+	idleRe     = regexp.MustCompile(`(?s)^\[Cross-session idle notice\] "([^"]*)".*?(?:Its harness reports: «(.*?)»\.)?(?: This is an automated notice|$)`)
 	summaryRe  = regexp.MustCompile(`(?s)<summary>(.*?)</summary>`)
 )
 
@@ -264,15 +265,20 @@ func appendUser(evs []Event, e logstream.Entry, raw map[string]any, text string)
 	if c, _ := raw["isCompactSummary"].(bool); c {
 		return append(evs, Event{TS: e.Timestamp, Kind: KindNote, Summary: "(context compacted)"})
 	}
+	// The harness's idle notice is a bare isMeta string, not a wrapped message.
+	if m := idleRe.FindStringSubmatch(text); m != nil {
+		sum := "from " + m[1] + ": idle"
+		if r := strings.TrimSpace(m[2]); r != "" {
+			sum += " (" + firstLine(r) + ")"
+		}
+		return append(evs, Event{TS: e.Timestamp, Kind: KindMsg, From: m[1], Summary: Truncate(sum, TextWidth)})
+	}
 	if m := crossRe.FindStringSubmatch(text); m != nil {
 		from := "peer"
 		if n := fromNameRe.FindStringSubmatch(m[1]); n != nil && n[1] != "" {
 			from = n[1]
 		}
 		body := strings.TrimSpace(m[2])
-		if isIdleNotice(body) {
-			return append(evs, Event{TS: e.Timestamp, Kind: KindMsg, From: from, Summary: "from " + from + ": idle"})
-		}
 		return append(evs, Event{TS: e.Timestamp, Kind: KindMsg, From: from, Summary: Truncate("from "+from+": "+firstLine(body), TextWidth), Text: body})
 	}
 	if meta, _ := raw["isMeta"].(bool); meta {
@@ -291,16 +297,6 @@ func appendUser(evs []Event, e logstream.Entry, raw map[string]any, text string)
 		return append(evs, Event{TS: e.Timestamp, Kind: KindNote, Summary: firstLine(text)})
 	}
 	return append(evs, Event{TS: e.Timestamp, Kind: KindUser, Summary: Truncate(firstLine(text), TextWidth), Text: text})
-}
-
-// isIdleNotice reports whether a cross-session message body is the harness's
-// "this session went idle" notice rather than prose.
-func isIdleNotice(body string) bool {
-	l := strings.ToLower(strings.TrimSpace(body))
-	if len(l) > 400 {
-		return false
-	}
-	return l == "" || strings.HasPrefix(l, "idle") || strings.Contains(l, "idle_notification") || strings.Contains(l, "is now idle")
 }
 
 // ToolDetail is the one-line input shown beside a tool call: Bash its
