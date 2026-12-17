@@ -460,6 +460,11 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 			// The app's reconnect then sees 503 phone_off.
 			return
 		case <-ping.C:
+			if d.IsController() && !s.stillPaired(d) {
+				// Revoked: a controller has no phone-off backstop, so its
+				// stream ends here (its reconnect then gets 401).
+				return
+			}
 			if _, err := fmt.Fprint(w, ": ping\n\n"); err != nil || rc.Flush() != nil {
 				return
 			}

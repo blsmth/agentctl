@@ -294,7 +294,7 @@ func (s *Server) runTerminal(r *http.Request, conn *websocket.Conn, d Device, t 
 	}
 	go pipeOutput(ctx, cancel, p, conn, &st)
 	go pipeInput(ctx, cancel, conn, p, readOnly, &st)
-	s.watchTerminal(ctx, conn, p, t.WindowID, cols, rows, readOnly)
+	s.watchTerminal(ctx, conn, p, d, t.WindowID, cols, rows, readOnly)
 	_ = conn.Close(websocket.StatusNormalClosure, "")
 }
 
@@ -334,8 +334,10 @@ func (s *Server) touchPhoneView(r *http.Request, windowID string) {
 }
 
 // watchTerminal resends the window size when it changes and sends keepalive
-// pings, until ctx ends or the window disappears.
-func (s *Server) watchTerminal(ctx context.Context, conn *websocket.Conn, p PTY, windowID string, cols, rows int, readOnly bool) {
+// pings, until ctx ends or the window disappears. A controller's terminal
+// also ends at the first ping after its revocation (it has no phone-off
+// backstop).
+func (s *Server) watchTerminal(ctx context.Context, conn *websocket.Conn, p PTY, d Device, windowID string, cols, rows int, readOnly bool) {
 	size := time.NewTicker(s.term.sizeEvery)
 	defer size.Stop()
 	ping := time.NewTicker(s.pingEvery)
@@ -346,6 +348,10 @@ func (s *Server) watchTerminal(ctx context.Context, conn *websocket.Conn, p PTY,
 		case <-ctx.Done():
 			return
 		case <-ping.C:
+			if d.IsController() && !s.stillPaired(d) {
+				_ = conn.Close(websocket.StatusPolicyViolation, "credential revoked")
+				return
+			}
 			if writeControl(ctx, conn, termPing{Type: "ping"}) != nil {
 				return
 			}

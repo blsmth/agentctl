@@ -1,6 +1,7 @@
 package serve
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -649,4 +650,90 @@ func TestControllerTerminal(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestRevokedControllerStreamEnds: a controller has no phone-off backstop,
+// so revoking it must end its open event stream at the next ping.
+func TestRevokedControllerStreamEnds(t *testing.T) {
+	e := newReadEnv(t)
+	e.Start(context.Background())
+	d, tok := e.pairController(t, "macbook", ScopeRead)
+
+	srv := httptest.NewServer(e.Handler())
+	defer srv.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, "GET", srv.URL+"/v1/events", nil)
+	req.Header.Set("Authorization", "Bearer "+tok)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status %d", resp.StatusCode)
+	}
+	r := &sseReader{sc: bufio.NewScanner(resp.Body)}
+	if ev, ok := r.next(t); !ok || ev.name != "fleet" {
+		t.Fatalf("first event = %+v ok %v", ev, ok)
+	}
+	// `serve devices rm` from another store on the same file.
+	cli, err := OpenDeviceStore(e.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cli.Remove(d.ID); err != nil {
+		t.Fatal(err)
+	}
+	for {
+		if _, ok := r.next(t); !ok {
+			break // stream ended (or the deadline cut it)
+		}
+	}
+	if ctx.Err() != nil {
+		t.Fatal("stream still open after revocation")
+	}
+}
+
+func TestRevokedControllerTerminalEnds(t *testing.T) {
+	e := &termEnv{
+		markers: t.TempDir(),
+		tmux:    &fakeTermTmux{cols: 120, rows: 40},
+		ptys:    &fakePTYs{ch: make(chan *fakePTY, 8)},
+	}
+	e.writeEnv = newWriteEnvWith(t, true, func(o *Options) {
+		o.Terminal, o.PTY = e.tmux, e.ptys
+		o.TerminalSizeEvery = time.Hour
+		o.PhoneViewDir = e.markers
+		o.PingEvery = 20 * time.Millisecond
+	})
+	e.http = httptest.NewServer(e.Handler())
+	t.Cleanup(e.http.Close)
+	_, tok := e.pairController(t, "mac", ScopeRead, ScopeAct)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	c, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(e.http.URL, "http")+termPath,
+		&websocket.DialOptions{HTTPHeader: http.Header{"Authorization": {"Bearer " + tok}}})
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	defer func() { _ = c.CloseNow() }()
+	readSize(t, c)
+	// The controller revokes itself; its open terminal must end.
+	if w := send(e.Handler(), http.MethodDelete, "/v1/controllers/self", "", withBearer(tok)); w.Code != http.StatusOK {
+		t.Fatalf("self-revoke: %d", w.Code)
+	}
+	for {
+		if _, _, err := c.Read(ctx); err != nil {
+			if ctx.Err() != nil {
+				t.Fatal("terminal still open after revocation")
+			}
+			if websocket.CloseStatus(err) != websocket.StatusPolicyViolation {
+				t.Errorf("close = %v, want policy violation", err)
+			}
+			break
+		}
+	}
+	waitFor(t, "viewer killed", func() bool { return len(e.tmux.killedNames()) == 1 })
 }
