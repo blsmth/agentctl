@@ -2,7 +2,7 @@
 description: Close finished agent windows in the current tmux session (previews first)
 ---
 
-Parse $ARGUMENTS and run `agentctl sweep` as a Bash tool call. Sweep closes finished windows in the *current* tmux session only, and reclaims their worktrees when that is safe. It never closes the calling window, `shell`, `improve~*` windows, or untracked windows.
+Parse $ARGUMENTS and run `agentctl sweep` as a Bash tool call. Sweep closes finished windows in one tmux session (the current one by default), and reclaims their worktrees when that is safe. It never closes the calling window, `shell`, `improve~*` windows, or untracked windows.
 
 Because it closes windows, preview first:
 
@@ -10,7 +10,7 @@ Because it closes windows, preview first:
 - `now` or `run` → skip the preview and run `agentctl sweep` (the user already asked for it explicitly).
 - `bare` → add `--include-bare` (also closes done, idle bare/interactive windows). Preview first unless combined with `now`/`run`.
 - `json` → add `--json`.
-- `--session <name>` → pass through (required when not running inside tmux).
+- `--session <name>` → pass through (required when not running inside tmux; also sweeps another project's session from here, e.g. `agentctl-apppack`).
 
 Examples: `bare now` → `agentctl sweep --include-bare` (also closes finished interactive windows); `json` → `agentctl sweep --dry-run --json`.
 

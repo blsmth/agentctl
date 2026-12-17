@@ -155,6 +155,9 @@ var stripEnv = []string{
 	"AGENTCTL_RUNTIME_DIR",
 }
 
+// ChildEnv marks a sweep subprocess so it never delegates to another one.
+const ChildEnv = "AGENTCTL_SWEEP_CHILD"
+
 // Env builds the subprocess environment from parent: identity variables are
 // dropped and AGENTCTL_RUNTIME_DIR is pinned to t's runtime dir.
 func Env(t Target, parent []string) []string {
@@ -166,7 +169,7 @@ func Env(t Target, parent []string) []string {
 		}
 		out = append(out, kv)
 	}
-	return append(out, "AGENTCTL_RUNTIME_DIR="+t.RuntimeDir)
+	return append(out, "AGENTCTL_RUNTIME_DIR="+t.RuntimeDir, ChildEnv+"=1")
 }
 
 // Parse turns the subprocess result into a report. A failed run reports the
