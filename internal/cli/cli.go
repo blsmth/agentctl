@@ -1676,9 +1676,9 @@ func (c *MetricsServeCmd) Run() error {
 // `agentctl serve` runs the server in the foreground (what launchd runs).
 type ServeCmd struct {
 	Run       ServeRunCmd       `cmd:"" default:"1" hidden:"" help:"Run the server in the foreground"`
-	Install   ServeInstallCmd   `cmd:"" help:"Install the launchd LaunchAgent (prints a systemd unit on Linux)"`
-	Uninstall ServeUninstallCmd `cmd:"" help:"Remove the launchd LaunchAgent"`
-	Start     ServeStartCmd     `cmd:"" help:"Turn phone access on, starting the installed LaunchAgent if serve is down (prints the systemctl command on Linux)"`
+	Install   ServeInstallCmd   `cmd:"" help:"Install the launchd LaunchAgent (a systemd user unit on Linux)"`
+	Uninstall ServeUninstallCmd `cmd:"" help:"Remove the launchd LaunchAgent (or the systemd user unit on Linux)"`
+	Start     ServeStartCmd     `cmd:"" help:"Turn phone access on, starting the installed LaunchAgent (systemd unit on Linux) if serve is down"`
 	Stop      ServeStopCmd      `cmd:"" help:"Turn phone access off (no notifications or app; artifact links keep working); --all stops the server until next login"`
 	Toggle    ServeToggleCmd    `cmd:"" help:"Turn phone access off if it is on, else on (starting serve if it is down)"`
 	Status    ServeStatusCmd    `cmd:"" help:"Show whether the server runs, its URL, devices, cert expiry and CA fingerprint"`
@@ -2049,8 +2049,8 @@ type CronCmd struct {
 	Pause     CronPauseCmd     `cmd:"" help:"Pause a job"`
 	Resume    CronResumeCmd    `cmd:"" help:"Resume a paused job (missed fires are not caught up; a done one-shot needs cron edit --at)"`
 	Rm        CronRmCmd        `cmd:"" help:"Remove a job"`
-	Install   CronInstallCmd   `cmd:"" help:"Install the launchd ticker (prints a crontab line on Linux)"`
-	Uninstall CronUninstallCmd `cmd:"" help:"Remove the launchd ticker"`
+	Install   CronInstallCmd   `cmd:"" help:"Install the launchd ticker (a systemd timer on Linux; --crontab prints a crontab line)"`
+	Uninstall CronUninstallCmd `cmd:"" help:"Remove the launchd ticker (or the systemd timer on Linux)"`
 	Tick      CronTickCmd      `cmd:"" hidden:"" help:"Run one scheduler pass (what launchd runs every minute)"`
 }
 
@@ -2169,9 +2169,11 @@ type CronRmCmd struct {
 
 func (c *CronRmCmd) Run() error { return cmd.RunCronRemove(os.Stdout, c.Name) }
 
-type CronInstallCmd struct{}
+type CronInstallCmd struct {
+	Crontab bool `help:"Linux: print a crontab line instead of installing the systemd timer"`
+}
 
-func (c *CronInstallCmd) Run() error { return cmd.RunCronInstall(os.Stdout) }
+func (c *CronInstallCmd) Run() error { return cmd.RunCronInstall(os.Stdout, c.Crontab) }
 
 type CronUninstallCmd struct{}
 

@@ -69,8 +69,10 @@ func SystemdUnit(spec ServiceSpec) string {
 	if spec.Path != "" {
 		fmt.Fprintf(&b, "Environment=%s\n", systemdQuote("PATH="+spec.Path))
 	}
-	b.WriteString("Environment=LANG=en_US.UTF-8\n")
-	b.WriteString("Restart=always\nRestartSec=5\n\n[Install]\nWantedBy=default.target\n")
+	b.WriteString("Environment=LANG=C.UTF-8\n")
+	// KillMode=process: restarting serve must not kill the tmux server (and
+	// every agent) that was started from its cgroup.
+	b.WriteString("Restart=always\nRestartSec=5\nKillMode=process\n\n[Install]\nWantedBy=default.target\n")
 	return b.String()
 }
 

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"runtime"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -45,11 +44,12 @@ func RunServeInstall(w io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if runtime.GOOS != "darwin" {
-		fmt.Fprintf(w, "# Save as ~/.config/systemd/user/agentctl-serve.service, then run:\n")
-		fmt.Fprintf(w, "#   systemctl --user daemon-reload && systemctl --user enable --now agentctl-serve\n\n")
-		fmt.Fprint(w, serve.SystemdUnit(spec))
-		return nil
+	if serveGOOS != "darwin" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return err
+		}
+		return installServeSystemd(w, serveSystemctl, home, currentUser(), spec)
 	}
 	l, err := serve.NewLaunchd()
 	if err != nil {
@@ -66,9 +66,12 @@ func RunServeInstall(w io.Writer) error {
 
 // RunServeUninstall removes the LaunchAgent.
 func RunServeUninstall(w io.Writer) error {
-	if runtime.GOOS != "darwin" {
-		fmt.Fprintln(w, "Run: systemctl --user disable --now agentctl-serve && rm ~/.config/systemd/user/agentctl-serve.service")
-		return nil
+	if serveGOOS != "darwin" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return err
+		}
+		return uninstallServeSystemd(w, serveSystemctl, home)
 	}
 	l, err := serve.NewLaunchd()
 	if err != nil {
@@ -139,6 +142,9 @@ func printServeStatus(w io.Writer, dir string, now time.Time) error {
 		fmt.Fprintf(tw, "CA:\tnot created yet (agentctl serve creates it on first start)\n")
 	}
 	fmt.Fprintf(tw, "state dir:\t%s\n", dir)
+	if serveGOOS == "linux" {
+		printSystemdStatus(tw, serveSystemctl, currentUser())
+	}
 	return tw.Flush()
 }
 
