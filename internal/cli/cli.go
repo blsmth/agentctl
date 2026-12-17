@@ -1418,7 +1418,7 @@ type StatusPeekCmd struct {
 func (c *StatusPeekCmd) Run() error { return cmd.RunPeek(c.Window, c.Lines, c.JSON) }
 
 type StatusLogCmd struct {
-	Window string `arg:"" help:"Session handle, window ID (@275), index (275), or agent name; a closed session's handle works too"`
+	Window string `arg:"" help:"Session handle, window ID (@275), pane (%1280, @275.%1280), index (275), agent or session name (a ListAgents name, with or without [ref]); a closed session's handle works too"`
 	Last   int    `help:"Show the newest N events" default:"40"`
 	Since  string `help:"Only events newer than this (e.g. 30m, 2h, 1d)"`
 	Errors bool   `help:"Only errors and the calls that produced them"`
