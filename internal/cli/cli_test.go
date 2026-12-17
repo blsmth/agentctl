@@ -275,6 +275,8 @@ func TestIsReadOnlyInvocation(t *testing.T) {
 		{[]string{"agentctl", "-v"}, true},
 		{[]string{"agentctl", "serve"}, true},
 		{[]string{"agentctl", "serve", "pair", "--name", "phone"}, true},
+		{[]string{"agentctl", "host", "list"}, true},
+		{[]string{"agentctl", "host", "add", "homelab", "https://h:8443", "--code", "X"}, true},
 		{[]string{"agentctl", "dispatch", "--issue", "1"}, false},
 		{[]string{"agentctl", "context", "set", "k", "v"}, false},
 		{[]string{"agentctl", "cron", "list"}, true},
@@ -548,6 +550,32 @@ func TestImproveFlagsParse(t *testing.T) {
 	k4, _ := kong.New(&cli4, kong.Name("agentctl"))
 	if _, err := k4.Parse([]string{"agents", "history", "--store", "config", "foo"}); err != nil || cli4.Agents.History.Store != "config" {
 		t.Errorf("agents history --store: %v %+v", err, cli4.Agents.History)
+	}
+}
+
+// TestHostCmdParse: `host add` takes name and url positionally and needs
+// --code.
+func TestHostCmdParse(t *testing.T) {
+	var cli CLI
+	k, err := kong.New(&cli, kong.Name("agentctl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := k.Parse([]string{"host", "add", "homelab", "https://10.0.0.5:8443", "--code", "ABC", "--fingerprint", "AA:BB"}); err != nil {
+		t.Fatal(err)
+	}
+	if a := cli.Host.Add; a.Name != "homelab" || a.URL != "https://10.0.0.5:8443" || a.Code != "ABC" || a.Fingerprint != "AA:BB" {
+		t.Errorf("host add parsed = %+v", a)
+	}
+	var cli2 CLI
+	k2, _ := kong.New(&cli2, kong.Name("agentctl"))
+	if _, err := k2.Parse([]string{"host", "add", "homelab", "https://10.0.0.5:8443"}); err == nil {
+		t.Error("host add without --code parsed")
+	}
+	var cli3 CLI
+	k3, _ := kong.New(&cli3, kong.Name("agentctl"))
+	if _, err := k3.Parse([]string{"host", "list", "--json"}); err != nil || !cli3.Host.List.JSON {
+		t.Errorf("host list --json: %v %+v", err, cli3.Host.List)
 	}
 }
 

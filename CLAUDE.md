@@ -47,6 +47,7 @@ One Go module (`github.com/blsmth/agentctl`). [Kong](https://github.com/alecthom
 - **metrics**, **metricsserve**, **metricsproc** — Prometheus; [docs/monitor-architecture.md](docs/monitor-architecture.md#metrics-without-the-monitor).
 - **notify**, **launchd** — desktop notifications; LaunchAgent plumbing.
 - **serve**, **servectl** — HTTPS server for the phone app; [docs/design/mobile-web-app.md](docs/design/mobile-web-app.md).
+- **hosts** — remote agentctl hosts: 0600 controller records, pinned-TLS client, `agentctl host`; [docs/configuration.md#remote-hosts](docs/configuration.md#remote-hosts).
 - **cron**, **cronedit** — scheduled runs and their one editing path; [docs/design/cron.md](docs/design/cron.md), [docs/configuration.md#cron](docs/configuration.md#cron).
 - **agenthistory** — hidden git history of agent/config dirs.
 - **prompttemplate** — prompt templates; [docs/configuration.md#prompt-templates](docs/configuration.md#prompt-templates).

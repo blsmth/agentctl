@@ -32,9 +32,16 @@ func PreTool() {
 	var input struct {
 		ToolName  string          `json:"tool_name"`
 		ToolInput json.RawMessage `json:"tool_input"`
+		Cwd       string          `json:"cwd"`
 	}
 	decodeInput(&input) // non-fatal: ignore return value
 
+	// Remote-host controller credentials are not readable by agents at all
+	// (Read, Grep, Glob); writing them is serveEditTarget below.
+	if p := secretReadTarget(input.ToolName, input.ToolInput, input.Cwd); p != "" {
+		denyFileEdit(input.ToolName, p, "remote-host credential read", secretReadDenyReason(p), input.ToolInput)
+		return
+	}
 	// The Edit/Write side door around cron approval (see checkCronTamper for
 	// the Bash one). This is the only PreToolUse registration that sees
 	// file-editing tools.
