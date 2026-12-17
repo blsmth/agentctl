@@ -66,6 +66,9 @@ func WriteWorld(l Layout, s *Scene, fixtures string, now time.Time, self string)
 	if err := writeClosed(l, s, now); err != nil {
 		return err
 	}
+	if err := writeHosts(l, s, now); err != nil {
+		return err
+	}
 	return writeSchedules(l, s, now)
 }
 

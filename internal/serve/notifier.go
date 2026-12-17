@@ -152,6 +152,9 @@ func (n *Notifier) Seed(groups []fleetwatch.Group) {
 	now := n.now()
 	for _, g := range groups {
 		for _, w := range g.Windows {
+			if w.Host != "" {
+				continue // see observeLocked
+			}
 			ep := &episode{status: fleetwatch.Status(w), win: w}
 			if ep.status == "blocked" {
 				ep.blockedAt, ep.reminded = now, true
@@ -246,6 +249,11 @@ func artifactMessage(a fleetwatch.ArtifactChange) Message {
 
 // observeLocked compares w with the window's tracked state and fires triggers.
 func (n *Notifier) observeLocked(w fleet.Window) {
+	if w.Host != "" {
+		// A remote host pushes its own windows to the phones paired with
+		// it; the laptop never does, so nothing is sent twice.
+		return
+	}
 	now := n.now()
 	k := winKey(w)
 	to := fleetwatch.Status(w)

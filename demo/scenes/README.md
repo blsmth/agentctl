@@ -107,6 +107,20 @@ closed:                               # optional closed-ledger records for the h
     done: true                        # a finished session (✓), default false (○)
     pr: 412                           # optional PR number
 
+hosts:                                # optional paired remote hosts, drawn read-only after the local groups (hub, status)
+  - name: homelab                     # a host name (lowercase, not "local"); a record + fleet cache are written, nothing runs
+    down: true                        # unreachable: rows are the last known ones, dimmed; default false (live)
+    down_ago: 25m                     # with down: when it went down
+    groups:
+      - project: agentctl             # the host's project (session agentctl-<project>)
+        windows:
+          - agent: go-engineer
+            state: working            # working, blocked or idle
+            done: false               # ✓ with state idle
+            title: Fleet Federation   # the row title (and label)
+            recap: Wiring hostwatch.  # optional; default the title
+            issue: 508                # optional
+
 workers:                              # optional: scripts dispatched workers play (see Storyboards)
   - key: api                          # default: the agent; trigger.after names it
     agent: go-engineer                # required: the dispatch's --agent

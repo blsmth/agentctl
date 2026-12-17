@@ -321,3 +321,22 @@ func parseCAPEM(caPEM, want string) (*x509.Certificate, error) {
 func encodeCAPEM(der []byte) string {
 	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
 }
+
+// Fleet fetches the host's own windows: GET /v1/fleet?local=1 (read scope).
+func (c *Client) Fleet(ctx context.Context) ([]Group, error) {
+	var body FleetBody
+	if err := c.Do(ctx, http.MethodGet, "/v1/fleet?local=1", nil, &body); err != nil {
+		return nil, err
+	}
+	return body.Groups, nil
+}
+
+// IsAuthError reports whether err is the host refusing the controller
+// credential (401 or 403): retrying cannot help until the host is paired
+// again.
+func IsAuthError(err error) bool {
+	if e, ok := errors.AsType[*APIError](err); ok {
+		return e.Status == http.StatusUnauthorized || e.Status == http.StatusForbidden
+	}
+	return false
+}

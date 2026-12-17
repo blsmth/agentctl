@@ -1,0 +1,8 @@
+SESSION             ID            NAME             AGENT          STATE    CTX  MODE      PARENT  ACTIVITY
+──────────────────  ────────────  ───────────────  ─────────────  ───────  ───  ────────  ──────  ────────────
+proj                -             lead             lead           done     -    -         -       Reviewing
+homelab · agentctl  homelab:a3f9  #42 · Fix thing  go-engineer    working  12%  dispatch  -       Editing x.go
+homelab · agentctl  homelab:@14   review #43       code-reviewer  blocked  12%  dispatch  -       Editing x.go
+nas · agentctl      nas:77c1      qa pass          qa             idle     12%  dispatch  -       Editing x.go
+
+nas unreachable since 14:02 (last known rows): dial tcp 10.0.0.9:8443: connect: connection refused

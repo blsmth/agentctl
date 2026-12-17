@@ -31,6 +31,8 @@ import (
 
 // StatusOptions configures the `agentctl status` listing.
 type StatusOptions struct {
+	// Local leaves out the paired remote hosts' windows (hosts.MergeFleet).
+	Local   bool
 	JSON    bool
 	Session string // filter to one tmux session (exact, or a project substring)
 	State   string // filter to "blocked" | "working" | "attention" | "idle" | "done"
@@ -56,6 +58,13 @@ type statusJSONRow struct {
 
 // jsonRow builds the JSON form of a status row.
 func (sr statusRow) jsonRow() statusJSONRow {
+	if w := sr.row.Remote; w != nil {
+		// A remote window as its host rendered it, with the host and the
+		// host-qualified handle the other status commands accept.
+		j := statusJSONRow{Window: *w}
+		j.Window.Host, j.Window.Handle = sr.group.Host, sr.handle
+		return j
+	}
 	j := statusJSONRow{Window: fleet.ToWindow(sr.row, sr.meta)}
 	// Machine surface: window_id stays the key; handle and label are additive.
 	j.Window.Label = sr.label
@@ -96,11 +105,15 @@ type statusRow struct {
 }
 
 // collectStatusRows loads every live session, enriches each row with its
-// windowstate metadata, and applies the caller's filters.
+// windowstate metadata, and applies the caller's filters. Unless opts.Local,
+// the paired remote hosts' groups follow this machine's.
 func collectStatusRows(opts StatusOptions) ([]statusRow, []fleet.Group, error) {
 	groups, err := fleet.Load()
 	if err != nil {
 		return nil, nil, fmt.Errorf("loading agent sessions: %w", err)
+	}
+	if !opts.Local {
+		groups = append(groups, remoteGroupsFn()...)
 	}
 	return statusRowsFromGroups(groups, opts), groups, nil
 }
@@ -117,6 +130,10 @@ func statusRowsFromGroups(groups []fleet.Group, opts StatusOptions) []statusRow 
 	var rows []statusRow
 	for _, g := range groups {
 		if opts.Session != "" && !sessionMatches(g, opts.Session) {
+			continue
+		}
+		if g.Host != "" {
+			rows = append(rows, remoteStatusRows(g, wantState)...)
 			continue
 		}
 		meta := fleet.LoadMeta(g)
@@ -158,7 +175,7 @@ func loadSessionIndex(groups []fleet.Group) *fleet.Index {
 	if err != nil {
 		recs = nil
 	}
-	return fleet.NewIndex(groups, recs)
+	return fleet.NewIndex(localGroups(groups), recs)
 }
 
 // sessionMatches reports whether a group matches a --session filter, accepting
@@ -224,12 +241,15 @@ func RunStatus(opts StatusOptions) error {
 		return emitStatusJSON(rows)
 	}
 
+	notes := hostNotes(groups, statusNow())
 	if len(rows) == 0 {
 		fmt.Println("No agents match.")
+		printHostNotes(os.Stdout, notes)
 		return nil
 	}
 
 	printStatusTable(os.Stdout, rows, opts)
+	printHostNotes(os.Stdout, notes)
 	printAttentionSummary(rows)
 	return nil
 }
@@ -251,8 +271,8 @@ func printStatusTable(out io.Writer, rows []statusRow, opts StatusOptions) {
 	grid := make([][]cell, 0, len(rows)+1)
 	for i, sr := range rows {
 		c := []cell{
-			{text: sr.group.Project, style: cliMuted()},
-			{text: dashIfEmpty(sr.handle), style: lipgloss.NewStyle(), window: sr.row.WindowID},
+			{text: groupLabel(sr.group), style: cliMuted()},
+			{text: dashIfEmpty(sr.handle), style: lipgloss.NewStyle(), window: localWindow(sr)},
 			{text: dashIfEmpty(truncateDisplay(labels[i], statusLabelWidth)), style: lipgloss.NewStyle()},
 			{text: sr.row.Name, style: cliAccent()},
 			stateCell(sr.row),
@@ -266,6 +286,9 @@ func printStatusTable(out io.Writer, rows []statusRow, opts StatusOptions) {
 			cell{text: dashIfEmpty(sr.parent), style: cliMuted()},
 			cell{text: truncateDisplay(fleet.ActivityLine(sr.row), 44), style: cliMuted()},
 		)
+		if !sr.group.Live() {
+			c = dimCells(c) // last known rows of an unreachable host
+		}
 		grid = append(grid, c)
 	}
 
@@ -482,7 +505,10 @@ func truncateDisplay(s string, n int) string {
 
 // RunStatusDetail prints everything known about one window.
 func RunStatusDetail(window string, jsonOut bool) error {
-	rows, groups, err := collectStatusRows(StatusOptions{})
+	if host, ref, ok := parseHostRef(window); ok {
+		return runRemoteDetail(os.Stdout, host, ref, jsonOut)
+	}
+	rows, groups, err := collectStatusRows(StatusOptions{Local: true})
 	if err != nil {
 		return err
 	}
@@ -600,15 +626,17 @@ func findWindow(rows []statusRow, want string) (statusRow, error) {
 	if !strings.HasPrefix(id, "@") {
 		id = "@" + id
 	}
+	// A remote row's window ID names the host's tmux, so an unqualified
+	// reference never resolves to one (write homelab:@12 for that).
 	for _, sr := range rows {
-		if sr.row.WindowID == id {
+		if sr.group.Host == "" && sr.row.WindowID == id {
 			return sr, nil
 		}
 	}
 
 	var byName []statusRow
 	for _, sr := range rows {
-		if sr.row.Name == want {
+		if sr.group.Host == "" && sr.row.Name == want {
 			byName = append(byName, sr)
 		}
 	}
@@ -628,6 +656,9 @@ func findWindow(rows []statusRow, want string) (statusRow, error) {
 
 // RunPeek prints a window's pane contents plus the derived verdict.
 func RunPeek(window string, lines int, jsonOut bool) error {
+	if host, ref, ok := parseHostRef(window); ok {
+		return runRemotePeek(os.Stdout, host, ref, lines, jsonOut)
+	}
 	tgt, err := loadTarget(window)
 	if err != nil {
 		return err

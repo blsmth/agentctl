@@ -74,6 +74,23 @@ func TestNotifierTriggers(t *testing.T) {
 		})
 	}
 
+	t.Run("remote windows never push", func(t *testing.T) {
+		// The host pushes its own windows to its phones; the laptop must not
+		// send them a second time.
+		e := newNotifyEnv(config.ServePushConfig{})
+		rb, rd := blocked, prDone
+		rb.Host, rd.Host = "homelab", "homelab"
+		e.n.Seed([]fleetwatch.Group{{Windows: []fleet.Window{rb}}})
+		e.transition(rb)
+		e.transition(rd)
+		e.n.Handle(fleetwatch.Event{Kind: fleetwatch.KindFleet, Fleet: []fleetwatch.Group{{Windows: []fleet.Window{rb}}}})
+		e.clock.Advance(time.Hour)
+		e.n.Tick()
+		if got := e.take(); len(got) != 0 {
+			t.Errorf("messages = %+v", got)
+		}
+	})
+
 	t.Run("idle and working do not push", func(t *testing.T) {
 		e := newNotifyEnv(config.ServePushConfig{})
 		e.transition(win("working", false))

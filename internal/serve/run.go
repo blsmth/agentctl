@@ -17,10 +17,12 @@ import (
 	"time"
 
 	"github.com/blsmth/agentctl/internal/config"
+	"github.com/blsmth/agentctl/internal/hosts"
 	"github.com/blsmth/agentctl/internal/logging"
 	"github.com/blsmth/agentctl/internal/pidfile"
 	"github.com/blsmth/agentctl/internal/selfexec"
 	"github.com/blsmth/agentctl/internal/selfpath"
+	"github.com/blsmth/agentctl/internal/serve/hostwatch"
 	"github.com/blsmth/agentctl/internal/servectl"
 	"github.com/blsmth/agentctl/internal/tmux"
 )
@@ -118,7 +120,15 @@ func Run(ctx context.Context, opts RunOptions) error {
 	public := newPublicCertFromConfig(dir, cfg, nil, nil)
 	defer public.stop()
 
+	var watch *hostwatch.Watcher
+	if store, err := hosts.DefaultStore(); err != nil {
+		logging.Warn("serve: remote hosts disabled: %v", err)
+	} else {
+		watch = hostwatch.New(hostwatch.Options{Store: store, StateDir: store.Root()})
+	}
+
 	srv, err := New(Options{
+		HostWatch:     watch,
 		Build:         exe,
 		Config:        cfg,
 		Dir:           dir,

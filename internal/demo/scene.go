@@ -55,6 +55,9 @@ type Scene struct {
 	// view N` with (the dispatch approval's issue preview); every other gh
 	// call still fails.
 	Issues []Issue `yaml:"issues"`
+	// Hosts are paired remote hosts and their cached fleets, shown read-only
+	// in the hub and status (see hosts.go).
+	Hosts []RemoteHost `yaml:"hosts"`
 	// Output is "png" (default: one file per screenshot step) or "gif" (the
 	// whole visible tape is recorded; screenshot steps still write PNGs).
 	Output string `yaml:"output"`
@@ -643,6 +646,7 @@ func (s *Scene) Validate() error {
 	}
 	errs = append(errs, s.validateWorkers(projects)...)
 	errs = append(errs, s.validatePRs(projects)...)
+	errs = append(errs, s.validateHosts()...)
 	return errors.Join(errs...)
 }
 

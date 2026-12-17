@@ -147,7 +147,7 @@ All JSON. Errors: `{"error": "message", "code": "snake_case"}` with an appropria
 | Method + path | Response |
 |---|---|
 | `GET /healthz` | `{"ok":true,"version":"…","started":"RFC3339"}` (no auth, CIDR-checked) |
-| `GET /v1/fleet` | `{"generated":"RFC3339","groups":[Group]}` |
+| `GET /v1/fleet` | `{"generated":"RFC3339","groups":[Group]}`. Only this machine's windows. `?local=1` (sent by a controller, and by `/v1/events?local=1`) asks for exactly that explicitly: it stays correct once the laptop starts merging its paired hosts' groups for the phone. |
 | `GET /v1/sessions/{s}/windows/{w}` | `Window` plus `"detail"` (summary, last activity, pending tool, blocked since, cost if cheap to compute) |
 | `GET /v1/sessions/{s}/windows/{w}/pane?lines=200` | `{"text":"…ANSI…","verdict":"awaiting_input|working|idle|dead|unknown","dialog":{"text":"…","hash":"sha256hex","options":[{"key":"1","label":"Yes"},…]}|null}` |
 | `GET /v1/agents` | `{"agents":[{"name":"go-engineer","description":"…","scope":"global|project","project"?:"agentctl","project_dir"?:"/Users/…/agentctl"}]}` (`project`/`project_dir` only for project-scoped agents: the project whose `.claude/agents` defines it) |
@@ -159,7 +159,7 @@ All JSON. Errors: `{"error": "message", "code": "snake_case"}` with an appropria
 | `GET /v1/events` | SSE stream (below) |
 
 `Group` = `{"session","project","dir","rollup":"blocked|working|done|idle","windows":[Window]}`, ordered with `fleet.OrderGroups`.
-`Window` = the same field names as `agentctl status --json` rows (`session, project, window_id, window_index, agent, state, done, mode, context_pct, branch, worktree_path, parent, activity`) plus `pr_url`, `issue`, `blocked_since`, `state_since`, `pending_tool` where available. Implement one shared conversion from `fleet.Row` so `status --json` and `serve` cannot drift (refactor `status --json` to use it).
+`Window` = the same field names as `agentctl status --json` rows (`session, project, window_id, window_index, agent, state, done, mode, context_pct, branch, worktree_path, parent, activity`) plus `pr_url`, `issue`, `blocked_since`, `state_since`, `pending_tool` where available. `host` (a paired remote host's window, set only by the controller that merged it) and `remote_parent` (`{controller_id, window, session_id, agent}`: the controller window that dispatched it to this host) are additive. Implement one shared conversion from `fleet.Row` so `status --json` and `serve` cannot drift (refactor `status --json` to use it).
 
 ### Artifacts
 

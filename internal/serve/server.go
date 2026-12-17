@@ -31,6 +31,7 @@ import (
 	"github.com/blsmth/agentctl/internal/logging"
 	"github.com/blsmth/agentctl/internal/phoneview"
 	"github.com/blsmth/agentctl/internal/serve/fleetwatch"
+	"github.com/blsmth/agentctl/internal/serve/hostwatch"
 	"github.com/blsmth/agentctl/internal/sweeprun"
 	"github.com/blsmth/agentctl/internal/tmux"
 )
@@ -130,6 +131,9 @@ type Options struct {
 	GroupOrderPath func() (string, error)
 	// BusOptions tunes the fleet event bus (debounce, rediscovery).
 	BusOptions fleetwatch.Options
+	// HostWatch follows the paired remote hosts and keeps their fleet caches
+	// for the hub and `status` (internal/serve/hostwatch); nil means none.
+	HostWatch *hostwatch.Watcher
 	// PingEvery is the SSE keep-alive interval; 0 means 20s.
 	PingEvery time.Duration
 
@@ -687,6 +691,9 @@ func (s *Server) Start(ctx context.Context) {
 		defer s.bgWG.Done()
 		s.artifactWatch.run(ctx)
 	}()
+	if s.opts.HostWatch != nil {
+		s.opts.HostWatch.Start(ctx, &s.bgWG)
+	}
 	if s.opts.Config.KeepAwakeEnabled() {
 		s.bgWG.Add(1)
 		go func() {

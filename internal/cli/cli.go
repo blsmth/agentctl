@@ -1345,7 +1345,7 @@ type StatusCmd struct {
 // StatusListCmd is the default subcommand for `agentctl status`. With no
 // argument it lists every agent; with a window reference it prints detail.
 type StatusListCmd struct {
-	Window  string `arg:"" optional:"" help:"Session handle, window ID (@275), index (275), or agent name for detail view"`
+	Window  string `arg:"" optional:"" help:"Session handle, window ID (@275), index (275), or agent name for detail view; prefix a paired host's name for its windows (homelab:@12)"`
 	JSON    bool   `help:"Output as JSON"`
 	Session string `help:"Only show agents in sessions matching this name or project"`
 	State   string `help:"Only show agents in this state: blocked, working, attention, idle, done" enum:"blocked,working,attention,idle,done," default:""`
@@ -1353,6 +1353,7 @@ type StatusListCmd struct {
 	Verify  bool   `help:"Capture each pane and flag any that contradict the recorded state"`
 	Closed  bool   `help:"List agent windows closed recently (newest first) instead of live ones"`
 	Since   string `help:"With --closed: how far back to look (e.g. 36h, 7d, 2w; default 7d)"`
+	Local   bool   `help:"Only this machine's agents, not the paired remote hosts' (agentctl host list)"`
 
 	Children      bool `help:"Only windows dispatched by the window argument (default: this window), matched on spawned_by and spawned_by_session"`
 	IncludeClosed bool `name:"include-closed" help:"With --children: also list the parent's closed children (closed: true in --json)"`
@@ -1375,6 +1376,7 @@ func (c *StatusListCmd) Run() error {
 		return cmd.RunStatusDetail(c.Window, c.JSON)
 	}
 	return cmd.RunStatus(cmd.StatusOptions{
+		Local:   c.Local,
 		JSON:    c.JSON,
 		Session: c.Session,
 		State:   c.State,
@@ -1388,7 +1390,7 @@ func (c *StatusListCmd) Run() error {
 }
 
 type StatusPeekCmd struct {
-	Window string `arg:"" help:"Session handle, window ID (@275), index (275), or agent name"`
+	Window string `arg:"" help:"Session handle, window ID (@275), index (275), or agent name; prefix a paired host's name for its windows (homelab:@12)"`
 	Lines  int    `help:"How many trailing pane lines to show" default:"40"`
 	JSON   bool   `help:"Output as JSON"`
 }
