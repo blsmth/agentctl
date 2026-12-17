@@ -10,7 +10,9 @@
     "label": "worker",
     "handle": "aaaa",
     "session_id": "aaaa",
-    "launch": "started"
+    "launch": "started",
+    "project_dir": "/p",
+    "runtime_dir": "\u003cruntime\u003e"
   },
   {
     "session": "agentctl-agentctl",

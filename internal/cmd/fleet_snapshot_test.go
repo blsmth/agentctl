@@ -92,7 +92,11 @@ func TestFleetSnapshotJSON(t *testing.T) {
 	groups := []fleet.Group{local, remote}
 	var status []statusJSONRow
 	for _, r := range statusRowsFromGroups(groups, StatusOptions{}) {
-		status = append(status, r.jsonRow())
+		j := r.jsonRow()
+		if j.RuntimeDir != "" {
+			j.RuntimeDir = "<runtime>" // a temp dir
+		}
+		status = append(status, j)
 	}
 	served := fleetwatch.FromFleet(groups)
 	if len(served[1].Meta) != 0 {

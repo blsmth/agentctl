@@ -75,6 +75,11 @@ func parseHostRef(ref string) (host, rest string, ok bool) {
 	if !strings.Contains(ref, ":") {
 		return "", ref, false // no prefix: skip reading the host records
 	}
+	// <prefix>:@N.%P is the location ListAgents prints, a local tmux target
+	// even when a tmux session shares a host's name.
+	if _, r, _ := strings.Cut(strings.TrimSpace(ref), ":"); windowPaneRef.MatchString(r) {
+		return "", ref, false
+	}
 	return hosts.ParseRef(strings.TrimSpace(ref), hostNamesFn())
 }
 

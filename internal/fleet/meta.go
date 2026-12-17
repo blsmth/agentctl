@@ -15,25 +15,31 @@ import (
 // both, so Meta is loaded alongside a Group's Rows rather than folded into
 // state.AgentState (which would mean widening what every monitor tick writes).
 type Meta struct {
-	WindowID         string
-	Mode             string // "dispatch", "adhoc", "bare", "custom"
-	Backend          string // config backend name; "" = Anthropic
-	Ticket           string
-	TicketTitle      string
-	Task             string // ad-hoc dispatch task line
-	Prompt           string // full initial prompt (windowstate Prompt only)
-	FirstPrompt      string // short first prompt (~500 runes), fallback for Prompt
-	PromptScanKey    string // see windowstate.PromptScanKey
-	PromptScanAt     time.Time
-	Branch           string
-	WorktreeDir      string
-	LogPath          string
-	SessionID        string
-	SpawnedBy        string // raw windowstate value — see ParentTrusted before showing it
-	SpawnedBySession string
-	UpdatedAt        time.Time
-	PRNumber         int
-	PRURL            string
+	WindowID      string
+	Mode          string // "dispatch", "adhoc", "bare", "custom"
+	Backend       string // config backend name; "" = Anthropic
+	Ticket        string
+	TicketTitle   string
+	Task          string // ad-hoc dispatch task line
+	Prompt        string // full initial prompt (windowstate Prompt only)
+	FirstPrompt   string // short first prompt (~500 runes), fallback for Prompt
+	PromptScanKey string // see windowstate.PromptScanKey
+	PromptScanAt  time.Time
+	Branch        string
+	WorktreeDir   string
+	LogPath       string
+	// SessionName and RequestedSessionName are the Claude Code session names
+	// (windowstate session_name, requested_session_name); verified when the
+	// name is known to be the one claude uses.
+	SessionName          string
+	RequestedSessionName string
+	SessionNameVerified  bool
+	SessionID            string
+	SpawnedBy            string // raw windowstate value — see ParentTrusted before showing it
+	SpawnedBySession     string
+	UpdatedAt            time.Time
+	PRNumber             int
+	PRURL                string
 	// Pane layout (windowstate main_pane, chrome_bar_pane, hud_pane).
 	MainPane      string
 	ChromeBarPane string
@@ -150,28 +156,31 @@ func metaFromRecords(records map[string]windowstate.WindowState) map[string]Meta
 	out := make(map[string]Meta, len(records))
 	for id, ws := range records {
 		m := Meta{
-			WindowID:         id,
-			Mode:             ws.Mode,
-			Backend:          ws.Backend,
-			Ticket:           ws.Ticket,
-			TicketTitle:      ws.TicketTitle,
-			Task:             ws.Task,
-			Prompt:           ws.Prompt,
-			FirstPrompt:      ws.FirstPrompt,
-			PromptScanKey:    ws.PromptScanKey,
-			PromptScanAt:     ws.PromptScanAt,
-			Branch:           ws.Branch,
-			WorktreeDir:      ws.WorktreeDir,
-			LogPath:          ws.LogPath,
-			SessionID:        ws.SessionID,
-			SpawnedBy:        ws.SpawnedBy,
-			SpawnedBySession: ws.SpawnedBySession,
-			UpdatedAt:        ws.UpdatedAt,
-			PRNumber:         ws.PRNumber,
-			PRURL:            ws.PRURL,
-			MainPane:         ws.MainPane,
-			ChromeBarPane:    ws.ChromeBarPane,
-			HudPane:          ws.HudPane,
+			WindowID:             id,
+			Mode:                 ws.Mode,
+			Backend:              ws.Backend,
+			Ticket:               ws.Ticket,
+			TicketTitle:          ws.TicketTitle,
+			Task:                 ws.Task,
+			Prompt:               ws.Prompt,
+			FirstPrompt:          ws.FirstPrompt,
+			PromptScanKey:        ws.PromptScanKey,
+			PromptScanAt:         ws.PromptScanAt,
+			Branch:               ws.Branch,
+			WorktreeDir:          ws.WorktreeDir,
+			LogPath:              ws.LogPath,
+			SessionName:          ws.SessionName,
+			RequestedSessionName: ws.RequestedSessionName,
+			SessionNameVerified:  ws.SessionNameVerified,
+			SessionID:            ws.SessionID,
+			SpawnedBy:            ws.SpawnedBy,
+			SpawnedBySession:     ws.SpawnedBySession,
+			UpdatedAt:            ws.UpdatedAt,
+			PRNumber:             ws.PRNumber,
+			PRURL:                ws.PRURL,
+			MainPane:             ws.MainPane,
+			ChromeBarPane:        ws.ChromeBarPane,
+			HudPane:              ws.HudPane,
 
 			PendingTool:       ws.PendingTool,
 			PendingToolDetail: ws.PendingToolDetail,

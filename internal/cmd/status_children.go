@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -73,19 +74,23 @@ func childRows(rows []statusRow, groups []fleet.Group, opts StatusOptions) ([]st
 	return out, nil
 }
 
-// resolveParent returns the window ID and current session ID of ref. An @N
+// resolveParent returns the window ID and current session ID of ref, which
+// may be any form resolveTarget accepts (a handle too, live or closed). An @N
 // that no live window has (the parent itself closed) still resolves, with an
 // unknown session.
 func resolveParent(groups []fleet.Group, ref string) (wid, session string, err error) {
 	all := statusRowsFromGroups(groups, StatusOptions{})
-	sr, ferr := findWindow(all, ref)
-	if ferr == nil {
-		return sr.row.WindowID, sr.row.SessionID, nil
+	tgt, rerr := resolveTarget(all, loadSessionIndex(groups), ref)
+	switch {
+	case rerr == nil && tgt.closed != nil:
+		return tgt.closed.Row.WindowID, tgt.closed.SessionID, nil
+	case rerr == nil:
+		return tgt.row.row.WindowID, tgt.row.row.SessionID, nil
 	}
-	if strings.HasPrefix(ref, "@") {
+	if strings.HasPrefix(ref, "@") && !strings.Contains(ref, ".") && errors.Is(rerr, errNoWindow) {
 		return ref, "", nil
 	}
-	return "", "", ferr
+	return "", "", rerr
 }
 
 // closedChildRows builds rows for closed-ledger records dispatched by the

@@ -1048,7 +1048,7 @@ func (c *AuditReportCmd) Run() error {
 type AuditLogCmd struct {
 	Session     string `help:"Filter to a session ID"`
 	Agent       string `help:"Filter to an agent name"`
-	Window      string `help:"Filter to a window: a session handle or ID (e.g. a3f9), or a tmux window ID (e.g. @5)"`
+	Window      string `help:"Filter to a window: a session handle or ID (e.g. a3f9), a tmux window ID (e.g. @5), a pane (%12), or an agent/ListAgents name or location. A window of another project reads that project's trail, as --all-projects does"`
 	Tool        string `help:"Filter to a tool name (e.g. Bash, Edit, Read)"`
 	Project     string `help:"Filter to a project directory basename (e.g. agentctl). Only matches records written since schema v2; older records have no project and are never matched."`
 	Mode        string `help:"Filter to a permission_mode value (e.g. acceptEdits). Applied client-side, not part of the audit query." name:"mode"`
@@ -1081,19 +1081,38 @@ func (c *AuditVerdictsCmd) Run() error {
 // to cmd.PrintAuditTable. Split out from Run so the flag-to-filter wiring can
 // be tested directly, without going through Run's os.Exit-on-error path.
 func (c *AuditLogCmd) buildFilter() (audit.Filter, error) {
+	f, _, err := c.buildFilterScope()
+	return f, err
+}
+
+// buildFilterScope is buildFilter plus whether the --window reference lives in
+// another project, whose audit trail must then be read as --all-projects does.
+func (c *AuditLogCmd) buildFilterScope() (audit.Filter, bool, error) {
 	since, err := cmd.ParseAuditSince(c.Since)
 	if err != nil {
-		return audit.Filter{}, err
+		return audit.Filter{}, false, err
 	}
 
 	session, window := c.Session, c.Window
+	isHandle := false
 	if id, ok, err := cmd.ResolveSessionFilter(c.Window); err != nil {
-		return audit.Filter{}, err
+		return audit.Filter{}, false, err
 	} else if ok {
 		if c.Session != "" {
-			return audit.Filter{}, fmt.Errorf("--session and --window <handle> both name a session; use one")
+			return audit.Filter{}, false, fmt.Errorf("--session and --window <handle> both name a session; use one")
 		}
-		session, window = id, ""
+		session, window, isHandle = id, "", true
+	}
+	wide := false
+	if c.Window != "" {
+		w, other, err := cmd.AuditWindowScope(c.Window)
+		if err != nil {
+			return audit.Filter{}, false, err
+		}
+		if !isHandle {
+			window = w
+		}
+		wide = other
 	}
 
 	return audit.Filter{
@@ -1107,17 +1126,17 @@ func (c *AuditLogCmd) buildFilter() (audit.Filter, error) {
 		DeniedOnly: c.Denied,
 		Since:      since,
 		Limit:      c.Limit,
-	}, nil
+	}, wide, nil
 }
 
 func (c *AuditLogCmd) Run() error {
-	filter, err := c.buildFilter()
+	filter, wide, err := c.buildFilterScope()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		cliout.Exit(1)
 	}
 
-	if err := cmd.PrintAuditTable(filter, c.JSON, c.AllProjects, c.Full, c.Mode); err != nil {
+	if err := cmd.PrintAuditTable(filter, c.JSON, c.AllProjects || wide, c.Full, c.Mode); err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		cliout.Exit(1)
 	}
@@ -1345,9 +1364,9 @@ type StatusCmd struct {
 // StatusListCmd is the default subcommand for `agentctl status`. With no
 // argument it lists every agent; with a window reference it prints detail.
 type StatusListCmd struct {
-	Window  string `arg:"" optional:"" help:"Session handle, window ID (@275), index (275), or agent name for detail view; prefix a paired host's name for its windows (homelab:@12)"`
+	Window  string `arg:"" optional:"" help:"Session handle, window ID (@275), index (275), pane (%1280 or @275.%1280), agent name or Claude session name (a ListAgents name or location works) for detail view; prefix a paired host's name for its windows (homelab:@12)"`
 	JSON    bool   `help:"Output as JSON"`
-	Session string `help:"Only show agents in sessions matching this name or project"`
+	Session string `help:"Only show agents in sessions matching this name or project (hub view sessions agentctl-hub* link windows from many projects: filter by project)"`
 	State   string `help:"Only show agents in this state: blocked, working, attention, idle, done" enum:"blocked,working,attention,idle,done," default:""`
 	Blocked bool   `help:"Only show blocked agents (shorthand for --state blocked)"`
 	Verify  bool   `help:"Capture each pane and flag any that contradict the recorded state"`
@@ -1390,8 +1409,8 @@ func (c *StatusListCmd) Run() error {
 }
 
 type StatusPeekCmd struct {
-	Window string `arg:"" help:"Session handle, window ID (@275), index (275), or agent name; prefix a paired host's name for its windows (homelab:@12)"`
-	Lines  int    `help:"How many trailing pane lines to show" default:"40"`
+	Window string `arg:"" help:"Session handle, window ID (@275), index (275), pane (%1280 or @275.%1280, shows that pane), agent name or Claude session name (a ListAgents name or location works); prefix a paired host's name for its windows (homelab:@12)"`
+	Lines  int    `help:"How many trailing lines of the cleaned pane output to show" default:"40"`
 	JSON   bool   `help:"Output as JSON"`
 }
 

@@ -221,6 +221,19 @@ func IsPaneID(s string) bool {
 	return true
 }
 
+// CapturePaneByID is CapturePane for one pane by ID ("%12"), whichever window
+// it is in.
+func CapturePaneByID(paneID string, lines int) (string, error) {
+	if !IsPaneID(paneID) {
+		return "", fmt.Errorf("capture-pane: invalid pane id %q", paneID)
+	}
+	out, err := exec.Command("tmux", capturePaneArgs(paneID, lines)...).Output()
+	if err != nil {
+		return "", fmt.Errorf("capture-pane %s: %w", paneID, err)
+	}
+	return trimTrailingBlankLines(string(out)), nil
+}
+
 // CapturePaneByIDANSI is CapturePaneANSI for one pane by ID.
 func CapturePaneByIDANSI(paneID string, lines int) (string, error) {
 	if !IsPaneID(paneID) {

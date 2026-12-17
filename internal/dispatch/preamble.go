@@ -117,7 +117,7 @@ const orchDelegateMatchNoMessaging = "\n"
 const orchWatchSection = "### Watch\n" +
 	"- `agentctl status list [--json] [--blocked] [--state <s>] [--session <name>]` — all agents and their state\n" +
 	"- `agentctl status list --children [@N] [--include-closed] --json` — only the workers you dispatched (default: this window), with `pr_url`, `pr_number`, `verdict`, `done`; closed ones carry `closed: true`. Use it instead of joining the list against `gh pr list`\n" +
-	"- `agentctl status peek @N [--lines N]` — a window's pane contents and what they imply\n" +
+	"- `agentctl status peek <ref> [--lines N]` — a window's pane contents and what they imply. `<ref>` (here and for `status list <ref>`) is whatever you hold: an agent-list name or location (`name [ref]`, `session:@N.%P`), `@N`, a pane `%P`, or a handle. `--json` rows carry `pane`, `session_name`, `project_dir`, `runtime_dir` and `log_path`\n" +
 	"- Use these instead of `tmux capture-pane`, `tmux list-windows` or reading `.agentctl/windows/*.json`; output is plain text when piped\n"
 
 const orchWaitMessagingSection = "### Wait\n" +
