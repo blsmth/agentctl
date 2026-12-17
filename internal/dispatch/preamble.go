@@ -207,7 +207,7 @@ func backendGuidance(backends map[string]config.BackendConfig) string {
 }
 
 const orchCleanupSection = "### Clean up\n" +
-	"- `agentctl sweep --dry-run`, then `agentctl sweep` — close finished windows in the current tmux session (`--session <name>` outside tmux, `--include-bare` for idle bare windows)\n" +
+	"- `agentctl sweep --dry-run`, then `agentctl sweep` — close finished windows in the current tmux session (`--session <name>` outside tmux or for another project's session, `--include-bare` for idle bare windows)\n" +
 	"- `agentctl cleanup --dry-run`, then `agentctl cleanup --yes` — reclaim finished worktrees (skips those with open PRs)\n"
 
 // ticketSpecKeyLine names the ticket spec key form (ctxstore.TicketSpecKey).

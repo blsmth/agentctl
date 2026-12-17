@@ -311,6 +311,17 @@ func RunSweep(opts SweepOptions) error {
 	if err := checkSweepSession(session, tmux.HasSessionNamed); err != nil {
 		return err
 	}
+	rep, delegated, err := delegateSweep(context.Background(), sweepDelegation{
+		Session: session, OwnRuntimeDir: paths.RuntimeDir(), IsChild: os.Getenv(sweeprun.ChildEnv) != "",
+		Load: fleet.Load, Run: sweepRunFunc,
+	}, opts)
+	if err != nil {
+		return err
+	}
+	if delegated {
+		printSweepReport(rep, opts.JSON)
+		return nil
+	}
 	// Self is resolved from the pane first; AGENTCTL_SESSION_ID can be inherited.
 	selfID := tmux.WindowIDForPane(pane)
 
@@ -380,12 +391,83 @@ func RunSweep(opts SweepOptions) error {
 	d.LastMsg = lastMsgDeps{Text: readLastText, LLM: sweepCompleter()}
 	d.HeuristicOnly = func() { heuristicOnly = true }
 
-	rep := runSweep(d, session, selfID, opts)
+	rep = runSweep(d, session, selfID, opts)
 	printSweepReport(rep, opts.JSON)
 	if heuristicOnly && !opts.JSON {
 		fmt.Println(cliMuted().Render(heuristicOnlyNote))
 	}
 	return nil
+}
+
+// sweepRunFunc is the seam for sweeping another project's session in a
+// subprocess; tests stub it and must never reach sweeprun.Run.
+var sweepRunFunc sweeprun.Func = sweeprun.Run
+
+// sweepDelegation is the input to delegateSweep.
+type sweepDelegation struct {
+	Session       string
+	OwnRuntimeDir string
+	// IsChild is true inside a sweeprun subprocess, which never re-execs.
+	IsChild bool
+	Load    func() ([]fleet.Group, error)
+	Run     sweeprun.Func
+}
+
+// isHubSession reports whether name is the hub or a hub view session, which
+// are never sweep targets.
+func isHubSession(name string) bool {
+	return name == sweeprun.HubSession || strings.HasPrefix(name, tmux.ViewerSessionPrefix)
+}
+
+// sameDir compares two directories after resolving symlinks.
+func sameDir(a, b string) bool {
+	resolve := func(p string) string {
+		if r, err := filepath.EvalSymlinks(p); err == nil {
+			return r
+		}
+		return filepath.Clean(p)
+	}
+	return resolve(a) == resolve(b)
+}
+
+// delegateSweep sweeps d.Session through d.Run when its runtime dir differs
+// from the caller's (delegated is true then and rep is the child's report).
+// For the caller's own project it returns delegated=false and the caller
+// sweeps in process. A sweeprun child never delegates: if its pinned runtime
+// dir is not the target's, that is an error rather than another exec.
+func delegateSweep(ctx context.Context, d sweepDelegation, opts SweepOptions) (rep sweepReport, delegated bool, err error) {
+	if isHubSession(d.Session) {
+		return rep, false, fmt.Errorf("cannot sweep %q: the hub is not a project session", d.Session)
+	}
+	groups, err := d.Load()
+	if err != nil {
+		return rep, false, fmt.Errorf("loading sessions: %w", err)
+	}
+	var g *fleet.Group
+	for i := range groups {
+		if groups[i].Session == d.Session {
+			g = &groups[i]
+			break
+		}
+	}
+	if g == nil || g.RuntimeDir == "" {
+		return rep, false, fmt.Errorf("%q is not a known agentctl project session", d.Session)
+	}
+	if sameDir(g.RuntimeDir, d.OwnRuntimeDir) {
+		return rep, false, nil
+	}
+	if d.IsChild {
+		return rep, false, fmt.Errorf("sweep %s: pinned runtime dir %s is not the session's (%s)", d.Session, d.OwnRuntimeDir, g.RuntimeDir)
+	}
+	t := sweeprun.Target{Session: g.Session, RuntimeDir: g.RuntimeDir, ProjectDir: g.ProjectDir, IncludeBare: opts.IncludeBare}
+	if err := t.Validate(); err != nil {
+		return rep, false, err
+	}
+	rep, err = d.Run(ctx, t, opts.DryRun)
+	if err != nil {
+		return rep, false, err
+	}
+	return rep, true, nil
 }
 
 func printSweepReport(rep sweepReport, jsonOut bool) {
