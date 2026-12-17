@@ -13,6 +13,7 @@ import (
 
 	"github.com/blsmth/agentctl/internal/config"
 	ctxstore "github.com/blsmth/agentctl/internal/context"
+	"github.com/blsmth/agentctl/internal/issueprompt"
 )
 
 // ghCall records one stubbed gh invocation.
@@ -34,22 +35,35 @@ func stubGhIssue(t *testing.T, fn func(ctx context.Context) ([]byte, error)) *[]
 	return calls
 }
 
-// stubTicketSpec makes ticketSpec return e (ok when e.Key is set).
-func stubTicketSpec(t *testing.T, e ctxstore.Entry) {
+// stubTicketSpec points ticketSpec at a temp context store holding entries
+// (each stored under its Key), read the way the launch reads it.
+func stubTicketSpec(t *testing.T, entries ...ctxstore.Entry) {
 	t.Helper()
-	orig := ticketSpec
-	ticketSpec = func(n int) (ctxstore.Entry, bool, error) {
-		if e.Key == "" || e.Key != ctxstore.TicketSpecKey(n) {
-			return ctxstore.Entry{}, false, nil
+	prevDir := ctxstore.Dir()
+	ctxstore.SetPathForTest(t.TempDir())
+	for _, e := range entries {
+		if e.Key == "" {
+			continue
 		}
-		return e, true, nil
+		if err := ctxstore.Set(e.Key, e); err != nil {
+			t.Fatal(err)
+		}
 	}
-	t.Cleanup(func() { ticketSpec = orig })
+	orig := ticketSpec
+	ticketSpec = ctxstore.LookupTicketSpec
+	t.Cleanup(func() {
+		ticketSpec = orig
+		ctxstore.SetPathForTest(prevDir)
+	})
 }
+
+// testIssueURL is the URL issueJSON's issues carry: repo O/R, in mixed case
+// so the spec key's lowercasing is exercised.
+const testIssueURL = "https://github.com/O/R/issues/1"
 
 func issueJSON(t *testing.T, title, body, state string, labels ...string) []byte {
 	t.Helper()
-	v := map[string]any{"title": title, "body": body, "state": state}
+	v := map[string]any{"url": testIssueURL, "title": title, "body": body, "state": state}
 	var ls []map[string]string
 	for _, l := range labels {
 		ls = append(ls, map[string]string{"name": l})
@@ -72,7 +86,7 @@ func TestResolveIssuePreview_Success(t *testing.T) {
 	calls := stubGhIssue(t, func(context.Context) ([]byte, error) {
 		return issueJSON(t, "\x1b]0;pwned\x07Show the \x1b[31missue\x1b[0m", "Body line\x1b[2J\nsecond", "OPEN", "go", "\x1b[1mbug"), nil
 	})
-	stubTicketSpec(t, ctxstore.Entry{Key: "ticket-427-spec", Agent: "orch", Content: "Spec text."})
+	stubTicketSpec(t, ctxstore.Entry{Key: "ticket-o__r-427-spec", Agent: "orch", Content: "Spec text."})
 
 	p := resolveIssuePreview(crossContextCfg(true), "agentctl dispatch --issue 427 --agent go-engineer", "/repo", 427, "go-engineer")
 	if p.Info.Unavailable != "" {
@@ -81,10 +95,10 @@ func TestResolveIssuePreview_Success(t *testing.T) {
 	if p.Info.Title != "Show the issue" || p.Info.State != "OPEN" || !slices.Equal(p.Info.Labels, []string{"go", "bug"}) {
 		t.Errorf("Info = %+v", p.Info)
 	}
-	if p.Info.SpecKey != "ticket-427-spec" || p.Info.SpecBytes != len("Spec text.") {
+	if p.Info.SpecKey != "ticket-o__r-427-spec" || p.Info.SpecBytes != len("Spec text.") {
 		t.Errorf("spec = %q %d", p.Info.SpecKey, p.Info.SpecBytes)
 	}
-	want := "## Issue #427: Show the issue\n\nBody line\nsecond\n\n## Shared Context\n\n## Context: ticket-427-spec (from orch)\n\nSpec text."
+	want := "## Issue #427: Show the issue\n\nBody line\nsecond\n\n## Shared Context\n\n## Context: ticket-o__r-427-spec (from orch)\n\nSpec text."
 	if p.Prompt != want {
 		t.Errorf("Prompt =\n%q\nwant\n%q", p.Prompt, want)
 	}
@@ -98,7 +112,7 @@ func TestResolveIssuePreview_Success(t *testing.T) {
 		t.Fatalf("gh calls = %d", len(*calls))
 	}
 	c := (*calls)[0]
-	if c.dir != "/repo" || !slices.Equal(c.args, []string{"issue", "view", "427", "--json", "title,body,state,labels"}) {
+	if c.dir != "/repo" || !slices.Equal(c.args, []string{"issue", "view", "427", "--json", "url,title,body,state,labels"}) {
 		t.Errorf("gh call = %+v", c)
 	}
 }
@@ -112,9 +126,11 @@ func TestResolveIssuePreview_Spec(t *testing.T) {
 		wantSpec bool
 	}{
 		{"absent", ctxstore.Entry{}, true, false},
-		{"present", ctxstore.Entry{Key: "ticket-9-spec", Content: "S"}, true, true},
-		{"other issue's spec", ctxstore.Entry{Key: "ticket-10-spec", Content: "S"}, true, false},
-		{"cross_context off", ctxstore.Entry{Key: "ticket-9-spec", Content: "S"}, false, false},
+		{"present", ctxstore.Entry{Key: "ticket-o__r-9-spec", Content: "S"}, true, true},
+		{"other issue's spec", ctxstore.Entry{Key: "ticket-o__r-10-spec", Content: "S"}, true, false},
+		{"other repo's spec", ctxstore.Entry{Key: "ticket-o__other-9-spec", Content: "S"}, true, false},
+		{"legacy key only", ctxstore.Entry{Key: "ticket-9-spec", Content: "S"}, true, false},
+		{"cross_context off", ctxstore.Entry{Key: "ticket-o__r-9-spec", Content: "S"}, false, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -135,13 +151,16 @@ func TestResolveIssuePreview_FailsSoft(t *testing.T) {
 		stubGhIssue(t, func(context.Context) ([]byte, error) {
 			return nil, &exec.ExitError{Stderr: []byte("GraphQL: Could not resolve to an issue\x1b[31m with the number of 427.\nmore")}
 		})
-		stubTicketSpec(t, ctxstore.Entry{})
+		stubTicketSpec(t, ctxstore.Entry{Key: "ticket-427-spec", Content: "legacy"})
 		p := resolveIssuePreview(crossContextCfg(true), "agentctl dispatch --issue 427", "/r", 427, "go-engineer")
 		if p.Info.Unavailable != "GraphQL: Could not resolve to an issue with the number of 427." {
 			t.Errorf("Unavailable = %q", p.Info.Unavailable)
 		}
-		if p.Prompt != "" || p.Info.Title != "" {
-			t.Errorf("prompt %q title %q, want none", p.Prompt, p.Info.Title)
+		// No --repo and no issue URL: the repo is unknown, so no spec is
+		// read (never the legacy key) and the prompt says why.
+		want := "> note: no ticket spec injected: the issue's GitHub repo is unknown, so ticket-<owner>__<repo>-427-spec cannot be named"
+		if p.Prompt != want || p.Info.Title != "" || p.Info.SpecKey != "" {
+			t.Errorf("prompt %q title %q spec %q, want only the note", p.Prompt, p.Info.Title, p.Info.SpecKey)
 		}
 	})
 	t.Run("timeout", func(t *testing.T) {
@@ -152,9 +171,9 @@ func TestResolveIssuePreview_FailsSoft(t *testing.T) {
 			<-ctx.Done()
 			return nil, ctx.Err()
 		})
-		stubTicketSpec(t, ctxstore.Entry{Key: "ticket-5-spec", Content: "still shown"})
+		stubTicketSpec(t, ctxstore.Entry{Key: "ticket-o__r-5-spec", Content: "still shown"})
 		start := time.Now()
-		p := resolveIssuePreview(crossContextCfg(true), "agentctl dispatch --issue 5", "/r", 5, "go-engineer")
+		p := resolveIssuePreview(crossContextCfg(true), "agentctl dispatch --issue 5 --repo O/R", "/r", 5, "go-engineer")
 		if time.Since(start) > 2*time.Second {
 			t.Errorf("fetch not bounded: %s", time.Since(start))
 		}
@@ -162,7 +181,7 @@ func TestResolveIssuePreview_FailsSoft(t *testing.T) {
 			t.Errorf("Unavailable = %q", p.Info.Unavailable)
 		}
 		// The spec is injected whether or not GitHub answered.
-		if !strings.Contains(p.Prompt, "still shown") || p.Info.SpecKey != "ticket-5-spec" {
+		if !strings.Contains(p.Prompt, "still shown") || p.Info.SpecKey != "ticket-o__r-5-spec" {
 			t.Errorf("spec missing: %q", p.Prompt)
 		}
 	})
@@ -345,5 +364,74 @@ func TestDispatchPreviewGate_NoIssueNoFetch(t *testing.T) {
 	dispatchPreviewGate("orch", command, t.TempDir())
 	if len(*calls) != 0 || args.Details.Issue != nil || args.Prompt != "hello" {
 		t.Errorf("calls %d issue %+v prompt %q", len(*calls), args.Details.Issue, args.Prompt)
+	}
+}
+
+// TestResolveIssuePreview_RepoScopedSpec checks the popup reads the spec the
+// launch injects: the key of the issue's own repo (--repo, else the fetched
+// issue's URL), never a legacy ticket-<N>-spec, which only earns a note.
+func TestResolveIssuePreview_RepoScopedSpec(t *testing.T) {
+	const legacy, agentctlKey, apppackKey = "ticket-275-spec", "ticket-blsmth__agentctl-275-spec", "ticket-apppackio__apppack-backend-275-spec"
+	issueAt := func(url string) []byte {
+		return []byte(`{"url":"` + url + `","title":"T","body":"B","state":"OPEN","labels":[]}`)
+	}
+	tests := []struct {
+		name     string
+		keys     []string
+		command  string
+		url      string
+		wantSpec string
+		wantNote string
+	}{
+		{"scoped and legacy", []string{legacy, agentctlKey}, "agentctl dispatch --issue 275", "https://github.com/blsmth/agentctl/issues/275", agentctlKey, ""},
+		{"legacy only", []string{legacy}, "agentctl dispatch --issue 275", "https://github.com/blsmth/agentctl/issues/275", "",
+			"legacy ticket-275-spec not injected (not repo-scoped); re-set it as " + agentctlKey},
+		{"same N, this repo", []string{agentctlKey, apppackKey}, "agentctl dispatch --issue 275", "https://github.com/Blsmth/AgentCtl/issues/275", agentctlKey, ""},
+		{"same N, --dir repo", []string{agentctlKey, apppackKey}, "agentctl dispatch --issue 275 --dir /other", "https://github.com/apppackio/apppack-backend/issues/275", apppackKey, ""},
+		{"same N, --repo", []string{agentctlKey, apppackKey}, "agentctl dispatch --issue 275 --repo ApppackIO/apppack-backend", "https://github.com/apppackio/apppack-backend/issues/275", apppackKey, ""},
+		{"no URL, no --repo", []string{legacy, agentctlKey}, "agentctl dispatch --issue 275", "", "",
+			"no ticket spec injected: the issue's GitHub repo is unknown, so ticket-<owner>__<repo>-275-spec cannot be named"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			stubGhIssue(t, func(context.Context) ([]byte, error) { return issueAt(tt.url), nil })
+			var entries []ctxstore.Entry
+			for _, k := range tt.keys {
+				entries = append(entries, ctxstore.Entry{Key: k, Content: "SPEC FOR " + k})
+			}
+			stubTicketSpec(t, entries...)
+
+			p := resolveIssuePreview(crossContextCfg(true), tt.command, "/r", 275, "x")
+			if p.Info.SpecKey != tt.wantSpec {
+				t.Errorf("SpecKey = %q, want %q", p.Info.SpecKey, tt.wantSpec)
+			}
+			// What the launch sends for the same store and repo, plus the
+			// preview-only note.
+			var specs []ctxstore.Entry
+			if tt.wantSpec != "" {
+				specs = []ctxstore.Entry{{Key: tt.wantSpec, Content: "SPEC FOR " + tt.wantSpec}}
+			}
+			want := issueprompt.WithNote(issueprompt.Task(275, "T", "B", specs), tt.wantNote)
+			if p.Prompt != want {
+				t.Errorf("Prompt =\n%s\nwant\n%s", p.Prompt, want)
+			}
+		})
+	}
+}
+
+func TestIssueURLRepo(t *testing.T) {
+	tests := map[string]string{
+		"https://github.com/blsmth/agentctl/issues/275":    "blsmth/agentctl",
+		"https://github.com/Blsmth/AgentCtl/pull/3":        "Blsmth/AgentCtl",
+		"https://ghe.example.com/org/repo.name/issues/1":   "org/repo.name",
+		"https://github.com/blsmth/agentctl":               "",
+		"https://github.com/blsmth/agentctl/discussions/1": "",
+		"github.com/blsmth/agentctl/issues/1":              "",
+		"":                                                 "",
+	}
+	for url, want := range tests {
+		if got := issueURLRepo(url); got != want {
+			t.Errorf("issueURLRepo(%q) = %q, want %q", url, got, want)
+		}
 	}
 }

@@ -304,12 +304,12 @@ assert.equal(approvalSummary(unknownDir), "orch wants to dispatch general-purpos
 // An issue dispatch: the issue row (closed flag next to the number, the
 // title, at most four labels), the spec row, Runs instead of Mode, and a
 // prompt label that adds only what the rows do not say.
-const issueInfo = { title: "Show the issue", state: "OPEN", labels: ["go", "ux"], spec_key: "ticket-427-spec", spec_bytes: 3277, prompt_lines: 84 };
+const issueInfo = { title: "Show the issue", state: "OPEN", labels: ["go", "ux"], spec_key: "ticket-o__r-427-spec", spec_bytes: 3277, prompt_lines: 84 };
 const api = { ...apd, issue: 427, details: { ...details, mode: "issue #427", issue_info: issueInfo } };
 const apiRows = approvalRows(api);
 assert.deepEqual(apiRows.slice(0, 2), [
   { label: "Issue", value: "#427", detail: "go, ux", flag: "", text: "Show the issue" },
-  { label: "Spec", value: "ticket-427-spec", detail: "3.2 KB injected", flag: "" },
+  { label: "Spec", value: "ticket-o__r-427-spec", detail: "3.2 KB injected", flag: "" },
 ]);
 assert.deepEqual(apiRows.at(-1), { label: "Runs", value: "worktree · auto permissions", detail: "", flag: "" });
 assert.ok(!apiRows.some((r) => r.label === "Mode"));
@@ -320,7 +320,7 @@ assert.equal(approvalPromptLabel(closedIssue), "Prompt (issue, shown truncated)"
 assert.equal(approvalPromptLabel({ ...api, details: { ...api.details, issue_info: { ...issueInfo, truncated: true } } }), "Prompt (shown truncated)");
 const noIssue = { ...api, details: { ...api.details, issue_info: { unavailable: "timed out after 3s" } } };
 assert.deepEqual(approvalRows(noIssue)[0], { label: "Issue", value: "#427", detail: "timed out after 3s", flag: "details unavailable" });
-assert.equal(approvalPromptLabel({ ...noIssue, details: { ...noIssue.details, issue_info: { unavailable: "x", spec_key: "ticket-427-spec" } } }), "Prompt (spec only)");
+assert.equal(approvalPromptLabel({ ...noIssue, details: { ...noIssue.details, issue_info: { unavailable: "x", spec_key: "ticket-o__r-427-spec" } } }), "Prompt (spec only)");
 assert.ok(approvalConfirm(api, "allow").lines[0].includes("issue: #427 Show the issue (go, ux)"));
 assert.ok(approvalConfirm(closedIssue, "allow").lines[0].includes("issue: #427 Old (a, b, c, d +2 · ⚠ closed)"));
 assert.equal(labelList(["a", "b", "c", "d"]), "a, b, c, d");

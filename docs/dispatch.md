@@ -25,7 +25,7 @@ agentctl dispatch --issue 42 --print-prompt         # print what would be sent; 
 
 When an agent runs `agentctl dispatch` through Bash, the approval popup (and the phone, with `agentctl serve` running) asks a human first, per [`dispatch_approval`](configuration.md#dispatch_approval) (default: everything except `code-reviewer` PR reviews).
 
-For `--issue N` the hook fetches the issue before the popup opens (`gh issue view`, from `--repo`, else the repo of `--dir`, else of the command's cwd, as dispatch resolves it; 3s timeout). The Issue row shows `#N`, "closed" when it is (ahead of the title, so a long title never cuts it), the title, then as many whole labels as fit and `+N` for the rest. The prompt section ("View prompt (issue + ticket-N-spec 3.2 KB, 84 lines)", or "(issue + spec, 84 lines)" when narrow; a "shown truncated" note outlasts the spec name) shows the task text the worker is sent: the issue section and, when the agent's `cross_context` is on and `ticket-<N>-spec` exists, its first 8KB under "Shared Context". The text comes from `internal/issueprompt`, which the launch uses too, is cleaned of terminal escape and control characters and capped at 16KB with a "truncated" line. `r` (raw) shows the command followed by the raw prompt. A failed or slow fetch never decides anything: the row reads `#N details unavailable: <reason>`, the toggle reads "View command" (it opens the command, unless a spec is shown), and the popup asks as usual. The phone shows the same Issue and Spec rows and the prompt.
+For `--issue N` the hook fetches the issue before the popup opens (`gh issue view`, from `--repo`, else the repo of `--dir`, else of the command's cwd, as dispatch resolves it; 3s timeout). The Issue row shows `#N`, "closed" when it is (ahead of the title, so a long title never cuts it), the title, then as many whole labels as fit and `+N` for the rest. The prompt section ("View prompt (issue + ticket-blsmth__agentctl-427-spec 3.2 KB, 84 lines)", or "(issue + spec, 84 lines)" when narrow; a "shown truncated" note outlasts the spec name) shows the task text the worker is sent: the issue section and, when the agent's `cross_context` is on and the issue's repo-scoped [ticket spec](#ticket-spec-keys) exists, its first 8KB under "Shared Context". The popup reads the issue's repo from `--repo`, else from the URL of the issue it fetched, so it names the same key the launch reads. When only a legacy `ticket-<N>-spec` exists, the prompt ends with `> note: legacy ticket-<N>-spec not injected (not repo-scoped); re-set it as <scoped key>`; when the repo is unknown (the fetch failed and there is no `--repo`), a note says so and no spec is read. The text comes from `internal/issueprompt`, which the launch uses too, is cleaned of terminal escape and control characters and capped at 16KB with a "truncated" line. `r` (raw) shows the command followed by the raw prompt. A failed or slow fetch never decides anything: the row reads `#N details unavailable: <reason>`, the toggle reads "View command" (it opens the command, unless a spec is shown), and the popup asks as usual. The phone shows the same Issue and Spec rows and the prompt.
 
 ### Waiting and failed launches (`--wait`)
 
@@ -35,7 +35,7 @@ Without `--wait`, the same outcome is in `agentctl status list --json`: `launch`
 
 ### Previewing the prompt (`--print-prompt`)
 
-`--print-prompt` is a dry run: it takes the same flags as a real dispatch (`--agent`, `--issue`, `--prompt`, `--prompt-key`, `--review-pr`, `--template`, `--dir`, `--model`, and the rest) and resolves everything a launch resolves: agent discovery, the `extends` base section, `@shared` expansion, the preamble for the agent's role, the `ticket-<N>-spec` injection and the finishing steps. `--issue` and `--review-pr` still fetch from GitHub with `gh`. It then prints a short header (agent, agent file, base, mode, role, model, harness, account and backend when set, and the working directory) followed by the system prompt file under `=== system prompt ===` and the first user message under `=== first message ===`.
+`--print-prompt` is a dry run: it takes the same flags as a real dispatch (`--agent`, `--issue`, `--prompt`, `--prompt-key`, `--review-pr`, `--template`, `--dir`, `--model`, and the rest) and resolves everything a launch resolves: agent discovery, the `extends` base section, `@shared` expansion, the preamble for the agent's role, the [ticket spec](#ticket-spec-keys) injection and the finishing steps. `--issue` and `--review-pr` still fetch from GitHub with `gh`. It then prints a short header (agent, agent file, base, mode, role, model, harness, account and backend when set, and the working directory) followed by the system prompt file under `=== system prompt ===` and the first user message under `=== first message ===`. When only a legacy `ticket-<N>-spec` exists for the issue, the header has a `note:` line naming the scoped key to re-set it as.
 
 It creates no worktree, writes no settings or prompt file, opens no tmux window, consumes no approval marker and does not mark a `--prompt-key` entry used. A worktree launch is shown at the path the worktree would be created at (`worktree.PlannedPath`). The agent definitions are then read from the repo's working tree, while a real worktree is cut from a commit, so uncommitted edits to a project `.claude/agents/*.md` appear in the preview but not in the launch. `--wait` and `--timeout` are rejected with it, and so is any `--print-prompt=VALUE` word on any dispatch: the flag only exists in its bare form, so nothing appended to a command line can turn it off. The real launch and the preview share one builder (`dispatch.PreviewLaunch` and `dispatch.Launch` both run `planLaunch` and `composeLaunch`), and `TestPreviewLaunchMatchesLaunch` checks they produce identical text.
 
@@ -182,7 +182,7 @@ The dispatched agent receives a carefully scoped context window:
 - **Issue body** — the problem statement from GitHub
 - **Agent system prompt** — the agent's conventions and tool preferences from `~/.claude/agents/<name>.md`
 - **Project CLAUDE.md** — codebase conventions
-- **Ticket spec** — the `ticket-<N>-spec` context entry, if there is one, injected into the `dispatch --issue N` launch for that same N whichever agent it was stored with (cut at 8KB with a pointer to `agentctl context get <key>`). It is the only context store entry ever injected; everything else is read by key (`context get`, `--prompt-key`)
+- **Ticket spec** — the issue's repo-scoped spec entry (see [Ticket spec keys](#ticket-spec-keys)), if there is one, injected into the `dispatch --issue N` launch of that repo and N whichever agent it was stored with (cut at 8KB with a pointer to `agentctl context get <key>`). It is the only context store entry ever injected; everything else is read by key (`context get`, `--prompt-key`)
 
 Use is tracked: a `dispatch --prompt-key <key>` that launches records a last-used time on the entry (the approval preview does not), `agentctl context list` shows it in the USED column, and `agentctl context prune --used [--older-than <dur>, default 1d] [--dry-run]` deletes entries used at least that long ago. Unused entries are never pruned.
 
@@ -199,3 +199,19 @@ Dispatch maps GitHub issue labels to agent names. A label that is itself one of 
 | `terraform` | `terraform-engineer` |
 
 Override with `--agent <name>` for any issue. Default when no label matches: `go-engineer`.
+
+## Ticket spec keys
+
+The context store is machine-wide and issue numbers repeat across repos, so a ticket spec is keyed by the issue's GitHub repo as well as its number:
+
+```
+ticket-<owner>__<repo>-<N>-spec        e.g. ticket-blsmth__agentctl-275-spec
+```
+
+The `owner/repo` slug is lowercased and its `/` becomes `__` (keys cannot hold `/`). It parses back unambiguously: a GitHub owner has no `_`, so the first `__` ends it, and `N` is the last run of digits before `-spec`. `ctxstore.TicketSpecKey` is the one place that builds it.
+
+The repo is the one the dispatch fetches the issue from: `--repo`, else the repo of `--dir`, else of the cwd (`gh repo view`; the approval popup reads it from the fetched issue's URL). Launch, `--print-prompt` and the approval popup all read only that key. When the repo cannot be resolved nothing is injected.
+
+A legacy `ticket-<N>-spec` key (no repo) is never injected: it was overwritten across repos sharing an issue number. When one exists and the scoped key does not, the popup prompt and `--print-prompt` show `legacy ticket-<N>-spec not injected (not repo-scoped); re-set it as <scoped key>`. Existing legacy entries are not migrated.
+
+An orchestrator's preamble names the concrete key pattern for the repo it was launched in (`ticket-blsmth__agentctl-<N>-spec`), so it never computes the encoding for its own repo.

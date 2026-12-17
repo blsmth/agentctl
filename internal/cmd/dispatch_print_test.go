@@ -218,6 +218,14 @@ func TestWritePreview(t *testing.T) {
 			},
 			notWant: []string{"account:"},
 		},
+		{
+			name: "legacy ticket spec",
+			p: dispatch.Preview{
+				AgentName: "go-engineer", Mode: dispatch.ModeDispatch, Harness: "claude", WorkDir: "/r", System: "S", Message: "M",
+				SpecNote: "legacy ticket-275-spec not injected (not repo-scoped); re-set it as ticket-blsmth__agentctl-275-spec",
+			},
+			want: []string{"note:       legacy ticket-275-spec not injected (not repo-scoped); re-set it as ticket-blsmth__agentctl-275-spec\n"},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

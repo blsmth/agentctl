@@ -55,6 +55,9 @@ type Scene struct {
 	// view N` with (the dispatch approval's issue preview); every other gh
 	// call still fails.
 	Issues []Issue `yaml:"issues"`
+	// Context are context store entries (key and content) written to the
+	// fake data dir, e.g. a ticket spec the dispatch approval previews.
+	Context []ContextEntry `yaml:"context"`
 	// Hosts are paired remote hosts and their cached fleets, shown read-only
 	// in the hub and status (see hosts.go).
 	Hosts []RemoteHost `yaml:"hosts"`
@@ -823,6 +826,12 @@ func (s *Scene) Agents() []string {
 	}
 	slices.Sort(out)
 	return out
+}
+
+// ContextEntry is one `agentctl context` entry a scene seeds.
+type ContextEntry struct {
+	Key     string `yaml:"key"`
+	Content string `yaml:"content"`
 }
 
 // Issue is a fake GitHub issue served by the demo's gh stub.

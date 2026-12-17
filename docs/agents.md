@@ -22,7 +22,7 @@ agentctl is built by Claude Code sessions that agentctl itself dispatches. Each 
 
 Every change runs in this order. The lead does not skip steps other than the optional UI check and QA steps; the only other shortcut is the lead's own true one-liners.
 
-1. **Triage** (`brandon`). Ticket only for multi-PR work Brendan must review first (spec in the context store as `ticket-<N>-spec`); everything else is an ad-hoc dispatch.
+1. **Triage** (`brandon`). Ticket only for multi-PR work Brendan must review first (spec in the context store as `ticket-<owner>__<repo>-<N>-spec`, e.g. `ticket-blsmth__agentctl-275-spec`; a bare `ticket-<N>-spec` is never injected); everything else is an ad-hoc dispatch.
 2. **Build** (`go-engineer`). The prompt names files, behavior, edge cases and tests. Engineers never write `docs/specs/`; the lead archives specs.
 3. **Review** (`code-reviewer`). Every PR. The reviewer applies the load-bearing rules in CLAUDE.md (detach/`os.Executable` stubs, `testenv` `TestMain`, `assets.go`, gated-command guards) and runs `just web-test` when `web/` or JS fixtures change.
 4. **UI check** (`ux-designer`). Optional; the lead decides per PR, and only for PRs that change something a person sees in the hub, chrome bar, popups, HUD, statusline or phone. Run it for new screens, new layouts or interaction changes; skip it for small visual fixes (text, alignment, colors, follow-up nits) that the reviewer can judge from the demo screenshots. It runs on Opus; add `--model fable` only for a redesign or a new surface that needs a deeper design pass. Feeds back through the reviewer before the verdict. The lead says whether it ran and why.

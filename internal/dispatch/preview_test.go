@@ -44,7 +44,7 @@ func TestPreviewLaunchMatchesLaunch(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			env := setupGolden(t, `{"agents": {"child": {"cross_context": true}}}`)
 			setContextStore(t)
-			if err := ctxstore.Set(ctxstore.TicketSpecKey(7), ctxstore.Entry{Content: "SPEC-TEXT"}); err != nil {
+			if err := ctxstore.Set(ctxstore.TicketSpecKey("o/r", 7), ctxstore.Entry{Content: "SPEC-TEXT"}); err != nil {
 				t.Fatal(err)
 			}
 			writeFiles(t, filepath.Join(env.Home, ".claude", "agents"), map[string]string{

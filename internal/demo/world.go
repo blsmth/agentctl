@@ -47,6 +47,7 @@ func WriteWorld(l Layout, s *Scene, fixtures string, now time.Time, self string)
 		func() error { return writeWorkers(l.Storyboard(), s.Workers) },
 		func() error { return writePRStore(l.Storyboard(), scenePRs(s)) },
 		func() error { return writeIssueStore(l.Storyboard(), s.Issues) },
+		func() error { return writeContext(l, s.Context) },
 	}
 	for _, f := range steps {
 		if err := f(); err != nil {
@@ -70,6 +71,21 @@ func WriteWorld(l Layout, s *Scene, fixtures string, now time.Time, self string)
 		return err
 	}
 	return writeSchedules(l, s, now)
+}
+
+// writeContext writes the scene's context entries to the fake data dir's
+// context store, one <key>.md file each (no frontmatter).
+func writeContext(l Layout, entries []ContextEntry) error {
+	dir := filepath.Join(l.DataHome(), "agentctl", "context")
+	for _, e := range entries {
+		if e.Key == "" || strings.HasPrefix(e.Key, ".") || strings.ContainsAny(e.Key, "/\\") {
+			return fmt.Errorf("context entry: invalid key %q", e.Key)
+		}
+		if err := writeFile(filepath.Join(dir, e.Key+".md"), []byte(e.Content), 0o600); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // writeClosed writes the scene's closed sessions to the fake state dir's
@@ -191,7 +207,9 @@ func demoConfig(s *Scene) config.Config {
 		Cron:              config.CronConfig{Enabled: &cronOn},
 	}
 	for _, a := range s.Agents() {
-		cfg.Agents[a] = config.AgentConfig{Alerts: false, AlertConfig: config.AlertConfig{}}
+		// cross_context keeps agentctl's default (on), so an issue
+		// dispatch injects and previews its ticket spec as for real.
+		cfg.Agents[a] = config.AgentConfig{Alerts: false, AlertConfig: config.AlertConfig{}, CrossContext: true}
 	}
 	if s.Phone != nil && s.Phone.Live {
 		cfg.Serve = liveServeConfig()

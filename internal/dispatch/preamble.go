@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/blsmth/agentctl/internal/config"
+	ctxstore "github.com/blsmth/agentctl/internal/context"
 )
 
 // Role selects which preamble variant a dispatched session receives. Every
@@ -102,7 +103,7 @@ const sharedRuntimeSections = sharedRuntimeHead + "\n" + gitConventionsSection
 // and display.
 const orchDelegateSection = "### Delegate\n" +
 	"- `agentctl dispatch --issue <N>` — worker on a GitHub issue; `agentctl dispatch --agent <name> --prompt '<text>'` — worker on an ad-hoc prompt\n" +
-	"- `--issue <N>` injects the issue body. A spec stored with `agentctl context set ticket-<N>-spec <text>` is injected into the launch for `--issue <N>` of that same N (see Context for workers)\n" +
+	"- `--issue <N>` injects the issue body, and the spec stored under that issue's ticket spec key (see Context for workers)\n" +
 	"- `agentctl dispatch --agent <name> --prompt-key <key>` — prompt read from `agentctl context get <key>`. Prefer it for long prompts: the approval popup sees the raw command string and cannot resolve `$(cat file)`, but it can resolve a key. Run `agentctl context set <key> ...` in a separate Bash call BEFORE the dispatch, never chained with `&&` (the popup appears before any part of the command runs, and an unresolvable key is denied)\n" +
 	"- Flags: `--dir <repo>` (required when the work lives in a different repo than your cwd), `--model`, `--account`, `--branch <name>`, `--no-worktree`\n" +
 	"- Worktree, branch and PR finishing steps are automatic: do not describe git mechanics in the prompt. Each launch gets a worktree at `<repo>/.worktrees/agent-<agent>-<issue-N|adhoc-id>` on its own branch, cut from the remote default branch (usually origin/main), so a dirty local checkout cannot leak in. The branch is `agent/<agent>/<issue-N|adhoc-id>` unless the target repo sets `dispatch.branch_template`; `--branch <name>` names it outright (a new branch, e.g. `fix/codebuild-oidc`). The dispatch-result line's `branch` is the name used. SessionEnd reclaims it when it is empty or landed; otherwise use `agentctl cleanup`\n" +
@@ -209,8 +210,30 @@ const orchCleanupSection = "### Clean up\n" +
 	"- `agentctl sweep --dry-run`, then `agentctl sweep` — close finished windows in the current tmux session (`--session <name>` outside tmux, `--include-bare` for idle bare windows)\n" +
 	"- `agentctl cleanup --dry-run`, then `agentctl cleanup --yes` — reclaim finished worktrees (skips those with open PRs)\n"
 
+// ticketSpecKeyLine names the ticket spec key form (ctxstore.TicketSpecKey).
+// A launch whose repo is known swaps it for ticketSpecKeyLineFor, which
+// spells that repo's key out so the agent never computes the encoding.
+const ticketSpecKeyLine = "- Ticket spec key: `ticket-<owner>__<repo>-<N>-spec`, the issue's GitHub owner/repo lowercased with `/` as `__`. A bare `ticket-<N>-spec` is never injected\n"
+
+// ticketSpecKeyLineFor is ticketSpecKeyLine for a launch in repo (an
+// owner/name slug), or ticketSpecKeyLine when repo is not a valid slug.
+func ticketSpecKeyLineFor(repo string) string {
+	pattern := ctxstore.TicketSpecKeyPattern(repo)
+	if pattern == "" {
+		return ticketSpecKeyLine
+	}
+	return "- Ticket spec key for issue <N> of this repo (" + strings.ToLower(repo) + "): `" + pattern + "`. An issue of another repo (`--dir`, `--repo`) uses that repo's slug: `ticket-<owner>__<repo>-<N>-spec`, lowercased with `/` as `__`. A bare `ticket-<N>-spec` is never injected\n"
+}
+
+// scopeTicketSpecKey renders the ticket spec key line of preamble for repo
+// (ticketSpecKeyLineFor); a preamble without the line is returned as is.
+func scopeTicketSpecKey(preamble, repo string) string {
+	return strings.Replace(preamble, ticketSpecKeyLine, ticketSpecKeyLineFor(repo), 1)
+}
+
 const orchContextSection = "### Context for workers\n" +
-	"- `agentctl context set <key> <value> --tag <t>` — store a prompt or spec to read by key (`dispatch --prompt-key`, `context get`). Nothing is injected into worker prompts except `ticket-<N>-spec` (first 8KB), which goes into the `--issue <N>` launch whichever agent it is for\n" +
+	"- `agentctl context set <key> <value> --tag <t>` — store a prompt or spec to read by key (`dispatch --prompt-key`, `context get`). Nothing is injected into worker prompts except the issue's ticket spec (first 8KB), which goes into the `--issue <N>` launch of that repo and N whichever agent it is for\n" +
+	ticketSpecKeyLine +
 	"- `agentctl context prune --used [--older-than 1d] [--dry-run]` — delete entries a dispatch has already used; unused entries are never deleted\n" +
 	"- `agentctl context clear <key>` — delete an entry\n"
 

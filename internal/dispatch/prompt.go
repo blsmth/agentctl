@@ -82,6 +82,10 @@ type launchPrompt struct {
 	// TaskInSystem is set when the task block was too large for the message
 	// (maxInlineMessage) and was appended to System instead.
 	TaskInSystem bool
+	// SpecNote says why an issue launch injects no ticket spec when one may
+	// be expected (ctxstore.TicketSpecLookup.Note); previews print it, the
+	// launch ignores it.
+	SpecNote string
 }
 
 // taskMaterialHeading heads a task block moved to the system prompt file
@@ -199,6 +203,8 @@ func buildSystemFile(req Request, spec modeSpec, facts launchFacts, sharedConven
 	default:
 		parts = append(parts, preambleWithOrchestratorBackends(spec.Role, req.Orchestrator, req.prReview, req.backendLines))
 	}
+	// The preamble's ticket spec key line names this launch's repo.
+	parts[0] = scopeTicketSpecKey(parts[0], launchRepoSlug(req, facts))
 	if req.CrossAccount && spec.Role != RoleOrchestrator {
 		if reviewer {
 			parts = append(parts, reviewerCrossAccountSection)
@@ -272,22 +278,24 @@ func baseAgentSection(agentName, baseName, body string) string {
 }
 
 // ticketSpecs keeps the entries that belong in the first message: the
-// launch's own ticket-<N>-spec. Nothing else from the context store is ever
-// injected, so anything else in entries is dropped.
+// launch's own repo-scoped ticket spec. Nothing else from the context store
+// is ever injected, so anything else in entries (a legacy ticket-<N>-spec
+// included) is dropped.
 func ticketSpecs(req Request, entries []ctxstore.Entry) []ctxstore.Entry {
 	var out []ctxstore.Entry
 	for _, e := range entries {
-		if isTicketSpec(e.Key, req.Ticket) {
+		if isTicketSpec(e.Key, req.RepoSlug, req.Ticket) {
 			out = append(out, e)
 		}
 	}
 	return out
 }
 
-// isTicketSpec reports whether key is ticket's ticket-<N>-spec entry.
-func isTicketSpec(key string, ticket int) bool {
-	n, ok := ctxstore.TicketSpecNumber(key)
-	return ok && ticket > 0 && n == ticket
+// isTicketSpec reports whether key is the ticket spec of issue ticket of
+// repo (ctxstore.TicketSpecKey's form). Repo case does not matter.
+func isTicketSpec(key, repo string, ticket int) bool {
+	r, n, ok := ctxstore.ParseTicketSpecKey(key)
+	return ok && ticket > 0 && n == ticket && r == strings.ToLower(repo)
 }
 
 // contextSection renders the ticket spec under "## Shared Context".
@@ -547,19 +555,30 @@ func reportStep(o Orchestrator, num, what string) string {
 // sessionBlock names the agent, repo and mode. No timestamp, ticket or other
 // per-launch value: those are launch facts.
 func sessionBlock(req Request, facts launchFacts) string {
-	repoSlug := req.RepoSlug
+	repoSlug := launchRepoSlug(req, facts)
 	if repoSlug == "" {
-		dir := facts.RepoDir
-		if dir == "" {
-			dir = facts.WorkDir
-		}
-		repoSlug = tui.TLRepoSlug(dir)
-		if repoSlug == "" {
-			repoSlug = filepath.Base(dir)
-		}
+		repoSlug = filepath.Base(launchRepoDir(facts))
 	}
 	return "## Session\n\n" +
 		"- Agent: " + req.AgentName + "\n" +
 		"- Repo: " + repoSlug + "\n" +
 		"- Mode: " + string(req.Mode)
+}
+
+// launchRepoSlug is the GitHub owner/name of the repo a launch targets:
+// req.RepoSlug, else read from the git remote of its checkout; "" when it
+// has none.
+func launchRepoSlug(req Request, facts launchFacts) string {
+	if req.RepoSlug != "" {
+		return req.RepoSlug
+	}
+	return tui.TLRepoSlug(launchRepoDir(facts))
+}
+
+// launchRepoDir is the checkout a launch targets.
+func launchRepoDir(facts launchFacts) string {
+	if facts.RepoDir != "" {
+		return facts.RepoDir
+	}
+	return facts.WorkDir
 }

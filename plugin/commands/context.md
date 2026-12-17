@@ -11,7 +11,7 @@ agentctl context <subcommand> [args] [flags]
 Available subcommands:
 
 - `list` — print all entries in the context store as a table (the USED column shows when a `dispatch --prompt-key` last used the entry, `-` if never)
-- `set <key> <value> [--tag <tag>]...` — write a key/value entry, read back by `get`, `dispatch --prompt-key <key>` and cron. Entries are never injected into prompts, except a `ticket-<N>-spec` entry, which goes into the `dispatch --issue N` launch. `--agent <name>` is accepted for old scripts but ignored. `--tag` may be repeated.
+- `set <key> <value> [--tag <tag>]...` — write a key/value entry, read back by `get`, `dispatch --prompt-key <key>` and cron. Entries are never injected into prompts, except a `ticket-<owner>__<repo>-<N>-spec` entry (the issue's GitHub repo lowercased, `/` as `__`, e.g. `ticket-blsmth__agentctl-275-spec`), which goes into the `dispatch --issue N` launch of that repo. A bare `ticket-<N>-spec` is never injected. `--agent <name>` is accepted for old scripts but ignored. `--tag` may be repeated.
 - `get <key>` — print the value for a key
 - `prune --used [--older-than <duration>] [--dry-run]` — delete entries a dispatch has used at least that long ago (default `1d`). Entries never used are never deleted. Prefer `--dry-run` first.
 - `clear <key>` — delete the single entry `<key>`. A key is required; there is no way to clear everything at once.

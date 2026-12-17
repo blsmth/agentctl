@@ -35,6 +35,10 @@ type Preview struct {
 	// TaskInSystem is set when the task block was too large for the first
 	// message and was appended to System.
 	TaskInSystem bool
+	// SpecNote says why an issue launch injects no ticket spec when one may
+	// be expected (ctxstore.TicketSpecLookup.Note), e.g. only a legacy
+	// ticket-<N>-spec exists. "" otherwise.
+	SpecNote string
 }
 
 // plannedWorktreeFn is where a worktree launch would run. A var for tests.
@@ -76,6 +80,7 @@ func PreviewLaunch(req Request) (Preview, error) {
 		System:       lp.System,
 		Message:      lp.Message,
 		TaskInSystem: lp.TaskInSystem,
+		SpecNote:     lp.SpecNote,
 	}, nil
 }
 
