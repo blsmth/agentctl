@@ -12,6 +12,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/blsmth/agentctl/internal/logstream"
 	"github.com/blsmth/agentctl/internal/paths"
+	"github.com/blsmth/agentctl/internal/sessionlog"
 	"github.com/blsmth/agentctl/internal/theme"
 	"github.com/blsmth/agentctl/internal/transcript"
 )
@@ -381,7 +382,7 @@ func TailAgentctlLog(logPath string, fromOffset int64) ([]string, int64, error) 
 // ── Tool results ────────────────────────────────────────────────────────────
 
 // maxToolOutputBytes caps the output stored per entry to bound memory.
-const maxToolOutputBytes = 64 * 1024
+const maxToolOutputBytes = sessionlog.MaxOutputBytes
 
 // ToolResult is a parsed tool_result block awaiting pairing with its call.
 type ToolResult struct {
@@ -415,96 +416,12 @@ func ApplyToolResults(entries []LogEntry, results []ToolResult) bool {
 }
 
 // parseToolResult extracts the id, text and error flag from a tool_result
-// block. Content may be a string or a list of text/image blocks.
+// block (see sessionlog.ParseToolResult).
 func parseToolResult(b map[string]any) ToolResult {
-	id, _ := b["tool_use_id"].(string)
-	isErr, _ := b["is_error"].(bool)
-	var text string
-	switch c := b["content"].(type) {
-	case string:
-		text = c
-	case []any:
-		var parts []string
-		for _, item := range c {
-			blk, ok := item.(map[string]any)
-			if !ok {
-				continue
-			}
-			switch blk["type"] {
-			case "text":
-				if t, _ := blk["text"].(string); t != "" {
-					parts = append(parts, t)
-				}
-			case "image":
-				parts = append(parts, "[image]")
-			}
-		}
-		text = strings.Join(parts, "\n")
-	}
-	return ToolResult{ToolUseID: id, Output: sanitizeToolOutput(text), IsError: isErr}
+	r := sessionlog.ParseToolResult(b)
+	return ToolResult{ToolUseID: r.ToolUseID, Output: r.Output, IsError: r.IsError}
 }
 
-// sanitizeToolOutput strips ANSI escape sequences and control characters
-// (other than newline and tab) so untrusted output cannot drive the terminal,
-// normalizes line endings, and caps the size.
-func sanitizeToolOutput(s string) string {
-	if len(s) > maxToolOutputBytes {
-		s = s[:maxToolOutputBytes]
-		// Do not leave a split rune at the cut.
-		s = strings.ToValidUTF8(s, "")
-		s += "\n… (output truncated)"
-	}
-	s = strings.ReplaceAll(s, "\r\n", "\n")
-	var sb strings.Builder
-	sb.Grow(len(s))
-	rs := []rune(s)
-	for i := 0; i < len(rs); i++ {
-		r := rs[i]
-		if r == 0x1b {
-			i = skipEscape(rs, i)
-			continue
-		}
-		if r == '\r' {
-			continue
-		}
-		if r == '\n' || r == '\t' {
-			sb.WriteRune(r)
-			continue
-		}
-		if r < 0x20 || r == 0x7f || (r >= 0x80 && r < 0xa0) {
-			continue
-		}
-		sb.WriteRune(r)
-	}
-	return sb.String()
-}
-
-// skipEscape returns the index of the last rune of the escape sequence that
-// starts at rs[i] (an ESC).
-func skipEscape(rs []rune, i int) int {
-	if i+1 >= len(rs) {
-		return i
-	}
-	switch rs[i+1] {
-	case '[': // CSI: params then a final byte 0x40-0x7e
-		j := i + 2
-		for j < len(rs) && !(rs[j] >= 0x40 && rs[j] <= 0x7e) {
-			j++
-		}
-		return j
-	case ']', 'P', '_', '^', 'X': // OSC/DCS/APC/PM/SOS: until BEL or ST
-		j := i + 2
-		for j < len(rs) {
-			if rs[j] == 0x07 {
-				return j
-			}
-			if rs[j] == 0x1b && j+1 < len(rs) && rs[j+1] == '\\' {
-				return j + 1
-			}
-			j++
-		}
-		return j
-	default: // two-byte escape
-		return i + 1
-	}
-}
+// sanitizeToolOutput strips escapes and control characters and caps the size
+// (see sessionlog.Sanitize).
+func sanitizeToolOutput(s string) string { return sessionlog.Sanitize(s) }

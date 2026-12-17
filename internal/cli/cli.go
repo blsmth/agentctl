@@ -1358,6 +1358,7 @@ type StatusCmd struct {
 	// as before while making `status list --help` a real page.
 	List   StatusListCmd   `cmd:"" default:"withargs" help:"List agents across every session (default)"`
 	Peek   StatusPeekCmd   `cmd:"" help:"Show a window's pane contents and what they imply"`
+	Log    StatusLogCmd    `cmd:"" help:"Show a plain-text timeline of what a session did (calls, messages, errors), live or closed"`
 	Whoami StatusWhoamiCmd `cmd:"" help:"Report which tmux window this process is in"`
 }
 
@@ -1415,6 +1416,19 @@ type StatusPeekCmd struct {
 }
 
 func (c *StatusPeekCmd) Run() error { return cmd.RunPeek(c.Window, c.Lines, c.JSON) }
+
+type StatusLogCmd struct {
+	Window string `arg:"" help:"Session handle, window ID (@275), pane (%1280, @275.%1280), index (275), agent or session name (a ListAgents name, with or without [ref]); a closed session's handle works too"`
+	Last   int    `help:"Show the newest N events" default:"40"`
+	Since  string `help:"Only events newer than this (e.g. 30m, 2h, 1d)"`
+	Errors bool   `help:"Only errors and the calls that produced them"`
+	Full   bool   `help:"Untruncated text, plus each tool's result (capped, sanitized; may contain secrets)"`
+	JSON   bool   `help:"Output as a JSON array of events"`
+}
+
+func (c *StatusLogCmd) Run() error {
+	return cmd.RunStatusLog(c.Window, cmd.StatusLogOptions{Last: c.Last, Since: c.Since, Errors: c.Errors, Full: c.Full, JSON: c.JSON})
+}
 
 type StatusWhoamiCmd struct {
 	JSON bool `help:"Output as JSON"`

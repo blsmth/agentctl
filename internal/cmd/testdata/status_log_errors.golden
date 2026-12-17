@@ -1,0 +1,4 @@
+a3f9c1  fix flaky test  agent=go-engineer  state=working
+log: testdata/status_log_claude.jsonl
+10:00:04  tool   Bash  Run the foo tests five times
+10:00:09  error  FAIL TestFoo: token=hunter2
