@@ -1,0 +1,4 @@
+a3f9c1  fix flaky test  agent=go-engineer  state=working
+log: testdata/status_log_claude.jsonl
+10:00:15  note   (context compacted)
+10:00:16  tool   Grep  flaky  (running)

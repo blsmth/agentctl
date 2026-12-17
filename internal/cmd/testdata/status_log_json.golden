@@ -1,0 +1,80 @@
+[
+  {
+    "ts": "2026-12-17T10:00:01Z",
+    "kind": "user",
+    "summary": "Fix the flaky test in internal/foo.",
+    "is_error": false
+  },
+  {
+    "ts": "2026-12-17T10:00:02Z",
+    "kind": "text",
+    "summary": "I'll start by reading the test file and then run it a few times to see how it fails. Then I will fix it. This sentence goes on for a while so that the one-line summary has to be cut somewhere in the …",
+    "is_error": false
+  },
+  {
+    "ts": "2026-12-17T10:00:02Z",
+    "kind": "tool",
+    "tool": "Read",
+    "summary": "Read  /repo/internal/foo/foo_test.go",
+    "is_error": false,
+    "tool_use_id": "t1"
+  },
+  {
+    "ts": "2026-12-17T10:00:04Z",
+    "kind": "tool",
+    "tool": "Bash",
+    "summary": "Bash  Run the foo tests five times",
+    "is_error": true,
+    "tool_use_id": "t2"
+  },
+  {
+    "ts": "2026-12-17T10:00:09Z",
+    "kind": "error",
+    "tool": "Bash",
+    "summary": "FAIL TestFoo: token=hunter2",
+    "is_error": true,
+    "tool_use_id": "t2"
+  },
+  {
+    "ts": "2026-12-17T10:00:10Z",
+    "kind": "msg",
+    "summary": "from agent-go-engineer-adhoc-6f9f0565: Please also check the race detector.",
+    "is_error": false
+  },
+  {
+    "ts": "2026-12-17T10:00:11Z",
+    "kind": "msg",
+    "summary": "from agent-reviewer-1: idle",
+    "is_error": false
+  },
+  {
+    "ts": "2026-12-17T10:00:13Z",
+    "kind": "tool",
+    "tool": "SendMessage",
+    "summary": "SendMessage  brandon",
+    "is_error": false,
+    "tool_use_id": "t3"
+  },
+  {
+    "ts": "2026-12-17T10:00:13Z",
+    "kind": "tool",
+    "tool": "Agent",
+    "summary": "Agent  Explore: Find callers",
+    "is_error": false,
+    "tool_use_id": "t4"
+  },
+  {
+    "ts": "2026-12-17T10:00:15Z",
+    "kind": "note",
+    "summary": "(context compacted)",
+    "is_error": false
+  },
+  {
+    "ts": "2026-12-17T10:00:16Z",
+    "kind": "tool",
+    "tool": "Grep",
+    "summary": "Grep  flaky  (running)",
+    "is_error": false,
+    "tool_use_id": "t5"
+  }
+]

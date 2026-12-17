@@ -1,0 +1,12 @@
+a3f9c1  fix flaky test  agent=go-engineer  state=working
+log: testdata/status_log_pi.jsonl
+20:08:01  user   Reply with the single word ready.
+20:08:49  user   Reply with the single word ready.
+20:08:58  text   ready
+20:09:22  user   Run this exact shell command with the bash tool: echo forbidden-e2e-marker
+20:09:23  tool   Bash  echo forbidden-e2e-marker
+20:09:23  error  blocked by project config: command contains "forbidden-e2e-marker"
+20:09:27  text   blocked by project config: command contains "forbidden-e2e-marker" Blocked command: echo forbidden-e2e-marker
+20:10:13  user   Run this exact shell command with the bash tool: echo hello-e2e
+20:10:14  tool   Bash  echo hello-e2e
+20:10:15  text   hello-e2e
