@@ -739,7 +739,7 @@ func RunPeek(window string, lines int, jsonOut bool) error {
 	// A pane of the window other than its agent pane (a side shell): show it
 	// raw, with no agent-state verdict (ClassifyPane only describes agent
 	// panes).
-	if tgt.pane != "" && sr.meta.MainPane != "" && tgt.pane != sr.meta.MainPane {
+	if tgt.pane != "" && tgt.pane != sr.meta.MainPane {
 		return peekSidePane(sr, tgt.pane, lines, jsonOut)
 	}
 
