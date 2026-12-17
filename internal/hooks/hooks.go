@@ -9,6 +9,7 @@ package hooks
 import (
 	"os"
 	"os/exec"
+	"strings"
 
 	"github.com/blsmth/agentctl/internal/selfpath"
 )
@@ -17,6 +18,12 @@ import (
 // Returns true if the subcommand was handled, false otherwise.
 func Dispatch(subcmd string) bool {
 	currentHook = subcmd
+	if strings.HasPrefix(subcmd, "hook-") && GlobalHookNoop(active.Name(), os.Getenv) {
+		// A Codex session agentctl did not launch: its global hooks.json
+		// still runs agentctl's commands.
+		drainStdin()
+		return true
+	}
 	switch subcmd {
 	case "hook-session-start":
 		SessionStart()
@@ -45,7 +52,11 @@ func Dispatch(subcmd string) bool {
 	case "hook-title":
 		Title()
 	case "hook-session-end":
-		SessionEnd()
+		if !detachCodexHook(subcmd) {
+			SessionEnd()
+		}
+	case "hook-interrupt":
+		Interrupt()
 	case "hook-pre-compact":
 		Noop("pre-compact")
 	case "hook-instructions-loaded":

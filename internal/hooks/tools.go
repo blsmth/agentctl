@@ -42,46 +42,23 @@ func PreTool() {
 		denyFileEdit(input.ToolName, p, "remote-host credential read", secretReadDenyReason(p), input.ToolInput)
 		return
 	}
-	// The Edit/Write side door around cron approval (see checkCronTamper for
-	// the Bash one). This is the only PreToolUse registration that sees
-	// file-editing tools.
-	if p := cronEditTarget(input.ToolName, input.ToolInput); p != "" {
-		denyFileEdit(input.ToolName, p, "cron schedule or state", cronEditDenyReason(p), input.ToolInput)
-		return
+	// The Edit/Write side door around cron approval, the artifact store,
+	// prompt templates, dispatch approval markers, serve's state (the
+	// phone-off switch among it), the agent history stores and a loosened
+	// dispatch_approval in the global config (checkCronTamper and its
+	// siblings are the Bash side). This is the only PreToolUse registration
+	// that sees file-editing tools. Codex edits files with apply_patch,
+	// whose patch text names every file it writes.
+	t, denied := protectedEditTarget(input.ToolName, input.ToolInput)
+	if !denied && input.ToolName == "apply_patch" {
+		cwd := input.Cwd
+		if cwd == "" {
+			cwd, _ = os.Getwd()
+		}
+		t, denied = protectedPatchTarget(input.ToolInput, cwd)
 	}
-	// And for writing the artifact store (checkArtifactsTamper is the Bash
-	// side): `agentctl artifact` is its only writer.
-	if p := artifactsEditTarget(input.ToolName, input.ToolInput); p != "" {
-		denyFileEdit(input.ToolName, p, "artifact store", artifactsEditDenyReason(p), input.ToolInput)
-		return
-	}
-	// And for rewriting a prompt template (checkTemplateTamper is the Bash
-	// side).
-	if p := templateEditTarget(input.ToolName, input.ToolInput); p != "" {
-		denyFileEdit(input.ToolName, p, "prompt template", templateEditDenyReason(p), input.ToolInput)
-		return
-	}
-	// And for forging a dispatch approval marker (checkApprovalTamper is the
-	// Bash side).
-	if p := approvalEditTarget(input.ToolName, input.ToolInput); p != "" {
-		denyFileEdit(input.ToolName, p, "dispatch approval record", approvalEditDenyReason(p), input.ToolInput)
-		return
-	}
-	// And for serve's state, the phone-off switch among it (checkServeTamper
-	// is the Bash side).
-	if p := serveEditTarget(input.ToolName, input.ToolInput); p != "" {
-		denyFileEdit(input.ToolName, p, "agentctl serve state", serveEditDenyReason(p), input.ToolInput)
-		return
-	}
-	// And for the agent history stores (checkHistoryTamper is the Bash side).
-	if p := historyEditTarget(input.ToolName, input.ToolInput); p != "" {
-		denyFileEdit(input.ToolName, p, "agent history store", historyEditDenyReason(p), input.ToolInput)
-		return
-	}
-	// The same for loosening dispatch_approval or dispatch_approval_projects
-	// in the global config (see checkConfigTamper for the Bash side).
-	if p := globalConfigEditTarget(input.ToolName, input.ToolInput); p != "" {
-		denyFileEdit(input.ToolName, p, "dispatch_approval change in", configTamperReason, input.ToolInput)
+	if denied {
+		denyFileEdit(input.ToolName, t.path, t.what, t.reason, input.ToolInput)
 		return
 	}
 

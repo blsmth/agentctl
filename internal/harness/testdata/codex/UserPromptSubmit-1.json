@@ -1,0 +1,10 @@
+{
+  "session_id": "01a2847a-2187-78f1-96c5-e1d6773a281a",
+  "turn_id": "01a2847a-5936-7551-8b90-3808e0c4810e",
+  "transcript_path": "/private/tmp/codex-capture/home/sessions/2026/12/17/rollout-2026-12-17T09-48-46-01a2847a-2187-78f1-96c5-e1d6773a281a.jsonl",
+  "cwd": "/private/tmp/codex-capture/repo",
+  "hook_event_name": "UserPromptSubmit",
+  "model": "gpt-6.3-astra",
+  "permission_mode": "default",
+  "prompt": "Create a file named tui.txt containing 'hi' using the shell command: echo hi > tui.txt . Be brief."
+}

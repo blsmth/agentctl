@@ -295,19 +295,42 @@ func PiSessionID(name string) string {
 }
 
 // LogMatchesSession reports whether a transcript file name belongs to
-// sessionID: Claude names it <id>.jsonl, pi <timestamp>_<id>.jsonl.
+// sessionID: Claude names it <id>.jsonl, pi <timestamp>_<id>.jsonl and
+// Codex rollout-<local time>-<id>.jsonl.
 func LogMatchesSession(base, sessionID string) bool {
 	if sessionID == "" {
 		return false
 	}
-	return base == sessionID+".jsonl" || strings.HasSuffix(base, "_"+sessionID+".jsonl")
+	return base == sessionID+".jsonl" || strings.HasSuffix(base, "_"+sessionID+".jsonl") ||
+		CodexSessionID(base) == sessionID
+}
+
+// codexUUIDLen is the length of the UUID ending a Codex rollout name.
+const codexUUIDLen = 36
+
+// CodexSessionID returns the session ID in a Codex rollout file name
+// (rollout-2026-12-17T09-48-46-<uuid>.jsonl), or "".
+func CodexSessionID(base string) string {
+	name, ok := strings.CutSuffix(base, ".jsonl")
+	if !ok || !strings.HasPrefix(name, "rollout-") || len(name) < len("rollout-")+codexUUIDLen+1 {
+		return ""
+	}
+	id := name[len(name)-codexUUIDLen:]
+	if name[len(name)-codexUUIDLen-1] != '-' || strings.Count(id, "-") != 4 {
+		return ""
+	}
+	return id
 }
 
 // SessionIDFromLog returns the session ID a transcript file name carries:
-// <id>.jsonl for Claude, <timestamp>_<id>.jsonl for pi. Claude session IDs
-// are UUIDs and never contain "_".
+// <id>.jsonl for Claude, <timestamp>_<id>.jsonl for pi,
+// rollout-<time>-<id>.jsonl for Codex. Claude session IDs are UUIDs and
+// never contain "_" or start with "rollout-".
 func SessionIDFromLog(base string) string {
 	if id := PiSessionID(base); id != "" && strings.HasSuffix(base, ".jsonl") {
+		return id
+	}
+	if id := CodexSessionID(base); id != "" {
 		return id
 	}
 	return strings.TrimSuffix(base, ".jsonl")

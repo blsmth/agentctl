@@ -100,8 +100,8 @@ type AgentConfig struct {
 	// Account names an entry in the global Config.Accounts map: the Claude
 	// login (CLAUDE_CONFIG_DIR) this agent launches under. Global config only.
 	Account string `json:"account,omitempty"`
-	// Harness names the agent program this agent runs on: "claude" (default)
-	// or "pi". Wins over the agent definition's frontmatter harness; dispatch
+	// Harness names the agent program this agent runs on: "claude" (default),
+	// "pi" or "codex". Wins over the agent definition's frontmatter harness; dispatch
 	// --harness wins over both. Global config only: see sanitizeProjectConfig.
 	Harness string `json:"harness,omitempty"`
 }

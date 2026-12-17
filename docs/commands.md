@@ -76,7 +76,7 @@ Every user-facing `agentctl` subcommand, grouped by job. Run `agentctl <command>
 | `agentctl backend login <name>` | Store and verify a Nous Portal API key (`--stdin`, `--no-verify`). |
 | `agentctl backend logout <name>` / `status` | Remove a stored key / list backends and their credential source (`--verify`). |
 
-See [Accounts](configuration.md#accounts-multiple-claude-logins), [Backends](configuration.md#backends-ollama-and-nous-portal) and [Harnesses](configuration.md#harnesses-claude-code-and-pi). The harness is picked per launch with `--harness` on `launch` and `dispatch`.
+See [Accounts](configuration.md#accounts-multiple-claude-logins), [Backends](configuration.md#backends-ollama-and-nous-portal) and [Harnesses](configuration.md#harnesses-claude-code-pi-and-codex). The harness is picked per launch with `--harness` on `launch` and `dispatch`.
 
 ## Scheduled runs
 

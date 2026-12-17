@@ -85,7 +85,7 @@ type Window struct {
 	// from LoadHandleIndex, so a short handle can rarely be ambiguous there.
 	Label string `json:"label,omitempty"`
 
-	// Harness is the agent program the window runs ("pi"); omitted for
+	// Harness is the agent program the window runs ("pi", "codex"); omitted for
 	// Claude Code. The phone offers slash commands only on Claude windows.
 	Harness string `json:"harness,omitempty"`
 

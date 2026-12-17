@@ -1,6 +1,6 @@
 # Multi-harness support: running agents other than Claude Code
 
-Status: research, 2026-11-17. pi shipped as the second harness (PRs #104 and #106); the other harnesses here are not implemented. For what pi supports today see [configuration.md](../configuration.md#harnesses-claude-code-and-pi).
+Status: research, 2026-11-17. pi shipped as the second harness (PRs #104 and #106) and Codex CLI as the third (#504: launch, hooks, gate, state; transcripts follow); the other harnesses here are not implemented. For what pi supports today see [configuration.md](../configuration.md#harnesses-claude-code-pi-and-codex).
 
 ## Question
 
@@ -114,12 +114,17 @@ For the Claude-shaped family (Claude, Codex, Droid, Goose) the decoder is one fu
 
 ### Codex CLI
 
-- Launch: `codex --no-daemon -m <model> -a <approval> -s <sandbox> -c developer_instructions=@<file> "<first message>"`. Map `permission_mode` → `-a`/`-s`.
-- Session ID is **not** pre-assignable: link window ↔ session in the SessionStart hook (as Claude does today), not at launch.
-- Hooks: `agentctl hooks-install --harness codex` writes `$CODEX_HOME/hooks.json` (project `.codex/hooks.json` only applies in trusted projects).
-- Approval popup: PreToolUse has no `ask`, so the popup must resolve to allow/deny inside the hook, which agentctl already does.
-- Transcript: rollout JSONL, possibly `.jsonl.zst`; `token_count` is cumulative so the parser diffs consecutive totals. Rollout schema comes from third-party parsers, so build golden tests from real files first.
-- Backends: `-c model_providers.<name>.base_url=… auth.command="agentctl backend-token <name>"`. Ollama works (serves `/v1/responses`); Nous `/v1/responses` support is unverified.
+Shipped in #504 (launch, hooks, gate, state). The sketch below was corrected against captures from codex 0.178 (2026-12-17); where it differs from the original research, the captures win.
+
+- Launch: `codex --no-daemon [-m <model>] -a <approval> -s <sandbox> -c developer_instructions=<TOML string> [-- "<first message>"]`. `developer_instructions=@<file>` is **not** supported (taken literally), and `model_instructions_file` replaces Codex's whole base prompt, so the text goes inline as an escaped TOML basic string, in the launch script. `-a` takes only `on-request` or `never`. `--no-daemon` exists on the TUI, `resume` and `fork`, not on `exec`.
+- Sandbox for workers: `workspace-write` keeps every `.git` dir read-only even with the common git dir in `writable_roots`, so a worker cannot commit in a git worktree (tested: `index.lock: Operation not permitted`). Workers run `-a never -s danger-full-access`; agentctl's PreToolUse gate is the guard.
+- Session ID is not pre-assignable, and SessionStart is **lazy**: it fires at the first prompt (also on resume), not at TUI launch. The window has no session until then; restore starts fresh when none is known.
+- Hooks: `$CODEX_HOME/hooks.json` (Claude-shaped schema and payloads). Untrusted hooks are **skipped silently**; trust lives in `config.toml` as `[hooks.state."<realpath hooks.json>:<snake_event>:<group>:<handler>"] trusted_hash = "sha256:…"`, the hex SHA-256 of the compact, key-sorted JSON of the normalized hook identity (codex-rs `hook_hash` / `version_for_toml`), which agentctl writes itself (`internal/codexhome`). `--dangerously-bypass-hook-trust` is not used: it would also run hooks a repo ships. The hooks are global, so each command ends in `--harness codex` and is a no-op unless `AGENTCTL_HARNESS=codex`.
+- Folder trust is a separate gate: the TUI stops on "Trust this folder?" in an unknown dir (no flag skips it), so agentctl writes `[projects."<realpath>"] trust_level = "trusted"` before launch. The launch watcher still runs (`Caps.TrustDialog`).
+- Events: SessionStart, UserPromptSubmit, PreToolUse (`Bash`, or `apply_patch` with the patch in `tool_input.command`), PermissionRequest (the approval prompt is up: blocked), PostToolUse (`tool_response` is a string), Stop (not fired on an interrupted turn), Interrupt (Esc), SessionEnd (`reason: "other"`; 1 s default, 3 s max timeout, so agentctl detaches its work). Pre/PostModelRequest carry per-request token usage (unused so far).
+- Decisions: deny is `hookSpecificOutput.permissionDecision: "deny"` with a reason (or exit 2), shown as "Blocked by hook". `ask` **fails open** (Codex logs it as unsupported and runs the tool), so agentctl resolves popups inside the hook and an allow is no output.
+- Transcript: `$CODEX_HOME/sessions/YYYY/MM/DD/rollout-<local time>-<uuid>.jsonl`, named exactly by the hook's `transcript_path`. `event_msg.token_count` totals are cumulative; `input_tokens` includes cached. Parsing, cost and pane classification are the follow-up.
+- Backends: `-c model_providers.<name>.base_url=… auth.command="agentctl backend-token <name>"`. Ollama works (serves `/v1/responses`); Nous `/v1/responses` support is unverified. Not wired.
 
 ### pi
 

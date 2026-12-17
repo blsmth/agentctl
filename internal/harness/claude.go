@@ -34,6 +34,7 @@ func (claudeHarness) Caps() Caps {
 		Backends:           true,
 		EnvFile:            true,
 		PaneClassifier:     true,
+		PermissionFallback: true,
 		TrustDialog:        true,
 	}
 }

@@ -48,3 +48,33 @@ func TestIsHookCmd(t *testing.T) {
 		})
 	}
 }
+
+// TestHookIsNoop: Codex hooks are global ($CODEX_HOME/hooks.json), so they
+// are no-ops outside an agentctl Codex window even when AGENTCTL=1 is
+// inherited (an agentctl Claude window running a plain codex).
+func TestHookIsNoop(t *testing.T) {
+	tests := []struct {
+		name         string
+		args         []string
+		agentctl, hn string
+		want         bool
+	}{
+		{"claude hook in agentctl", []string{"agentctl", "hook-pre-tool"}, "1", "", false},
+		{"claude hook outside", []string{"agentctl", "hook-pre-tool"}, "", "", true},
+		{"unguarded hook outside", []string{"agentctl", "hook-permission-request"}, "", "", false},
+		{"codex hook in codex window", []string{"agentctl", "hook-pre-tool", "--harness", "codex"}, "1", "codex", false},
+		{"codex hook in a claude window", []string{"agentctl", "hook-pre-tool", "--harness", "codex"}, "1", "", true},
+		{"codex hook outside agentctl", []string{"agentctl", "hook-validate-bash", "--harness=codex"}, "", "", true},
+		{"pi hook in pi window", []string{"agentctl", "hook-pre-tool", "--harness", "pi"}, "1", "pi", false},
+		{"not a hook", []string{"agentctl", "status"}, "", "", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("AGENTCTL", tt.agentctl)
+			t.Setenv("AGENTCTL_HARNESS", tt.hn)
+			if got := hookIsNoop(tt.args); got != tt.want {
+				t.Errorf("hookIsNoop(%q) = %v, want %v", tt.args, got, tt.want)
+			}
+		})
+	}
+}

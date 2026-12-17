@@ -1,5 +1,5 @@
 // Package harness abstracts the terminal coding-agent program that runs in an
-// agentctl window: Claude Code (the default) or pi. Everything that depends
+// agentctl window: Claude Code (the default), pi or Codex CLI. Everything that depends
 // on which program it is goes through a Harness: the launch command line and
 // its environment, the files it needs in place before launch, the hook
 // payload and output contracts, where its transcript lives, and how its pane
@@ -25,6 +25,7 @@ import (
 const (
 	Claude = "claude"
 	Pi     = "pi"
+	Codex  = "codex"
 )
 
 // Default is the harness used when none is configured or recorded.
@@ -75,6 +76,12 @@ type Caps struct {
 	// PaneClassifier: ClassifyPane can read this harness's pane (dialogs,
 	// busy footer, idle prompt). Without it panes classify as Unknown.
 	PaneClassifier bool
+	// PermissionFallback: when a hook stays silent the harness's own
+	// permission flow decides (Claude Code asks, or applies the user's
+	// permission rules). Without it silence runs the tool (pi has no
+	// permission system; a Codex worker runs -a never), so an approval gate
+	// that could not show its popup must deny instead.
+	PermissionFallback bool
 	// TrustDialog: the harness can stop on a folder-trust dialog before it
 	// loads any hooks (Claude Code asks once per new path, so every fresh
 	// worktree), which no hook can report. Launch paths start a launch
@@ -103,6 +110,9 @@ type Invocation struct {
 	Provider string
 	// SystemPromptFile is appended to the harness's system prompt.
 	SystemPromptFile string
+	// SystemPrompt is the same text, for harnesses that take it inline
+	// rather than from a file (Codex's developer_instructions).
+	SystemPrompt string
 	// Message is the first user message, quoted into the command.
 	Message string
 }
@@ -118,6 +128,9 @@ type Workspace struct {
 	// Dir is a private (0700) directory agentctl owns where harness files
 	// such as the pi bridge extension are written.
 	Dir string
+	// WorkDir is the directory the harness will run in (Codex marks it a
+	// trusted folder). "" when unknown.
+	WorkDir string
 	// Backend is the agentctl backend the launch runs against, for harnesses
 	// that register it themselves (pi). Nil = the harness's own provider.
 	Backend *Backend
@@ -244,6 +257,7 @@ type Harness interface {
 var registry = map[string]Harness{
 	Claude: claudeHarness{},
 	Pi:     piHarness{},
+	Codex:  codexHarness{},
 }
 
 // Names lists the registered harnesses, sorted.
@@ -276,6 +290,15 @@ func For(name string) Harness {
 		return h
 	}
 	return registry[Default]
+}
+
+// Preflight checks what a launch on h needs before anything on the machine
+// changes (a worktree, a window): today, that the program is installed.
+func Preflight(h Harness) error {
+	if p, ok := h.(interface{ preflight() error }); ok {
+		return p.preflight()
+	}
+	return nil
 }
 
 // Canonical returns the recorded form of a harness name: "" for Default, so

@@ -34,6 +34,8 @@ func TestShouldUnset(t *testing.T) {
 		{"AGENTCTL_LAUNCH_LOG", true},
 		{"AGENTCTL_HARNESS", true},
 		{"PI_CODING_AGENT_DIR", true},
+		{"CODEX_HOME", true},
+		{"CODEX_SESSION_ID", true},
 		{EnvRoot, false},
 		{"AGENTCTL_TEST", false},
 		{"AGENTCTL_TEST_TMUX", false},

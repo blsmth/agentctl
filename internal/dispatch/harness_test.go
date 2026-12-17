@@ -130,7 +130,7 @@ func TestLaunch_HarnessSelection(t *testing.T) {
 	}{
 		{"flag overrides frontmatter", `{}`, Request{Harness: "claude"}, "claude", ""},
 		{"config overrides frontmatter", `{"agents": {"golden": {"harness": "claude"}}}`, Request{}, "claude", ""},
-		{"unknown flag", `{}`, Request{Harness: "codex"}, "", `unknown harness "codex"`},
+		{"unknown flag", `{}`, Request{Harness: "agy"}, "", `unknown harness "agy"`},
 		{"unknown config", `{"agents": {"golden": {"harness": "nope"}}}`, Request{}, "", `unknown harness "nope"`},
 		{"account flag on pi", `{}`, Request{Account: "work"}, "", "the pi harness has no accounts"},
 		{"unknown backend on pi", `{}`, Request{Backend: "ollama"}, "", `backend "ollama" is not defined`},
