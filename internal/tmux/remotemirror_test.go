@@ -27,7 +27,7 @@ func TestRemoteMirrorNamingAndArgs(t *testing.T) {
 	if got := remoteMirrorNewWindowArgs("n", "cmd"); !slices.Equal(got, []string{"new-window", "-d", "-t", "=agentctl-remote:", "-n", "n", "-P", "-F", "#{window_id}", "cmd"}) {
 		t.Errorf("new-window args = %q", got)
 	}
-	if got := remoteMirrorNewSessionArgs("n", "cmd"); got[0] != "new-session" || !slices.Contains(got, RemoteMirrorSession) {
+	if got := remoteMirrorNewSessionArgs(); got[0] != "new-session" || !slices.Contains(got, RemoteMirrorSession) {
 		t.Errorf("new-session args = %q", got)
 	}
 	if got := remoteMirrorKillArgs("@4"); !slices.Equal(got, []string{"kill-window", "-t", "@4"}) {
@@ -59,5 +59,21 @@ func TestRemoteMirrorNameIsFormatEscaped(t *testing.T) {
 	got := remoteMirrorNewWindowArgs("h:s#(date):@1", "cmd")
 	if !slices.Contains(got, "h:s##(date):@1") {
 		t.Errorf("window name not escaped: %q", got)
+	}
+}
+
+func TestStaleMirrorWindowsNeverTargetsHold(t *testing.T) {
+	ws := []MirrorWindow{{ID: "@1", Name: MirrorHoldWindow}, {ID: "@2", Name: "h:s:@3"}}
+	for name, keep := range map[string]map[string]bool{"nil": nil, "empty": {}, "other": {"x": true}} {
+		t.Run(name, func(t *testing.T) {
+			for _, w := range StaleMirrorWindows(ws, keep) {
+				if w.Name == MirrorHoldWindow {
+					t.Fatalf("hold window offered for pruning: %v", w)
+				}
+			}
+			if got := StaleMirrorWindows(ws, keep); len(got) != 1 || got[0].ID != "@2" {
+				t.Errorf("stale = %v, want only @2", got)
+			}
+		})
 	}
 }

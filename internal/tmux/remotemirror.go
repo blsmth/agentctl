@@ -24,14 +24,20 @@ func RemoteMirrorWindowName(host, session, windowID string) string {
 	return host + ":" + session + ":" + windowID
 }
 
+// MirrorHoldWindow is the permanent placeholder window that keeps the session
+// from ever going empty. It is never pruned.
+const MirrorHoldWindow = "_hold"
+
+const holdCommand = "tail -f /dev/null"
+
 // MirrorWindow is one window of the mirror session.
 type MirrorWindow struct {
 	ID   string
 	Name string
 }
 
-func remoteMirrorNewSessionArgs(name, command string) []string {
-	return []string{"new-session", "-d", "-s", RemoteMirrorSession, "-n", FormatEscape(name), "-P", "-F", "#{window_id}", command}
+func remoteMirrorNewSessionArgs() []string {
+	return []string{"new-session", "-d", "-s", RemoteMirrorSession, "-n", MirrorHoldWindow, "-P", "-F", "#{window_id}", holdCommand}
 }
 
 func remoteMirrorNewWindowArgs(name, command string) []string {
@@ -63,6 +69,9 @@ func ParseMirrorWindows(out string) []MirrorWindow {
 func StaleMirrorWindows(ws []MirrorWindow, keep map[string]bool) []MirrorWindow {
 	var stale []MirrorWindow
 	for _, w := range ws {
+		if w.Name == MirrorHoldWindow {
+			continue
+		}
 		if !keep[w.Name] {
 			stale = append(stale, w)
 		}
@@ -79,39 +88,62 @@ func ShellQuote(s string) string {
 // running command and returns its window ID. An existing window of that name
 // is reused as is. command is a shell command line (build it with
 // ShellQuote); the name carries the host-qualified target, so a different
-// target is a different window.
+// target is a different window. The session always keeps its MirrorHoldWindow.
 func EnsureRemoteMirror(name, command string) (string, error) {
-	if out, err := tmuxRun(remoteMirrorListArgs()...); err == nil {
-		for _, w := range ParseMirrorWindows(out) {
-			if w.Name == name {
-				return w.ID, nil
-			}
-		}
-		id, err := tmuxRun(remoteMirrorNewWindowArgs(name, command)...)
-		if err != nil {
-			return "", err
-		}
-		return id, nil
+	if err := ensureMirrorSession(); err != nil {
+		return "", err
 	}
-	id, err := tmuxRun(remoteMirrorNewSessionArgs(name, command)...)
+	out, err := tmuxRun(remoteMirrorListArgs()...)
 	if err != nil {
 		return "", err
 	}
-	if !strings.HasPrefix(id, "@") {
-		return "", fmt.Errorf("creating the remote mirror session: unexpected window id %q", id)
+	for _, w := range ParseMirrorWindows(out) {
+		if w.Name == name {
+			return w.ID, nil
+		}
 	}
-	return id, nil
+	return tmuxRun(remoteMirrorNewWindowArgs(name, command)...)
 }
 
-// PruneRemoteMirror kills the mirror windows whose name is not in keep. A
-// missing mirror session is not an error.
+// ensureMirrorSession creates the session with its hold window, or adds the
+// hold window to a session that lacks one.
+func ensureMirrorSession() error {
+	out, err := tmuxRun(remoteMirrorListArgs()...)
+	if err != nil {
+		if _, err := tmuxRun(remoteMirrorNewSessionArgs()...); err != nil {
+			return fmt.Errorf("creating the remote mirror session: %w", err)
+		}
+		return nil
+	}
+	for _, w := range ParseMirrorWindows(out) {
+		if w.Name == MirrorHoldWindow {
+			return nil
+		}
+	}
+	if _, err := tmuxRun(remoteMirrorNewWindowArgs(MirrorHoldWindow, holdCommand)...); err != nil {
+		return fmt.Errorf("adding the remote mirror hold window: %w", err)
+	}
+	return nil
+}
+
+// PruneRemoteMirror kills the mirror windows whose name is not in keep, never
+// the hold window. A missing mirror session is not an error. The session is
+// never left empty: killing the last window of a session grouped with a
+// viewer crashes tmux.
 func PruneRemoteMirror(keep map[string]bool) error {
 	out, err := tmuxRun(remoteMirrorListArgs()...)
 	if err != nil {
 		return nil // no mirror session: nothing to prune
 	}
+	stale := StaleMirrorWindows(ParseMirrorWindows(out), keep)
+	if len(stale) == 0 {
+		return nil
+	}
+	if err := ensureMirrorSession(); err != nil {
+		return err
+	}
 	var firstErr error
-	for _, w := range StaleMirrorWindows(ParseMirrorWindows(out), keep) {
+	for _, w := range stale {
 		if _, err := tmuxRun(remoteMirrorKillArgs(w.ID)...); err != nil && firstErr == nil {
 			firstErr = err
 		}

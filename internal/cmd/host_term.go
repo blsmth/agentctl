@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -100,8 +101,11 @@ type termBridge struct {
 	dial     func(context.Context) (*websocket.Conn, error)
 	min, max time.Duration
 
-	outMu  sync.Mutex
-	hostRO atomic.Bool
+	// statusUp is set while the connection status lines are on screen (the run
+	// goroutine only).
+	statusUp bool
+	outMu    sync.Mutex
+	hostRO   atomic.Bool
 }
 
 // sizeMsg is the host's {type:"size"} control message.
@@ -160,6 +164,8 @@ func (b *termBridge) run(ctx context.Context, in io.Reader) error {
 	}()
 
 	delay := b.min
+	attempt := 0
+	b.status("connecting to "+hosts.Clean(b.label)+"…", "")
 	for {
 		started := time.Now()
 		err := b.session(ctx, keys)
@@ -172,7 +178,8 @@ func (b *termBridge) run(ctx context.Context, in io.Reader) error {
 		if time.Since(started) > 10*time.Second {
 			delay = b.min
 		}
-		b.write([]byte(fmt.Sprintf("\r\n[%s: disconnected (%s); retrying in %s]\r\n", hosts.Clean(b.label), hosts.Clean(errText(err)), delay)))
+		attempt++
+		b.status(fmt.Sprintf("%s unreachable · retrying in %s (attempt %d)", hosts.Clean(b.label), delay, attempt), cutRunes(hosts.Clean(errText(err)), termStatusWidth))
 		select {
 		case <-ctx.Done():
 			return nil
@@ -213,6 +220,7 @@ func (b *termBridge) session(ctx context.Context, keys <-chan []byte) error {
 	if err != nil {
 		return err
 	}
+	b.clearStatus()
 	for len(keys) > 0 {
 		<-keys // typed while disconnected: not for this connection
 	}
@@ -268,4 +276,29 @@ func (b *termBridge) session(ctx context.Context, keys <-chan []byte) error {
 			_ = conn.Write(cctx, websocket.MessageText, []byte(`{"type":"ping"}`))
 		}
 	}
+}
+
+// termStatusWidth cuts the error line of the connection status.
+const termStatusWidth = 100
+
+// status shows the connection status as two lines redrawn in place, so
+// retries never stack up: l2 is the error under the status line. The cursor
+// rests at the start of the first line.
+func (b *termBridge) status(l1, l2 string) {
+	var sb strings.Builder
+	if !b.statusUp {
+		sb.WriteString("\r\n")
+	}
+	sb.WriteString("\r\x1b[K" + l1 + "\r\n\x1b[K" + l2 + "\x1b[A\r")
+	b.statusUp = true
+	b.write([]byte(sb.String()))
+}
+
+// clearStatus erases the connection status once connected.
+func (b *termBridge) clearStatus() {
+	if !b.statusUp {
+		return
+	}
+	b.statusUp = false
+	b.write([]byte("\r\x1b[K\x1b[B\r\x1b[K\x1b[A\r"))
 }

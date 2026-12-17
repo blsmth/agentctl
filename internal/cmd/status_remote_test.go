@@ -293,7 +293,7 @@ func TestRemoteTextIsCleanedBeforePrinting(t *testing.T) {
 	g := remoteGroup("homelab", nil, remoteWin("@12", "go-engineer", "working", "a3f9", "#42 · Fix thing"))
 	api := &fakeAPI{body: map[string]string{
 		"/v1/sessions/agentctl-agentctl/windows/12/pane": `{"text":"ok\u001b]0;pwn\u0007\nnext\u001b[2J\u0007\u009b\n","verdict":"working"}`,
-		"/v1/sessions/agentctl-agentctl/windows/12": `{"window_id":"@12","session":"agentctl-agentctl","project":"agentctl","agent":"go\u001b]0;x\u0007-engineer","state":"working","label":"lbl\u001b[31m","branch":"b\u0007r","detail":{"summary":"sum\u001b]52;c;AAAA\u0007mary"}}`,
+		"/v1/sessions/agentctl-agentctl/windows/12":      `{"window_id":"@12","session":"agentctl-agentctl","project":"agentctl","agent":"go\u001b]0;x\u0007-engineer","state":"working","label":"lbl\u001b[31m","branch":"b\u0007r","detail":{"summary":"sum\u001b]52;c;AAAA\u0007mary"}}`,
 	}}
 	stubRemote(t, []fleet.Group{g}, api)
 	for name, run := range map[string]func(w *bytes.Buffer) error{
@@ -312,5 +312,25 @@ func TestRemoteTextIsCleanedBeforePrinting(t *testing.T) {
 	_ = runRemoteDetail(&buf, "homelab", "@12", false)
 	if !strings.Contains(ansi.Strip(buf.String()), "summary") {
 		t.Errorf("detail lost its text: %q", buf.String())
+	}
+}
+
+// A row of a down host must read as last known without colour: the state
+// carries a "?", a live host's does not.
+func TestStatusStaleRowMarkedWithoutColour(t *testing.T) {
+	t.Setenv("NO_COLOR", "1")
+	stubRemote(t, nil, nil)
+	live := remoteGroup("homelab", nil, remoteWin("@12", "go-engineer", "working", "a3f9", "live one"))
+	down := remoteGroup("nas", &fleet.HostState{Since: time.Date(2026, 12, 17, 14, 2, 0, 0, time.UTC)},
+		remoteWin("@3", "qa", "working", "77c1", "down one"))
+	var buf bytes.Buffer
+	printStatusTable(cliout.StripWriter(&buf), statusRowsFromGroups([]fleet.Group{live, down}, StatusOptions{}), StatusOptions{})
+	for line := range strings.SplitSeq(buf.String(), "\n") {
+		switch {
+		case strings.Contains(line, "live one") && strings.Contains(line, "working?"):
+			t.Errorf("live row marked stale: %q", line)
+		case strings.Contains(line, "down one") && !strings.Contains(line, "working?"):
+			t.Errorf("stale row not marked: %q", line)
+		}
 	}
 }

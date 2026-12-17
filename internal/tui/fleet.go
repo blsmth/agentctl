@@ -1784,8 +1784,17 @@ func (m *FleetModel) liveShowCmd() tea.Cmd {
 	if m.remoteShownSel != "" {
 		// Back on a local row: close the mirror windows (their streams).
 		m.remoteShownSel = ""
+		// Move the viewer onto the local window first: killing the window it
+		// shows is what crashed tmux.
 		show := m.liveShowFor(m.selSession, m.selWindowID)
-		return tea.Batch(show, func() tea.Msg { _ = remoteMirrorPrune(nil); return nil })
+		return func() tea.Msg {
+			var msg tea.Msg
+			if show != nil {
+				msg = show()
+			}
+			_ = remoteMirrorPrune(nil)
+			return msg
+		}
 	}
 	return m.liveShowFor(m.selSession, m.selWindowID)
 }
@@ -3598,6 +3607,14 @@ func padLeft(s string, w int) string {
 // on a blocked row), else the time since the last activity or the start,
 // else a dim "–". Shell rows have none.
 func rowAge(r fleet.Row) string {
+	s := rowAgeText(r)
+	if r.Stale && s != "" && lipgloss.Width(s) < fleetAgeSlotW {
+		s += fleetDimStyle.Render("?") // last known, not live
+	}
+	return s
+}
+
+func rowAgeText(r fleet.Row) string {
 	if r.Shell {
 		return ""
 	}

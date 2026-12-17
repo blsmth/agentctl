@@ -8,10 +8,12 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/blsmth/agentctl/internal/fleet"
 	"github.com/blsmth/agentctl/internal/hosts"
 	"github.com/blsmth/agentctl/internal/tmux"
 )
@@ -248,8 +250,8 @@ func TestRemoteReadOnlyHostShowsActionsDisabled(t *testing.T) {
 func TestRemotePhoneOnlyActionsAreDisabledWithReason(t *testing.T) {
 	m, f := remoteActionModel(t, hosts.ScopeRead, hosts.ScopeAct)
 	for key, want := range map[string]string{
-		"w": "sweep on homelab: phone-only", "n": "new agent on homelab: phone-only",
-		"N": "new session on homelab: phone-only", "R": "rename", "J": "home", "t": "cron", "p": "open PR",
+		"w": "sweep on homelab: not allowed from this laptop", "n": "new agent on homelab: not allowed from this laptop",
+		"N": "new session on homelab: not allowed from this laptop", "R": "rename", "J": "home", "t": "cron", "p": "open PR",
 	} {
 		m.jumpErr = ""
 		m = rpress(t, m, key)
@@ -450,5 +452,45 @@ func TestRemoteLocalSelectionDropsMirrors(t *testing.T) {
 	}
 	if m.remoteShownSel != "" {
 		t.Error("remoteShownSel kept")
+	}
+}
+
+func TestRemoteDownHostRefusesActionsWithoutCalling(t *testing.T) {
+	for name, hs := range map[string]fleet.HostState{
+		"unreachable": {Since: time.Date(2026, 12, 17, 16, 44, 0, 0, time.UTC)},
+		"revoked":     {Revoked: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m, f := remoteActionModel(t, hosts.ScopeRead, hosts.ScopeAct)
+			gs := remoteHubGroups()
+			for i := range gs {
+				if gs[i].Host == "homelab" {
+					h := hs
+					gs[i].HostState = &h
+				}
+			}
+			m.applyRemote(gs)
+			m.selectRemote(t, "homelab:s1", "@1")
+			for _, key := range []string{"enter", "s", "i", "x"} {
+				m.jumpErr = ""
+				m = rpress(t, m, key)
+				want := "unreachable"
+				if hs.Revoked {
+					want = "pair it again"
+				}
+				if !strings.Contains(m.jumpErr, "homelab") || !strings.Contains(m.jumpErr, want) {
+					t.Errorf("%s: jumpErr = %q, want %q", key, m.jumpErr, want)
+				}
+			}
+			if m.remoteConfirm != nil || len(f.actor.calls) != 0 || len(f.popups) != 0 {
+				t.Fatalf("a down host was acted on: %v %v", f.actor.calls, f.popups)
+			}
+			out := ansi.Strip(m.footerBody(100))
+			for _, want := range []string{"✗ live", "✗ message", "✗ interrupt", "✗ close"} {
+				if !strings.Contains(out, want) {
+					t.Errorf("footer lacks %q:\n%s", want, out)
+				}
+			}
+		})
 	}
 }

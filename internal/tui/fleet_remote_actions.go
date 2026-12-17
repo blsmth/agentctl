@@ -151,6 +151,10 @@ func (m *FleetModel) remoteKey(key string) (cmd tea.Cmd, handled bool) {
 	}
 	host := l.group.Host
 	deny := func(a hosts.Action) (tea.Cmd, bool) {
+		if reason := remoteDownReason(l.group); reason != "" {
+			m.jumpErr = reason
+			return nil, true
+		}
 		if reason := m.remoteCan(host, a); reason != "" {
 			m.jumpErr = fmt.Sprintf("%s: %s", host, reason)
 			return nil, true
@@ -200,6 +204,26 @@ func (m *FleetModel) remoteKey(key string) (cmd tea.Cmd, handled bool) {
 		return nil, true
 	}
 	return nil, false
+}
+
+// remoteDownReason says why a host's windows cannot be acted on right now (it
+// is down or refused this machine), "" while it is live. Nothing is called.
+func remoteDownReason(g fleet.Group) string {
+	if g.Live() {
+		return ""
+	}
+	hs := g.HostState
+	if hs.Revoked {
+		return g.Host + " refused this machine's credential: pair it again (agentctl host add)"
+	}
+	if hs.Connected {
+		return g.Host + " has not updated lately: actions resume when it does"
+	}
+	s := g.Host + " unreachable"
+	if !hs.Since.IsZero() {
+		s += " since " + hs.Since.In(fleetRemoteTZ).Format("15:04")
+	}
+	return s + ": actions resume when it reconnects"
 }
 
 // remoteNotAvailable shows why a phone-only action is disabled.
@@ -433,9 +457,10 @@ const fleetDisabledMark = "✗ "
 
 // remoteHints are the footer hints with the cursor on a remote row: what the
 // row does, and what it cannot, dimmed with a reason in the "?" reference.
-func (m FleetModel) remoteHints(host string) []fleetHint {
+func (m FleetModel) remoteHints(g fleet.Group) []fleetHint {
+	down := remoteDownReason(g) != ""
 	hint := func(key, label string, a hosts.Action) fleetHint {
-		if m.remoteCan(host, a) != "" {
+		if down || m.remoteCan(g.Host, a) != "" {
 			return fleetHint{key, fleetDisabledMark + label}
 		}
 		return fleetHint{key, label}

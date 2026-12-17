@@ -218,7 +218,7 @@ func (m FleetModel) footerHints() []fleetHint {
 		hints = fleetRemoteConfirmHints
 	default:
 		if l, ok := m.cursorRemoteLine(); ok {
-			hints = m.remoteHints(l.group.Host)
+			hints = m.remoteHints(l.group)
 		}
 	}
 	return hints
@@ -252,7 +252,7 @@ func fleetHelpItems() []fleetHelpItem {
 		{fleetCronKey, "new cron (project)", fleetCronKey},
 		{fleetNewSessionKey, "new session", fleetNewSessionKey},
 		{"x", "close", "x"},
-		{"s/i", "remote row: message / interrupt (⏎ live; needs the act scope)", ""},
+		{"⏎ s i x", "remote row: live / message / interrupt / close (s i x need the act scope; w n $ R p are not available there)", ""},
 		{fleetRenameKey, "rename", fleetRenameKey},
 		{"dbl-click", "rename title", ""},
 		{"r-click", "fold parent / menu", ""},

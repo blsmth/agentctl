@@ -158,7 +158,9 @@ func (m FleetModel) renderRemoteRow(l fleetLine, selected bool, cw int) string {
 	if l.label != "" {
 		return fleetProjectBar(l.group.Project) + strings.Repeat(" ", fleetDetailIndent-1) + fleetDimStyle.Render(l.label)
 	}
-	out := m.rowLayout(fleetLine{kind: fleetLineRow, row: l.row, treePrefix: l.treePrefix}, selected, fleetHoverNone, cw).line
+	row := l.row
+	row.Stale = !l.group.Live()
+	out := m.rowLayout(fleetLine{kind: fleetLineRow, row: row, treePrefix: l.treePrefix}, selected, fleetHoverNone, cw).line
 	if l.dimmed && !selected {
 		out = dimContextRow(l.row, out)
 	}

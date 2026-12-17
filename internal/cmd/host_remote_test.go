@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -261,5 +262,43 @@ func TestArtifactHostListAndURL(t *testing.T) {
 	}
 	if err := RunArtifactURLHost(t.Context(), &out, "other", "abc123"); err == nil {
 		t.Error("accepted an unpaired host")
+	}
+}
+
+// Retries redraw one status block in place: each one moves the cursor back up
+// instead of adding lines, and the raw dial error is cut.
+func TestTermBridgeRetryStatusRedrawsInPlace(t *testing.T) {
+	out := &syncBuf{}
+	long := strings.Repeat("e", 300)
+	var tries atomic.Int32
+	pr, pw := io.Pipe()
+	defer func() { _ = pw.Close() }()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	b := &termBridge{out: out, label: "homelab:@12", min: time.Millisecond, max: time.Millisecond,
+		dial: func(context.Context) (*websocket.Conn, error) {
+			if tries.Add(1) >= 4 {
+				cancel()
+			}
+			return nil, errors.New(long)
+		}}
+	if err := b.run(ctx, pr); err != nil {
+		t.Fatal(err)
+	}
+	got := out.String()
+	if !strings.HasPrefix(got, "\r\n\r\x1b[Kconnecting to homelab:@12…") {
+		t.Errorf("no connecting line first: %q", got)
+	}
+	retries := strings.Count(got, "unreachable · retrying in")
+	if retries < 3 || !strings.Contains(got, "(attempt 3)") {
+		t.Errorf("retries = %d: %q", retries, got)
+	}
+	// One cursor-up per status redraw (connecting + each retry), one blank
+	// line opened in total: nothing stacks.
+	if up, nl := strings.Count(got, "\x1b[A"), strings.Count(got, "\r\n"); up != retries+1 || nl != up+1 {
+		t.Errorf("cursor-ups = %d, newlines = %d, retries = %d", up, nl, retries)
+	}
+	if strings.Contains(got, long) {
+		t.Error("the dial error was not cut")
 	}
 }

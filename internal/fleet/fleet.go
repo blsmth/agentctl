@@ -74,6 +74,9 @@ type Row struct {
 	// tmux, never a local window.
 	Host   string
 	Remote *Window
+	// Stale marks a remote row of a host whose rows are last known (not live);
+	// display only: the age and state read as "?".
+	Stale bool
 }
 
 // RollupStatus is a rolled-up status across a set of rows, in the group-level

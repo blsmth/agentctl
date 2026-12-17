@@ -433,3 +433,12 @@ func runRemotePeek(out io.Writer, host, ref string, lines int, jsonOut bool) err
 	fmt.Fprintln(out, strings.TrimRight(text, "\n"))
 	return nil
 }
+
+// staleStateCell marks the state of a row from a host whose rows are last
+// known ("working?"), so it reads as stale without colour.
+func staleStateCell(g fleet.Group, c cell) cell {
+	if !g.Live() && c.text != "" && c.text != "-" {
+		c.text += "?"
+	}
+	return c
+}

@@ -320,7 +320,7 @@ func printStatusTable(out io.Writer, rows []statusRow, opts StatusOptions) {
 			{text: dashIfEmpty(sr.handle), style: lipgloss.NewStyle(), window: localWindow(sr)},
 			{text: dashIfEmpty(truncateDisplay(labels[i], statusLabelWidth)), style: lipgloss.NewStyle()},
 			{text: sr.row.Name, style: cliAccent()},
-			stateCell(sr.row),
+			staleStateCell(sr.group, stateCell(sr.row)),
 		}
 		if opts.Verify {
 			c = append(c, paneCell(sr))

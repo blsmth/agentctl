@@ -60,10 +60,10 @@ func (h Host) Can(a Action) error {
 		}
 	case ActionInput, ActionInterrupt, ActionClose:
 		if !h.Allows(ScopeAct) {
-			return deny("paired read-only: needs the act scope")
+			return deny("this laptop is paired read-only: pair again with the act scope (agentctl host add)")
 		}
 	case ActionSweep, ActionDispatch, ActionShell, ActionResume:
-		return deny("phone-only on the host")
+		return deny("not allowed from this laptop: only " + h.Name + "'s paired phone can do this")
 	default:
 		return deny("unknown action")
 	}
