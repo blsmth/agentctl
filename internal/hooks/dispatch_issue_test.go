@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -156,9 +157,10 @@ func TestResolveIssuePreview_FailsSoft(t *testing.T) {
 		if p.Info.Unavailable != "GraphQL: Could not resolve to an issue with the number of 427." {
 			t.Errorf("Unavailable = %q", p.Info.Unavailable)
 		}
-		// No --repo and no issue URL: the repo is unknown, so no spec is
-		// read (never the legacy key) and the prompt says why.
-		want := "> note: no ticket spec injected: the issue's GitHub repo is unknown, so ticket-<owner>__<repo>-427-spec cannot be named"
+		// No --repo, no issue URL and /r has no git remote: the repo is
+		// unknown, so no spec is read (never the legacy key) and the
+		// prompt says the launch may still inject one.
+		want := "> note: ticket spec not checked: the issue's GitHub repo is unknown here; the launch injects ticket-<owner>__<repo>-427-spec for the repo it resolves, if that is set"
 		if p.Prompt != want || p.Info.Title != "" || p.Info.SpecKey != "" {
 			t.Errorf("prompt %q title %q spec %q, want only the note", p.Prompt, p.Info.Title, p.Info.SpecKey)
 		}
@@ -390,7 +392,7 @@ func TestResolveIssuePreview_RepoScopedSpec(t *testing.T) {
 		{"same N, --dir repo", []string{agentctlKey, apppackKey}, "agentctl dispatch --issue 275 --dir /other", "https://github.com/apppackio/apppack-backend/issues/275", apppackKey, ""},
 		{"same N, --repo", []string{agentctlKey, apppackKey}, "agentctl dispatch --issue 275 --repo ApppackIO/apppack-backend", "https://github.com/apppackio/apppack-backend/issues/275", apppackKey, ""},
 		{"no URL, no --repo", []string{legacy, agentctlKey}, "agentctl dispatch --issue 275", "", "",
-			"no ticket spec injected: the issue's GitHub repo is unknown, so ticket-<owner>__<repo>-275-spec cannot be named"},
+			"ticket spec not checked: the issue's GitHub repo is unknown here; the launch injects ticket-<owner>__<repo>-275-spec for the repo it resolves, if that is set"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -433,5 +435,62 @@ func TestIssueURLRepo(t *testing.T) {
 		if got := issueURLRepo(url); got != want {
 			t.Errorf("issueURLRepo(%q) = %q, want %q", url, got, want)
 		}
+	}
+}
+
+// TestResolveIssuePreview_TimeoutUsesRemote checks a fetch that fails (a
+// slow network) without --repo still previews the spec the launch will
+// inject: the repo comes from the target checkout's origin remote, and the
+// prompt says so.
+func TestResolveIssuePreview_TimeoutUsesRemote(t *testing.T) {
+	orig := issueFetchTimeout
+	issueFetchTimeout = 20 * time.Millisecond
+	t.Cleanup(func() { issueFetchTimeout = orig })
+	stubGhIssue(t, func(ctx context.Context) ([]byte, error) {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	})
+	const key = "ticket-blsmth__agentctl-275-spec"
+	stubTicketSpec(t, ctxstore.Entry{Key: key, Content: "SCOPED"}, ctxstore.Entry{Key: "ticket-275-spec", Content: "LEGACY"})
+
+	tests := []struct {
+		name     string
+		remote   string // origin URL in the checkout's git config; "" for no checkout
+		wantSpec string
+		wantNote string
+	}{
+		{"ssh remote", "git@github.com:Blsmth/AgentCtl.git", key,
+			"the issue fetch failed, so the ticket spec key uses blsmth/agentctl, the repo of the checkout's origin remote; the launch uses the repo `gh repo view` reports"},
+		{"https remote", "https://github.com/blsmth/agentctl.git", key,
+			"the issue fetch failed, so the ticket spec key uses blsmth/agentctl, the repo of the checkout's origin remote; the launch uses the repo `gh repo view` reports"},
+		{"no checkout", "", "",
+			"ticket spec not checked: the issue's GitHub repo is unknown here; the launch injects ticket-<owner>__<repo>-275-spec for the repo it resolves, if that is set"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			if tt.remote != "" {
+				cfg := "[remote \"origin\"]\n\turl = " + tt.remote + "\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n"
+				if err := os.MkdirAll(filepath.Join(dir, ".git"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(dir, ".git", "config"), []byte(cfg), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			p := resolveIssuePreview(crossContextCfg(true), "agentctl dispatch --issue 275", dir, 275, "x")
+			if !strings.HasPrefix(p.Info.Unavailable, "timed out") {
+				t.Errorf("Unavailable = %q", p.Info.Unavailable)
+			}
+			if p.Info.SpecKey != tt.wantSpec {
+				t.Errorf("SpecKey = %q, want %q", p.Info.SpecKey, tt.wantSpec)
+			}
+			if !strings.HasSuffix(p.Prompt, "> note: "+tt.wantNote) {
+				t.Errorf("prompt does not end with the note %q:\n%s", tt.wantNote, p.Prompt)
+			}
+			if strings.Contains(p.Prompt, "LEGACY") {
+				t.Errorf("legacy spec previewed:\n%s", p.Prompt)
+			}
+		})
 	}
 }

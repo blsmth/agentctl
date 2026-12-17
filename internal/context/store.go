@@ -367,15 +367,16 @@ func LookupTicketSpec(repo string, n int) (TicketSpecLookup, error) {
 	return l, nil
 }
 
-// Note is the one line a dispatch preview shows when no spec is injected
-// but the user may expect one: the repo is unknown, or only a legacy key
-// exists. "" otherwise.
+// Note is the one line a dispatch preview shows when it shows no spec but
+// the user may expect one: the repo is unknown to the preview (the launch
+// may still resolve it and inject a spec, so the note does not claim none
+// is injected), or only a legacy key exists. "" otherwise.
 func (l TicketSpecLookup) Note() string {
 	switch {
 	case l.Found:
 		return ""
 	case l.Key == "" && l.N > 0:
-		return fmt.Sprintf("no ticket spec injected: the issue's GitHub repo is unknown, so ticket-<owner>__<repo>-%d-spec cannot be named", l.N)
+		return fmt.Sprintf("ticket spec not checked: the issue's GitHub repo is unknown here; the launch injects ticket-<owner>__<repo>-%d-spec for the repo it resolves, if that is set", l.N)
 	case l.Legacy:
 		return fmt.Sprintf("legacy %s not injected (not repo-scoped); re-set it as %s", LegacyTicketSpecKey(l.N), l.Key)
 	}

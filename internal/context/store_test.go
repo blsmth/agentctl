@@ -255,7 +255,7 @@ func TestLookupTicketSpec(t *testing.T) {
 		{"same N, other repo", []string{scoped, "ticket-apppackio__apppack-backend-275-spec"}, "apppackio/apppack-backend", "ticket-apppackio__apppack-backend-275-spec", ""},
 		{"none", nil, "blsmth/agentctl", "", ""},
 		{"repo unknown", []string{legacy, scoped}, "", "",
-			"no ticket spec injected: the issue's GitHub repo is unknown, so ticket-<owner>__<repo>-275-spec cannot be named"},
+			"ticket spec not checked: the issue's GitHub repo is unknown here; the launch injects ticket-<owner>__<repo>-275-spec for the repo it resolves, if that is set"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

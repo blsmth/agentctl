@@ -14,6 +14,7 @@ import (
 
 	"github.com/blsmth/agentctl/internal/agentlabel"
 	"github.com/blsmth/agentctl/internal/config"
+	"github.com/blsmth/agentctl/internal/dispatchplan"
 	ctxstore "github.com/blsmth/agentctl/internal/context"
 	"github.com/blsmth/agentctl/internal/issueprompt"
 	"github.com/blsmth/agentctl/internal/logging"
@@ -83,7 +84,7 @@ func resolveIssuePreview(cfg *config.Config, command, cwd string, n int, agent s
 			p = issuePreview{Info: remoteapproval.IssueInfo{Unavailable: "internal error"}}
 		}
 	}()
-	issue, repo, err := fetchPreviewIssue(command, cwd, n)
+	issue, repo, fromRemote, err := fetchPreviewIssue(command, cwd, n)
 	if err != nil {
 		logging.Log("hook-validate-bash: issue #%d details unavailable: %v", n, err)
 		p.Info.Unavailable = shortReason(err)
@@ -109,6 +110,9 @@ func resolveIssuePreview(cfg *config.Config, command, cwd string, n int, agent s
 				p.Info.SpecKey, p.Info.SpecBytes = l.Entry.Key, len(l.Entry.Content)
 			}
 			specNote = l.Note()
+			if fromRemote {
+				specNote = joinNotes(remoteRepoNote(repo), specNote)
+			}
 		}
 	}
 
@@ -150,21 +154,47 @@ func issueLabelNames(i ghIssueJSON) []string {
 // against (cmd.resolveDispatchRepo): --repo when given, else the repo of
 // --dir, else of the command's cwd. gh resolves the repo of a directory the
 // way `gh repo view` does for dispatch. repo is the owner/name slug the
-// issue belongs to: --repo, else read from the fetched issue's URL; ""
-// when neither is known. It is returned even when the fetch fails.
-func fetchPreviewIssue(command, cwd string, n int) (ghIssueJSON, string, error) {
+// issue belongs to: --repo, else read from the fetched issue's URL. When the
+// fetch fails without --repo, it is the GitHub "origin" remote of dir's
+// checkout (read from git config, no network) and fromRemote is set, since
+// the launch, which is not bounded by issueFetchTimeout, may well resolve
+// the repo and inject its spec. "" when none of these is known. repo is
+// returned even when the fetch fails.
+func fetchPreviewIssue(command, cwd string, n int) (issue ghIssueJSON, repo string, fromRemote bool, err error) {
 	repo, dir, err := issueRepoTarget(command, cwd)
 	if err != nil {
-		return ghIssueJSON{}, "", err
+		return ghIssueJSON{}, "", false, err
 	}
-	issue, err := fetchIssueJSON(repo, dir, n)
+	issue, err = fetchIssueJSON(repo, dir, n)
 	if err != nil {
-		return ghIssueJSON{}, repo, err
+		if repo == "" && dir != "" {
+			if repo = dispatchplan.RepoSlugOf(dispatchplan.ProjectRoot(dir)); repo != "" {
+				fromRemote = true
+			}
+		}
+		return ghIssueJSON{}, repo, fromRemote, err
 	}
 	if repo == "" {
 		repo = issueURLRepo(issue.URL)
 	}
-	return issue, repo, nil
+	return issue, repo, false, nil
+}
+
+// joinNotes joins the non-empty notes into one line.
+func joinNotes(notes ...string) string {
+	var out []string
+	for _, n := range notes {
+		if n != "" {
+			out = append(out, n)
+		}
+	}
+	return strings.Join(out, "; ")
+}
+
+// remoteRepoNote is the preview note for a spec looked up under the repo
+// of the checkout's git remote because the issue fetch failed.
+func remoteRepoNote(repo string) string {
+	return fmt.Sprintf("the issue fetch failed, so the ticket spec key uses %s, the repo of the checkout's origin remote; the launch uses the repo `gh repo view` reports", repo)
 }
 
 // issueURLRepo is the owner/name slug of an issue (or PR) URL such as
