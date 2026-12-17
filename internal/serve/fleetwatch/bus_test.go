@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/fsnotify/fsnotify"
+
 	"github.com/blsmth/agentctl/internal/fleet"
 	"github.com/blsmth/agentctl/internal/state"
 )
@@ -336,4 +338,80 @@ func TestPublishReachesSubscribers(t *testing.T) {
 func remote(w fleet.Window) fleet.Window {
 	w.Host = "homelab"
 	return w
+}
+
+func TestRelevantEvent(t *testing.T) {
+	tests := []struct {
+		name string
+		ev   fsnotify.Event
+		want bool
+	}{
+		{"json create", fsnotify.Event{Name: "/w/@1.json", Op: fsnotify.Create}, true},
+		{"json write", fsnotify.Event{Name: "/w/@1.json", Op: fsnotify.Write}, true},
+		{"json remove", fsnotify.Event{Name: "/w/@1.json", Op: fsnotify.Remove}, true},
+		{"json rename", fsnotify.Event{Name: "/w/@1.json", Op: fsnotify.Rename}, true},
+		{"json chmod only", fsnotify.Event{Name: "/w/@1.json", Op: fsnotify.Chmod}, false},
+		{"lock chmod", fsnotify.Event{Name: "/w/@1.json.lock", Op: fsnotify.Chmod}, false},
+		{"lock create", fsnotify.Event{Name: "/w/@1.json.lock", Op: fsnotify.Create}, false},
+		{"tmp create", fsnotify.Event{Name: "/w/@1.json.tmp", Op: fsnotify.Create}, false},
+		{"tmp remove", fsnotify.Event{Name: "/w/@1.json.tmp", Op: fsnotify.Remove}, false},
+		{"gone write", fsnotify.Event{Name: "/w/@1.gone", Op: fsnotify.Write}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := relevantEvent(tt.ev); got != tt.want {
+				t.Errorf("relevantEvent(%v) = %v, want %v", tt.ev, got, tt.want)
+			}
+		})
+	}
+}
+
+// Noise files in a watched windows/ dir must not trigger a refresh; with a
+// long Rediscover tick only a .json write can.
+func TestBusRunIgnoresNoiseFiles(t *testing.T) {
+	rt := t.TempDir()
+	winDir := filepath.Join(rt, "windows")
+	if err := os.MkdirAll(winDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	src := &fakeSource{}
+	g := grp(win("@1", "idle", false))
+	g.RuntimeDir = rt
+	src.set(g)
+	b := NewBus(src, Options{Debounce: 10 * time.Millisecond, Rediscover: time.Hour})
+	_, sub := b.Subscribe()
+	defer sub.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go b.Run(ctx)
+	time.Sleep(200 * time.Millisecond) // let the initial refresh and watch setup finish
+	for len(sub.C) > 0 {
+		<-sub.C
+	}
+
+	g2 := grp(win("@1", "blocked", false))
+	g2.RuntimeDir = rt
+	src.set(g2)
+	for _, n := range []string{"@1.json.lock", "@1.json.tmp", "@1.gone"} {
+		p := filepath.Join(winDir, n)
+		if err := os.WriteFile(p, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(p, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	select {
+	case ev := <-sub.C:
+		t.Fatalf("noise file triggered %+v", ev)
+	case <-time.After(300 * time.Millisecond):
+	}
+	if err := os.WriteFile(filepath.Join(winDir, "@1.json"), []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for {
+		if ev := next(t, sub); ev.Kind == KindTransition && ev.To == "blocked" {
+			return
+		}
+	}
 }
