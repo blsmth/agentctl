@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sync"
 	"testing"
 	"time"
@@ -210,14 +211,60 @@ func TestRecordCacheFailures(t *testing.T) {
 func TestRecordCacheReturnsCopies(t *testing.T) {
 	c, dir, clock := cacheFixture(t)
 	writeAt(t, filepath.Join(dir, "@1.json"),
-		`{"state":"idle","active_subagents":{"a":"2026-12-18T00:00:00Z"},"remote_parent":{"window":"@5"}}`,
+		`{"state":"idle","active_subagents":{"a":"2026-12-18T00:00:00Z"},"remote_parent":{"window":"@5"},`+
+			`"pending_verdict":{"pr":7},"review":{"pr":8}}`,
 		clock.Add(-time.Hour), false)
 	got := c.Scan(dir)["@1"].State
+	if got.PendingVerdict == nil || got.Review == nil {
+		t.Fatalf("fixture did not parse: %+v", got)
+	}
 	got.ActiveSubagents["b"] = time.Time{}
 	got.RemoteParent.Window = "@6"
+	got.PendingVerdict.Alerted = true // what markAttentionAlerted does
+	got.Review.PR = 9
 	again := c.Scan(dir)["@1"].State
-	if len(again.ActiveSubagents) != 1 || again.RemoteParent.Window != "@5" {
+	if len(again.ActiveSubagents) != 1 || again.RemoteParent.Window != "@5" ||
+		again.PendingVerdict.Alerted || again.Review.PR != 8 {
 		t.Fatalf("caller's change reached the cache: %+v", again)
+	}
+}
+
+// TestShareSafeCoversReferenceFields fails when WindowState grows a map,
+// slice or pointer field shareSafe does not copy, or a pointee that holds
+// one itself (copyPtr copies one level).
+func TestShareSafeCoversReferenceFields(t *testing.T) {
+	var ws WindowState
+	v := reflect.ValueOf(&ws).Elem()
+	for i := range v.NumField() {
+		f, sf := v.Field(i), v.Type().Field(i)
+		if !sf.IsExported() {
+			continue
+		}
+		switch f.Kind() {
+		case reflect.Map:
+			f.Set(reflect.MakeMap(f.Type()))
+		case reflect.Slice:
+			f.Set(reflect.MakeSlice(f.Type(), 1, 1))
+		case reflect.Pointer:
+			f.Set(reflect.New(f.Type().Elem()))
+			el := f.Type().Elem()
+			for j := range el.NumField() {
+				switch el.Field(j).Type.Kind() {
+				case reflect.Map, reflect.Slice, reflect.Pointer:
+					t.Errorf("%s.%s is a reference: copyPtr would share it", sf.Name, el.Field(j).Name)
+				}
+			}
+		}
+	}
+	cp := reflect.ValueOf(ws.shareSafe())
+	for i := range v.NumField() {
+		f, sf := v.Field(i), v.Type().Field(i)
+		switch f.Kind() {
+		case reflect.Map, reflect.Slice, reflect.Pointer:
+			if sf.IsExported() && f.Pointer() == cp.Field(i).Pointer() {
+				t.Errorf("shareSafe shares %s with the cache", sf.Name)
+			}
+		}
 	}
 }
 

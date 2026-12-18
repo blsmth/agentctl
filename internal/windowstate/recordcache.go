@@ -247,9 +247,20 @@ func stampOf(fi fs.FileInfo) fileStamp {
 // with the cache (its map and pointer fields are copied).
 func (ws WindowState) shareSafe() WindowState {
 	ws = ws.clone()
-	if ws.RemoteParent != nil {
-		rp := *ws.RemoteParent
-		ws.RemoteParent = &rp
-	}
+	ws.RemoteParent = copyPtr(ws.RemoteParent)
+	ws.Attention = copyPtr(ws.Attention)
+	ws.PendingVerdict = copyPtr(ws.PendingVerdict)
+	ws.MissedApproval = copyPtr(ws.MissedApproval)
+	ws.Review = copyPtr(ws.Review)
 	return ws
+}
+
+// copyPtr returns a pointer to a copy of *p (nil for nil). The pointees are
+// flat value structs; TestShareSafeCoversReferenceFields keeps it that way.
+func copyPtr[T any](p *T) *T {
+	if p == nil {
+		return nil
+	}
+	v := *p
+	return &v
 }
