@@ -217,6 +217,9 @@ func TestFailedRefreshRetriesChange(t *testing.T) {
 	if !b.recordsChanged([]string{p}) {
 		t.Fatal("change forgotten after a failed refresh")
 	}
+	if !b.fullRefreshDue() {
+		t.Fatal("tick would not retry after a failed refresh")
+	}
 }
 
 func TestBusRefreshesOnCreateAndRemove(t *testing.T) {

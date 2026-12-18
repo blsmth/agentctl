@@ -321,10 +321,14 @@ func (b *Bus) recordsChanged(paths []string) bool {
 	return changed
 }
 
-// fullRefreshDue reports whether FullRefresh has elapsed since the last one.
+// fullRefreshDue reports whether FullRefresh has elapsed since the last one,
+// or the last load failed (no valid cache): the next tick or batch retries.
 func (b *Bus) fullRefreshDue() bool {
 	b.cacheMu.Lock()
 	defer b.cacheMu.Unlock()
+	if !b.cacheValid {
+		return true
+	}
 	return time.Since(b.lastFull) >= b.opts.FullRefresh
 }
 
