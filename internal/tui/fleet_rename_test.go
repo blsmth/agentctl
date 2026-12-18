@@ -134,6 +134,11 @@ func (f *renameFixture) leftClick(t *testing.T, x, y int) tea.Cmd {
 	return f.send(t, tea.MouseClickMsg{Button: tea.MouseLeft, X: x, Y: y})
 }
 
+func (f *renameFixture) rightClick(t *testing.T, x, y int) tea.Cmd {
+	t.Helper()
+	return f.send(t, tea.MouseClickMsg{Button: tea.MouseRight, X: x, Y: y})
+}
+
 // doubleClick sends two left clicks 100ms apart on a fake clock.
 func (f *renameFixture) doubleClick(t *testing.T, x, y int) {
 	t.Helper()
@@ -197,12 +202,13 @@ func TestRightClickNeverRenames(t *testing.T) {
 		button tea.MouseButton
 		want   fleetClickAction
 	}{
-		{"title start", sp[0], f.yOf(a), tea.MouseRight, fleetClickMenu},
-		{"title end", sp[1] - 1, f.yOf(a), tea.MouseRight, fleetClickMenu},
-		{"agent name", 5, f.yOf(a), tea.MouseRight, fleetClickMenu},
-		{"after title", sp[1] + 1, f.yOf(a), tea.MouseRight, fleetClickMenu},
+		{"title start", sp[0], f.yOf(a), tea.MouseRight, fleetClickRename},
+		{"title end", sp[1] - 1, f.yOf(a), tea.MouseRight, fleetClickRename},
+		{"agent name", 5, f.yOf(a), tea.MouseRight, fleetClickRename},
+		{"after title", sp[1] + 1, f.yOf(a), tea.MouseRight, fleetClickRename},
+		{"close button ignored", f.m.listColWidth() - fleetSidebarRightGutter - 1, f.yOf(a), tea.MouseRight, fleetClickIgnore},
 		{"header", 5, f.yOf(0), tea.MouseRight, fleetClickProjPanel},
-		{"shell row", sp[0], f.yOf(sh), tea.MouseRight, fleetClickMenu},
+		{"shell row cannot rename", sp[0], f.yOf(sh), tea.MouseRight, fleetClickIgnore},
 		{"left click on title selects", sp[0], f.yOf(a), tea.MouseLeft, fleetClickSelect},
 	}
 	for _, tt := range tests {
@@ -220,8 +226,8 @@ func TestRightClickNeverRenames(t *testing.T) {
 			t.Skip("selected row has no detail line")
 		}
 		sp := g.span(a)
-		if _, got := g.m.buttonDecision(sp[0], g.yOf(a)+1, tea.MouseRight); got != fleetClickMenu {
-			t.Errorf("detail line: %v, want menu", got)
+		if _, got := g.m.buttonDecision(sp[0], g.yOf(a)+1, tea.MouseRight); got != fleetClickRename {
+			t.Errorf("detail line: %v, want rename", got)
 		}
 	})
 }
@@ -230,9 +236,9 @@ func TestRenameEditorSaves(t *testing.T) {
 	f := newRenameFixture(t, 120)
 	a := f.lineOf(t, "@1")
 	sp := f.span(a)
-	f.doubleClick(t, sp[0]+1, f.yOf(a))
+	f.rightClick(t, sp[0]+1, f.yOf(a))
 	if !f.m.renameOpen() || f.m.menuOpen {
-		t.Fatalf("double click on title: rename=%v menu=%v", f.m.renameOpen(), f.m.menuOpen)
+		t.Fatalf("right click on title: rename=%v menu=%v", f.m.renameOpen(), f.m.menuOpen)
 	}
 	if got := f.m.rename.input.Value(); got != renameTitled {
 		t.Fatalf("prefill = %q, want %q", got, renameTitled)
@@ -349,7 +355,7 @@ func TestRenameUntitledAndClear(t *testing.T) {
 	f := newRenameFixture(t, 120)
 	b := f.lineOf(t, "@2")
 	sp := f.span(b)
-	f.doubleClick(t, sp[0], f.yOf(b))
+	f.rightClick(t, sp[0], f.yOf(b))
 	if !f.m.renameOpen() || f.m.rename.input.Value() != "" {
 		t.Fatalf("untitled row: rename=%v prefill=%q", f.m.renameOpen(), f.m.rename.input.Value())
 	}
@@ -490,7 +496,7 @@ func TestRenameDefersHotReload(t *testing.T) {
 	}
 }
 
-func TestDoubleClickRenameWindow(t *testing.T) {
+func TestDoubleClickMenuWindow(t *testing.T) {
 	f := newRenameFixture(t, 120)
 	a, b := f.lineOf(t, "@1"), f.lineOf(t, "@2")
 	spA, spB := f.span(a), f.span(b)
@@ -499,8 +505,8 @@ func TestDoubleClickRenameWindow(t *testing.T) {
 	t.Run("single click only selects", func(t *testing.T) {
 		g := newRenameFixture(t, 120)
 		g.leftClick(t, spA[0], g.yOf(a))
-		if g.m.renameOpen() || g.m.splitPane.Cursor() != a {
-			t.Errorf("rename=%v cursor=%d", g.m.renameOpen(), g.m.splitPane.Cursor())
+		if g.m.menuOpen || g.m.splitPane.Cursor() != a {
+			t.Errorf("menu=%v cursor=%d", g.m.menuOpen, g.m.splitPane.Cursor())
 		}
 	})
 	t.Run("two clicks too far apart", func(t *testing.T) {
@@ -510,8 +516,8 @@ func TestDoubleClickRenameWindow(t *testing.T) {
 			advance(fleetDoubleClickWindow + time.Millisecond)
 			g.leftClick(t, spA[0], g.yOf(a))
 		})
-		if g.m.renameOpen() {
-			t.Error("slow second click opened the editor")
+		if g.m.menuOpen {
+			t.Error("slow second click opened the menu")
 		}
 	})
 	t.Run("different rows", func(t *testing.T) {
@@ -521,29 +527,38 @@ func TestDoubleClickRenameWindow(t *testing.T) {
 			advance(50 * time.Millisecond)
 			g.leftClick(t, spB[0], g.yOf(b))
 		})
-		if g.m.renameOpen() {
-			t.Error("clicks on two rows opened the editor")
+		if g.m.menuOpen {
+			t.Error("clicks on two rows opened the menu")
 		}
 	})
 	t.Run("third click does not reopen", func(t *testing.T) {
 		g := newRenameFixture(t, 120)
 		g.doubleClick(t, spA[0], g.yOf(a))
-		if !g.m.renameOpen() || g.m.lastClick != nil {
-			t.Fatalf("rename=%v lastClick=%v", g.m.renameOpen(), g.m.lastClick)
+		if !g.m.menuOpen || g.m.lastClick != nil || g.m.renameOpen() {
+			t.Fatalf("menu=%v lastClick=%v rename=%v", g.m.menuOpen, g.m.lastClick, g.m.renameOpen())
 		}
 	})
 	t.Run("close button", func(t *testing.T) {
 		g := newRenameFixture(t, 120)
 		g.doubleClick(t, closeX, g.yOf(a))
-		if g.m.renameOpen() {
-			t.Error("double click on the close button opened the editor")
+		if g.m.menuOpen {
+			t.Error("double click on the close button opened the menu")
 		}
 	})
 	t.Run("off the title", func(t *testing.T) {
 		g := newRenameFixture(t, 120)
 		g.doubleClick(t, 5, g.yOf(a))
-		if g.m.renameOpen() {
-			t.Error("double click off the title opened the editor")
+		if !g.m.menuOpen || g.m.menuLine != a {
+			t.Errorf("double click on the row body: menu=%v line=%d", g.m.menuOpen, g.m.menuLine)
+		}
+	})
+	t.Run("shell row", func(t *testing.T) {
+		g := newRenameFixture(t, 120)
+		sh := g.lineOf(t, "@9")
+		g.m.selectLine(sh) // the first click's selection must not shift the row
+		g.doubleClick(t, spA[0], g.yOf(sh))
+		if !g.m.menuOpen || g.m.menuLine != sh {
+			t.Errorf("shell row: menu=%v line=%d", g.m.menuOpen, g.m.menuLine)
 		}
 	})
 }
