@@ -10,10 +10,12 @@ import (
 	"github.com/blsmth/agentctl/internal/config"
 	"github.com/blsmth/agentctl/internal/dispatchplan"
 	"github.com/blsmth/agentctl/internal/harness"
+	"github.com/blsmth/agentctl/internal/issueprompt"
 	"github.com/blsmth/agentctl/internal/logging"
 	"github.com/blsmth/agentctl/internal/paths"
 	"github.com/blsmth/agentctl/internal/prompttemplate"
 	"github.com/blsmth/agentctl/internal/remoteapproval"
+	"github.com/blsmth/agentctl/internal/textutil"
 	"github.com/blsmth/agentctl/internal/windowstate"
 	"github.com/blsmth/agentctl/internal/worktree"
 )
@@ -97,25 +99,55 @@ const accountDirUnknown = "unknown (command changes dir first)"
 // run unapproved), and anything it cannot resolve is left empty.
 // tmpl is the resolved `--template`, or nil; its agent, model and dir fill
 // the flags left unset.
-func resolveDispatchDetails(cfg *config.Config, command, cwd string, tmpl *prompttemplate.Template) (d remoteapproval.Details) {
+func resolveDispatchDetails(cfg *config.Config, command, cwd string, tmpl *prompttemplate.Template) remoteapproval.Details {
+	return resolveDispatchDetailsFor(cfg, command, cwd, tmpl, agentOverride{})
+}
+
+// agentOverride says which agent an issue dispatch without --agent launches,
+// as learned from the fetched issue's labels (display only, never policy).
+// The zero value changes nothing.
+type agentOverride struct {
+	// name is the agent the labels infer.
+	name string
+	// unknown is set when the issue could not be fetched, so the agent is not
+	// known: its rows are not filled from the default agent.
+	unknown bool
+}
+
+// agentUnknownText is the Agent row when the issue labels are unavailable.
+const agentUnknownText = "unknown (issue labels unavailable)"
+
+// resolveDispatchDetailsFor is resolveDispatchDetails with an issue-label
+// agent override.
+func resolveDispatchDetailsFor(cfg *config.Config, command, cwd string, tmpl *prompttemplate.Template, ov agentOverride) (d remoteapproval.Details) {
 	defer func() {
 		if r := recover(); r != nil {
 			logging.Log("hook-validate-bash: resolving dispatch details panicked: %v", r)
 			d = remoteapproval.Details{}
 		}
 	}()
-	return dispatchDetails(cfg, command, cwd, tmpl)
+	return dispatchDetailsFor(cfg, command, cwd, tmpl, ov)
 }
 
 // dispatchDetails is resolveDispatchDetails without the panic guard. When
 // the gated dispatch is not a real invocation (dispatchParsed), it resolves
 // nothing and returns Details{Unparsed: true}.
 func dispatchDetails(cfg *config.Config, command, cwd string, tmpl *prompttemplate.Template) remoteapproval.Details {
+	return dispatchDetailsFor(cfg, command, cwd, tmpl, agentOverride{})
+}
+
+func dispatchDetailsFor(cfg *config.Config, command, cwd string, tmpl *prompttemplate.Template, ov agentOverride) remoteapproval.Details {
 	if !dispatchParsed(command) {
 		return remoteapproval.Details{Unparsed: true}
 	}
 	f := parseDispatchPlanFlags(command)
 	f.plan.Cwd = cwd
+	// Only an issue dispatch with no agent from --agent or a template takes
+	// the labels' agent; those two still win, as in the CLI.
+	labelAgent := f.plan.Issue > 0 && f.plan.ReviewPR == 0 && f.plan.Agent == "" && (tmpl == nil || tmpl.Agent == "")
+	if labelAgent && !ov.unknown {
+		f.plan.Agent = ov.name
+	}
 	if tmpl != nil {
 		f.plan.TemplateAgent, f.plan.TemplateModel, f.plan.TemplateDir = tmpl.Agent, tmpl.Model, tmpl.ExpandedDir()
 	}
@@ -172,6 +204,35 @@ func dispatchDetails(cfg *config.Config, command, cwd string, tmpl *prompttempla
 			d.OtherProject = asking != root
 		}
 	}
+	if labelAgent && ov.name != "" && !ov.unknown {
+		d.AgentSource = dispatchplan.SourceLabels
+	}
+	if !p.Accounts && p.HarnessErr == "" && p.Harness != "" && f.account != "" {
+		d.Account = ignoredText(f.account, p.Harness)
+	}
+	if p.BackendIgnored != "" {
+		d.Backend = ignoredText(p.BackendIgnored, p.Harness)
+	}
+	if labelAgent && ov.unknown {
+		// The agent is not known, so nothing read from the default agent's
+		// config is shown as if it were the launch's.
+		d.Agent, d.AgentSource = agentUnknownText, ""
+		d.Model, d.ModelSource, d.PermissionMode = "", "", ""
+		d.Harness = ""
+		if f.plan.Harness != "" {
+			d.Harness = f.plan.Harness
+		}
+		d.Backend = ""
+		if f.plan.Backend != "" {
+			d.Backend = f.plan.Backend
+		}
+		d.Account = ""
+		if d.DirSource == dispatchplan.SourceConfig {
+			d.Project, d.Dir, d.AskingProject, d.OtherProject = "", "", "", false
+			d.DirSource = agentUnknownText
+		}
+		return d
+	}
 	if p.Accounts && cfg.HasAccounts() {
 		if dirUnknown && f.account == "" && cfg.ForAgent(p.Agent).Account == "" {
 			// account_rules match the target dir, which is not known.
@@ -181,6 +242,13 @@ func dispatchDetails(cfg *config.Config, command, cwd string, tmpl *prompttempla
 		}
 	}
 	return d
+}
+
+// ignoredText marks a value the harness does not support. value comes from the
+// command line, so it is cleaned and capped; the wording is fixed.
+func ignoredText(value, harnessName string) string {
+	value = textutil.Truncate(issueprompt.Clean(value, false), 40, "…")
+	return value + " (not supported by " + harnessName + ", ignored)"
 }
 
 // worktreeBranchText is the Worktree detail of a dispatch with --branch: the
