@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -461,6 +462,8 @@ func (l fleetLine) selectable() bool {
 // cursor out from under the user. Only agent rows drive the live pane: a
 // header or placeholder leaves the last viewed agent on screen.
 type FleetModel struct {
+	rc *renderCache // memoised View (fleet_rendercache.go); nil renders every time
+
 	termWidth  int
 	termHeight int
 
@@ -728,6 +731,7 @@ type FleetModel struct {
 	groupTabs      map[string]fleetGroupTab
 	schedDirs      *fleetDirCache
 	filter         fleetFilter
+	linesFilter    fleetFilter // the filter rebuildLines last built with
 	viewPath       string
 	// orderPath is the saved group order (see fleet_order.go); "" persists
 	// nothing. drag is a pending or active header drag.
@@ -908,6 +912,7 @@ func newFleetModel() FleetModel {
 		liveLeft:    left,
 		liveRight:   right,
 		closedCache: &closedlog.Cache{},
+		rc:          &renderCache{},
 		searchIdx:   &searchIndex{},
 		schedDirs:   newFleetDirCache(),
 		splitPane: SplitPane{
@@ -963,6 +968,10 @@ func (m *FleetModel) showSelectedCmd() tea.Cmd {
 // Update handles Bubble Tea messages, then publishes the selection for the
 // follow-hub HUD if it changed.
 func (m FleetModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if m.rc != nil {
+		m.rc.beginUpdate()
+		defer m.rc.endUpdate()
+	}
 	next, cmd := m.update(msg)
 	if fm, ok := next.(FleetModel); ok {
 		fm.publishSelection()
@@ -1032,7 +1041,7 @@ func (m FleetModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		refreshThemeIfChanged()
 		show := m.maybeShowCmd()
 		probe := m.serveProbeCmd()
-		return m, tea.Batch(fleetLoadCmd(), fleetRemoteLoadCmd(), fleetTickCmd(), show, fleetViewerPollCmd(), fleetZoomSyncCmd(m.hubChrome), probe, m.activityPollCmd(), m.closedLoadCmd(), m.schedTickCmd(), m.artifactsLoadCmd())
+		return m, tea.Batch(fleetLoadCmd(), fleetRemoteLoadCmd(), fleetTickCmd(), show, fleetViewerPollCmd(m.hubChrome), probe, m.activityPollCmd(), m.closedLoadCmd(), m.schedTickCmd(), m.artifactsLoadCmd())
 
 	case fleetClosedLoadedMsg:
 		m.applyClosedLoaded(msg)
@@ -1111,6 +1120,9 @@ func (m FleetModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case fleetServeProbedMsg:
+		if m.serveKnown && !m.serveProbing && m.serveState == msg.state {
+			m.noRedraw()
+		}
 		m.applyServeProbe(msg)
 		return m, nil
 
@@ -1124,7 +1136,11 @@ func (m FleetModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case fleetViewerMsg:
 		var repoint tea.Cmd
+		before := m.viewDrawState()
 		m, repoint = m.syncFromViewer(msg)
+		if repoint == nil && before == m.viewDrawState() && !m.viewDirty {
+			m.noRedraw()
+		}
 		return m, tea.Batch(repoint, m.flushView())
 
 	case fleetFocusErrMsg:
@@ -1239,7 +1255,12 @@ func (m FleetModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, fleetLoadCmd()
 
 	case fleetRemoteLoadedMsg:
+		oldScopes := m.remoteScopes
 		m.applyRemoteHosts(msg.hosts)
+		if sameValue(m.remote, msg.groups) && (len(oldScopes) == 0 && len(m.remoteScopes) == 0 || sameValue(oldScopes, m.remoteScopes)) {
+			m.noRedraw()
+			return m, tea.Batch(remotePruneCmd(msg.groups), m.maybeShowCmd())
+		}
 		m.applyRemote(msg.groups)
 		return m, tea.Batch(remotePruneCmd(msg.groups), m.maybeShowCmd())
 
@@ -1250,6 +1271,10 @@ func (m FleetModel) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.handleRemoteAction(msg)
 
 	case fleetLoadedMsg:
+		if m.unchangedLoad(msg) {
+			m.noRedraw()
+			return m, m.maybeShowCmd()
+		}
 		justApplied := false
 		wasEmpty := m.emptyState()
 		m.loaded = true
@@ -2306,6 +2331,7 @@ func (m *FleetModel) rebuildLines() {
 		m.splitPane.SetListContent(m.splitPane.listContent, len(m.lines))
 	}()
 	var lines []fleetLine
+	m.linesFilter = m.filter
 	m.hiddenUnder = nil
 	place := m.placeSchedules()
 	artsBy := m.placeArtifacts(place.keys)
@@ -2478,9 +2504,16 @@ func (m FleetModel) contentWidth() int {
 
 // View renders the hub as a full-screen (alt-screen) view.
 func (m FleetModel) View() tea.View {
+	if rc := m.rc; rc != nil && rc.drawn && rc.drawnGen == rc.gen {
+		return rc.view
+	}
 	v := tea.NewView(m.render())
 	v.AltScreen = true
 	v.MouseMode = tea.MouseModeAllMotion
+	if rc := m.rc; rc != nil {
+		rc.view, rc.drawn, rc.drawnGen = v, true, rc.gen
+		rc.renders++
+	}
 	return v
 }
 
@@ -4407,14 +4440,15 @@ type fleetViewerMsg struct{ viewer, home, window, intent, token string }
 
 // Viewer poll seams, overridden in tests so they never touch tmux.
 var (
-	hubViewerState = tmux.HubViewerState
+	hubViewerState = tmux.HubViewerSnapshot
 	repointViewer  = tmux.RepointViewer
 )
 
 // fleetViewerPollCmd asks tmux which window the viewer shows.
-func fleetViewerPollCmd() tea.Cmd {
+func fleetViewerPollCmd(chromeShown bool) tea.Cmd {
 	return func() tea.Msg {
 		st := hubViewerState()
+		syncZoomFromPoll(st.Viewed, !chromeShown)
 		return fleetViewerMsg{viewer: st.Viewer, home: st.Home, window: st.Window, intent: st.Intent, token: st.IntentToken}
 	}
 }
@@ -4587,8 +4621,38 @@ func (l fleetLeaver) Message(msg string)             { l.m.jumpErr = msg }
 // Chrome-zoom seams, overridden in tests so they never touch tmux.
 var (
 	hubZoomSync      = tmux.SyncHubZoom
+	hubZoomViewed    = tmux.SyncHubZoomViewed
 	hubChromeDefault = func() bool { return config.Load().HubChrome }
 )
+
+// zoomResyncEvery bounds how long the poll goes without re-reading the zoom
+// state (one list-windows) when nothing it knows changed: it catches zooms
+// undone or leaked by other processes without paying a tmux spawn every tick.
+const zoomResyncEvery = 5 * time.Second
+
+var zoomPoll struct {
+	sync.Mutex
+	viewed string
+	hide   bool
+	at     time.Time
+	known  bool
+}
+
+// syncZoomFromPoll applies the zoom for the viewed window the poll just read,
+// when that or the chrome toggle changed since the last application, or the
+// resync interval has passed.
+func syncZoomFromPoll(viewed string, hide bool) {
+	now := time.Now()
+	zoomPoll.Lock()
+	skip := zoomPoll.known && zoomPoll.viewed == viewed && zoomPoll.hide == hide && now.Sub(zoomPoll.at) < zoomResyncEvery
+	if !skip {
+		zoomPoll.viewed, zoomPoll.hide, zoomPoll.at, zoomPoll.known = viewed, hide, now, true
+	}
+	zoomPoll.Unlock()
+	if !skip {
+		hubZoomViewed(viewed, hide)
+	}
+}
 
 // fleetZoomSyncCmd brings the viewed window's zoom in line with the chrome
 // toggle (shown = chrome bar visible in the live pane). Run on start (which

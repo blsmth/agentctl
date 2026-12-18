@@ -128,6 +128,7 @@ func TestMain(m *testing.M) {
 	hubViewerState = func() tmux.ViewerState { return tmux.ViewerState{} }
 	repointViewer = func(string, string) error { return errTmux }
 	hubZoomSync = func(bool) {}
+	hubZoomViewed = func(string, bool) {}
 	newShellWindow = func(string, string) (string, error) { return "", errTmux }
 	killSessionWindow = func(string, string) error { return errTmux }
 	code := m.Run()

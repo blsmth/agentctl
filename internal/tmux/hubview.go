@@ -575,6 +575,9 @@ type ViewerState struct {
 	// IntentToken identifies that click (distinct per click).
 	Intent      string
 	IntentToken string
+	// Viewed is the window the live pane shows to a human: Window, when the
+	// viewer has an attached client and its home session has no direct client.
+	Viewed string
 }
 
 // HubViewerState returns the live viewer's session, home, active window and

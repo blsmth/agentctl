@@ -81,6 +81,8 @@ func (m *FleetModel) applyClosedLoaded(msg fleetClosedLoadedMsg) {
 		if m.closedErr != text {
 			m.closedErr = text
 			m.jumpErr = text
+		} else {
+			m.noRedraw()
 		}
 		return
 	}
@@ -88,6 +90,7 @@ func (m *FleetModel) applyClosedLoaded(msg fleetClosedLoadedMsg) {
 	recs := slices.Clone(msg.recs)
 	slices.SortStableFunc(recs, func(a, b closedlog.Record) int { return b.ClosedAt.Compare(a.ClosedAt) })
 	if m.closedLoaded && slices.EqualFunc(recs, m.closed, func(a, b closedlog.Record) bool { return a.Key() == b.Key() && a.PRURL == b.PRURL && a.Done == b.Done }) {
+		m.noRedraw()
 		return
 	}
 	m.closed = recs
