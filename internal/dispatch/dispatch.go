@@ -575,13 +575,17 @@ func (p *launchPlan) composeLaunch(site launchSite, windowName string) (launchPr
 	// 5. The one context store entry a launch gets injected: its issue's
 	// repo-scoped ticket spec (ctxstore.TicketSpecKey), whichever agent it
 	// was stored for, or the request's own TicketSpec (a remote dispatch)
-	// in its place. A legacy ticket-<N>-spec is never injected; specNote
+	// in its place. A remote dispatch never reads this machine's store. A legacy ticket-<N>-spec is never injected; specNote
 	// tells a preview why nothing was.
 	var contextEntries []ctxstore.Entry
 	var specNote string
 	switch {
 	case req.TicketSpec != nil:
 		contextEntries = []ctxstore.Entry{*req.TicketSpec}
+	case req.RemoteParent != nil:
+		// A remote dispatch injects only the spec it carries: this host's
+		// store is never read for it (the controller's approval showed
+		// none).
 	case p.ac.CrossContext && req.Ticket > 0:
 		l, err := ctxstore.LookupTicketSpec(req.RepoSlug, req.Ticket)
 		if err != nil {

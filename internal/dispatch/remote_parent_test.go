@@ -19,6 +19,7 @@ func TestLaunchUsesRequestTicketSpec(t *testing.T) {
 		name     string
 		cfg      string
 		spec     *ctxstore.Entry
+		local    bool // no RemoteParent: an ordinary dispatch on this machine
 		wantSpec string
 	}{
 		{name: "carried spec wins over the store", cfg: `{"agents": {"golden": {"cross_context": true}}}`,
@@ -27,7 +28,8 @@ func TestLaunchUsesRequestTicketSpec(t *testing.T) {
 			spec: &ctxstore.Entry{Key: key, Content: "SPEC FROM CONTROLLER"}, wantSpec: "SPEC FROM CONTROLLER"},
 		{name: "another issue's spec is not injected", cfg: `{}`,
 			spec: &ctxstore.Entry{Key: "ticket-blsmth__agentctl-530-spec", Content: "SPEC FROM CONTROLLER"}},
-		{name: "no carried spec reads the store", cfg: `{"agents": {"golden": {"cross_context": true}}}`, wantSpec: "SPEC FROM STORE"},
+		{name: "remote without a carried spec never reads the store", cfg: `{"agents": {"golden": {"cross_context": true}}}`},
+		{name: "local launch still reads the store", cfg: `{"agents": {"golden": {"cross_context": true}}}`, local: true, wantSpec: "SPEC FROM STORE"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -44,6 +46,9 @@ func TestLaunchUsesRequestTicketSpec(t *testing.T) {
 				RemoteParent: &windowstate.RemoteParent{
 					ControllerID: "c0ffee", ControllerName: "macbook", Window: "@12", SessionID: "s-1", Agent: "orchestrator",
 				},
+			}
+			if tt.local {
+				req.RemoteParent, req.Detached = nil, false
 			}
 			rec := launchtest.Capture(t)
 			p, err := PreviewLaunch(req)
@@ -67,6 +72,9 @@ func TestLaunchUsesRequestTicketSpec(t *testing.T) {
 				}
 			}
 			const fact = "- Dispatched from macbook by orchestrator @12; there is no SendMessage route back: put your result in your final message (agentctl relays a notice)"
+			if tt.local {
+				return
+			}
 			if !strings.Contains(msg, fact) {
 				t.Errorf("launch facts lack the remote parent line:\n%s", msg)
 			}
