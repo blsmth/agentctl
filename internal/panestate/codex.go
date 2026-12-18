@@ -13,6 +13,14 @@ import (
 //	› Ask Codex to do anything                   the input box, between rules
 //	────────────────────────────────────────
 //
+// The rules are often absent: the box is then a bare › line followed by a
+// two-line footer (status: model · path · title, then a hint):
+//
+//	› Ask Codex to do anything
+//
+//	  GPT-6.3-Astra low · ~/code/proj · Some title
+//	  ← for agents · ? for shortcuts        (or "⌃c copy · ... · esc clear")
+//
 // and, in place of the input box, numbered-choice dialogs:
 //
 //	Would you like to run the following command?    command approval
@@ -59,10 +67,74 @@ func ClassifyCodex(text string) Verdict {
 			return Busy
 		}
 	}
-	if codexInputBox(lines) {
+	if codexInputBox(lines) || codexRulelessBox(lines) {
 		return Idle
 	}
 	return Unknown
+}
+
+// codexRulelessBox reports the rule-less input box. Anchor: the last non-blank
+// › line that is not a numbered option row, followed by nothing but optional
+// draft continuation lines and then the footer (a status line with at least
+// two " · " separators, then at most one hint line) as the end of the pane.
+// An echoed prompt in the history is never last, and one with transcript lines
+// after it has no footer at the end, so it does not match. Continuation lines
+// may not start with a non-ASCII glyph (a • reply, a rule), which keeps
+// transcript output out of a draft; a multi-line draft whose continuation
+// begins with such a glyph reads Unknown rather than loosening the rule.
+func codexRulelessBox(lines []string) bool {
+	last := -1
+	for i, raw := range lines {
+		t := strings.TrimSpace(raw)
+		if strings.HasPrefix(t, "›") && !codexOption.MatchString(t) {
+			last = i
+		}
+	}
+	if last < 0 {
+		return false
+	}
+	var rest []string
+	for _, raw := range lines[last+1:] {
+		if t := strings.TrimSpace(raw); t != "" {
+			rest = append(rest, t)
+		}
+	}
+	footer := -1
+	switch n := len(rest); {
+	case n >= 1 && codexFooterStatus(rest[n-1], 2):
+		footer = n - 1
+	case n >= 2 && codexFooterStatus(rest[n-2], 1) && codexFooterHint(rest[n-1]):
+		footer = n - 2
+	}
+	if footer < 0 || footer > 8 {
+		return false
+	}
+	for _, t := range rest[:footer] {
+		if t[0] >= 0x80 {
+			return false
+		}
+	}
+	return true
+}
+
+// codexFooterStatus is the footer status line: model · path [· title]. A fresh
+// window has no title yet (one separator), accepted only when a hint line
+// anchors it (minSeps 1); alone it needs the title (minSeps 2).
+func codexFooterStatus(t string, minSeps int) bool {
+	return t != "" && t[0] < 0x80 && strings.Count(t, " · ") >= minSeps
+}
+
+// codexFooterHint is the short key-hint line under the status line.
+func codexFooterHint(t string) bool {
+	if len(t) > 100 {
+		return false
+	}
+	for _, k := range []string{"shortcuts", "esc ", "copy"} {
+		if strings.Contains(t, k) {
+			return true
+		}
+	}
+	return false
 }
 
 // codexDialogShowing reports a dialog heading with a numbered option row
