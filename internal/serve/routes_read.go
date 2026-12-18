@@ -151,10 +151,15 @@ func (s *Server) snapshotFleet(w http.ResponseWriter) ([]fleetwatch.Group, bool)
 	return s.loadFleet(w)
 }
 
-func (s *Server) handleFleet(w http.ResponseWriter, _ *http.Request) {
+// handleFleet serves this machine's groups, followed for a phone by the
+// paired hosts' (see mergesRemote).
+func (s *Server) handleFleet(w http.ResponseWriter, r *http.Request) {
 	groups, ok := s.snapshotFleet(w)
 	if !ok {
 		return
+	}
+	if s.mergesRemote(r) {
+		groups = s.withRemote(groups)
 	}
 	writeJSON(w, http.StatusOK, s.fleetBody(groups))
 }
@@ -456,7 +461,23 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 		}
 		return rc.Flush() == nil
 	}
-	if !send("fleet", s.fleetBody(snapshot)) {
+	// A phone also follows the paired hosts: their groups ride in every
+	// fleet event, and a change on a host (or a host going stale) sends a
+	// fresh one; their approvals come as approval events.
+	rf := &remoteFeed{}
+	var remoteC <-chan struct{}
+	var remoteTick <-chan time.Time
+	if s.mergesRemote(r) {
+		c, unsub := s.remoteSubs.subscribe()
+		defer unsub()
+		remoteC = c
+		t := time.NewTicker(remoteRecheck)
+		defer t.Stop()
+		remoteTick = t.C
+		rf.groups = remoteGroups(s.remote.Views())
+		rf.on = true
+	}
+	if !send("fleet", s.fleetBody(rf.with(snapshot))) {
 		return
 	}
 	for _, v := range approvalsOf(pending, s.now()) {
@@ -464,11 +485,15 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if rf.on && !rf.sendApprovals(send, s.remote.Approvals(), s.now()) {
+		return
+	}
 
 	ping := time.NewTicker(s.pingEvery)
 	defer ping.Stop()
 	d, _ := DeviceFrom(r.Context())
 	phoneOff := s.phone.turnedOffFor(d)
+	local := snapshot
 	for {
 		select {
 		case <-r.Context().Done():
@@ -478,6 +503,14 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 		case <-phoneOff:
 			// The app's reconnect then sees 503 phone_off.
 			return
+		case <-remoteC:
+			if !s.sendRemote(send, rf, local) {
+				return
+			}
+		case <-remoteTick:
+			if !s.sendRemote(send, rf, local) {
+				return
+			}
 		case <-ping.C:
 			if d.IsController() && !s.stillPaired(d) {
 				// Revoked: a controller has no phone-off backstop, so its
@@ -495,7 +528,8 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 			ok := true
 			switch ev.Kind {
 			case fleetwatch.KindFleet:
-				ok = send("fleet", s.fleetBody(ev.Fleet))
+				local = ev.Fleet
+				ok = send("fleet", s.fleetBody(rf.with(ev.Fleet)))
 			case fleetwatch.KindWindow:
 				ok = send("window", ev.Window)
 			case fleetwatch.KindGone:

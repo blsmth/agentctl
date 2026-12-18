@@ -23,6 +23,9 @@ import (
 //	PUT  /__test/schedules SchedulesSpec -> {dir}: replace the cron jobs/runs; dir is a real project dir
 //	GET  /__test/schedules {runs, dir}: the jobs run-now fired
 //	PUT  /__test/closed    {closed: [ClosedSpec]}: replace the closed ledger
+//	POST /__test/remote    {on}: show or hide the paired host "homelab" (HomelabFixture)
+//	POST /__test/remote/approvals ApprovalSpec -> {id}: open an approval on homelab
+//	GET  /__test/remote/actions {actions: [...]} recorded on homelab
 //
 // Fixture changes reach the browser the way real ones do: the fleet bus
 // re-reads the source (every Options.Rediscover) and publishes SSE events.
@@ -59,6 +62,34 @@ func (h *Harness) registerControl(mux *http.ServeMux) {
 	mux.HandleFunc("PUT "+p+"schedules", func(w http.ResponseWriter, r *http.Request) { h.scheds.handleSet(h, w, r) })
 	mux.HandleFunc("GET "+p+"schedules", func(w http.ResponseWriter, r *http.Request) { h.scheds.handleRuns(w, r) })
 	mux.HandleFunc("PUT "+p+"closed", h.handleSetClosed)
+	mux.HandleFunc("POST "+p+"remote", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			On bool `json:"on"`
+		}
+		if !decode(w, r, &in) {
+			return
+		}
+		if err := h.SetRemote(in.On); err != nil {
+			writeErr(w, http.StatusInternalServerError, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	})
+	mux.HandleFunc("POST "+p+"remote/approvals", func(w http.ResponseWriter, r *http.Request) {
+		var spec ApprovalSpec
+		if !decode(w, r, &spec) {
+			return
+		}
+		id, err := h.OpenRemoteApproval(spec)
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"id": id})
+	})
+	mux.HandleFunc("GET "+p+"remote/actions", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, map[string][]Action{"actions": h.RemoteActions()})
+	})
 	mux.HandleFunc(p, func(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, fmt.Errorf("no control route %s %s", r.Method, r.URL.Path))
 	})

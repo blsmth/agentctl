@@ -49,6 +49,9 @@ type Options struct {
 	// Rediscover is how often the fleet bus re-reads the fixture, which is
 	// how fixture edits become SSE events; 0 means 50ms.
 	Rediscover time.Duration
+	// isRemote marks the harness standing in for a paired host (SetRemote):
+	// it has no paired hosts of its own.
+	isRemote bool
 	// Fleet is the initial fixture, and what Reset returns to; nil means
 	// DefaultFixture.
 	Fleet []Group
@@ -73,6 +76,7 @@ type Harness struct {
 	scheds    *schedules
 	artifacts *artifactWorld
 	closed    *closedWorld
+	remote    *remoteWorld
 }
 
 // New builds and starts a Harness on the default fixture.
@@ -109,7 +113,7 @@ func New(opts Options) (*Harness, error) {
 	scheds := newSchedules(opts.Dir)
 	arts := newArtifactWorld(opts.Dir)
 	closed := &closedWorld{root: opts.Dir, w: w}
-	s, err := serve.New(serve.Options{
+	so := serve.Options{
 		Config: config.ServeConfig{
 			AllowCIDRs: []string{"127.0.0.0/8", "::1/128"},
 			AllowWrite: !opts.ReadOnly,
@@ -129,13 +133,19 @@ func New(opts Options) (*Harness, error) {
 		Schedules: scheds.store(), RunSchedule: scheds.run, AgentPermissionMode: func(string) string { return "" },
 		ClosedRecords: closed.load, ResumeClosed: closed.resume, HandleIndex: closed.index,
 		OpenProject: w.openProject,
-	})
+	}
+	// The phone can be shown a paired host (SetRemote); the host itself has none.
+	remote := &remoteWorld{dir: opts.Dir}
+	if !opts.isRemote {
+		so.Remote = remote
+	}
+	s, err := serve.New(so)
 	if err != nil {
 		return nil, fmt.Errorf("building server: %w", err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	s.Start(ctx)
-	h := &Harness{Server: s, Token: token, world: w, initial: initial, cancel: cancel, rediscover: opts.Rediscover, approvals: map[string]net.Conn{}, scheds: scheds, artifacts: arts, closed: closed}
+	h := &Harness{Server: s, Token: token, world: w, initial: initial, cancel: cancel, rediscover: opts.Rediscover, approvals: map[string]net.Conn{}, scheds: scheds, artifacts: arts, closed: closed, remote: remote}
 	mux := http.NewServeMux()
 	h.registerControl(mux)
 	mux.Handle("/", s.Handler())
@@ -148,6 +158,7 @@ func (h *Harness) Handler() http.Handler { return h.handler }
 
 // Close stops the server and drops open approvals.
 func (h *Harness) Close() {
+	h.remote.close()
 	h.closeApprovals()
 	h.cancel()
 	h.Server.Close()
@@ -179,6 +190,7 @@ func (h *Harness) Reset() {
 	_ = h.scheds.set(SchedulesSpec{})
 	_ = h.artifacts.clear()
 	_ = h.closed.set(nil)
+	_ = h.SetRemote(false)
 	time.Sleep(3*h.rediscover + 50*time.Millisecond)
 }
 

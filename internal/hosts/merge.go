@@ -188,18 +188,54 @@ func foldFetch(c FleetCache, h Host, groups []Group, err error, now time.Time) F
 	return c
 }
 
-// groupsOf converts host h's cache to fleet groups.
-func (m *Merger) groupsOf(h Host, c FleetCache, missing bool, now time.Time) []fleet.Group {
-	hs := m.hostState(c, missing, now)
-	out := make([]fleet.Group, 0, len(c.Groups))
+// HostView is one paired host's cached fleet, cleaned for display: every
+// string through Clean, windows with an invalid ID dropped, and Host set on
+// each window.
+type HostView struct {
+	Host Host
+	// Groups are the host's groups in its own order.
+	Groups []Group
+	// State is nil while the cache is live, else why its rows are last
+	// known (as on fleet.Group.HostState).
+	State *fleet.HostState
+}
+
+// Cached returns each paired host's cached fleet, hosts in name order,
+// without contacting any host: for the laptop's serve, whose hostwatch keeps
+// the caches itself. A host with no cache yet has State "not reached yet".
+func (m *Merger) Cached() []HostView {
+	list, err := m.Store.List()
+	if err != nil {
+		logging.Debug("hosts: %v", err)
+	}
+	if len(list) == 0 {
+		return nil
+	}
+	if m.StaleAfter <= 0 {
+		m.StaleAfter = config.Load().RemoteHosts.EffectiveStaleAfter()
+	}
+	now := m.Now()
+	out := make([]HostView, 0, len(list))
+	for _, h := range list {
+		c, err := ReadCache(m.StateDir, h.Name)
+		if err != nil && !cacheMissing(err) {
+			logging.Debug("hosts: %v", err)
+		}
+		out = append(out, m.viewOf(h, c, err != nil, now))
+	}
+	return out
+}
+
+// viewOf cleans host h's cache into a HostView.
+func (m *Merger) viewOf(h Host, c FleetCache, missing bool, now time.Time) HostView {
+	v := HostView{Host: h, State: m.hostState(c, missing, now)}
 	for _, cg := range c.Groups {
-		g := fleet.Group{
-			Host:       h.Name,
-			HostState:  hs,
-			Session:    Clean(cg.Session),
-			Project:    Clean(cg.Project),
-			ProjectDir: Clean(cg.Dir),
-			Rollup:     fleet.ParseRollup(Clean(cg.Rollup)),
+		g := Group{
+			Session: Clean(cg.Session),
+			Key:     Clean(cg.Key),
+			Project: Clean(cg.Project),
+			Dir:     Clean(cg.Dir),
+			Rollup:  Clean(cg.Rollup),
 		}
 		for _, w := range cg.Windows {
 			CleanStrings(&w)
@@ -207,6 +243,28 @@ func (m *Merger) groupsOf(h Host, c FleetCache, missing bool, now time.Time) []f
 				continue // never selectable: its ID reaches tmux targets and titles
 			}
 			w.Host = h.Name
+			g.Windows = append(g.Windows, w)
+		}
+		v.Groups = append(v.Groups, g)
+	}
+	return v
+}
+
+// groupsOf converts host h's cache to fleet groups.
+func (m *Merger) groupsOf(h Host, c FleetCache, missing bool, now time.Time) []fleet.Group {
+	v := m.viewOf(h, c, missing, now)
+	hs := v.State
+	out := make([]fleet.Group, 0, len(v.Groups))
+	for _, cg := range v.Groups {
+		g := fleet.Group{
+			Host:       h.Name,
+			HostState:  hs,
+			Session:    cg.Session,
+			Project:    cg.Project,
+			ProjectDir: cg.Dir,
+			Rollup:     fleet.ParseRollup(cg.Rollup),
+		}
+		for _, w := range cg.Windows {
 			g.Rows = append(g.Rows, fleet.RowFromWindow(w))
 		}
 		out = append(out, g)

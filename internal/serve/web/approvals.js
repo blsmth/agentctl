@@ -11,6 +11,7 @@ import {
   approvalHash,
   approvalPromptLabel,
   approvalRows,
+  approvalSession,
   approvalSummary,
   buildApprovalRequest,
   formatCountdown,
@@ -111,7 +112,7 @@ export function approvalCard(ctx, a, countdowns, { compact = false } = {}) {
   const left = h("span", { class: "countdown" }, formatCountdown(secondsLeft(a, Date.now())));
   countdowns.push({ el: left, approval: a });
   const facts = [
-    h("div", {}, h("span", { class: "meta" }, "from "), a.project ? h("span", { class: "meta" }, `${a.project} \u203A `) : null, h("a", { href: windowHash(a.session, a.window_id) }, a.asking_agent || "agent")),
+    h("div", {}, h("span", { class: "meta" }, "from "), a.project ? h("span", { class: "meta" }, `${a.project} \u203A `) : null, h("a", { href: windowHash(approvalSession(a), a.window_id) }, a.asking_agent || "agent")),
   ];
   const rows = detailRows(a);
   if (rows) {

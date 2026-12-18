@@ -146,6 +146,10 @@ type Options struct {
 	// HostWatch follows the paired remote hosts and keeps their fleet caches
 	// for the hub and `status` (internal/serve/hostwatch); nil means none.
 	HostWatch *hostwatch.Watcher
+	// Remote is what the phone sees of the paired hosts (their rows,
+	// approvals and a client per host); nil means the hosts HostWatch
+	// follows, or none without one. Tests and the devserver inject a fake.
+	Remote RemoteHosts
 	// PingEvery is the SSE keep-alive interval; 0 means 20s.
 	PingEvery time.Duration
 
@@ -258,9 +262,13 @@ type Server struct {
 	answerSettle time.Duration
 	limiter      writeLimiter
 	audit        *auditLog
-	winLocks     windowLocks
-	term         *terminals
-	approvals    *approvalStore
+	// remote is the paired hosts the phone sees (nil: none); remoteSubs
+	// tells the phone's event streams when they change.
+	remote     RemoteHosts
+	remoteSubs remoteSubs
+	winLocks   windowLocks
+	term       *terminals
+	approvals  *approvalStore
 	// phone is the phone access switch (phone.go).
 	phone *phoneSwitch
 
@@ -431,12 +439,16 @@ func New(opts Options) (*Server, error) {
 		}
 		s.bus.Publish(fleetwatch.Event{Kind: fleetwatch.KindArtifact, Artifact: c})
 	}, opts.ArtifactDebounce, opts.ArtifactPoll)
+	s.remote = opts.Remote
+	if s.remote == nil && opts.HostWatch != nil {
+		s.remote = newWatchedHosts(opts.HostWatch)
+	}
 	s.router = newRouter(devices, opts.Config.AllowWrite, now)
 	s.router.onWriteDenied = s.auditRejected
 	s.router.phoneOff = s.phone.Off
 	s.routes(s.router)
 	if opts.HostWatch != nil {
-		opts.HostWatch.SetLocal(hostwatch.Local{LaptopActive: s.ownLaptop.Active, Deliver: s.deliverRemoteNotice})
+		opts.HostWatch.SetLocal(hostwatch.Local{LaptopActive: s.ownLaptop.Active, Deliver: s.deliverRemoteNotice, Changed: s.RemoteChanged})
 	}
 	s.handler = s.chain(s.router)
 	return s, nil
@@ -475,6 +487,7 @@ func (s *Server) routes(rt *Router) {
 	s.registerApprovals(rt)
 	s.registerArtifacts(rt)
 	s.registerControllers(rt)
+	s.registerHosts(rt)
 }
 
 // registerCore registers the foundation endpoints.

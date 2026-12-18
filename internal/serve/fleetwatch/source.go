@@ -26,12 +26,32 @@ type Group struct {
 	// stay out of Windows, so nothing that walks windows (counts, rollup,
 	// diffing, push, sweep) sees them. Always present, [] when none.
 	Shells []Shell `json:"shells"`
+	// Host is the paired remote host the group runs on, set only on the
+	// groups the laptop's serve merges for its phone; omitted for this
+	// machine's groups. HostState is set when that host's rows are the last
+	// known ones.
+	Host      string     `json:"host,omitempty"`
+	HostState *HostState `json:"host_state,omitempty"`
 
 	// RuntimeDir is the session's .agentctl dir, watched by the bus.
 	RuntimeDir string `json:"-"`
 	// Rows and Meta carry the detail the window endpoint renders.
 	Rows []fleet.Row           `json:"-"`
 	Meta map[string]fleet.Meta `json:"-"`
+}
+
+// HostState is why a remote group's rows may be out of date (the JSON of
+// fleet.HostState).
+type HostState struct {
+	// Connected is false when the laptop lost the host (or never reached it).
+	Connected bool `json:"connected"`
+	// Since (RFC 3339) is when the rows were last known good; omitted when
+	// never reached.
+	Since string `json:"since,omitempty"`
+	// Error says what went wrong.
+	Error string `json:"error,omitempty"`
+	// Revoked marks a host that refused this machine's credential.
+	Revoked bool `json:"revoked,omitempty"`
 }
 
 // Shell is one plain shell window of a session.

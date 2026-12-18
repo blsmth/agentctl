@@ -24,6 +24,7 @@ import {
   groupCounts,
   groupKey,
   groupKeys,
+  hostStateText,
   loadCollapsedSet,
   moveKey,
   rollup,
@@ -36,6 +37,7 @@ import {
   shellApiPath,
   shellRows,
   sortGroups,
+  splitHostSession,
   treeLines,
   treeRows,
   canSwipeClose,
@@ -169,6 +171,20 @@ function shellRow(sh, swipe) {
   const wrap = h("div", { class: `swipe${swipe.gone(sh) ? " swipe-gone" : ""}` }, action, node);
   attachSwipe(wrap, node, link, action, { onBusy: swipe.busy, onClose: () => swipe.closeShell(sh) });
   return wrap;
+}
+
+/**
+ * hostChip names the paired host a group runs on, with why its rows may be
+ * old when the laptop cannot follow it (offline, revoked, not updating).
+ */
+function hostChip(g) {
+  const state = hostStateText(g.host_state, Date.now());
+  return h(
+    "span",
+    { class: `host-chip${state ? " host-down" : ""}`, title: state ? `${g.host}: ${state}; rows are the last known` : `Runs on ${g.host}` },
+    g.host,
+    state ? h("span", { class: "host-state" }, ` · ${state}`) : null,
+  );
 }
 
 /** groupSummary is a folded project's per-state counts, as on the hub's group header. */
@@ -450,7 +466,10 @@ export function mountFleet(root, ctx) {
       const gk = groupKey(g.session);
       live.add(gk);
       const folded = collapsed.has(gk);
-      const name = g.project || g.session;
+      const name = g.project || splitHostSession(g.session).session;
+      // A paired host's group is listed after this machine's: it reads, replies and
+      // closes through the laptop, but is never reordered, swept or launched into.
+      const reorderable = Boolean(g.key) && !g.host && ctx.hasFeature("write");
       const toggle = () => {
         if (folded) collapsed.delete(gk);
         else collapsed.add(gk);
@@ -464,18 +483,19 @@ export function mountFleet(root, ctx) {
         h(
           "h2",
           {},
-          h("button", { class: "group-toggle", type: "button", "aria-expanded": String(!folded), "data-key": g.key || null, onclick: toggle, onkeydown: g.key && ctx.hasFeature("write") ? (e) => keyMove(e, g.key) : null }, name),
+          h("button", { class: "group-toggle", type: "button", "aria-expanded": String(!folded), "data-key": g.key || null, onclick: toggle, onkeydown: reorderable ? (e) => keyMove(e, g.key) : null }, name),
         ),
+        g.host ? hostChip(g) : null,
         folded ? groupSummary(g.windows, toggle) : null,
         canSweep(g, ctx.features) ? sweepButton(g, name) : null,
-        g.dir && ctx.hasFeature("write")
+        g.dir && !g.host && ctx.hasFeature("write")
           ? addButton(g, name)
           : null,
       );
-      const section = h("section", { class: `group ${g.rollup}${folded ? " folded" : ""}`, "data-session": g.session }, head, ...(folded ? [] : nodes));
+      const section = h("section", { class: `group ${g.rollup}${folded ? " folded" : ""}${g.host ? " remote" : ""}${g.host_state ? " host-stale" : ""}`, "data-session": g.session }, head, ...(folded ? [] : nodes));
       // Only keyed project groups reorder, and only with the write feature
       // (the route is a write); a lone group has nowhere to go.
-      if (g.key && groups.length > 1 && ctx.hasFeature("write")) {
+      if (reorderable && groups.length > 1) {
         attachDrag(section, head, {
           list,
           siblings: () => [...list.querySelectorAll(":scope > section.group")].filter((el) => el !== section),

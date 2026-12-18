@@ -106,11 +106,13 @@ type auditEntry struct {
 	// dispatch approval), set by the handlers that carry one.
 	ApprovalRef string `json:"approval_ref,omitempty"`
 	RemoteIP    string `json:"remote_ip"`
-	Action      string `json:"action"`
-	Session     string `json:"session"`
-	Window      string `json:"window"`
-	BodySHA256  string `json:"body_sha256"`
-	Result      string `json:"result"`
+	// Host is the paired remote host a proxied phone action went to.
+	Host       string `json:"host,omitempty"`
+	Action     string `json:"action"`
+	Session    string `json:"session"`
+	Window     string `json:"window"`
+	BodySHA256 string `json:"body_sha256"`
+	Result     string `json:"result"`
 	// Agent and Project name what a dispatch launches.
 	Agent   string `json:"agent,omitempty"`
 	Project string `json:"project,omitempty"`
@@ -189,6 +191,9 @@ var writeActions = map[string]bool{"answer": true, "reply": true, "queue": true,
 // writeActionFor names the write route a path targets, for auditing requests
 // that are rejected before routing (CSRF) or by the allow_write gate.
 func writeActionFor(path string) (action, session, window string, ok bool) {
+	if _, action, session, window, ok := hostActionFor(path); ok {
+		return action, session, window, true
+	}
 	if path == "/v1/dispatch" {
 		return "dispatch", "", "", true
 	}
@@ -255,6 +260,9 @@ func (s *Server) auditFor(r *http.Request, d Device, action string) auditEntry {
 	}
 	if d.IsController() {
 		e.OnBehalfOf = clip(strings.TrimSpace(r.Header.Get(OnBehalfOfHeader)))
+	}
+	if host, _, _, _, ok := hostActionFor(r.URL.Path); ok {
+		e.Host = clip(host)
 	}
 	if _, ok := artifactActionFor(r.URL.Path); ok && !isArtifactCollectionVerb(r.URL.Path) {
 		e.Artifact = clip(strings.Split(strings.TrimPrefix(r.URL.Path, "/"), "/")[2])

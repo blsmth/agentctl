@@ -15,7 +15,9 @@
 //     approval popup through a hidden `agentctl host-approval-popup`
 //     process (at most DefaultMaxPopups at once, the rest queued), unless
 //     the host's payload hash differs from the one computed here (build
-//     skew: nothing is shown). "approval_resolved" closes it.
+//     skew: nothing is shown, here or on the phone). "approval_resolved"
+//     closes it. The verified pending approvals are also kept for this
+//     machine's phone (Approvals), until resolved or the stream drops.
 //   - A window this machine dispatched there (`dispatch --host`) that goes
 //     idle, done or fails to launch gets a one-line `[agentctl]` notice
 //     typed into the window that dispatched it (Local.Deliver), once: the
@@ -26,10 +28,12 @@
 package hostwatch
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 
@@ -76,6 +80,9 @@ type Local struct {
 	// runs session parentSession. ErrNoticeUndeliverable drops the notice;
 	// any other error retries it.
 	Deliver func(parentWindow, parentSession, text string) error
+	// Changed is told after a host's cache is written or its pending
+	// approvals change, so serve can update the phone. It must not block.
+	Changed func()
 }
 
 // Options configures a Watcher.
@@ -119,7 +126,15 @@ type Watcher struct {
 
 	mu  sync.Mutex
 	loc Local
+	// approvals are the hosts' pending approvals by host, then ID.
+	approvals map[string]map[string]hosts.Approval
 }
+
+// Store is the host record store the watcher follows.
+func (w *Watcher) Store() *hosts.Store { return w.opts.Store }
+
+// StateDir is where the watcher writes the hosts' caches.
+func (w *Watcher) StateDir() string { return w.opts.StateDir }
 
 // SetLocal connects the watcher to this machine's serve. Call it before
 // Start.
@@ -259,6 +274,9 @@ type hostState struct {
 // watchHost follows h's stream until ctx ends.
 func (w *Watcher) watchHost(ctx context.Context, h hosts.Host) {
 	st := &hostState{name: h.Name, cache: hosts.FleetCache{PairedAt: h.PairedAt}, pending: map[hosts.NoticeKey]pendingNotice{}}
+	// The approvals end with the stream that reported them (a re-pair, the
+	// record removed, or serve stopping).
+	defer w.dropApprovals(h.Name)
 	var err error
 	if st.notices, err = hosts.LoadNotices(w.opts.StateDir, h.Name); err != nil {
 		logging.Warn("hostwatch: %v", err)
@@ -332,6 +350,9 @@ func (w *Watcher) watchHost(ctx context.Context, h hosts.Host) {
 			}
 			now := w.opts.Now()
 			w.approvalEvent(h, ev)
+			if ev.Type == hosts.EventDisconnected {
+				w.dropApprovals(h.Name)
+			}
 			prev := st.cache.Groups
 			res := st.apply(ev, now)
 			if res == applyDebounced && changesWindows(ev.Type) {
@@ -370,21 +391,99 @@ func (w *Watcher) approvalEvent(h hosts.Host, ev hosts.Event) {
 			logging.Debug("hostwatch: %s: approval event: %v", h.Name, err)
 			return
 		}
-		if !w.opts.Config().ApprovalPopupsEnabled() || !h.Allows(hosts.ScopeApprove) {
+		if !h.Allows(hosts.ScopeApprove) {
 			return
 		}
 		if !a.PayloadOK() {
-			logging.Warn("hostwatch: %s approval %s: payload hash mismatch (build skew between this machine and %s); not shown here, answer it on the phone", h.Name, hosts.Clean(a.ID), h.Name)
+			logging.Warn("hostwatch: %s approval %s: payload hash mismatch (build skew between this machine and %s); not shown here or on this machine's phone; answer it on %s or its own phone", h.Name, hosts.Clean(a.ID), h.Name, h.Name)
 			return
 		}
-		w.popups.open(h.Name, a.ID)
+		w.trackApproval(h.Name, a)
+		if w.opts.Config().ApprovalPopupsEnabled() {
+			w.popups.open(h.Name, a.ID)
+		}
 	case "approval_resolved":
 		var r hosts.ApprovalResolved
 		if err := json.Unmarshal(ev.Data, &r); err != nil {
 			logging.Debug("hostwatch: %s: approval_resolved event: %v", h.Name, err)
 			return
 		}
+		w.untrackApproval(h.Name, r.ID)
 		w.popups.resolve(h.Name, r.ID)
+	}
+}
+
+// HostApproval is a host's pending approval this machine may show (and
+// answer): its credential has the approve scope and the host's payload
+// hash matched the one computed here.
+type HostApproval struct {
+	Host     string
+	Approval hosts.Approval
+}
+
+// Approvals returns the hosts' pending approvals, oldest first, leaving out
+// those past their deadline. A host's list is emptied when its stream
+// drops; the host sends its pending approvals again when it reconnects.
+func (w *Watcher) Approvals() []HostApproval {
+	now := w.opts.Now()
+	w.mu.Lock()
+	var out []HostApproval
+	for host, m := range w.approvals {
+		for _, a := range m {
+			if d := a.DeadlineTime(); !d.IsZero() && now.After(d) {
+				continue
+			}
+			out = append(out, HostApproval{Host: host, Approval: a})
+		}
+	}
+	w.mu.Unlock()
+	slices.SortFunc(out, func(a, b HostApproval) int {
+		return cmp.Or(cmp.Compare(a.Approval.Opened, b.Approval.Opened), cmp.Compare(a.Host, b.Host), cmp.Compare(a.Approval.ID, b.Approval.ID))
+	})
+	return out
+}
+
+// trackApproval records a pending host approval and tells serve.
+func (w *Watcher) trackApproval(host string, a hosts.Approval) {
+	w.mu.Lock()
+	if w.approvals == nil {
+		w.approvals = map[string]map[string]hosts.Approval{}
+	}
+	if w.approvals[host] == nil {
+		w.approvals[host] = map[string]hosts.Approval{}
+	}
+	w.approvals[host][a.ID] = a
+	w.mu.Unlock()
+	w.changed()
+}
+
+// untrackApproval forgets a resolved host approval.
+func (w *Watcher) untrackApproval(host, id string) {
+	w.mu.Lock()
+	_, ok := w.approvals[host][id]
+	delete(w.approvals[host], id)
+	w.mu.Unlock()
+	if ok {
+		w.changed()
+	}
+}
+
+// dropApprovals forgets every approval of host: its stream is down, so
+// nothing would say when they resolve.
+func (w *Watcher) dropApprovals(host string) {
+	w.mu.Lock()
+	n := len(w.approvals[host])
+	delete(w.approvals, host)
+	w.mu.Unlock()
+	if n > 0 {
+		w.changed()
+	}
+}
+
+// changed tells serve that the hosts' rows or approvals changed.
+func (w *Watcher) changed() {
+	if c := w.local().Changed; c != nil {
+		c()
 	}
 }
 
@@ -505,6 +604,7 @@ func (w *Watcher) write(st *hostState) {
 	if w.opts.OnWrite != nil {
 		w.opts.OnWrite(st.name, st.cache)
 	}
+	w.changed()
 }
 
 // upsertWindow returns groups with win replacing the window of the same ID
