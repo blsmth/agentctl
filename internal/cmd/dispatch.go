@@ -77,12 +77,22 @@ type DispatchOptions struct {
 	// verbatim, and the controller window behind the launch.
 	TicketSpec   *ctxstore.Entry
 	RemoteParent *windowstate.RemoteParent
+	// Host is `--host`: send the dispatch to this paired remote host
+	// (dispatch_host.go) instead of launching here.
+	Host string
 }
 
 // RunDispatch is the entry point for the dispatch command.
 // Flag parsing is handled by Kong via DispatchCmd in internal/cli/cli.go; this function
 // contains the business logic (validation + dispatch).
 func RunDispatch(opts DispatchOptions) {
+	// A paired remote host launches it: nothing below runs here.
+	if opts.Host != "" {
+		if code := RunHostDispatch(os.Stdout, os.Stderr, opts); code != 0 {
+			cliout.Exit(code)
+		}
+		return
+	}
 	if err := validateDispatchOptions(opts); err != nil {
 		fmt.Fprintln(os.Stderr, "Error: "+err.Error()+"\n"+dispatchUsage)
 		cliout.Exit(1)
@@ -281,7 +291,7 @@ func launchFailure(ws windowstate.WindowState) (string, bool) {
 }
 
 // dispatchUsage is the dispatch command's one-line usage.
-const dispatchUsage = "Usage: agentctl dispatch (--issue <N> | --review-pr <N> | --prompt <text> | --prompt-key <key> | --template <name> [--prompt <extra>]) [--agent <name>] [--author @N] [--dir <path>] [--model <name>] [--backend <name>|none] [--account <name>] [--harness <name>] [--repo <owner/name>] [--branch <name> | --no-worktree] [--wait] [--timeout <duration>] [--print-prompt]"
+const dispatchUsage = "Usage: agentctl dispatch (--issue <N> | --review-pr <N> | --prompt <text> | --prompt-key <key> | --template <name> [--prompt <extra>]) [--agent <name>] [--author @N] [--dir <path>] [--model <name>] [--backend <name>|none] [--account <name>] [--harness <name>] [--repo <owner/name>] [--branch <name> | --no-worktree] [--host <name>] [--wait] [--timeout <duration>] [--print-prompt]"
 
 // authorFlagRE matches an --author window ID.
 var authorFlagRE = regexp.MustCompile(`^@[0-9]+$`)

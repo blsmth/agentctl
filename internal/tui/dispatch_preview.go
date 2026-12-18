@@ -210,6 +210,8 @@ var (
 	dpKeyAllowStyle lipgloss.Style
 	dpKeyDenyStyle  lipgloss.Style
 	dpWarnStyle     lipgloss.Style
+	// dpHostBadgeStyle marks a dispatch to a paired remote host ("remote").
+	dpHostBadgeStyle lipgloss.Style
 )
 
 func initDispatchPreviewStyles() {
@@ -268,6 +270,11 @@ func initDispatchPreviewStyles() {
 
 	dpWarnStyle = lipgloss.NewStyle().
 		Foreground(lipgloss.Color(t.Yellow)).
+		Bold(true)
+
+	dpHostBadgeStyle = lipgloss.NewStyle().
+		Foreground(lipgloss.Color(t.Base)).
+		Background(lipgloss.Color(t.Info)).
 		Bold(true)
 }
 
@@ -529,8 +536,8 @@ func (m DispatchPreviewModel) effectiveContentWidth() int {
 //	hint bar row (rendered outside the box)                                         = 1
 //	total = 7 + (vpHeight+1) + 4 + 2 + 1 = vpHeight + 15, budgeted as vpHeight + 16
 //
-// A dispatch popup adds one row per DispatchDetailRows (0-3: Project, Model,
-// Runs) on top of that; the other kinds have none.
+// A dispatch popup adds one row per DispatchDetailRows (0-4: Host, Project,
+// Model, Runs) on top of that; the other kinds have none.
 func (m DispatchPreviewModel) PopupSize() PopupSize {
 	// Width: content + border(2) + padding(4) + tmux border(2) = content + 8.
 	w := m.effectiveContentWidth() + 8
@@ -724,10 +731,17 @@ func (m DispatchPreviewModel) preToggle() string {
 	case m.details.Unparsed:
 		// No target agent or project could be read from a real argv.
 		title = textutil.Truncate(fmt.Sprintf("%s wants to run a command containing agentctl dispatch", m.agentName), width-4, "…")
-	case m.project != "":
+	case m.project != "" || m.details.Host != "":
 		// One line (inside the title's 2-column padding), so PopupSize's
-		// line budget holds.
-		title = textutil.Truncate(title+" to "+m.project, width-4, "…")
+		// line budget holds. A remote host is named last: "... to P on
+		// homelab".
+		if m.project != "" {
+			title += " to " + m.project
+		}
+		if h := m.details.Host; h != "" {
+			title += " on " + h
+		}
+		title = textutil.Truncate(title, width-4, "…")
 	}
 	b.WriteString(dpTitleStyle.Width(width).Render(title))
 	b.WriteString("\n\n")
@@ -1024,7 +1038,7 @@ type dpSeg struct {
 	style lipgloss.Style
 }
 
-// detailRows builds the Project / Model / Runs rows of a dispatch popup from
+// detailRows builds the Host / Project / Model / Runs rows of a dispatch popup from
 // the resolved plan, mirroring the phone's wording (approvalRows in
 // internal/serve/web/logic.js). A row whose values are all empty is skipped.
 // Segments are listed most important first: fitSegs cuts from the end.
@@ -1045,6 +1059,16 @@ func (m DispatchPreviewModel) detailRows() []struct {
 			label string
 			segs  []dpSeg
 		}{label, segs})
+	}
+
+	// A paired remote host comes first, with a badge: the dispatch does not
+	// run on this machine, and every row below is the host's own plan.
+	if d.Host != "" {
+		segs := []dpSeg{{d.Host, dpTargetStyle}, {" ", dpBodyStyle}, {" remote ", dpHostBadgeStyle}}
+		if d.Unavailable != "" {
+			segs = append(segs, dpSeg{"  ⚠ " + d.Unavailable, dpWarnStyle})
+		}
+		add("Host", segs...)
 	}
 
 	switch {
@@ -1103,7 +1127,7 @@ func (m DispatchPreviewModel) detailRows() []struct {
 // detailRowCount is how many detail rows the popup renders.
 func (m DispatchPreviewModel) detailRowCount() int { return len(m.detailRows()) }
 
-// DispatchDetailRows reports how many extra rows (Project, Model, Runs) a
+// DispatchDetailRows reports how many extra rows (Host, Project, Model, Runs) a
 // dispatch popup shows for d. The hook subtracts it from the viewport budget
 // so the popup still fits a short client.
 func DispatchDetailRows(d remoteapproval.Details) int {

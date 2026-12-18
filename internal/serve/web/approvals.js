@@ -65,6 +65,7 @@ function detailRows(a) {
           "dd",
           {},
           h("span", { class: "approval-value" }, r.value),
+          r.badge ? h("span", { class: "approval-badge" }, r.badge) : null,
           r.flag ? h("span", { class: "approval-flag" }, r.flag) : null,
           r.text ? h("span", { class: "approval-value approval-title" }, r.text) : null,
           r.detail ? h("span", { class: "approval-detail" }, r.detail) : null,

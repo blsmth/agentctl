@@ -195,3 +195,46 @@ func TestDispatchPreviewDetails_Unparsed(t *testing.T) {
 		t.Errorf("view height %d exceeds popup budget %d", got, budget)
 	}
 }
+
+// A dispatch to a paired remote host names the host in the title and in a
+// first, badged Host row, and says why the host's plan is missing.
+func TestDispatchPreviewDetails_Host(t *testing.T) {
+	d := fullDetails()
+	d.Host = "homelab"
+	v := detailView(t, d, WithProject("agentctl"))
+	for _, want := range []string{
+		"lead wants to dispatch go-engineer to agentctl on homelab",
+		"Host         homelab  remote",
+	} {
+		if !strings.Contains(v, want) {
+			t.Errorf("view missing %q:\n%s", want, v)
+		}
+	}
+	if strings.Index(v, "Host ") > strings.Index(v, "Project") {
+		t.Errorf("Host must be the first detail row:\n%s", v)
+	}
+	if n := DispatchDetailRows(d); n != 4 {
+		t.Errorf("rows = %d, want 4", n)
+	}
+
+	down := remoteapproval.Details{Host: "homelab", Unavailable: "homelab unreachable", Mode: "ad-hoc"}
+	v = detailView(t, down)
+	if !strings.Contains(v, "lead wants to dispatch go-engineer on homelab") || !strings.Contains(v, "⚠ homelab unreachable") {
+		t.Errorf("unreachable host view:\n%s", v)
+	}
+	if strings.Contains(detailView(t, fullDetails()), "Host ") {
+		t.Error("a local dispatch shows a Host row")
+	}
+}
+
+// The host row stays one line at a narrow width.
+func TestDispatchPreviewDetails_HostNarrow(t *testing.T) {
+	d := fullDetails()
+	d.Host, d.Unavailable = "homelab", "homelab: "+strings.Repeat("a long refusal ", 10)
+	m := NewDispatchPreview("lead", "go-engineer", 7, "x", "", "c", WithDetails(d), WithContentWidth(60))
+	for _, l := range m.detailLines() {
+		if got := lipgloss.Width(l); got > 60 {
+			t.Errorf("row width %d: %q", got, ansi.Strip(l))
+		}
+	}
+}

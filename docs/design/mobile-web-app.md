@@ -226,7 +226,7 @@ Source: an internal event bus (`internal/serve/fleetwatch`) that fsnotify-watche
 
 #### Remote dispatch (controllers)
 
-The host side of `dispatch --host`: routes for a [controller](#controllers) with the `dispatch` scope and `allow_write` (`Router.Dispatch`; a phone is refused with 403 `forbidden_scope`, `allow_write` off with 403 `write_disabled`). Feature `remote-dispatch`. The laptop's own dispatch gate approved the dispatch; the host shows no second prompt and records the claimed approval in the audit (`approval_ref`, `payload_sha256`) without verifying it.
+The host side of `dispatch --host`: routes for a [controller](#controllers) with the `dispatch` scope and `allow_write` (`Router.Dispatch`; a phone is refused with 403 `forbidden_scope`, `allow_write` off with 403 `write_disabled`). Feature `remote-dispatch`. The laptop's own dispatch gate approved the dispatch; the host shows no second prompt and records the claimed approval in the audit (`approval_ref`, `payload_sha256`) without verifying it. The laptop side is `dispatch --host` ([dispatch.md](../dispatch.md#dispatching-to-a-paired-host---host)): its popup calls the plan route, and the phone shows the same approval with the title ending "on homelab" and a first `Host` row badged `remote` (`details.host`; `details.unavailable` says why the host's plan is missing). The laptop sends `approval.id` as the approval record's short key and `payload_sha256` as the SHA-256 of the pinned payload (`dispatchapproval.HostDispatch.Hash`).
 
 | Method + path | Body | Behavior and guards |
 |---|---|---|

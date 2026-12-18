@@ -236,6 +236,21 @@ func TestDispatchFlagParsing(t *testing.T) {
 			args:    []string{"dispatch", "--help"},
 			wantOut: "no-worktree",
 		},
+		{
+			name:    "dispatch --help shows --host",
+			args:    []string{"dispatch", "--help"},
+			wantOut: "Run on a paired remote host (agentctl host list);",
+		},
+		{
+			name:    "--host with --review-pr is refused",
+			args:    []string{"dispatch", "--host", "homelab", "--review-pr", "4"},
+			wantErr: "--review-pr is not supported with --host",
+		},
+		{
+			name:    "--host naming no paired host is refused",
+			args:    []string{"dispatch", "--host", "homelab", "--issue", "4"},
+			wantErr: "no paired host of that name",
+		},
 	}
 
 	for _, tc := range cases {

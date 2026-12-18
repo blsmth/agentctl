@@ -670,6 +670,7 @@ type DispatchCmd struct {
 	Account    string        `help:"Claude account from config accounts (default: agent setting, account_rules, dispatching window, default_account)"`
 	Harness    string        `help:"Agent program to run the agent on: claude, pi or codex (default: agent config, then frontmatter, then claude)"`
 	Repo       string        `help:"GitHub repo as owner/name (default: resolved from the working directory)"`
+	Host       string        `help:"Run on a paired remote host (agentctl host list); explicit only"`
 	NoWorktree bool          `name:"no-worktree" help:"Skip worktree creation"`
 	Branch     string        `help:"Name of the new branch the worktree is created on and the worker pushes (overrides dispatch.branch_template, whose placeholders are {agent} {repo} {issue} {title} {slug}, e.g. feature/{title}-{issue}; must not exist locally or on origin; not with --review-pr or --no-worktree)"`
 	Wait       bool          `help:"Block until agent completes (exit 0 done, 1 window gone, 2 timeout, 3 launch failed)"`
@@ -688,7 +689,7 @@ func (c *DispatchCmd) Run() error {
 	cmd.RunDispatch(cmd.DispatchOptions{
 		Issue: c.Issue, ReviewPR: c.ReviewPR, Author: c.Author, Prompt: c.Prompt, PromptKey: c.PromptKey, Template: c.Template, Agent: c.Agent, Dir: c.Dir,
 		Model: c.Model, Backend: c.Backend, Account: c.Account, Harness: c.Harness, NoWorktree: c.NoWorktree,
-		NewBranch: c.Branch, Wait: c.Wait, Timeout: c.Timeout, Repo: c.Repo, PrintPrompt: c.PrintPrompt,
+		NewBranch: c.Branch, Wait: c.Wait, Timeout: c.Timeout, Repo: c.Repo, PrintPrompt: c.PrintPrompt, Host: c.Host,
 	})
 	return nil
 }

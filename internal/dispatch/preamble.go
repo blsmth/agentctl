@@ -114,8 +114,16 @@ const orchDelegateSection = "### Delegate\n" +
 	"- Write the prompt as a brief the worker can act on with no other context: a one-line task, then Goal, Read first (files, functions), Scope, Out of scope, Edge cases, Tests, Done (checkable conditions) and Report back, as markdown sections. Name real paths and identifiers. Copy the scope in rather than pointing at another doc or key. Anything longer than a few lines goes through --prompt-key\n" +
 	"- A launch can die after the CLI prints Dispatched; no need to peek for it (see Wait). An approval popup left unanswered denies after 9 minutes\n" +
 	"- Output `Dispatched ... (window @N)` gives the window ID used by status/peek. The `dispatch-result: {json}` line after it carries `window`, `pane`, `handle`, `branch`, `worktree`, and for a PR review whether the PR author's window was found (`author_found`, `author_window`)"
-const orchDelegateMatchMessaging = "; its `session_name` is the name to give SendMessage and `notify_when_idle`, so do not call ListAgents or ToolSearch to find the worker\n"
-const orchDelegateMatchNoMessaging = "\n"
+const orchDelegateMatchMessaging = "; its `session_name` is the name to give SendMessage and `notify_when_idle`, so do not call ListAgents or ToolSearch to find the worker\n" + orchDelegateHostMessaging
+const orchDelegateMatchNoMessaging = "\n" + orchDelegateHostNoMessaging
+
+// orchDelegateHostMessaging and orchDelegateHostNoMessaging are the
+// `dispatch --host` bullet: a worker on a paired remote host has no
+// session this machine's messaging reaches.
+const (
+	orchDelegateHostMessaging = "- `--host <name>` runs the worker on a paired remote host (`agentctl host list`) and always opens the approval popup. SendMessage and `notify_when_idle` cannot reach a `--host` worker (its result line has `host` set, a `window` such as `homelab:@12` and no `session_name`): message it with `agentctl host send homelab:@12 '<text>'` and check it with `agentctl status peek homelab:@12` or `agentctl status list --children --json`\n"
+	orchDelegateHostNoMessaging = "- `--host <name>` runs the worker on a paired remote host (`agentctl host list`) and always opens the approval popup. Its result line has `host` set and a `window` such as `homelab:@12`: message it with `agentctl host send homelab:@12 '<text>'` and check it with `agentctl status peek homelab:@12` or `agentctl status list --children --json`\n"
+)
 
 const orchWatchSection = "### Watch\n" +
 	"- `agentctl status list [--json] [--blocked] [--state <s>] [--session <name>]` — all agents and their state\n" +

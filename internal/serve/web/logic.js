@@ -2063,7 +2063,8 @@ export function approvalSummary(a) {
     if (a.details?.unparsed) return `${who} wants to run a command containing agentctl dispatch`;
     const agent = a.details?.agent || a.target_agent || "an agent";
     const project = approvalProject(a);
-    return `${who} wants to dispatch ${agent}${project ? ` to ${project}` : ""}`;
+    const host = a.details?.host;
+    return `${who} wants to dispatch ${agent}${project ? ` to ${project}` : ""}${host ? ` on ${host}` : ""}`;
   }
   if (a.kind === "cron") return `${who} wants to schedule ${a.target_agent || "an agent"}`;
   if (a.kind === "template") {
@@ -2082,7 +2083,8 @@ export const UNPARSED_DISPATCH_WARNING = "dispatch text inside a script; fields 
 
 /**
  * approvalRows is a dispatch approval's resolved where/how block as compact
- * rows: {label, value, detail, flag}. detail is muted context (the full dir,
+ * rows: {label, value, detail, flag}, plus badge on a remote Host row.
+ * detail is muted context (the full dir,
  * where a value came from); flag marks something to look at twice (a
  * different project). Rows whose value is unknown are left out; no details
  * (older hook, bash and cron kinds) gives [].
@@ -2102,6 +2104,11 @@ export function approvalRows(a) {
   if (a.kind === "dispatch" && d.unparsed) {
     add("Warning", "not parsed", "", UNPARSED_DISPATCH_WARNING);
     return rows;
+  }
+  // A dispatch to a paired remote host: the host first, badged, since
+  // every row below is that machine's plan; why the plan is missing, flagged.
+  if (a.kind === "dispatch" && d.host) {
+    rows.push({ label: "Host", value: d.host, detail: "", flag: d.unavailable || "", badge: "remote" });
   }
   add("Template", d.template);
   // A template change has no launch to describe: its name, action and agent.
@@ -2140,7 +2147,7 @@ export function approvalRows(a) {
 
 /** approvalRowText renders one approvalRows row as plain text. */
 export function approvalRowText(r) {
-  const extra = [r.detail, r.flag ? `⚠ ${r.flag}` : ""].filter(Boolean).join(" · ");
+  const extra = [r.badge, r.detail, r.flag ? `⚠ ${r.flag}` : ""].filter(Boolean).join(" · ");
   return `${r.label.toLowerCase()}: ${r.value}${r.text ? ` ${r.text}` : ""}${extra ? ` (${extra})` : ""}`;
 }
 
