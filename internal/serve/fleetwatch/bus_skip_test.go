@@ -128,11 +128,95 @@ func TestBusRefreshesOnRecordFieldChange(t *testing.T) {
 	}
 }
 
-func TestBusChangeAndRevertWithinDebounceIsNoop(t *testing.T) {
-	e := newSkipEnv(t, Options{})
+// A record that changes and changes back is compared against the last
+// refresh's copy, so it is a no-op (tested on the compare itself: a debounce
+// timer cannot make this deterministic).
+func TestRecordsChangedRevertIsNoop(t *testing.T) {
+	rt := t.TempDir()
+	winDir := filepath.Join(rt, "windows")
+	if err := os.MkdirAll(winDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	e := &skipEnv{t: t, src: &countSource{}, winDir: winDir}
+	g := grp(win("@1", "idle", false))
+	g.RuntimeDir = rt
+	e.src.set(g)
+	e.rec("@1.json", "working", "", time.Unix(1000, 0))
+	b := NewBus(e.src, Options{})
+	b.Refresh()
+	p := filepath.Join(winDir, "@1.json")
 	e.rec("@1.json", "blocked", "", time.Unix(2000, 0))
 	e.rec("@1.json", "working", "", time.Unix(2001, 0))
-	e.noRefresh(300 * time.Millisecond)
+	if b.recordsChanged([]string{p}) {
+		t.Fatal("revert reported as a change")
+	}
+}
+
+// A record created after the fleet load read its dir must not be cached as
+// known: the load never saw it.
+type lateWriteSource struct {
+	fakeSource
+	write func()
+}
+
+func (l *lateWriteSource) Fleet() ([]Group, error) {
+	g, err := l.fakeSource.Fleet()
+	if l.write != nil {
+		l.write()
+	}
+	return g, err
+}
+
+func TestRefreshDoesNotCacheRecordCreatedAfterLoad(t *testing.T) {
+	rt := t.TempDir()
+	winDir := filepath.Join(rt, "windows")
+	if err := os.MkdirAll(winDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	e := &skipEnv{t: t, winDir: winDir}
+	src := &lateWriteSource{}
+	g := grp(win("@1", "idle", false))
+	g.RuntimeDir = rt
+	src.set(g)
+	e.rec("@1.json", "idle", "", time.Unix(1000, 0))
+	b := NewBus(src, Options{})
+	b.Refresh() // primes b.cur so the next load's dir counts as already scanned
+	src.write = func() { e.rec("@2.json", "blocked", "", time.Unix(2000, 0)) }
+	b.Refresh()
+	if !b.recordsChanged([]string{filepath.Join(winDir, "@2.json")}) {
+		t.Fatal("record created after the load was treated as already seen")
+	}
+}
+
+// A failed load must not leave the triggering change cached as known.
+func TestFailedRefreshRetriesChange(t *testing.T) {
+	rt := t.TempDir()
+	winDir := filepath.Join(rt, "windows")
+	if err := os.MkdirAll(winDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	e := &skipEnv{t: t, winDir: winDir}
+	src := &fakeSource{}
+	g := grp(win("@1", "idle", false))
+	g.RuntimeDir = rt
+	src.set(g)
+	e.rec("@1.json", "idle", "", time.Unix(1000, 0))
+	b := NewBus(src, Options{})
+	b.Refresh()
+	p := filepath.Join(winDir, "@1.json")
+	e.rec("@1.json", "blocked", "", time.Unix(2000, 0))
+	if !b.recordsChanged([]string{p}) {
+		t.Fatal("state change not detected")
+	}
+	src.mu.Lock()
+	src.err = errors.New("tmux hiccup")
+	src.mu.Unlock()
+	if b.refresh() {
+		t.Fatal("refresh should fail")
+	}
+	if !b.recordsChanged([]string{p}) {
+		t.Fatal("change forgotten after a failed refresh")
+	}
 }
 
 func TestBusRefreshesOnCreateAndRemove(t *testing.T) {
@@ -204,3 +288,6 @@ func TestBusWatcherErrorRefreshes(t *testing.T) {
 	errs <- errors.New("fsnotify: queue overflow")
 	e.waitCount(2)
 }
+
+// noTmux is a Probe that always fails, so every tick refreshes.
+func noTmux() (string, error) { return "", errors.New("no tmux in tests") }

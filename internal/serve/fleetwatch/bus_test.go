@@ -216,7 +216,7 @@ func TestBusRunRefreshesOnFileChange(t *testing.T) {
 	g := grp(win("@1", "idle", false))
 	g.RuntimeDir = rt
 	src.set(g)
-	b := NewBus(src, Options{Debounce: 10 * time.Millisecond, Rediscover: 20 * time.Millisecond})
+	b := NewBus(src, Options{Debounce: 10 * time.Millisecond, Rediscover: 20 * time.Millisecond, Probe: noTmux})
 	_, sub := b.Subscribe()
 	defer sub.Close()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -378,7 +378,7 @@ func TestBusRunIgnoresNoiseFiles(t *testing.T) {
 	g := grp(win("@1", "idle", false))
 	g.RuntimeDir = rt
 	src.set(g)
-	b := NewBus(src, Options{Debounce: 10 * time.Millisecond, Rediscover: time.Hour})
+	b := NewBus(src, Options{Debounce: 10 * time.Millisecond, Rediscover: time.Hour, Probe: noTmux})
 	_, sub := b.Subscribe()
 	defer sub.Close()
 	ctx, cancel := context.WithCancel(context.Background())

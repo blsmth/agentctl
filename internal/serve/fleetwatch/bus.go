@@ -199,15 +199,21 @@ func (b *Bus) refresh() bool {
 	b.mu.Lock()
 	known := b.cur
 	b.mu.Unlock()
-	cache := scanRecords(known, nil)
+	cache, scanned := scanRecords(known, nil)
 	groups, err := b.src.Fleet()
 	if err != nil {
 		logging.Debug("fleetwatch: loading fleet: %v", err)
+		// recordsChanged already cached the change that triggered this
+		// refresh; forget the cache so the next event or tick retries.
+		b.cacheMu.Lock()
+		b.cacheValid = false
+		b.cacheMu.Unlock()
 		return false
 	}
 	// Directories of sessions that appeared with this load were not scanned
 	// above; scan them now.
-	for k, v := range scanRecords(groups, cache) {
+	fresh, _ := scanRecords(groups, scanned)
+	for k, v := range fresh {
 		cache[k] = v
 	}
 	b.cacheMu.Lock()
@@ -246,18 +252,22 @@ func recordHash(data []byte) ([sha256.Size]byte, error) {
 }
 
 // scanRecords hashes every readable *.json record in the windows/ dirs of
-// groups, skipping dirs already covered by skip (keys under them). Unreadable
+// groups, skipping dirs in skipDirs. Unreadable
 // or unparseable files are left out, so a later event for one fails open.
-func scanRecords(groups []Group, skip map[string][sha256.Size]byte) map[string][sha256.Size]byte {
+// It returns the hashes and the dirs it scanned.
+func scanRecords(groups []Group, skipDirs map[string]bool) (map[string][sha256.Size]byte, map[string]bool) {
 	out := make(map[string][sha256.Size]byte)
 	seen := make(map[string]bool)
 	for _, g := range groups {
 		dir := windowstate.WindowsDirFor(g.RuntimeDir)
-		if dir == "" || seen[dir] {
+		if dir == "" {
+			continue
+		}
+		dir = filepath.Clean(dir)
+		if seen[dir] || skipDirs[dir] {
 			continue
 		}
 		seen[dir] = true
-		dir = filepath.Clean(dir)
 		entries, err := os.ReadDir(dir)
 		if err != nil {
 			continue
@@ -267,9 +277,6 @@ func scanRecords(groups []Group, skip map[string][sha256.Size]byte) map[string][
 				continue
 			}
 			p := filepath.Join(dir, e.Name())
-			if _, ok := skip[p]; ok {
-				continue
-			}
 			data, err := os.ReadFile(p)
 			if err != nil {
 				continue
@@ -279,7 +286,7 @@ func scanRecords(groups []Group, skip map[string][sha256.Size]byte) map[string][
 			}
 		}
 	}
-	return out
+	return out, seen
 }
 
 // recordsChanged re-reads the named records and reports whether any differs

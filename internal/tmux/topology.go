@@ -15,14 +15,6 @@ var topologyRun = func() ([]byte, error) {
 	return exec.Command("tmux", "list-panes", "-a", "-F", topologyFormat).Output()
 }
 
-// SetTopologyRunForTest replaces the tmux call behind Topology and returns a
-// func restoring it. Tests only.
-func SetTopologyRunForTest(fn func() ([]byte, error)) (restore func()) {
-	prev := topologyRun
-	topologyRun = fn
-	return func() { topologyRun = prev }
-}
-
 // Topology returns one cheap snapshot of every pane on the server (one tmux
 // call). Two equal snapshots mean no fleet field that comes from tmux changed.
 // An error (including no server) means the caller should assume it did.
