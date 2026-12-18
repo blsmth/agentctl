@@ -250,8 +250,18 @@ func reviewDirLiteral(v cmdToken, inline bool) (string, bool) {
 			return "", false // no home dir
 		}
 	}
+	if strings.ContainsAny(p, reviewDirShellMeta) {
+		return "", false
+	}
 	return p, true
 }
+
+// reviewDirShellMeta are bytes a review --dir may not contain, quoted or
+// not: zsh globbing beyond *?[{ (go(o)d, (a|b), <1-9>, and with
+// extendedglob ^, # and ~) would hand the CLI another existing directory
+// than the one judged here, and ! is history expansion. Paths with them
+// are rare, so the review is simply gated.
+const reviewDirShellMeta = "()|<>^#~!"
 
 // reviewExemptValueFlags and reviewExemptBoolFlags are the flags an exempt
 // review dispatch may carry, shared with the CLI's check

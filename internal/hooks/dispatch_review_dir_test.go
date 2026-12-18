@@ -181,6 +181,14 @@ func TestValidateBash_ReviewDirProjectMode(t *testing.T) {
 	orig := askingWindowWorkDir
 	askingWindowWorkDir = func() string { return "" }
 	t.Cleanup(func() { askingWindowWorkDir = orig })
+	// Literal dirs whose names are zsh glob patterns for code/good: the
+	// hook must not judge the literal dir when zsh hands the CLI good.
+	for _, name := range []string{"go(o)d", "(good|x)", "go<->d", "^x", "go#d", "g~x", "go!d"} {
+		if err := os.MkdirAll(filepath.Join(f.home, "code", name), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	allGood := map[string]string{f.good: config.DispatchApprovalAll}
 	tests := []struct {
 		name      string
 		projects  map[string]string
@@ -193,6 +201,15 @@ func TestValidateBash_ReviewDirProjectMode(t *testing.T) {
 		{"target project all via a symlink", map[string]string{f.good: config.DispatchApprovalAll}, f.goodLink, true},
 		{"target project non-review", map[string]string{f.good: config.DispatchApprovalNonReview}, f.good, false},
 		{"asking project all", map[string]string{f.cwd: config.DispatchApprovalAll}, f.good, true},
+		{"zsh glob group", allGood, f.home + "/code/go(o)d", true},
+		{"zsh glob group via ~/", allGood, "~/code/go(o)d", true},
+		{"quoted zsh glob group", allGood, strconv.Quote(f.home + "/code/go(o)d"), true},
+		{"zsh alternation", allGood, f.home + "/code/(good|x)", true},
+		{"zsh numeric range", allGood, "'" + f.home + "/code/go<->d'", true},
+		{"extendedglob ^", allGood, f.home + "/code/^x", true},
+		{"extendedglob #", allGood, f.home + "/code/go#d", true},
+		{"extendedglob ~ mid-word", allGood, f.home + "/code/g~x", true},
+		{"history !", allGood, "'" + f.home + "/code/go!d'", true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
