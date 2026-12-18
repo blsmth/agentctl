@@ -203,9 +203,14 @@ type Server struct {
 	vapid          VAPIDKeys
 	sender         *Sender
 	presence       *Presence
-	ntfy           *Ntfy
-	notifier       *Notifier
-	pushQ          *pushDispatcher
+	// controllers is the presence paired controllers report for the person
+	// (POST /v1/controller/presence); ownLaptop is this machine's own
+	// activity, which hostwatch reports to the hosts.
+	controllers *Presence
+	ownLaptop   *laptopActivity
+	ntfy        *Ntfy
+	notifier    *Notifier
+	pushQ       *pushDispatcher
 
 	artifacts     *artifacts.Store
 	artifactWatch *artifactWatcher
@@ -430,6 +435,9 @@ func New(opts Options) (*Server, error) {
 	s.router.onWriteDenied = s.auditRejected
 	s.router.phoneOff = s.phone.Off
 	s.routes(s.router)
+	if opts.HostWatch != nil {
+		opts.HostWatch.SetLocal(hostwatch.Local{LaptopActive: s.ownLaptop.Active, Deliver: s.deliverRemoteNotice})
+	}
 	s.handler = s.chain(s.router)
 	return s, nil
 }

@@ -56,6 +56,21 @@ func (p *Presence) Foreground(deviceID string) bool {
 	return true
 }
 
+// Any reports whether some device's last report was visible and is younger
+// than presenceTTL.
+func (p *Presence) Any() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	now := p.now()
+	for id, t := range p.seen {
+		if now.Sub(t) < presenceTTL {
+			return true
+		}
+		delete(p.seen, id)
+	}
+	return false
+}
+
 // Forget drops a device (revoked).
 func (p *Presence) Forget(deviceID string) {
 	p.mu.Lock()
@@ -68,6 +83,39 @@ func (p *Presence) Forget(deviceID string) {
 // serve.allow_write is off. CSRF still applies (non-GET).
 func (s *Server) registerPresence(rt *Router) {
 	rt.Device("POST /v1/presence", s.handlePresence)
+	rt.Feature("controller-presence")
+	rt.Device("POST "+hostsPresencePath, s.handleControllerPresence)
+}
+
+// hostsPresencePath is hosts.PresencePath (the laptop's hostwatch posts it).
+const hostsPresencePath = "/v1/controller/presence"
+
+// handleControllerPresence records whether the person is at a controller
+// (another machine running agentctl that paired with this one): a report of
+// laptop_active true counts for presenceTTL. While one does, this machine's
+// laptop activity probe reads active, so phone pushes are held as if the
+// person were at this machine (withControllerPresence). Controllers only;
+// read scope, like phone presence it changes no agent state.
+func (s *Server) handleControllerPresence(w http.ResponseWriter, r *http.Request) {
+	dev, ok := DeviceFrom(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, codeUnauthorized, "no device")
+		return
+	}
+	if !dev.IsController() {
+		writeError(w, http.StatusForbidden, codeForbiddenScope, "this endpoint is for paired controllers only")
+		return
+	}
+	var body struct {
+		LaptopActive *bool `json:"laptop_active"`
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<10)
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.LaptopActive == nil {
+		writeError(w, http.StatusBadRequest, codeBadRequest, `body must be {"laptop_active": bool}`)
+		return
+	}
+	s.controllers.Report(dev.ID, *body.LaptopActive)
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
 func (s *Server) handlePresence(w http.ResponseWriter, r *http.Request) {

@@ -89,6 +89,7 @@ type CLI struct {
 	HubNewSession   HubNewSessionCmd   `cmd:"" name:"hub-new-session" hidden:""`
 	HubResume       HubResumeCmd       `cmd:"" name:"hub-resume" hidden:""`
 	RemoteDispatch  RemoteDispatchCmd  `cmd:"" name:"remote-dispatch-run" hidden:""`
+	HostApproval    HostApprovalCmd    `cmd:"" name:"host-approval-popup" hidden:""`
 	Resume          ResumeCmd          `cmd:"" help:"Resume a closed session by its handle (see the ID column of 'status list --closed')"`
 	HubStatus       HubStatusCmd       `cmd:"" name:"hub-status" hidden:""`
 	JumpNextBlocked JumpNextBlockedCmd `cmd:"" name:"jump-next-blocked" hidden:""`
@@ -1924,6 +1925,16 @@ func (c *HostSendCmd) Run() error {
 	defer stop()
 	return cmd.RunHostSend(ctx, os.Stdout, os.Stdin, c.Window, strings.Join(c.Text, " "))
 }
+
+// HostApprovalCmd is the hidden `agentctl host-approval-popup`: agentctl
+// serve (hostwatch) runs it to show a paired host's pending approval in this
+// machine's approval popup and send the human's answer back.
+type HostApprovalCmd struct {
+	Host string `required:"" help:"Paired host name"`
+	ID   string `name:"id" required:"" help:"The host's approval ID"`
+}
+
+func (c *HostApprovalCmd) Run() error { return cmd.RunHostApprovalPopup(c.Host, c.ID) }
 
 // ---------------------------------------------------------------------------
 // Prompt templates

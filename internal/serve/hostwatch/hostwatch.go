@@ -8,28 +8,74 @@
 // A host that refuses the credential (401/403) is marked revoked in its
 // cache and is not retried until its record changes: hammering a revoked
 // token helps nobody.
+//
+// It also brings the host's attention needs to this machine:
+//
+//   - A host's pending approval ("approval" event) opens this machine's
+//     approval popup through a hidden `agentctl host-approval-popup`
+//     process (at most DefaultMaxPopups at once, the rest queued), unless
+//     the host's payload hash differs from the one computed here (build
+//     skew: nothing is shown). "approval_resolved" closes it.
+//   - A window this machine dispatched there (`dispatch --host`) that goes
+//     idle, done or fails to launch gets a one-line `[agentctl]` notice
+//     typed into the window that dispatched it (Local.Deliver), once: the
+//     notices ledger survives reconnects and restarts.
+//   - A remote row that goes blocked raises a desktop notification.
+//   - Every PresenceEvery it tells the host whether the person is at this
+//     machine, so the host holds its phone pushes meanwhile.
 package hostwatch
 
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"net/http"
 	"sync"
 	"time"
 
+	"github.com/blsmth/agentctl/internal/config"
 	"github.com/blsmth/agentctl/internal/fleet"
 	"github.com/blsmth/agentctl/internal/hosts"
 	"github.com/blsmth/agentctl/internal/logging"
+	"github.com/blsmth/agentctl/internal/notify"
 )
 
 // Defaults for Options.
 const (
 	DefaultRescan   = 10 * time.Second
 	DefaultDebounce = 500 * time.Millisecond
+	// DefaultPresenceEvery is how often the person's presence at this
+	// machine is reported to each host (the host counts a report for 45s).
+	DefaultPresenceEvery = 20 * time.Second
+	// DefaultNoticeRetry is how often an undelivered notice is retried.
+	DefaultNoticeRetry = 15 * time.Second
+	// presenceTimeout bounds one presence report.
+	presenceTimeout = 10 * time.Second
 )
 
 // Streamer is a host's event stream (hosts.Client.Events).
 type Streamer interface {
 	Events(ctx context.Context) <-chan hosts.Event
+}
+
+// Presencer is implemented by a Streamer that can report presence to its
+// host (hosts.Client.ReportPresence).
+type Presencer interface {
+	ReportPresence(ctx context.Context, laptopActive bool) error
+}
+
+// Local is what the watcher needs from this machine's serve. Either func may
+// be nil (that part is then off).
+type Local struct {
+	// LaptopActive reports whether the person is at this machine (serve's
+	// laptop activity probe).
+	LaptopActive func() bool
+	// Deliver types a one-line notice into this machine's window
+	// parentWindow, through serve's guarded inject path (queued when the
+	// agent is working, refused on a dialog), only while the window still
+	// runs session parentSession. ErrNoticeUndeliverable drops the notice;
+	// any other error retries it.
+	Deliver func(parentWindow, parentSession, text string) error
 }
 
 // Options configures a Watcher.
@@ -46,11 +92,47 @@ type Options struct {
 	// OnWrite, when set, runs after each cache write with the host's name and
 	// what was written (tests).
 	OnWrite func(name string, c hosts.FleetCache)
+
+	// Spawn starts a host approval popup process; nil means `agentctl
+	// host-approval-popup` (refused in tests). MaxPopups bounds the
+	// concurrent ones (default DefaultMaxPopups).
+	Spawn     SpawnFunc
+	MaxPopups int
+	// Alert raises a desktop notification; nil means
+	// notify.NotifyWithOptions.
+	Alert func(notify.Options)
+	// Config reads the remote_hosts settings, per event; nil means the
+	// global config.
+	Config func() config.RemoteHostsConfig
+	// Now is the clock; nil means time.Now.
+	Now func() time.Time
+	// PresenceEvery and NoticeRetry default to DefaultPresenceEvery and
+	// DefaultNoticeRetry.
+	PresenceEvery time.Duration
+	NoticeRetry   time.Duration
 }
 
 // Watcher follows every paired host. Run it once.
 type Watcher struct {
-	opts Options
+	opts   Options
+	popups *popups
+
+	mu  sync.Mutex
+	loc Local
+}
+
+// SetLocal connects the watcher to this machine's serve. Call it before
+// Start.
+func (w *Watcher) SetLocal(l Local) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.loc = l
+}
+
+func (w *Watcher) local() Local {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.loc
 }
 
 // New returns a Watcher with opts' defaults filled in.
@@ -64,7 +146,28 @@ func New(opts Options) *Watcher {
 	if opts.Dial == nil {
 		opts.Dial = func(h hosts.Host) (Streamer, error) { return hosts.NewClient(h) }
 	}
-	return &Watcher{opts: opts}
+	if opts.Spawn == nil {
+		opts.Spawn = spawnPopupProcess
+	}
+	if opts.MaxPopups <= 0 {
+		opts.MaxPopups = DefaultMaxPopups
+	}
+	if opts.Alert == nil {
+		opts.Alert = notify.NotifyWithOptions
+	}
+	if opts.Config == nil {
+		opts.Config = func() config.RemoteHostsConfig { return config.Load().RemoteHosts }
+	}
+	if opts.Now == nil {
+		opts.Now = time.Now
+	}
+	if opts.PresenceEvery <= 0 {
+		opts.PresenceEvery = DefaultPresenceEvery
+	}
+	if opts.NoticeRetry <= 0 {
+		opts.NoticeRetry = DefaultNoticeRetry
+	}
+	return &Watcher{opts: opts, popups: newPopups(opts.Spawn, opts.MaxPopups)}
 }
 
 // running is one host's goroutine.
@@ -83,6 +186,7 @@ func (r *running) stop() {
 // returns once they all have.
 func (w *Watcher) Run(ctx context.Context) {
 	active := map[string]*running{}
+	defer w.popups.close()
 	defer func() {
 		for _, r := range active {
 			r.cancel()
@@ -141,15 +245,24 @@ func sameRecord(a, b hosts.Host) bool {
 	return a.URL == b.URL && a.Token == b.Token && a.CAPEM == b.CAPEM && a.PairedAt.Equal(b.PairedAt)
 }
 
-// hostState is one host goroutine's view, written to the cache.
+// hostState is one host goroutine's view, written to the cache, and its
+// completion notices.
 type hostState struct {
 	name  string
 	cache hosts.FleetCache
+	// notices is the delivered-notices ledger; pending the notices not yet
+	// typed into their parent window.
+	notices *hosts.Notices
+	pending map[hosts.NoticeKey]pendingNotice
 }
 
 // watchHost follows h's stream until ctx ends.
 func (w *Watcher) watchHost(ctx context.Context, h hosts.Host) {
-	st := &hostState{name: h.Name, cache: hosts.FleetCache{PairedAt: h.PairedAt}}
+	st := &hostState{name: h.Name, cache: hosts.FleetCache{PairedAt: h.PairedAt}, pending: map[hosts.NoticeKey]pendingNotice{}}
+	var err error
+	if st.notices, err = hosts.LoadNotices(w.opts.StateDir, h.Name); err != nil {
+		logging.Warn("hostwatch: %v", err)
+	}
 	if prev, err := hosts.ReadCache(w.opts.StateDir, h.Name); err == nil {
 		// Keep the last known rows until the host answers.
 		st.cache.Groups, st.cache.FetchedAt = prev.Groups, prev.FetchedAt
@@ -171,6 +284,14 @@ func (w *Watcher) watchHost(ctx context.Context, h hosts.Host) {
 	sctx, scancel := context.WithCancel(ctx)
 	defer scancel()
 	events := s.Events(sctx)
+	if p, ok := s.(Presencer); ok && h.Allows(hosts.ScopeRead) {
+		var pwg sync.WaitGroup
+		pwg.Go(func() { w.reportPresence(sctx, h.Name, p) })
+		defer pwg.Wait()
+		defer scancel()
+	}
+	retry := time.NewTicker(w.opts.NoticeRetry)
+	defer retry.Stop()
 
 	var timer *time.Timer
 	var fire <-chan time.Time
@@ -202,12 +323,22 @@ func (w *Watcher) watchHost(ctx context.Context, h hosts.Host) {
 		case <-fire:
 			fire = nil
 			w.write(st)
+		case <-retry.C:
+			w.deliverNotices(h, st, w.opts.Now())
 		case ev, ok := <-events:
 			if !ok {
 				events = nil // closed only once sctx ends
 				continue
 			}
-			switch st.apply(ev, time.Now()) {
+			now := w.opts.Now()
+			w.approvalEvent(h, ev)
+			prev := st.cache.Groups
+			res := st.apply(ev, now)
+			if res == applyDebounced && changesWindows(ev.Type) {
+				w.observe(h, st, prev, now)
+				w.deliverNotices(h, st, now)
+			}
+			switch res {
 			case applyDebounced:
 				schedule()
 			case applyNow:
@@ -218,6 +349,69 @@ func (w *Watcher) watchHost(ctx context.Context, h hosts.Host) {
 				scancel()
 				events = nil
 			}
+		}
+	}
+}
+
+// changesWindows reports whether an event of type typ can change the rows.
+func changesWindows(typ string) bool {
+	return typ == "fleet" || typ == "window" || typ == "gone"
+}
+
+// approvalEvent opens or closes this machine's popup for a host approval
+// event. An approval is shown only when the popups are on, the credential
+// may answer it (approve scope), and its payload hash matches the one
+// computed here.
+func (w *Watcher) approvalEvent(h hosts.Host, ev hosts.Event) {
+	switch ev.Type {
+	case "approval":
+		var a hosts.Approval
+		if err := json.Unmarshal(ev.Data, &a); err != nil {
+			logging.Debug("hostwatch: %s: approval event: %v", h.Name, err)
+			return
+		}
+		if !w.opts.Config().ApprovalPopupsEnabled() || !h.Allows(hosts.ScopeApprove) {
+			return
+		}
+		if !a.PayloadOK() {
+			logging.Warn("hostwatch: %s approval %s: payload hash mismatch (build skew between this machine and %s); not shown here, answer it on the phone", h.Name, hosts.Clean(a.ID), h.Name)
+			return
+		}
+		w.popups.open(h.Name, a.ID)
+	case "approval_resolved":
+		var r hosts.ApprovalResolved
+		if err := json.Unmarshal(ev.Data, &r); err != nil {
+			logging.Debug("hostwatch: %s: approval_resolved event: %v", h.Name, err)
+			return
+		}
+		w.popups.resolve(h.Name, r.ID)
+	}
+}
+
+// reportPresence tells the host every PresenceEvery whether the person is
+// at this machine, until ctx ends. A host without the route (older build)
+// is not asked again.
+func (w *Watcher) reportPresence(ctx context.Context, name string, p Presencer) {
+	tick := time.NewTicker(w.opts.PresenceEvery)
+	defer tick.Stop()
+	for {
+		active := w.local().LaptopActive
+		if active != nil {
+			rctx, cancel := context.WithTimeout(ctx, presenceTimeout)
+			err := p.ReportPresence(rctx, active())
+			cancel()
+			if e, ok := errors.AsType[*hosts.APIError](err); ok && e.Status == http.StatusNotFound {
+				logging.Log("hostwatch: %s does not take presence reports (older agentctl); its phone pushes ignore this machine", name)
+				return
+			}
+			if err != nil && ctx.Err() == nil {
+				logging.Debug("hostwatch: %s: presence: %v", name, err)
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
 		}
 	}
 }

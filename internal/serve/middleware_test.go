@@ -3,6 +3,7 @@ package serve
 import (
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -220,8 +221,9 @@ func TestHealthz(t *testing.T) {
 		t.Errorf("healthz = %v", got)
 	}
 	f, ok := got["features"].([]any)
-	if !ok || len(f) != 11 || f[0] != "fleet" || f[1] != "launch-options" || f[2] != "host" || f[3] != "events" || f[4] != "push" || f[5] != "closed" || f[6] != "schedules" || f[7] != "terminal" || f[8] != "approvals" || f[9] != "artifacts" || f[10] != "controller-v1" {
-		t.Errorf("features = %#v, want [fleet launch-options host events push closed schedules terminal approvals artifacts controller-v1]", got["features"])
+	want := []any{"fleet", "launch-options", "host", "events", "push", "controller-presence", "closed", "schedules", "terminal", "approvals", "artifacts", "controller-v1"}
+	if !ok || !slices.Equal(f, want) {
+		t.Errorf("features = %#v, want %v", got["features"], want)
 	}
 	if w.Header().Get("X-Content-Type-Options") != "nosniff" || w.Header().Get("Cache-Control") != "no-store" {
 		t.Errorf("missing security headers: %v", w.Header())

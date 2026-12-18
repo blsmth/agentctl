@@ -84,7 +84,7 @@ func hidIdle(ctx context.Context, run func(ctx context.Context, name string, arg
 
 // parseHIDIdle finds the first `"HIDIdleTime" = <ns>` line.
 func parseHIDIdle(out string) (time.Duration, error) {
-	for _, line := range strings.Split(out, "\n") {
+	for line := range strings.SplitSeq(out, "\n") {
 		_, rest, ok := strings.Cut(line, `"HIDIdleTime"`)
 		if !ok {
 			continue
@@ -121,6 +121,21 @@ func tmuxIdle(clients []tmux.Client, now time.Time) (time.Duration, error) {
 		return 0, errNoLaptopSignal
 	}
 	return max(now.Sub(time.Unix(latest, 0)), 0), nil
+}
+
+// withControllerPresence is probe, except that it answers "input just now"
+// while a paired controller reported the person at that machine within
+// presenceTTL (POST /v1/controller/presence). On a host, that holds the
+// phone pushes while the person works at the controlling laptop, and lets
+// them go (the held approvals replayed) once the laptop goes idle or to
+// sleep and its reports stop or turn inactive.
+func withControllerPresence(probe LaptopIdleFunc, controllers func() bool) LaptopIdleFunc {
+	return func(ctx context.Context) (time.Duration, error) {
+		if controllers() {
+			return 0, nil
+		}
+		return probe(ctx)
+	}
 }
 
 // laptopActivity answers "is someone at the laptop?" from a probe, cached for
@@ -196,14 +211,12 @@ func (l *laptopActivity) Peek() (active, known bool) {
 	now := l.now()
 	if !l.freshLocked(now) && !l.inflight {
 		l.inflight = true
-		l.bg.Add(1)
-		go func() {
-			defer l.bg.Done()
+		l.bg.Go(func() {
 			l.Active()
 			l.mu.Lock()
 			l.inflight = false
 			l.mu.Unlock()
-		}()
+		})
 	}
 	known = !l.probedAt.IsZero() && !now.Before(l.probedAt) && now.Sub(l.probedAt) < 2*laptopCacheTTL
 	return l.active, known
