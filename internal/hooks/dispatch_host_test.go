@@ -394,6 +394,7 @@ func TestParseHostFlags_NoWorktreeValue(t *testing.T) {
 		{"agentctl dispatch --host h --issue 4 --no-worktree=true", true},
 		{"agentctl dispatch --host h --issue 4 --no-worktree=false", false},
 		{"agentctl dispatch --host h --issue 4 --no-worktree --no-worktree=false", false},
+		{"agentctl dispatch --host h --issue 4 --no-worktree --no-worktree=bogus", true},
 		{"agentctl dispatch --host h --issue 4", false},
 	}
 	for _, tt := range tests {

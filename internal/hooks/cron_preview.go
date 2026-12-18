@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -192,6 +193,19 @@ func (s cronSegment) parse() cronArgs {
 			a.noWorktree = true
 		case tok == "--worktree":
 			a.worktree = true
+		case strings.HasPrefix(tok, "--no-worktree=") || strings.HasPrefix(tok, "--worktree="):
+			// Kong parses the value (strconv.ParseBool), the last one
+			// winning. A value it rejects cannot be shown faithfully.
+			name, val, _ := strings.Cut(tok, "=")
+			b, err := strconv.ParseBool(val)
+			switch {
+			case err != nil:
+				a.unknown = append(a.unknown, tok)
+			case name == "--no-worktree":
+				a.noWorktree = b
+			default:
+				a.worktree = b
+			}
 		case isCronValueFlag(tok):
 			name := strings.TrimPrefix(tok, "--")
 			if long, ok := cronShortFlags[tok]; ok {
@@ -207,7 +221,8 @@ func (s cronSegment) parse() cronArgs {
 			a.values[name] = cmdToken{text: val, quoted: t.quoted, expands: t.expands}
 		case strings.HasPrefix(tok, "-"):
 			// A flag spelling the parser does not model: an attached short
-			// value (-pTEXT, -p=TEXT), --no-worktree=true, or any other
+			// value (-pTEXT, -p=TEXT), a bool flag with a value Kong
+			// rejects (--no-worktree=maybe), or any other
 			// flag. Kong would act on some of these, so the segment cannot
 			// be shown faithfully. Quoting does not help: the shell strips
 			// the quotes before Kong sees the word.

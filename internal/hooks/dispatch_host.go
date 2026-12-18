@@ -157,8 +157,11 @@ func parseHostFlags(seg []cmdToken) hostFlags {
 		case tok == "--no-worktree":
 			f.noWorktree = true
 		case strings.HasPrefix(tok, "--no-worktree="):
-			// Kong parses the value; the last one wins.
-			f.noWorktree, _ = strconv.ParseBool(strings.TrimPrefix(tok, "--no-worktree="))
+			// Kong parses the value; the last one wins, and a value it
+			// rejects fails the CLI, so it changes nothing here.
+			if b, err := strconv.ParseBool(strings.TrimPrefix(tok, "--no-worktree=")); err == nil {
+				f.noWorktree = b
+			}
 		case tok == printPromptFlag || strings.HasPrefix(tok, printPromptFlag+"="):
 			f.printPrompt = true
 		case strings.HasPrefix(tok, "--") && strings.Contains(tok, "="):
