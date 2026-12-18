@@ -609,11 +609,23 @@ func (s *Server) typeText(r *http.Request, in replyIn, a *auditEntry, allowWorki
 // agentctl cannot read), and delivers once, without the staged-input retry
 // (see Commander).
 func (s *Server) deliverText(session, window string, in replyIn, a *auditEntry, allowWorking, command bool) outcome {
+	return s.deliverTextChecked(session, window, in, a, allowWorking, command, nil)
+}
+
+// deliverTextChecked is deliverText with check, when non-nil, run on the
+// window under its lock before anything else: a failure it returns stops
+// the delivery.
+func (s *Server) deliverTextChecked(session, window string, in replyIn, a *auditEntry, allowWorking, command bool, check func(resolved) (outcome, bool)) outcome {
 	rw, unlock, out, ok := s.lockWindowAt(session, window, a)
 	if !ok {
 		return out
 	}
 	defer unlock()
+	if check != nil {
+		if out, ok := check(rw); !ok {
+			return out
+		}
+	}
 	if h := rw.harness(); command && h != "" && h != harness.Claude {
 		return failure(http.StatusConflict, codeUnsupportedHarness, "slash commands are only supported for Claude Code windows")
 	}

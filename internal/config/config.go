@@ -1575,7 +1575,7 @@ func sanitizeProjectConfig(project, global *Config) {
 		warn("serve", globalOnly)
 		project.Serve = ServeConfig{}
 	}
-	if project.RemoteHosts != (RemoteHostsConfig{}) {
+	if !reflect.DeepEqual(project.RemoteHosts, RemoteHostsConfig{}) {
 		warn("remote_hosts", globalOnly)
 		project.RemoteHosts = RemoteHostsConfig{}
 	}
@@ -1979,7 +1979,7 @@ func applyProjectChanges(layer, before, after, global *Config) {
 	restore("llm", layer.LLM != protected.LLM)
 	restore("serve", !reflect.DeepEqual(layer.Serve, protected.Serve))
 	layer.Serve = protected.Serve
-	restore("remote_hosts", layer.RemoteHosts != protected.RemoteHosts)
+	restore("remote_hosts", !reflect.DeepEqual(layer.RemoteHosts, protected.RemoteHosts))
 	layer.RemoteHosts = protected.RemoteHosts
 	restore("cron", !reflect.DeepEqual(layer.Cron, protected.Cron))
 	layer.Cron = protected.Cron

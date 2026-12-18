@@ -273,6 +273,30 @@ type RemoteHostsConfig struct {
 	// StaleAfterSeconds is how old a host's cached fleet may get before its
 	// rows read as last known (hub and status). Default 60.
 	StaleAfterSeconds int `json:"stale_after_seconds,omitempty"`
+	// Notify raises a desktop notification when a remote row goes blocked.
+	// nil means enabled.
+	Notify *bool `json:"notify,omitempty"`
+	// ApprovalPopups shows a host's pending approvals in this machine's
+	// approval popup (the phone can still answer). nil means enabled.
+	ApprovalPopups *bool `json:"approval_popups,omitempty"`
+	// CompletionNotices types a one-line `[agentctl]` notice into the window
+	// that ran `dispatch --host` when the remote worker goes idle, finishes
+	// or fails to launch. nil means enabled.
+	CompletionNotices *bool `json:"completion_notices,omitempty"`
+}
+
+// NotifyEnabled reports remote_hosts.notify (default true).
+func (r RemoteHostsConfig) NotifyEnabled() bool { return r.Notify == nil || *r.Notify }
+
+// ApprovalPopupsEnabled reports remote_hosts.approval_popups (default true).
+func (r RemoteHostsConfig) ApprovalPopupsEnabled() bool {
+	return r.ApprovalPopups == nil || *r.ApprovalPopups
+}
+
+// CompletionNoticesEnabled reports remote_hosts.completion_notices (default
+// true).
+func (r RemoteHostsConfig) CompletionNoticesEnabled() bool {
+	return r.CompletionNotices == nil || *r.CompletionNotices
 }
 
 // EffectiveStaleAfter is StaleAfterSeconds as a duration, with the default.

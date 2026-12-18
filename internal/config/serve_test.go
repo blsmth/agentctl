@@ -252,6 +252,25 @@ func TestRemoteHostsGlobalOnly(t *testing.T) {
 	}
 }
 
+// The remote_hosts switches default on, are global-only, and a project
+// config cannot turn them back on once the global config turned them off.
+func TestRemoteHostsSwitches(t *testing.T) {
+	def := RemoteHostsConfig{}
+	if !def.NotifyEnabled() || !def.ApprovalPopupsEnabled() || !def.CompletionNoticesEnabled() {
+		t.Fatalf("defaults off: %+v", def)
+	}
+	cfg := loadWith(t,
+		`{"remote_hosts":{"notify":false,"approval_popups":false,"completion_notices":false}}`,
+		`{"remote_hosts":{"notify":true,"approval_popups":true,"completion_notices":true}}`)
+	rh := cfg.RemoteHosts
+	if rh.NotifyEnabled() || rh.ApprovalPopupsEnabled() || rh.CompletionNoticesEnabled() {
+		t.Errorf("project config overrode the global switches: %+v", rh)
+	}
+	if !warnedContaining(`"remote_hosts"`) {
+		t.Error("expected a global-only warning for remote_hosts")
+	}
+}
+
 func TestEffectiveDispatchRoots(t *testing.T) {
 	tests := []struct {
 		name  string
