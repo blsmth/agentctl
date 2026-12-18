@@ -382,6 +382,9 @@ func launchFactsBlock(req Request, facts launchFacts) string {
 	if req.ScheduledBy != "" {
 		lines = append(lines, scheduledRunNote(req.ScheduledBy))
 	}
+	if req.RemoteParent != nil {
+		lines = append(lines, remoteParentFact(*req.RemoteParent))
+	}
 	out := strings.Join(lines, "\n")
 	if req.Mode == ModeReviewPR && facts.worktree() && !req.reviewSharedCheckout {
 		out += "\n\n" + reviewWorktreeOrientation(req, facts.WorkDir, facts.Branch)

@@ -34,6 +34,11 @@ func TestMain(m *testing.M) {
 	openProjectSpawn = func(string) (string, error) {
 		return "", errors.New("test: no open spawn stubbed (set Options.OpenProject)")
 	}
+	// Remote dispatch routes must never spawn a real
+	// `agentctl remote-dispatch-run`.
+	remoteDispatchSpawn = func(context.Context, string, string) (string, error) {
+		return "", errors.New("test: no remote dispatch spawn stubbed (set Options.RemoteDispatchRun)")
+	}
 	// Push decisions must never run ioreg or tmux: the laptop has no signal
 	// (not active) unless a test injects Options.LaptopIdle.
 	laptopIdleProbe = func(context.Context) (time.Duration, error) { return 0, errNoLaptopSignal }

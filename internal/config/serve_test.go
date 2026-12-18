@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -248,5 +249,30 @@ func TestRemoteHostsGlobalOnly(t *testing.T) {
 	}
 	if got := (RemoteHostsConfig{}).EffectiveStaleAfter(); got != DefaultRemoteStaleAfter {
 		t.Errorf("default = %v", got)
+	}
+}
+
+func TestEffectiveDispatchRoots(t *testing.T) {
+	tests := []struct {
+		name  string
+		roots []string
+		want  []string
+	}{
+		{"unset", nil, []string{"~/code"}},
+		{"blank only", []string{" ", ""}, []string{"~/code"}},
+		{"set", []string{"~/src", " /srv/git "}, []string{"~/src", "/srv/git"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := ServeConfig{DispatchRoots: tt.roots}.EffectiveDispatchRoots()
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("got %q, want %q", got, tt.want)
+			}
+		})
+	}
+	// The default is a copy: callers may not change it.
+	ServeConfig{}.EffectiveDispatchRoots()[0] = "x"
+	if DefaultServeDispatchRoots[0] != "~/code" {
+		t.Error("default changed through the result")
 	}
 }

@@ -11,6 +11,7 @@ import (
 	"github.com/blsmth/agentctl/internal/dispatchplan"
 	"github.com/blsmth/agentctl/internal/logging"
 	"github.com/blsmth/agentctl/internal/paths"
+	"github.com/blsmth/agentctl/internal/windowstate"
 )
 
 // AdhocRequest is an ad-hoc prompt dispatch: `agentctl dispatch --prompt`
@@ -51,6 +52,8 @@ type AdhocRequest struct {
 	Branch      string
 	NewBranch   string
 	ScheduledBy string
+	// RemoteParent passes through to Request (see there).
+	RemoteParent *windowstate.RemoteParent
 }
 
 // Seams for tests.
@@ -108,6 +111,7 @@ func (req AdhocRequest) launchRequest() (Request, error) {
 		Branch:            req.Branch,
 		NewBranch:         req.NewBranch,
 		ScheduledBy:       req.ScheduledBy,
+		RemoteParent:      req.RemoteParent,
 	}, nil
 }
 

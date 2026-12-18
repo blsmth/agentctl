@@ -351,6 +351,7 @@ Settings for `agentctl serve`, the per-machine HTTPS server the mobile web app t
 | `serve.acme.staging` | `false` | Use the Let's Encrypt staging CA, for testing the setup without production rate limits. Staging certificates are untrusted: they are served for `public_hostname` only and never advertised. |
 | `serve.allow_cidrs` | RFC 1918, `100.64.0.0/10`, loopback | Source-address allowlist, checked before anything else (including `/healthz`). `X-Forwarded-For` is never trusted. |
 | `serve.allow_write` | `false` | Enable write actions (answer, reply, interrupt, dispatch, close, and answering approval popups from the phone). |
+| `serve.dispatch_roots` | `["~/code"]` | On a host: the directories a paired controller's remote dispatch (`dispatch --host`) finds clones under, by their GitHub `origin` (up to three levels deep). A repo with no clone there is refused with `repo_not_cloned`; clone it under a root and retry. Needs `serve.allow_write` and a controller with the `dispatch` scope. See [Remote dispatch](design/mobile-web-app.md#remote-dispatch-controllers). |
 | `serve.keep_awake` | `true` | Hold `caffeinate -s` while any agent is working or blocked. |
 | `serve.push.blocked` / `serve.push.done` | `true` | Push on an agent becoming blocked / finishing. |
 | `serve.push.blocked_reminder_minutes` | `10` | One reminder per blocked episode; `0` disables. |
@@ -378,7 +379,8 @@ A headless Debian/Ubuntu box (normal user, tmux, git, gh, claude, Go) can run ag
 3. `agentctl cron install` installs the cron ticker as a systemd timer (see [cron](#cron)).
 4. Log in over ssh: `claude auth login` (Claude Code keeps OAuth in `<config dir>/.credentials.json` on Linux; agentctl never reads the macOS keychain) and `gh auth login`.
 5. Set `serve.allow_write: true` so the phone app can act, and leave phone access on (`serve start`; phone-off hides the app and pushes).
-6. `notify_cmd` defaults to `notify-send` only when `DBUS_SESSION_BUS_ADDRESS`, `DISPLAY` or `WAYLAND_DISPLAY` is set, so a headless box stays quiet. Set `artifacts.pdf_browser` to chromium for `artifact pdf`.
+6. Clone the repos the laptop will dispatch to under `serve.dispatch_roots` (default `~/code`).
+7. `notify_cmd` defaults to `notify-send` only when `DBUS_SESSION_BUS_ADDRESS`, `DISPLAY` or `WAYLAND_DISPLAY` is set, so a headless box stays quiet. Set `artifacts.pdf_browser` to chromium for `artifact pdf`.
 
 #### Remote hosts
 

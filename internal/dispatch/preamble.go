@@ -4,9 +4,11 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"unicode"
 
 	"github.com/blsmth/agentctl/internal/config"
 	ctxstore "github.com/blsmth/agentctl/internal/context"
+	"github.com/blsmth/agentctl/internal/windowstate"
 )
 
 // Role selects which preamble variant a dispatched session receives. Every
@@ -155,6 +157,45 @@ const orchScheduleNoMessagingSection = "### Schedule\n" + orchScheduleCore +
 // harness-specific tool.
 func scheduledRunNote(job string) string {
 	return "- Scheduled run of agentctl cron job `" + job + "`: nobody is watching live, so do not wait on a human answer; finish the task and report. The job prompt may end with its own cleanup steps; do them"
+}
+
+// remoteParentFact is the launch-facts line of a window a paired controller
+// dispatched to this host: who dispatched it, and that its result travels
+// back only as the final message (the controller relays a notice).
+func remoteParentFact(rp windowstate.RemoteParent) string {
+	from := factWord(rp.ControllerName)
+	if from == "" {
+		from = factWord(rp.ControllerID)
+	}
+	if from == "" {
+		from = "a paired controller"
+	}
+	line := "- Dispatched from " + from
+	agent, window := factWord(rp.Agent), factWord(rp.Window)
+	switch {
+	case agent != "" && window != "":
+		line += " by " + agent + " " + window
+	case agent != "":
+		line += " by " + agent
+	case window != "":
+		line += " by window " + window
+	}
+	return line + "; there is no SendMessage route back: put your result in your final message (agentctl relays a notice)"
+}
+
+// factWord is s as one line of plain text for a launch fact: control
+// characters and backticks dropped, at most 64 runes.
+func factWord(s string) string {
+	s = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || r == '`' || r == '\u2028' || r == '\u2029' {
+			return -1
+		}
+		return r
+	}, strings.TrimSpace(s))
+	if r := []rune(s); len(r) > 64 {
+		s = string(r[:64])
+	}
+	return strings.TrimSpace(s)
 }
 
 // workerNoCronLine tells a worker not to schedule; it names no harness tool.
