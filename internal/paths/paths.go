@@ -280,9 +280,10 @@ func ProjectDir() string {
 // and `display-popup` panes inherit, so AGENTCTL_RUNTIME_DIR arrives that way
 // (see tmux.EnsureSessionEnv) and this flag says only "trust it over your
 // cwd". The obvious alternative -- `run-shell -c` / `display-popup -d` with
-// #{session_name} spliced in -- does not work: tmux format-expands a
-// run-shell COMMAND but not its -c flag, and display-popup expands neither
-// its command nor -d/-e (verified on tmux 3.6a).
+// #{session_name} spliced in -- does not work for run-shell: tmux
+// format-expands a run-shell COMMAND but not its -c flag. display-popup does
+// expand -d (cmd-display-menu.c in tmux 3.6a), but not its command or -e, and
+// one mechanism for both keeps the project path out of expanded positions.
 const CwdPinEnv = "AGENTCTL_PIN_CWD"
 
 // HonorCwdPin chdirs the process into ProjectDir() when CwdPinEnv is set, and

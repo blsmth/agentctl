@@ -67,15 +67,20 @@ const paneMenuStockMenu = `display-menu -T "#[align=centre]#{pane_index} (#{pane
 //
 // Menu commands run against the menu's target (-t =, the clicked pane), so
 // split-window needs no -t. display-menu format-expands each item's command
-// before parsing it, so the path goes through #{q:...} (as the stock menu
-// does for mouse_word): a cwd containing ", $ or \ would otherwise misparse.
+// before parsing it, so the path goes through #{q;q/h:...}: q shell-quotes
+// it (a cwd containing ", $ or \ would otherwise misparse) and q/h then
+// doubles its '#'s. Both are needed: split-window format-expands -c again
+// when it spawns the pane, and the command parser turns q's \# back into a
+// bare #, so with q alone a directory named x#(cmd) runs cmd when a split
+// is picked. After q;q/h the parser leaves ## and the -c expansion turns it
+// into a literal #.
 //
 // -O keeps the menu open when the button is released without choosing an
 // item, so a quick right-click (press and release in one spot) leaves it up.
 // The stock menu keeps tmux's own behaviour.
 const paneMenuAgentctlMenu = `display-menu -O -T "#[align=centre]agentctl" -t = -x M -y M ` +
-	`"Split right" | { split-window -h -c "#{q:pane_current_path}" } ` +
-	`"Split below" - { split-window -v -c "#{q:pane_current_path}" } ` +
+	`"Split right" | { split-window -h -c "#{q;q/h:pane_current_path}" } ` +
+	`"Split below" - { split-window -v -c "#{q;q/h:pane_current_path}" } ` +
 	`'' ` +
 	`"#{?#{>:#{window_panes},1},,-}#{?window_zoomed_flag,Unzoom pane,Zoom pane}" z { resize-pane -Z } ` +
 	`"#{?#{||:#{` + agentPaneOption + `},#{==:#{pane_index},#{pane-base-index}}},,Close pane}" X { kill-pane }`
@@ -139,9 +144,9 @@ const hubViewerSessionFmt = `#{S:#{?#{&&:#{m:` + ViewerSessionPrefix + `*,#{sess
 // itself when the window has no marked pane.
 const (
 	viewerAgentIDLoop   = `#{P:#{?#{` + agentPaneOption + `},#{pane_id},}}`
-	viewerAgentPathLoop = `#{P:#{?#{` + agentPaneOption + `},#{q:pane_current_path},}}`
+	viewerAgentPathLoop = `#{P:#{?#{` + agentPaneOption + `},#{q;q/h:pane_current_path},}}`
 	viewerAgentPaneFmt  = `#{?` + viewerAgentIDLoop + `,` + viewerAgentIDLoop + `,#{pane_id}}`
-	viewerAgentPathFmt  = `#{?` + viewerAgentIDLoop + `,` + viewerAgentPathLoop + `,#{q:pane_current_path}}`
+	viewerAgentPathFmt  = `#{?` + viewerAgentIDLoop + `,` + viewerAgentPathLoop + `,#{q;q/h:pane_current_path}}`
 )
 
 // paneMenuViewerItems are the agentctl menu items for the viewed window,

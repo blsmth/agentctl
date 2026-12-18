@@ -449,7 +449,7 @@ func TestProjectDir(t *testing.T) {
 
 // TestHonorCwdPin covers the relocation a keybinding-spawned agentctl performs
 // on itself. The binding cannot pin a cwd (bind-key is server-global and tmux
-// format-expands neither `run-shell -c` nor `display-popup -d`), so it sets
+// does not format-expand `run-shell -c`), so it sets
 // CwdPinEnv and the process moves itself to the project root that the SESSION
 // environment's AGENTCTL_RUNTIME_DIR identifies.
 func TestHonorCwdPin(t *testing.T) {

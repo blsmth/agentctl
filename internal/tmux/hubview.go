@@ -666,13 +666,17 @@ func HubCloseCommands(client string, viewers []string) [][]string {
 }
 
 // hubCloseShell joins commands into one shell line of tmux invocations.
+// CloseHub hands the line to run-shell, which format-expands it before sh
+// runs it, so each shell-quoted argument is format-escaped too. The arguments
+// are agentctl's own session names and a client tty today; the escape keeps a
+// stray '#' in one of them from ever becoming a #() job.
 func hubCloseShell(cmds [][]string) string {
 	parts := make([]string, 0, len(cmds))
 	for _, c := range cmds {
 		q := make([]string, 0, len(c)+1)
 		q = append(q, "tmux")
 		for _, a := range c {
-			q = append(q, shellQuote(a))
+			q = append(q, FormatEscape(shellQuote(a)))
 		}
 		parts = append(parts, strings.Join(q, " "))
 	}

@@ -127,14 +127,15 @@ func StartSession(defaultAgent, dir string) error {
 }
 
 // newSessionArgs is the `tmux new-session` argv for the project session in
-// dir. -c pins session_path; without it tmux uses the caller's cwd.
+// dir. -c pins session_path; without it tmux uses the caller's cwd. tmux
+// format-expands -c, so dir (a cloned repo's path) is format-escaped.
 func newSessionArgs(dir, instance string) []string {
 	args := []string{
 		"new-session",
 		"-d",
 		"-s", SessionName,
 		"-n", "shell",
-		"-c", dir,
+		"-c", FormatEscape(dir),
 		"-e", "AGENTCTL=1",
 	}
 	// Propagate instance name into the tmux environment so that keybinding-
@@ -1412,11 +1413,21 @@ var utilityWindowNames = map[string]bool{
 // such as a project path containing "#(cmd)" or "#{...}" is expanded by tmux
 // -- the former runs cmd -- before any shell quoting applies.
 //
-// Format-expanded positions include a run-shell command, display-message
-// text, and new-window/new-session -n and -c and rename-window's name
-// (verified on tmux 3.6a). It must NOT be applied to strings tmux does not
-// expand (display-popup commands, new-window/split-window shell commands, -e
-// values): there "##" would stay literal.
+// Format-expanded positions (tmux 3.6a source and behaviour) include a
+// run-shell command, display-message text, display-popup and display-menu -T,
+// display-popup -d (cmd-display-menu.c), the -c of new-session, new-window
+// and split-window (spawn.c expands the cwd), new-window/new-session -n,
+// rename-window's name, and status-* and set-titles-string option values.
+// A #() in a window name or -c is not harmless just because the result looks
+// empty: tmux starts the job anyway (asynchronously), the name or path just
+// comes out without its output. It must NOT be applied to strings tmux does
+// not expand (display-popup and new-window/split-window shell commands, -e
+// values, run-shell -c): there "##" would stay literal. Theme colours inside
+// #[fg=...] cannot take it either ("##rrggbb" is no colour); the theme
+// package validates them instead.
+//
+// TestTmuxFormatArgsEscaped fails when a non-constant value reaches one of
+// these positions in this package without FormatEscape.
 func FormatEscape(s string) string {
 	return strings.ReplaceAll(s, "#", "##")
 }
@@ -1563,12 +1574,12 @@ func reconcileHookArgs(session, exe, runtimeDir string) []string {
 //   - cwd comes from the AGENTCTL_PIN_CWD flag, which makes the spawned
 //     agentctl chdir to paths.ProjectDir() once its runtime dir is resolved
 //     (paths.HonorCwdPin). A static `run-shell -c` / `display-popup -d` is
-//     what the old version used and is exactly what cannot be made dynamic:
-//     tmux format-expands a run-shell COMMAND but not its -c flag, and
-//     display-popup expands neither its command nor its -d/-e values
-//     (verified on tmux 3.6a). Only the run-shell command string can carry a
-//     #{...} format, which is why #{window_id} works in the bindings below
-//     but #{session_name} could not be threaded through to a cwd flag.
+//     what the old version used. tmux format-expands a run-shell COMMAND but
+//     not its -c flag, so run-shell cannot take a dynamic cwd. display-popup
+//     does expand -d (cmd-display-menu.c), but not its command or -e values.
+//     The env + pin approach covers both with one mechanism, and keeps the
+//     project path out of any expanded position: a path holding #(cmd)
+//     there would run cmd.
 //
 // popupPin goes on a `display-popup`; envPrefix prefixes a `run-shell`
 // command that execs the agentctl binary directly.
@@ -2320,11 +2331,15 @@ func ToggleHud(windowID string) error {
 // active window name, giving "agentctl · <project> · <agent>" in the OS
 // window/tab title. When project is empty or a bare path component ("." or
 // "/"), "agentctl" is used as a safe fallback.
+//
+// tmux format-expands the whole value each time it draws the title, so the
+// project name (a directory name, which a cloned repo chooses) is
+// format-escaped; only the trailing #W is meant to expand.
 func titleString(project string) string {
 	if project == "" || project == "." || project == "/" {
 		project = "agentctl"
 	}
-	return "agentctl · " + project + " · #W"
+	return "agentctl · " + FormatEscape(project) + " · #W"
 }
 
 func set(key, value string) {

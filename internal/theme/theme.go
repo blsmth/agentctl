@@ -3,8 +3,12 @@ package theme
 import (
 	"embed"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
+	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -13,6 +17,7 @@ import (
 	"syscall"
 
 	"github.com/blsmth/agentctl/internal/config"
+	"github.com/blsmth/agentctl/internal/logging"
 )
 
 // Theme holds the full color palette for a UI theme.
@@ -99,6 +104,55 @@ func (t *Theme) resolve() {
 	}
 }
 
+// hexColourRe matches #rgb and #rrggbb.
+var hexColourRe = regexp.MustCompile(`^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$`)
+
+// namedColours are the colour names tmux accepts besides hex and colourN.
+var namedColours = map[string]bool{
+	"default": true, "terminal": true,
+	"black": true, "red": true, "green": true, "yellow": true,
+	"blue": true, "magenta": true, "cyan": true, "white": true,
+	"brightblack": true, "brightred": true, "brightgreen": true, "brightyellow": true,
+	"brightblue": true, "brightmagenta": true, "brightcyan": true, "brightwhite": true,
+}
+
+// validColour reports whether c is a colour value a theme may hold: #rgb or
+// #rrggbb, colourN or colorN (0-255), a tmux colour name, default or
+// terminal. Theme colours are spliced into tmux styles and status formats
+// (#[fg=...]), which tmux format-expands, so anything else (a ',', ']' or a
+// '#(' job) could change the style or run a shell command. They cannot be
+// format-escaped instead: "##rrggbb" is not a colour.
+func validColour(c string) bool {
+	if hexColourRe.MatchString(c) || namedColours[strings.ToLower(c)] {
+		return true
+	}
+	lc := strings.ToLower(c)
+	for _, p := range []string{"colour", "color"} {
+		if n, ok := strings.CutPrefix(lc, p); ok && n != "" && len(n) <= 3 {
+			v, err := strconv.Atoi(n)
+			return err == nil && v >= 0 && v <= 255 && strconv.Itoa(v) == n
+		}
+	}
+	return false
+}
+
+// Validate checks every colour field: each must be empty (filled by resolve)
+// or a validColour. The error names the first bad field by its JSON key.
+func (t Theme) Validate() error {
+	v := reflect.ValueOf(t)
+	for i := range v.NumField() {
+		f := v.Type().Field(i)
+		key, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+		if key == "name" || f.Type.Kind() != reflect.String {
+			continue
+		}
+		if c := v.Field(i).String(); c != "" && !validColour(c) {
+			return fmt.Errorf("theme %q: %s: %q is not a colour (want #rgb, #rrggbb, colourN, a tmux colour name, default or terminal)", t.Name, key, c)
+		}
+	}
+	return nil
+}
+
 //go:embed builtin/*.json
 var builtinFS embed.FS
 
@@ -108,7 +162,18 @@ var (
 	// generation counts theme set loads, so Current's cache never outlives
 	// the set it was resolved from.
 	generation atomic.Uint64
+	// loadErrs holds why themes were rejected by the last load.
+	loadErrs []error
 )
+
+// LoadErrors returns why theme files were rejected (bad JSON is skipped
+// silently, as before; a bad colour is reported here and in the log). A
+// rejected theme is not available, so selecting it falls back to the
+// default theme.
+func LoadErrors() []error {
+	themes()
+	return slices.Clone(loadErrs)
+}
 
 // defaultTheme is the fallback when no theme is configured or matched.
 const defaultTheme = "catppuccin-mocha"
@@ -119,6 +184,17 @@ const defaultTheme = "catppuccin-mocha"
 func loadThemes() {
 	generation.Add(1)
 	builtins = make(map[string]Theme)
+	loadErrs = nil
+	add := func(src string, t Theme) {
+		if err := t.Validate(); err != nil {
+			err = fmt.Errorf("rejecting theme file %s: %w", src, err)
+			loadErrs = append(loadErrs, err)
+			logging.Log("theme: %v", err)
+			return
+		}
+		t.resolve()
+		builtins[t.Name] = t
+	}
 
 	entries, err := builtinFS.ReadDir("builtin")
 	if err == nil {
@@ -137,8 +213,7 @@ func loadThemes() {
 			if t.Name == "" {
 				t.Name = strings.TrimSuffix(e.Name(), ".json")
 			}
-			t.resolve()
-			builtins[t.Name] = t
+			add("builtin/"+e.Name(), t)
 		}
 	}
 
@@ -163,8 +238,7 @@ func loadThemes() {
 				if t.Name == "" {
 					t.Name = strings.TrimSuffix(f.Name(), ".json")
 				}
-				t.resolve()
-				builtins[t.Name] = t
+				add(filepath.Join(userDir, f.Name()), t)
 			}
 		}
 	}
