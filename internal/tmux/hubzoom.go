@@ -212,6 +212,12 @@ func SyncHubZoom(hide bool) {
 	applyHubZoom(hubZoomViewed(), hide, false)
 }
 
+// SyncHubZoomViewed is SyncHubZoom with the viewed window already read (the
+// hub's poll reads the viewer once per tick and hands it over).
+func SyncHubZoomViewed(viewed string, hide bool) {
+	applyHubZoom(viewed, hide, false)
+}
+
 // SweepHubZoom unzooms every hub-zoomed window the hub is not viewing right
 // now. It never zooms anything, so it is safe from any process (enforce-chrome
 // hooks, hub start, viewer changes) whatever the hub's toggle state.

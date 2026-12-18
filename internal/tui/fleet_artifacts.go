@@ -139,6 +139,7 @@ func indexArtifacts(metas []artifacts.Meta) map[string]fleetArtifactInfo {
 func (m *FleetModel) applyArtifacts(msg fleetArtifactsMsg) {
 	m.artifactsLoading = false
 	if msg.err != nil || msg.unchanged {
+		m.noRedraw()
 		return
 	}
 	m.artifactsStamp = msg.stamp
