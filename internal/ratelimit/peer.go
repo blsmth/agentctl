@@ -99,18 +99,18 @@ func loadOwn(account string, ownsLegacy bool) (*PushedRateLimits, error) {
 }
 
 // MapAccount maps the sender's account to one of this machine's, or false
-// when it has no counterpart.
-func MapAccount(a AccountLimits) (string, bool) {
-	local := claudehome.All()
-	for _, l := range local {
+// when it has no counterpart. exact is true for a name match; false for the
+// home fallback.
+func MapAccount(a AccountLimits) (acct string, exact, ok bool) {
+	for _, l := range claudehome.All() {
 		if l.Name == a.Account {
-			return l.Name, true
+			return l.Name, true, true
 		}
 	}
 	if a.Home || a.Account == "" {
-		return claudehome.HomeAccount(), true
+		return claudehome.HomeAccount(), false, true
 	}
-	return "", false
+	return "", false, false
 }
 
 // StorePeer records what host reported, each account under this machine's
@@ -124,20 +124,44 @@ func StorePeer(host string, in []AccountLimits, now time.Time) (int, error) {
 	if len(in) > MaxPeerAccounts {
 		return 0, fmt.Errorf("too many accounts (%d, max %d)", len(in), MaxPeerAccounts)
 	}
-	n := 0
+	// Name matches first: a home fallback must never take the place of an
+	// account another entry matched by name.
+	type target struct {
+		acct string
+		l    PushedRateLimits
+	}
+	var exact, fallback []target
+	claimed := map[string]bool{}
 	for _, a := range in {
-		acct, ok := MapAccount(a)
+		acct, isExact, ok := MapAccount(a)
 		if !ok || !usablePeer(&a.Limits, now) {
 			continue
 		}
 		pr := a.Limits
 		// The source text is the peer's own; the loader labels it by host.
 		pr.Source = ""
-		path, err := peerPath(acct, host)
+		// A peer's clock may run ahead: never claim a time after ours.
+		pr.UpdatedAt = min(pr.UpdatedAt, now.Unix())
+		if isExact {
+			exact = append(exact, target{acct, pr})
+			claimed[acct] = true
+		} else {
+			fallback = append(fallback, target{acct, pr})
+		}
+	}
+	for _, t := range fallback {
+		if !claimed[t.acct] {
+			exact = append(exact, t)
+			claimed[t.acct] = true
+		}
+	}
+	n := 0
+	for _, t := range exact {
+		path, err := peerPath(t.acct, host)
 		if err != nil {
 			return n, err
 		}
-		if err := writeJSON0600(path, &pr); err != nil {
+		if err := writeJSON0600(path, &t.l); err != nil {
 			return n, err
 		}
 		n++

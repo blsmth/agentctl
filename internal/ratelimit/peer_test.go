@@ -166,3 +166,38 @@ func TestLocalSnapshotIgnoresPeers(t *testing.T) {
 		t.Errorf("snapshot = %+v", got)
 	}
 }
+
+// A home fallback must not overwrite the reading of an account another entry
+// matched by name, whatever order the sender lists them in.
+func TestStorePeerHomeFallbackNeverOverwritesNameMatch(t *testing.T) {
+	peerEnv(t)
+	cp := filepath.Join(t.TempDir(), "config.json")
+	if err := os.WriteFile(cp, []byte(`{"accounts":{"work":{"config_dir":"~/.claude"}}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	config.SetConfigPathForTest(cp)
+	t.Cleanup(func() { config.SetConfigPathForTest("") })
+	now := time.Now()
+	for _, in := range [][]AccountLimits{
+		{{Account: "work", Limits: lim(now, 40)}, {Account: "zeta", Home: true, Limits: lim(now, 95)}},
+		{{Account: "zeta", Home: true, Limits: lim(now, 95)}, {Account: "work", Limits: lim(now, 40)}},
+	} {
+		if _, err := StorePeer("laptop", in, now); err != nil {
+			t.Fatal(err)
+		}
+		if r, _ := Newest("work", true, now); r.Limits == nil || r.Limits.FiveHour.UsedPercentage != 40 {
+			t.Errorf("work = %+v, want 40", r.Limits)
+		}
+	}
+}
+
+func TestStorePeerClampsFutureUpdatedAt(t *testing.T) {
+	peerEnv(t)
+	now := time.Now()
+	if _, err := StorePeer("laptop", []AccountLimits{{Account: "", Limits: lim(now.Add(3*time.Minute), 50)}}, now); err != nil {
+		t.Fatal(err)
+	}
+	if r, _ := Newest("", false, now); r.Limits == nil || r.Limits.UpdatedAt > now.Unix() {
+		t.Errorf("UpdatedAt not clamped: %+v", r.Limits)
+	}
+}

@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/blsmth/agentctl/internal/config"
 	"github.com/blsmth/agentctl/internal/ratelimit"
@@ -34,7 +33,7 @@ func TestRatelimitsExchangeRoutes(t *testing.T) {
 	_, phone := ts.pairDevice(t, "phone")
 	h := ts.chain(ts.router)
 
-	if err := ratelimit.SavePushed(&ratelimit.PushedRateLimits{UpdatedAt: ts.clock.Now().Unix(), FiveHour: &ratelimit.PushedWindow{UsedPercentage: 12}}); err != nil {
+	if err := ratelimit.SavePushed(&ratelimit.PushedRateLimits{UpdatedAt: ts.clock.Now().Unix() - 60, FiveHour: &ratelimit.PushedWindow{UsedPercentage: 12}}); err != nil {
 		t.Fatal(err)
 	}
 	w := send(h, http.MethodGet, "/v1/ratelimits", "", withBearer(reader))
@@ -63,7 +62,7 @@ func TestRatelimitsExchangeRoutes(t *testing.T) {
 	if w := send(h, http.MethodPost, "/v1/ratelimits/peer", body, withBearer(actor)); w.Code != http.StatusOK {
 		t.Fatalf("POST = %d %s", w.Code, w.Body)
 	}
-	r, _ := ratelimit.Newest("", true, ts.clock.Now().Add(20*time.Second))
+	r, _ := ratelimit.Newest("", true, ts.clock.Now())
 	if r.Host != "laptop" || r.Limits.FiveHour.UsedPercentage != 77 {
 		t.Errorf("newest = %+v", r)
 	}
