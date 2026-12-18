@@ -36,7 +36,11 @@ type sessionView struct {
 	agents  []state.AgentState
 }
 
-var allFromFn = windowstate.AllFrom
+// allFromFn reads a session's records through the process-wide stat-gated
+// cache (windowstate.Records), so a long-lived reader (serve, hub-view)
+// re-parses only the records that changed since its last load. A seam for
+// tests.
+var allFromFn = windowstate.Records().AllFrom
 
 func readSession(session, runtimeDir string) (sessionView, error) {
 	return readSessionWith(session, runtimeDir, listWindowsFn)
