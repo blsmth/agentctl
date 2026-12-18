@@ -2,6 +2,7 @@ package panestate
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -30,7 +31,10 @@ import (
 //	  2. ...                                         selected one led by ›
 //
 // The "Worked for 5s" line left after a turn has no "esc to
-// interrupt", so only a turn in flight reads busy.
+// interrupt", so only a turn in flight reads busy. While the reply streams
+// there is no status line at all; the footer hint then ends in "esc to
+// interrupt" ("← for agents · esc to interrupt", or "tab to queue message ·
+// esc to interrupt" with a draft typed), which also reads busy.
 
 // codexDialogHeads are the dialog headings, each counting only at the start
 // of a line (after indentation), so prose quoting them mid-line is not one.
@@ -66,6 +70,9 @@ func ClassifyCodex(text string) Verdict {
 		if codexStatus.MatchString(strings.TrimSpace(raw)) {
 			return Busy
 		}
+	}
+	if codexInterruptFooter(lines) {
+		return Busy
 	}
 	if codexInputBox(lines) || codexRulelessBox(lines) {
 		return Idle
@@ -175,4 +182,142 @@ func codexInputBox(lines []string) bool {
 		}
 	}
 	return false
+}
+
+// CodexDialogShowing reports a Codex dialog (approval, folder trust, hooks
+// review) in captured pane text, ANSI escapes allowed.
+func CodexDialogShowing(text string) bool {
+	return codexDialogShowing(strings.Split(StripANSI(text), "\n"))
+}
+
+// codexInterruptHint is the footer hint shown while a turn is in flight,
+// including while the reply streams and no status line is drawn.
+const codexInterruptHint = "esc to interrupt"
+
+// codexInterruptFooter reports a pane whose last non-blank line is the footer
+// hint of a turn in flight ("← for agents · esc to interrupt", "tab to queue
+// message · esc to interrupt"). Codex drops the "• Working" status line while
+// a reply streams, so this is the only busy signal then.
+func codexInterruptFooter(lines []string) bool {
+	for i := len(lines) - 1; i >= 0; i-- {
+		t := strings.TrimSpace(lines[i])
+		if t == "" {
+			continue
+		}
+		return strings.HasSuffix(t, codexInterruptHint) && codexFooterHint(t)
+	}
+	return false
+}
+
+// CodexDraft returns the text typed into Codex's input box, read from a
+// capture WITH ANSI escapes (tmux capture-pane -e). An empty box shows a
+// rotating placeholder ("Ask Codex to do anything", ...) drawn dim (SGR 2),
+// and typed text is drawn plain, so the draft is the box's non-dim text.
+// Lines are trimmed and joined with "\n"; "" means an empty box.
+//
+// The box is the one ClassifyCodex anchors on: the › line between two rules,
+// or the rule-less box's last › line, never an echoed "› prompt" in the
+// history (those sit above the box and are drawn on a grey background, but
+// position alone already excludes them). ok is false when there is no box, or
+// when the › line carries no escape at all: the capture was taken without -e
+// and the placeholder cannot be told from typed text.
+func CodexDraft(text string) (draft string, ok bool) {
+	raw := strings.Split(text, "\n")
+	lines := make([]string, len(raw))
+	for i, l := range raw {
+		lines[i] = StripANSI(l)
+	}
+	start, end := codexBoxLines(lines)
+	if start < 0 || !strings.Contains(raw[start], "\x1b") {
+		return "", false
+	}
+	var out []string
+	for i := start; i < end; i++ {
+		t := strings.TrimSpace(nonDim(raw[i]))
+		if i == start {
+			t = strings.TrimSpace(strings.TrimPrefix(t, "›"))
+		}
+		if t != "" {
+			out = append(out, t)
+		}
+	}
+	return strings.Join(out, "\n"), true
+}
+
+// codexBoxLines returns the input box's line range [start, end): start is the
+// › line, end the closing rule, the first blank line or the end of the pane.
+// start is -1 when neither box shape is present.
+func codexBoxLines(lines []string) (start, end int) {
+	start = -1
+	for i := 0; i+2 < len(lines); i++ {
+		if !isRule(lines[i]) || !strings.HasPrefix(strings.TrimSpace(lines[i+1]), "›") {
+			continue
+		}
+		if slices.ContainsFunc(lines[i+2:], isRule) {
+			start = i + 1
+		}
+	}
+	if start < 0 {
+		if !codexRulelessBox(lines) {
+			return -1, -1
+		}
+		for i, raw := range lines {
+			t := strings.TrimSpace(raw)
+			if strings.HasPrefix(t, "›") && !codexOption.MatchString(t) {
+				start = i
+			}
+		}
+	}
+	end = start + 1
+	for end < len(lines) && strings.TrimSpace(lines[end]) != "" && !isRule(lines[end]) {
+		end++
+	}
+	return start, end
+}
+
+// nonDim returns line's text with every run drawn dim (SGR 2) removed and
+// all escape sequences stripped.
+func nonDim(line string) string {
+	var b strings.Builder
+	dim := false
+	for i := 0; i < len(line); {
+		if line[i] != 0x1b {
+			if !dim {
+				b.WriteByte(line[i])
+			}
+			i++
+			continue
+		}
+		loc := ansiEscape.FindStringIndex(line[i:])
+		if loc == nil || loc[0] != 0 {
+			i++ // a lone ESC: drop it
+			continue
+		}
+		seq := line[i : i+loc[1]]
+		i += loc[1]
+		if strings.HasPrefix(seq, "\x1b[") && strings.HasSuffix(seq, "m") {
+			dim = sgrDim(seq[2:len(seq)-1], dim)
+		}
+	}
+	return b.String()
+}
+
+// sgrDim applies one SGR parameter list to the dim state.
+func sgrDim(params string, dim bool) bool {
+	ps := strings.Split(params, ";")
+	for i := 0; i < len(ps); i++ {
+		switch ps[i] {
+		case "", "0", "22":
+			dim = false
+		case "2":
+			dim = true
+		case "38", "48", "58": // extended colour: skip its arguments
+			if i+1 < len(ps) && ps[i+1] == "5" {
+				i += 2
+			} else if i+1 < len(ps) && ps[i+1] == "2" {
+				i += 4
+			}
+		}
+	}
+	return dim
 }

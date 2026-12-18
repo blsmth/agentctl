@@ -1,0 +1,40 @@
+› Write a 40 line poem about the sea, then say done. Also add a title.
+  And carry off the last of night.
+
+  The waves unfold upon the sand,
+  Like letters from a distant land.
+  Each bears a secret, worn and old,
+  Of sunken ships and buried gold.
+
+  Beneath the blue, where sunlight fades,
+  The whales compose their serenades.
+  Through coral halls and gardens deep,
+  The scattered dreams of sailors sleep.
+
+  The lighthouse stands against the sky,
+  And watches wandering vessels by.
+  Its golden eye, through mist and rain,
+  Will guide the weary home again.
+
+  At noon the ocean turns to glass,
+  And mirrors clouds that slowly pass.
+  A fishing boat with weathered sails
+  Drifts softly through the silver trails.
+
+  But when the thunder shakes the air,
+  The sea lets down her tangled hair.
+  She lifts her mountains, dark and high,
+  And flings their summits at the sky.
+
+  Then comes the hush that follows fear,
+  The distant stars begin to clear.
+  The moon lays down a winding road,
+  Where once the
+• Messages to be submitted after next tool call (press esc to interrupt and send immediately)
+  ↳ Use the word blue somewhere.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+› Ask Codex to do anything
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  GPT-6.3-Astra low · /private/tmp/cxinj/dir · Reply pong
+  ← for agents · ? for shortcuts

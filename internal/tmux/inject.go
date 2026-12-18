@@ -64,9 +64,10 @@ const promptBoxBorder = "│╮╯╭╰─ \t"
 // a live tmux session. Mirrors the clientDimensions pattern in
 // internal/hooks/popup_clamp.go.
 var (
-	injectSendLiteral = tmuxSendKeysLiteral
-	injectSendEnter   = tmuxSendKeysEnter
-	injectCapturePane = tmuxCaptureMainPane
+	injectSendLiteral     = tmuxSendKeysLiteral
+	injectSendEnter       = tmuxSendKeysEnter
+	injectCapturePane     = tmuxCaptureMainPane
+	injectCapturePaneANSI = tmuxCaptureMainPaneANSI
 )
 
 // tmuxSendKeysLiteral sends content to paneID literally (no tmux key-name
@@ -89,6 +90,16 @@ func tmuxCaptureMainPane(paneID string) (string, error) {
 	out, err := exec.Command("tmux", "capture-pane", "-p", "-t", paneID).Output()
 	if err != nil {
 		return "", fmt.Errorf("capture-pane %s: %w", paneID, err)
+	}
+	return string(out), nil
+}
+
+// tmuxCaptureMainPaneANSI is tmuxCaptureMainPane with escape sequences kept
+// (-e), for a reader that tells text apart by how it is drawn.
+func tmuxCaptureMainPaneANSI(paneID string) (string, error) {
+	out, err := exec.Command("tmux", "capture-pane", "-p", "-e", "-t", paneID).Output()
+	if err != nil {
+		return "", fmt.Errorf("capture-pane -e %s: %w", paneID, err)
 	}
 	return string(out), nil
 }
@@ -120,20 +131,21 @@ func InjectPromptToWindow(windowID, content string) error {
 		return fmt.Errorf("could not find main pane for window %s", windowID)
 	}
 
-	if err := sendAndVerifySubmission(mainPane, content); err != nil {
+	if err := sendAndVerifySubmission(ClaudePane, mainPane, content); err != nil {
 		return fmt.Errorf("window %s: %w", windowID, err)
 	}
 	return nil
 }
 
 // InjectPromptToPane is InjectPromptToWindow for a main pane the caller
-// already resolved (MainPaneOf), with the same guards and verification. It
-// reads no package-global session state.
-func InjectPromptToPane(paneID, content string) error {
+// already resolved (MainPaneOf), read with the pane's harness reader (r),
+// with the same guards and verification. It reads no package-global session
+// state.
+func InjectPromptToPane(r PaneReader, paneID, content string) error {
 	if !IsPaneID(paneID) {
 		return fmt.Errorf("inject: invalid pane id %q", paneID)
 	}
-	if err := sendAndVerifySubmission(paneID, content); err != nil {
+	if err := sendAndVerifySubmission(r, paneID, content); err != nil {
 		return fmt.Errorf("pane %s: %w", paneID, err)
 	}
 	return nil
@@ -159,13 +171,17 @@ var ErrCannotVerify = errors.New("could not establish pane state")
 // The error directions are asymmetric: refusing a healthy pane defers a
 // delivery (recoverable); sending into a dialog approves an unreviewed tool
 // call. Hence the allowlist shape -- uncertainty falls through to refusal
-// rather than to a send.
-func checkInjectable(paneID string) error {
-	captured, err := injectCapturePane(paneID)
+// rather than to a send. r is the pane's harness reader; one that reads
+// nothing refuses.
+func checkInjectable(r PaneReader, paneID string) error {
+	if !r.valid() {
+		return fmt.Errorf("%w: pane %s: no pane reader for this harness", ErrCannotVerify, paneID)
+	}
+	captured, err := r.capture(paneID)
 	if err != nil {
 		return fmt.Errorf("%w: pane %s: %v", ErrCannotVerify, paneID, err)
 	}
-	switch panestate.Classify(captured) {
+	switch r.classify(captured) {
 	case panestate.Idle, panestate.Busy:
 		return nil
 	case panestate.AwaitingInput:
@@ -179,15 +195,15 @@ func checkInjectable(paneID string) error {
 // seams: each re-checks the pane immediately before sending, so no path
 // reaches send-keys without passing checkInjectable. A dialog can appear
 // between any two steps (e.g. a tool call finishing while content settles).
-func guardedLiteral(paneID, content string) error {
-	if err := checkInjectable(paneID); err != nil {
+func guardedLiteral(r PaneReader, paneID, content string) error {
+	if err := checkInjectable(r, paneID); err != nil {
 		return err
 	}
 	return injectSendLiteral(paneID, content)
 }
 
-func guardedEnter(paneID string) error {
-	if err := checkInjectable(paneID); err != nil {
+func guardedEnter(r PaneReader, paneID string) error {
+	if err := checkInjectable(r, paneID); err != nil {
 		return err
 	}
 	return injectSendEnter(paneID)
@@ -207,15 +223,16 @@ const (
 	submissionUnverifiable
 )
 
-// verifySubmission classifies a post-Enter capture. Only a positively
-// recognised prompt/busy pane with an empty input box counts as confirmed.
-func verifySubmission(captured string) submission {
-	switch panestate.Classify(captured) {
+// verifySubmission classifies a post-Enter capture of content sent with
+// reader r. Only a positively recognised prompt/busy pane with an empty input
+// box counts as confirmed.
+func verifySubmission(r PaneReader, captured, content string) submission {
+	if !r.valid() {
+		return submissionUnverifiable
+	}
+	switch r.classify(captured) {
 	case panestate.Idle, panestate.Busy:
-		if promptStillStaged(captured) {
-			return submissionStaged
-		}
-		return submissionConfirmed
+		return r.staged(captured, content)
 	default:
 		return submissionUnverifiable
 	}
@@ -223,8 +240,8 @@ func verifySubmission(captured string) submission {
 
 // InjectUnclassifiedToPane types content into a pane of a harness whose
 // screen agentctl cannot classify (pi) and presses Enter, which submits there.
-// There is no dialog guard and no staged-input verification: both depend on
-// Claude Code's pane layout. The caller has checked the recorded state.
+// There is no dialog guard and no staged-input verification: there is no
+// PaneReader for its screen. The caller has checked the recorded state.
 func InjectUnclassifiedToPane(paneID, content string) error {
 	if !IsPaneID(paneID) {
 		return fmt.Errorf("inject: invalid pane id %q", paneID)
@@ -245,15 +262,16 @@ func InjectUnclassifiedToPane(paneID, content string) error {
 // whose cursor row is drawn with the prompt glyph, which the staged-input
 // check would read as unsubmitted text and answer with more Enters, selecting
 // an option nobody chose. Both sends are still guarded by checkInjectable.
+// Slash commands are Claude Code's, so the pane is read as Claude's.
 func InjectCommandToPane(paneID, content string) error {
 	if !IsPaneID(paneID) {
 		return fmt.Errorf("inject: invalid pane id %q", paneID)
 	}
-	if err := guardedLiteral(paneID, content); err != nil {
+	if err := guardedLiteral(ClaudePane, paneID, content); err != nil {
 		return fmt.Errorf("pane %s: send content: %w", paneID, err)
 	}
 	time.Sleep(pasteSettleDelay)
-	if err := guardedEnter(paneID); err != nil {
+	if err := guardedEnter(ClaudePane, paneID); err != nil {
 		return fmt.Errorf("pane %s: send enter: %w", paneID, err)
 	}
 	return nil
@@ -267,29 +285,33 @@ func InjectCommandToPane(paneID, content string) error {
 //
 // Every send is gated by checkInjectable (fail closed), and an unverifiable
 // outcome is a delivery failure, not a success.
-func sendAndVerifySubmission(paneID, content string) error {
-	if err := guardedLiteral(paneID, content); err != nil {
+func sendAndVerifySubmission(r PaneReader, paneID, content string) error {
+	if err := guardedLiteral(r, paneID, content); err != nil {
 		return fmt.Errorf("send content: %w", err)
 	}
 
 	time.Sleep(pasteSettleDelay)
 
+	if err := awaitTyped(r, paneID, content); err != nil {
+		return err
+	}
+
 	for attempt := 0; ; attempt++ {
-		if err := guardedEnter(paneID); err != nil {
+		if err := guardedEnter(r, paneID); err != nil {
 			return fmt.Errorf("send enter: %w", err)
 		}
 
 		time.Sleep(injectVerifyDelay)
 
-		captured, err := injectCapturePane(paneID)
+		captured, err := r.capture(paneID)
 		if err != nil {
 			return fmt.Errorf("%w: pane %s after Enter: %v", ErrCannotVerify, paneID, err)
 		}
-		switch verifySubmission(captured) {
+		switch verifySubmission(r, captured, content) {
 		case submissionConfirmed:
 			return nil
 		case submissionUnverifiable:
-			if panestate.DialogShowing(captured) {
+			if r.dialog(captured) {
 				return fmt.Errorf("%w after Enter: message may have been swallowed", ErrDialogBlocking)
 			}
 			return fmt.Errorf("%w: pane %s after Enter is empty or unrecognised", ErrCannotVerify, paneID)
@@ -301,6 +323,41 @@ func sendAndVerifySubmission(paneID, content string) error {
 		}
 		logging.Warn("sendAndVerifySubmission: pane %s still shows staged content after Enter (attempt %d/%d), retrying",
 			paneID, attempt+1, injectMaxRetries)
+	}
+}
+
+// injectReadyPolls bounds how many settle delays awaitTyped waits for the
+// typed text to show in the input box before giving up, plus one per
+// injectReadyPollChars of content: Codex draws a long burst of typed text
+// over seconds (a 3,700-character reply took about 2s to settle).
+const (
+	injectReadyPolls     = 10
+	injectReadyPollChars = 100
+)
+
+// awaitTyped waits, for a reader with a ready check, until the input box
+// shows the typed content, so the Enter that follows submits it rather than
+// landing in an input still buffering the keys. It never sends a key. If the
+// text never shows, delivery fails with the text left in the box unsent.
+func awaitTyped(r PaneReader, paneID, content string) error {
+	if r.ready == nil {
+		return nil
+	}
+	for poll := 0; ; poll++ {
+		captured, err := r.capture(paneID)
+		if err != nil {
+			return fmt.Errorf("%w: pane %s before Enter: %v", ErrCannotVerify, paneID, err)
+		}
+		if r.dialog(captured) {
+			return fmt.Errorf("%w (pane %s) before Enter", ErrDialogBlocking, paneID)
+		}
+		if r.ready(captured, content) {
+			return nil
+		}
+		if poll >= injectReadyPolls+len(content)/injectReadyPollChars {
+			return fmt.Errorf("%w: pane %s: the typed text never showed in the input box; Enter not sent", ErrCannotVerify, paneID)
+		}
+		time.Sleep(pasteSettleDelay)
 	}
 }
 

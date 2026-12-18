@@ -131,14 +131,14 @@ func TestPromptStillStaged(t *testing.T) {
 func withInjectSeams(t *testing.T, sendLiteral func(string, string) error, sendEnter func(string) error, capturePane func(string) (string, error)) {
 	t.Helper()
 
-	origSendLiteral, origSendEnter, origCapture := injectSendLiteral, injectSendEnter, injectCapturePane
+	origSendLiteral, origSendEnter, origCapture, origANSI := injectSendLiteral, injectSendEnter, injectCapturePane, injectCapturePaneANSI
 	origSettle, origVerify := pasteSettleDelay, injectVerifyDelay
 
-	injectSendLiteral, injectSendEnter, injectCapturePane = sendLiteral, sendEnter, capturePane
+	injectSendLiteral, injectSendEnter, injectCapturePane, injectCapturePaneANSI = sendLiteral, sendEnter, capturePane, capturePane
 	pasteSettleDelay, injectVerifyDelay = 0, 0
 
 	t.Cleanup(func() {
-		injectSendLiteral, injectSendEnter, injectCapturePane = origSendLiteral, origSendEnter, origCapture
+		injectSendLiteral, injectSendEnter, injectCapturePane, injectCapturePaneANSI = origSendLiteral, origSendEnter, origCapture, origANSI
 		pasteSettleDelay, injectVerifyDelay = origSettle, origVerify
 	})
 }
@@ -171,7 +171,7 @@ func TestSendAndVerifySubmission_SubmitsOnFirstEnter(t *testing.T) {
 	var r recorder
 	r.install(t, func(_, _ int) (string, error) { return idlePane, nil })
 
-	if err := sendAndVerifySubmission("%1", "hello"); err != nil {
+	if err := sendAndVerifySubmission(ClaudePane, "%1", "hello"); err != nil {
 		t.Fatalf("error: %v", err)
 	}
 	if r.literals != 1 || r.enters != 1 {
@@ -186,7 +186,7 @@ func TestSendAndVerifySubmission_TranscriptEchoIsSuccess(t *testing.T) {
 	var r recorder
 	r.install(t, func(_, _ int) (string, error) { return echoPane, nil })
 
-	if err := sendAndVerifySubmission("%1", "hello"); err != nil {
+	if err := sendAndVerifySubmission(ClaudePane, "%1", "hello"); err != nil {
 		t.Fatalf("error: %v", err)
 	}
 	if r.enters != 1 {
@@ -204,7 +204,7 @@ func TestSendAndVerifySubmission_RetriesThenSucceeds(t *testing.T) {
 		return idlePane, nil
 	})
 
-	if err := sendAndVerifySubmission("%1", "a\nb\n"); err != nil {
+	if err := sendAndVerifySubmission(ClaudePane, "%1", "a\nb\n"); err != nil {
 		t.Fatalf("error: %v", err)
 	}
 	if r.enters != 2 {
@@ -221,7 +221,7 @@ func TestSendAndVerifySubmission_ErrorsAfterRetryBudget(t *testing.T) {
 		return stagedPane, nil
 	})
 
-	if err := sendAndVerifySubmission("%1", "never lands"); err == nil {
+	if err := sendAndVerifySubmission(ClaudePane, "%1", "never lands"); err == nil {
 		t.Fatal("want error after staged through retry budget")
 	}
 	if r.enters != injectMaxRetries+1 {
@@ -235,7 +235,7 @@ func TestSendAndVerifySubmission_LiteralSendErrorPropagates(t *testing.T) {
 		func(pane string) error { t.Fatal("Enter must not be sent when the literal send failed"); return nil },
 		func(pane string) (string, error) { return idlePane, nil },
 	)
-	if err := sendAndVerifySubmission("%1", "hello"); err == nil {
+	if err := sendAndVerifySubmission(ClaudePane, "%1", "hello"); err == nil {
 		t.Fatal("expected error")
 	}
 }
@@ -246,7 +246,7 @@ func TestSendAndVerifySubmission_DialogSendsNothing(t *testing.T) {
 	var r recorder
 	r.install(t, func(_, _ int) (string, error) { return dialogPane, nil })
 
-	err := sendAndVerifySubmission("%1", "hello")
+	err := sendAndVerifySubmission(ClaudePane, "%1", "hello")
 	if !errors.Is(err, ErrDialogBlocking) {
 		t.Fatalf("err = %v, want ErrDialogBlocking", err)
 	}
@@ -271,7 +271,7 @@ func TestSendAndVerifySubmission_UncertainPathsSendNothing(t *testing.T) {
 			var r recorder
 			r.install(t, func(_, _ int) (string, error) { return tt.capture() })
 
-			err := sendAndVerifySubmission("%1", "hello")
+			err := sendAndVerifySubmission(ClaudePane, "%1", "hello")
 			if !errors.Is(err, ErrCannotVerify) {
 				t.Fatalf("err = %v, want ErrCannotVerify", err)
 			}
@@ -292,7 +292,7 @@ func TestSendAndVerifySubmission_DialogAppearsBeforeEnter(t *testing.T) {
 		return dialogPane, nil
 	})
 
-	err := sendAndVerifySubmission("%1", "hello")
+	err := sendAndVerifySubmission(ClaudePane, "%1", "hello")
 	if !errors.Is(err, ErrDialogBlocking) {
 		t.Fatalf("err = %v, want ErrDialogBlocking", err)
 	}
@@ -312,7 +312,7 @@ func TestSendAndVerifySubmission_DialogAfterEnterIsFailure(t *testing.T) {
 		return dialogPane, nil
 	})
 
-	err := sendAndVerifySubmission("%1", "hello")
+	err := sendAndVerifySubmission(ClaudePane, "%1", "hello")
 	if !errors.Is(err, ErrDialogBlocking) {
 		t.Fatalf("err = %v, want ErrDialogBlocking", err)
 	}
@@ -331,7 +331,7 @@ func TestSendAndVerifySubmission_CaptureErrorAfterEnterIsFailure(t *testing.T) {
 		return "", errors.New("capture-pane: gone")
 	})
 
-	err := sendAndVerifySubmission("%1", "hello")
+	err := sendAndVerifySubmission(ClaudePane, "%1", "hello")
 	if !errors.Is(err, ErrCannotVerify) {
 		t.Fatalf("err = %v, want ErrCannotVerify", err)
 	}
@@ -351,7 +351,7 @@ func TestVerifySubmission(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := verifySubmission(tt.pane); got != tt.want {
+			if got := verifySubmission(ClaudePane, tt.pane, ""); got != tt.want {
 				t.Errorf("got %v, want %v", got, tt.want)
 			}
 		})

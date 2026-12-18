@@ -144,7 +144,7 @@ func (rw resolved) harness() string {
 }
 
 func (rw resolved) target() WindowTarget {
-	return WindowTarget{Session: rw.group.Session, RuntimeDir: rw.group.RuntimeDir, WindowID: rw.window.WindowID, Pane: rw.pane}
+	return WindowTarget{Session: rw.group.Session, RuntimeDir: rw.group.RuntimeDir, WindowID: rw.window.WindowID, Pane: rw.pane, Harness: rw.harness()}
 }
 
 // resolveWindow finds the request's {session}/{window} in the fleet. Only a
@@ -604,16 +604,17 @@ func (s *Server) typeText(r *http.Request, in replyIn, a *auditEntry, allowWorki
 }
 
 // deliverText is the part of typeText after the text checks: lock the window,
-// guard on its state and pane, then inject. claudeOnly refuses a harness
-// whose pane cannot be classified (slash commands are typed blind there), and
-// delivers once, without the staged-input retry (see Commander).
+// guard on its state and pane, then inject. command refuses any harness but
+// Claude Code (the commands are Claude Code's, and typed blind into a pane
+// agentctl cannot read), and delivers once, without the staged-input retry
+// (see Commander).
 func (s *Server) deliverText(session, window string, in replyIn, a *auditEntry, allowWorking, command bool) outcome {
 	rw, unlock, out, ok := s.lockWindowAt(session, window, a)
 	if !ok {
 		return out
 	}
 	defer unlock()
-	if command && !harness.For(rw.harness()).Caps().PaneClassifier {
+	if h := rw.harness(); command && h != "" && h != harness.Claude {
 		return failure(http.StatusConflict, codeUnsupportedHarness, "slash commands are only supported for Claude Code windows")
 	}
 	text, out, ok := withImages(rw, in)

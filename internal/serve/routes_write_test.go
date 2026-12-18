@@ -1733,6 +1733,91 @@ func TestCommandRefusedForUnclassifiedHarness(t *testing.T) {
 	e.assertNothingSent(t)
 }
 
+// codexGroup is writeGroup for a Codex window.
+func codexGroup(st string) fleetwatch.Group {
+	g := writeGroup(st, false, "codex", "bare")
+	g.Rows[0].Harness = "codex"
+	return g
+}
+
+const (
+	codexRule     = "────────────────────────────────────────"
+	codexIdlePane = codexRule + "\n› Ask Codex to do anything\n" + codexRule + "\n  GPT-6.3-Astra low · ~/code/proj · t\n  ← for agents · ? for shortcuts\n"
+	codexBusyPane = "• Working (3s • esc to interrupt)\n\n" + codexIdlePane
+)
+
+// TestTextToCodex: Codex's pane is classified, so the pane decides reply and
+// queue, and the target reaching the injector carries the harness (the tmux
+// injector reads the pane with the Codex reader) and is not Unclassified.
+func TestTextToCodex(t *testing.T) {
+	tests := []struct {
+		name, route, state, pane string
+		status                   int
+	}{
+		{"reply idle", "reply", "idle", codexIdlePane, 200},
+		{"reply busy pane", "reply", "idle", codexBusyPane, 409},
+		{"queue working", "queue", "working", codexBusyPane, 200},
+		{"reply dialog", "reply", "idle", "  Would you like to run the following command?\n› 1. Yes, proceed (y)\n  2. No (esc)\n", 409},
+		{"reply unknown pane", "reply", "idle", "just text\n", 409},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := newWriteEnv(t, true)
+			e.fleet.set(codexGroup(tt.state))
+			e.panes.set(tt.pane)
+			w := e.post(winPath+"/"+tt.route, `{"text":"hi"}`)
+			if w.Code != tt.status {
+				t.Fatalf("status %d: %s", w.Code, w.Body)
+			}
+			if tt.status != 200 {
+				e.assertNothingSent(t)
+				return
+			}
+			if len(e.inj.tgts) != 1 || e.inj.tgts[0].Harness != "codex" || e.inj.tgts[0].Unclassified {
+				t.Errorf("targets %+v, want one codex target, not Unclassified", e.inj.tgts)
+			}
+		})
+	}
+}
+
+func TestCommandRefusedForCodex(t *testing.T) {
+	e := newWriteEnv(t, true)
+	e.fleet.set(codexGroup("idle"))
+	e.panes.set(codexIdlePane)
+	if w := e.post(winPath+"/command", `{"text":"/compact"}`); w.Code != http.StatusConflict || errCode(t, w) != codeUnsupportedHarness {
+		t.Fatalf("status %d: %s", w.Code, w.Body)
+	}
+	e.assertNothingSent(t)
+}
+
+func TestPaneReaderFor(t *testing.T) {
+	for name, want := range map[string]string{"": "claude", "claude": "claude", "codex": "codex"} {
+		r, ok := paneReaderFor(name)
+		if !ok || r.Name() != want {
+			t.Errorf("paneReaderFor(%q) = %q, %v; want %q", name, r.Name(), ok, want)
+		}
+	}
+	for _, name := range []string{"pi", "bogus"} {
+		if _, ok := paneReaderFor(name); ok {
+			t.Errorf("paneReaderFor(%q) found a reader", name)
+		}
+	}
+}
+
+// The real tmux injector fails closed for a classified-path target whose
+// harness has no reader, before any tmux call, and refuses a slash command
+// for a non-Claude harness.
+func TestTmuxInjectorUnknownHarness(t *testing.T) {
+	tgt := WindowTarget{Pane: "%1", Harness: "bogus"}
+	if err := (tmuxInjector{}).Inject(tgt, "hi"); !errors.Is(err, tmux.ErrCannotVerify) {
+		t.Errorf("Inject err = %v, want ErrCannotVerify", err)
+	}
+	tgt.Harness = "codex"
+	if err := (tmuxInjector{}).Command(tgt, "/compact"); err == nil {
+		t.Error("Command accepted a codex target")
+	}
+}
+
 func TestReplyRefusalPointsAtCommand(t *testing.T) {
 	e := newWriteEnv(t, true)
 	e.fleet.set(writeGroup("idle", false, "go-engineer", "dispatch"))
