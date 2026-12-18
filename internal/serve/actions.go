@@ -9,6 +9,7 @@ import (
 
 	"github.com/blsmth/agentctl/internal/config"
 	"github.com/blsmth/agentctl/internal/dispatch"
+	"github.com/blsmth/agentctl/internal/harness"
 	"github.com/blsmth/agentctl/internal/logging"
 	"github.com/blsmth/agentctl/internal/paths"
 	"github.com/blsmth/agentctl/internal/reconcile"
@@ -27,6 +28,9 @@ type WindowTarget struct {
 	// Pane is the window's main (agent) pane, resolved through MainPanes:
 	// the pane a write captured and checked, and the one it types into.
 	Pane string
+	// Harness is the window's recorded harness name ("" = claude). The
+	// tmux injector reads the pane with that harness's PaneReader.
+	Harness string
 	// Unclassified is set for a harness whose pane agentctl cannot read
 	// (pi): the inject path then skips the pane-classification guard.
 	Unclassified bool
@@ -47,7 +51,11 @@ type Injector interface {
 // Queuer is optionally implemented by an Injector that delivers a message
 // queued for a working agent differently from a reply. The tmux injector
 // does not: typing mid-turn is how Claude Code queues input, and the guarded
-// inject path already accepts a busy pane.
+// inject path already accepts a busy pane. In Codex (0.178) an Enter mid-turn
+// steers: the message is held and sent at the turn's next tool call, or when
+// the turn ends ("Messages to be submitted after next tool call"), and the
+// input box empties, so the same verified Enter delivers it. (Tab would hold
+// it until the turn ends instead.)
 type Queuer interface {
 	Queue(t WindowTarget, text string) error
 }
@@ -224,12 +232,34 @@ func (tmuxInjector) Inject(t WindowTarget, text string) error {
 	if t.Unclassified {
 		return tmux.InjectUnclassifiedToPane(t.Pane, text)
 	}
-	return tmux.InjectPromptToPane(t.Pane, text)
+	r, ok := paneReaderFor(t.Harness)
+	if !ok {
+		return fmt.Errorf("%w: no pane reader for harness %q", tmux.ErrCannotVerify, t.Harness)
+	}
+	return tmux.InjectPromptToPane(r, t.Pane, text)
 }
 
-// Command types a slash command and presses Enter once.
+// Command types a slash command and presses Enter once. Slash commands are
+// Claude Code's; deliverText refuses them for other harnesses, and so does
+// this.
 func (tmuxInjector) Command(t WindowTarget, text string) error {
+	if t.Harness != "" && t.Harness != harness.Claude {
+		return fmt.Errorf("slash commands are only supported for Claude Code windows (harness %q)", t.Harness)
+	}
 	return tmux.InjectCommandToPane(t.Pane, text)
+}
+
+// paneReaderFor is the tmux inject reader for a recorded harness name. Only
+// harnesses whose pane agentctl can read have one; anything else fails
+// closed.
+func paneReaderFor(name string) (tmux.PaneReader, bool) {
+	switch name {
+	case "", harness.Claude:
+		return tmux.ClaudePane, true
+	case harness.Codex:
+		return tmux.CodexPane, true
+	}
+	return tmux.PaneReader{}, false
 }
 
 // ChildCloser closes the sub-sessions of a window ahead of the window.

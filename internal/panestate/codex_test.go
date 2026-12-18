@@ -33,6 +33,19 @@ func TestClassifyCodexCaptured(t *testing.T) {
 		{"codex-approval.txt", AwaitingInput},
 		{"codex-trust.txt", AwaitingInput},
 		{"codex-hooks-review.txt", AwaitingInput},
+		// Captured from codex 0.178 for the inject path (120x40).
+		{"codex-busy-streaming.txt", Busy},
+		{"codex-busy-draft.txt", Busy},
+		{"codex-steered.txt", Idle},
+		{"codex-staged-after-enter.txt", Idle},
+		{"codex-staged-multiline.txt", Idle},
+		{"codex-ansi-submitted.txt", Idle},
+		{"codex-ansi-staged.txt", Idle},
+		{"codex-ansi-staged-long.txt", Idle},
+		{"codex-ansi-streaming.txt", Busy},
+		// The update prompt is a dialog ClassifyCodex does not name; it must
+		// never read as a prompt that accepts typing.
+		{"codex-ansi-update-prompt.txt", Unknown},
 	}
 	for _, tt := range tests {
 		t.Run(tt.file, func(t *testing.T) {
@@ -78,5 +91,63 @@ func TestClassifyCodexSynthetic(t *testing.T) {
 				t.Errorf("ClassifyCodex = %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestCodexDraft(t *testing.T) {
+	const (
+		glyph       = "\x1b[1m\x1b[39m›\x1b[0m "
+		placeholder = "\x1b[2mAsk Codex to do anything\x1b[0m"
+		footer      = "\n  GPT-6.3-Astra low · ~/code/proj · Some title\n  ← for agents · ? for shortcuts\n"
+	)
+	rule := strings.Repeat("─", 40)
+	tests := []struct {
+		name, pane string
+		want       string
+		wantOK     bool
+	}{
+		{"captured: empty box after submit, prompt echoed above", codexPane(t, "codex-ansi-submitted.txt"), "", true},
+		{"captured: box still holds the prompt", codexPane(t, "codex-ansi-staged.txt"), "Write a 30 line poem about rivers, then say done.", true},
+		{"captured: keys not yet drawn", codexPane(t, "codex-ansi-staged-unflushed.txt"), "", true},
+		{"captured: streaming, empty box", codexPane(t, "codex-ansi-streaming.txt"), "", true},
+		{"captured: someone else's draft", codexPane(t, "codex-ansi-foreign-draft.txt"), "0 line poem about rivers, then say done.", true},
+		{"captured without escapes", codexPane(t, "codex-idle.txt"), "", false},
+		{"no box: dialog", codexPane(t, "codex-approval.txt"), "", false},
+		{"no box: update prompt", codexPane(t, "codex-ansi-update-prompt.txt"), "", false},
+		{"ruled multi-line draft", rule + "\n" + glyph + "line one\n  line two\n" + rule + footer, "line one\nline two", true},
+		{"ruleless placeholder", glyph + placeholder + "\n" + footer, "", true},
+		{"ruleless draft", "› old prompt\n\n• Done.\n\n" + glyph + "hello\n  world\n" + footer, "hello\nworld", true},
+		{"placeholder then reset mid-line", glyph + "\x1b[2mAsk\x1b[22m typed\n" + footer, "typed", true},
+		{"extended colour args are not SGR 2", rule + "\n" + glyph + "\x1b[38;2;2;2;2mtyped\x1b[0m\n" + rule + footer, "typed", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, ok := CodexDraft(tt.pane)
+			if got != tt.want || ok != tt.wantOK {
+				t.Errorf("CodexDraft = %q, %v; want %q, %v", got, ok, tt.want, tt.wantOK)
+			}
+		})
+	}
+	if got, _ := CodexDraft(codexPane(t, "codex-ansi-staged-long.txt")); !strings.HasPrefix(got, "word001 word002") || !strings.HasSuffix(got, "word060") {
+		t.Errorf("long draft = %q", got)
+	}
+}
+
+func TestCodexDialogShowing(t *testing.T) {
+	for file, want := range map[string]bool{
+		"codex-approval.txt":         true,
+		"codex-trust.txt":            true,
+		"codex-ansi-staged.txt":      false,
+		"codex-busy-draft.txt":       false,
+		"codex-ansi-submitted.txt":   false,
+		"codex-hooks-review.txt":     true,
+		"codex-idle-norules.txt":     false,
+		"codex-busy-streaming.txt":   false,
+		"codex-ansi-streaming.txt":   false,
+		"codex-staged-multiline.txt": false,
+	} {
+		if got := CodexDialogShowing(codexPane(t, file)); got != want {
+			t.Errorf("%s: CodexDialogShowing = %v, want %v", file, got, want)
+		}
 	}
 }

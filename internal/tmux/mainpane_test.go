@@ -43,7 +43,7 @@ func TestPaneTargetsRejectNonPaneIDs(t *testing.T) {
 	if _, err := CapturePaneByIDANSI("-t", 10); err == nil {
 		t.Error("CapturePaneByIDANSI accepted a non-pane target")
 	}
-	if err := InjectPromptToPane("", "hi"); err == nil {
+	if err := InjectPromptToPane(ClaudePane, "", "hi"); err == nil {
 		t.Error("InjectPromptToPane accepted an empty pane")
 	}
 }
