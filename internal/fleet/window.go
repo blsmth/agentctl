@@ -187,6 +187,7 @@ func ToWindow(r Row, m Meta) Window {
 		ReviewPR:     m.ReviewPR,
 		Launch:       m.LaunchState(),
 		LastError:    m.APIError,
+		RemoteParent: m.RemoteParent,
 	}
 	if w.Launch == windowstate.LaunchFailed {
 		w.LaunchError, w.LaunchLog = m.LaunchError, m.LaunchLog

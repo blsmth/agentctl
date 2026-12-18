@@ -125,6 +125,18 @@ type Request struct {
 	// launch only (serve's per-dispatch "skip code review" sets it to off).
 	PRReviewOverride string
 
+	// TicketSpec, when set, is the ticket spec this launch injects, used
+	// verbatim instead of a context store lookup (ctxstore.LookupTicketSpec).
+	// A remote dispatch carries the spec the controller's approval showed:
+	// the host's own store is never read for it. Like a looked-up spec it is
+	// injected only when its key is the launch's repo-scoped ticket spec key.
+	TicketSpec *ctxstore.Entry
+	// RemoteParent is the controller window that dispatched this launch to
+	// this host (POST /v1/remote/dispatch). It is recorded in windowstate and
+	// named in the launch facts. Set it with Detached: the controller is not
+	// a window on this machine.
+	RemoteParent *windowstate.RemoteParent
+
 	// Set by Launch from the resolved harness, for buildSystemFile.
 	persona         string // full agent body, for harnesses without --agent
 	baseBody        string // extended base's body, for harnesses with --agent
@@ -387,6 +399,10 @@ func Launch(req Request) (Result, error) {
 			if req.Template != "" {
 				ws.Template = req.Template
 			}
+			if rp := req.RemoteParent; rp != nil {
+				p := *rp
+				ws.RemoteParent = &p
+			}
 			if req.ScheduledBy != "" {
 				ws.ScheduledBy = req.ScheduledBy
 				ws.ScheduledAt = time.Now()
@@ -558,11 +574,19 @@ func (p *launchPlan) composeLaunch(site launchSite, windowName string) (launchPr
 
 	// 5. The one context store entry a launch gets injected: its issue's
 	// repo-scoped ticket spec (ctxstore.TicketSpecKey), whichever agent it
-	// was stored for. A legacy ticket-<N>-spec is never injected; specNote
+	// was stored for, or the request's own TicketSpec (a remote dispatch)
+	// in its place. A remote dispatch never reads this machine's store. A legacy ticket-<N>-spec is never injected; specNote
 	// tells a preview why nothing was.
 	var contextEntries []ctxstore.Entry
 	var specNote string
-	if p.ac.CrossContext && req.Ticket > 0 {
+	switch {
+	case req.TicketSpec != nil:
+		contextEntries = []ctxstore.Entry{*req.TicketSpec}
+	case req.RemoteParent != nil:
+		// A remote dispatch injects only the spec it carries: this host's
+		// store is never read for it (the controller's approval showed
+		// none).
+	case p.ac.CrossContext && req.Ticket > 0:
 		l, err := ctxstore.LookupTicketSpec(req.RepoSlug, req.Ticket)
 		if err != nil {
 			logging.Log("dispatch: reading ticket spec for %s#%d: %v", req.RepoSlug, req.Ticket, err)

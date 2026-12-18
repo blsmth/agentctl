@@ -189,6 +189,12 @@ type WindowState struct {
 	// (display-only). Empty for every other launch.
 	Template string `json:"template,omitempty"`
 
+	// RemoteParent names the controller window that dispatched this one to
+	// this host over `agentctl serve` (POST /v1/remote/dispatch); nil for
+	// every other launch. The controller is a paired device, not a window on
+	// this machine, so SpawnedBy stays empty.
+	RemoteParent *RemoteParent `json:"remote_parent,omitempty"`
+
 	// Pane layout metadata (replaces @agentctl_chrome_bar, @agentctl_hud_pane,
 	// @agentctl_hud_collapsed tmux window options).
 	ChromeBarPane string `json:"chrome_bar_pane,omitempty"`
@@ -497,6 +503,18 @@ type ReviewTarget struct {
 	AuthorAgent   string `json:"author_agent,omitempty"`
 	AuthorSession string `json:"author_session_id,omitempty"`
 	AuthorRuntime string `json:"author_runtime_dir,omitempty"`
+}
+
+// RemoteParent is the controller-side dispatcher of a window a paired
+// controller launched on this host: the controller's device ID and name on
+// this host, and the window, Claude session and agent that dispatched it on
+// the controller.
+type RemoteParent struct {
+	ControllerID   string `json:"controller_id,omitempty"`
+	ControllerName string `json:"controller_name,omitempty"`
+	Window         string `json:"window,omitempty"`
+	SessionID      string `json:"session_id,omitempty"`
+	Agent          string `json:"agent,omitempty"`
 }
 
 // LogPRScan caches the statusline's scan of a session log for its newest

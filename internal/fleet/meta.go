@@ -69,6 +69,10 @@ type Meta struct {
 	LaunchError string
 	LaunchLog   string
 	APIError    string
+
+	// RemoteParent is the controller window that dispatched this one to
+	// this machine (windowstate remote_parent); zero for every other launch.
+	RemoteParent RemoteParent
 }
 
 // LaunchState is the window's launch state: the recorded one, else
@@ -197,6 +201,9 @@ func metaFromRecords(records map[string]windowstate.WindowState) map[string]Meta
 		}
 		if ws.Review != nil {
 			m.ReviewPR, m.ReviewRepo = ws.Review.PR, ws.Review.Repo
+		}
+		if rp := ws.RemoteParent; rp != nil {
+			m.RemoteParent = RemoteParent{ControllerID: rp.ControllerID, Window: rp.Window, SessionID: rp.SessionID, Agent: rp.Agent}
 		}
 		out[id] = m
 	}

@@ -210,6 +210,12 @@ func writeActionFor(path string) (action, session, window string, ok bool) {
 	if path == "/v1/sweep/preview" {
 		return "sweep-preview", "", "", true
 	}
+	if path == "/v1/remote/dispatch" {
+		return "remote-dispatch", "", "", true
+	}
+	if path == "/v1/remote/dispatch/plan" {
+		return "remote-dispatch-plan", "", "", true
+	}
 	if strings.HasPrefix(path, "/v1/closed/") && strings.HasSuffix(path, "/resume") {
 		return "closed-resume", "", "", true
 	}

@@ -83,6 +83,9 @@ No context store entries are in the system file. The only entry a launch is give
    checkout, an existing linked worktree on branch X, or not in git), the orchestrator's window and pane (and its session
    name as a hint). A cron fire (`ScheduledBy` set) adds a line saying it is
    a scheduled run of that job, nobody is watching, do not wait on a human.
+   A remote dispatch (`RemoteParent` set, a controller's `dispatch --host`)
+   adds a line naming the controller and its window, and that there is no
+   SendMessage route back: the result goes in the final message.
    For review-pr, the commands to check out the PR head
    detached and return the worktree to its base
 3. The mode's directive ("Implement issue #42 (title) and open a PR when

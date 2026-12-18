@@ -30,6 +30,8 @@ import (
 	"github.com/blsmth/agentctl/internal/fleet"
 	"github.com/blsmth/agentctl/internal/logging"
 	"github.com/blsmth/agentctl/internal/phoneview"
+	"github.com/blsmth/agentctl/internal/remoteapproval"
+	"github.com/blsmth/agentctl/internal/remotedispatch"
 	"github.com/blsmth/agentctl/internal/serve/fleetwatch"
 	"github.com/blsmth/agentctl/internal/serve/hostwatch"
 	"github.com/blsmth/agentctl/internal/sweeprun"
@@ -103,6 +105,16 @@ type Options struct {
 	// the helper's stdout, the session name; nil means the `agentctl open
 	// --detach` subprocess. Tests inject a fake.
 	OpenProject func(dir string) (string, error)
+	// FindRepo finds this host's clone of a GitHub owner/name for a
+	// controller's remote dispatch; nil means a scan of serve.dispatch_roots
+	// (repoFinder). RemoteDispatchPlan resolves what a remote dispatch would
+	// run in a clone; nil means dispatchplan under the project's config.
+	// RemoteDispatchRun runs the `agentctl remote-dispatch-run` helper for a
+	// job in a project root and returns its stdout; nil means the
+	// subprocess. Tests inject fakes.
+	FindRepo           func(repo string) (dir string, found bool)
+	RemoteDispatchPlan func(root string, j remotedispatch.Job) remoteapproval.Details
+	RemoteDispatchRun  func(ctx context.Context, root, jobID string) (string, error)
 	// RunSchedule fires a job now (plain `cron run`); nil means the
 	// cronedit.RunSubprocess subprocess. Tests inject a fake.
 	RunSchedule cronedit.RunFunc
@@ -217,6 +229,14 @@ type Server struct {
 	// directory at a time.
 	openProject func(dir string) (string, error)
 	opens       sweepGuard
+	// repos finds clones for remote dispatch (findRepo unless
+	// Options.FindRepo); remotePlan and remoteDispatch resolve and run one;
+	// remoteDispatches allows one remote dispatch per repo at a time.
+	repos            *repoFinder
+	findRepo         func(repo string) (string, bool)
+	remotePlan       func(root string, j remotedispatch.Job) remoteapproval.Details
+	remoteDispatch   func(ctx context.Context, root, jobID string) (string, error)
+	remoteDispatches sweepGuard
 	// schedules is the cron editing core (see scheduleStore); runSchedule
 	// fires a job now; scheduleRuns allows one run-now per job at a time.
 	schedules   cronedit.Store
@@ -315,6 +335,16 @@ func New(opts Options) (*Server, error) {
 	}
 	if s.openProject = opts.OpenProject; s.openProject == nil {
 		s.openProject = spawnOpenProject
+	}
+	s.repos = newRepoFinder(opts.Config.EffectiveDispatchRoots(), liveKnownDirs(s.fleet), now)
+	if s.findRepo = opts.FindRepo; s.findRepo == nil {
+		s.findRepo = s.repos.find
+	}
+	if s.remotePlan = opts.RemoteDispatchPlan; s.remotePlan == nil {
+		s.remotePlan = livePlanDetails
+	}
+	if s.remoteDispatch = opts.RemoteDispatchRun; s.remoteDispatch == nil {
+		s.remoteDispatch = spawnRemoteDispatch
 	}
 	if opts.Schedules != nil {
 		s.schedules = *opts.Schedules
@@ -431,6 +461,7 @@ func (s *Server) routes(rt *Router) {
 	s.registerWrite(rt)
 	s.registerClosed(rt)
 	s.registerOpen(rt)
+	s.registerRemoteDispatch(rt)
 	s.registerSchedules(rt)
 	s.registerTerminal(rt)
 	s.registerApprovals(rt)

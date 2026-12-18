@@ -3,6 +3,8 @@ package dispatch
 import (
 	"errors"
 	"testing"
+
+	"github.com/blsmth/agentctl/internal/windowstate"
 )
 
 func stubAdhoc(t *testing.T, slug string, slugErr error) *Request {
@@ -49,6 +51,12 @@ func TestLaunchAdhoc(t *testing.T) {
 				Effort: "high", Branch: "cron/nightly-20261117-0200", ScheduledBy: "nightly"},
 			slug: "acme/widgets", wantSlug: "acme/widgets",
 		},
+		{
+			name: "remote (controller)",
+			req: AdhocRequest{Prompt: "p", AgentName: "go-engineer", WorkDir: "/w", UseWorktree: true, Detached: true,
+				RemoteParent: &windowstate.RemoteParent{ControllerID: "d1", Window: "@12"}, RepoSlug: "acme/widgets", RepoSlugKnown: true},
+			wantSlug: "acme/widgets",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -66,7 +74,7 @@ func TestLaunchAdhoc(t *testing.T) {
 			if got.AgentName != tt.req.AgentName || got.CustomPrompt != tt.req.Prompt || got.PromptKey != tt.req.PromptKey ||
 				got.WorkDir != tt.req.WorkDir || got.Model != tt.req.Model || got.Backend != tt.req.Backend ||
 				got.Detached != tt.req.Detached || got.Ticket != 0 || got.Effort != tt.req.Effort ||
-				got.Branch != tt.req.Branch || got.ScheduledBy != tt.req.ScheduledBy {
+				got.Branch != tt.req.Branch || got.ScheduledBy != tt.req.ScheduledBy || got.RemoteParent != tt.req.RemoteParent {
 				t.Errorf("Request = %+v, from %+v", *got, tt.req)
 			}
 			if got.UseWorktree == nil || *got.UseWorktree != tt.req.UseWorktree {

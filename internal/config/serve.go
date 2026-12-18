@@ -69,7 +69,15 @@ type ServeConfig struct {
 	PublicHostname string `json:"public_hostname,omitempty"`
 	// ACME configures the certificate request for PublicHostname.
 	ACME ServeACMEConfig `json:"acme,omitzero"`
+	// DispatchRoots are the directories a paired controller's remote
+	// dispatch (POST /v1/remote/dispatch) finds clones under, by their
+	// GitHub origin; "~/" is expanded. Default DefaultServeDispatchRoots.
+	// Read it through EffectiveDispatchRoots.
+	DispatchRoots []string `json:"dispatch_roots,omitempty"`
 }
+
+// DefaultServeDispatchRoots is serve.dispatch_roots when unset.
+var DefaultServeDispatchRoots = []string{"~/code"}
 
 // ServeACMEConfig is the `serve.acme` block.
 type ServeACMEConfig struct {
@@ -183,6 +191,22 @@ func (s ServeConfig) EffectiveAllowCIDRs() []string {
 		return append([]string(nil), DefaultServeAllowCIDRs...)
 	}
 	return s.AllowCIDRs
+}
+
+// EffectiveDispatchRoots returns DispatchRoots, blank entries dropped, or a
+// copy of DefaultServeDispatchRoots when none is set. Entries are as written
+// ("~/" not expanded).
+func (s ServeConfig) EffectiveDispatchRoots() []string {
+	var out []string
+	for _, r := range s.DispatchRoots {
+		if r = strings.TrimSpace(r); r != "" {
+			out = append(out, r)
+		}
+	}
+	if len(out) == 0 {
+		return append([]string(nil), DefaultServeDispatchRoots...)
+	}
+	return out
 }
 
 // KeepAwakeEnabled reports whether keep-awake is on (default true).

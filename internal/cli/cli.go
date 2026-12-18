@@ -88,6 +88,7 @@ type CLI struct {
 	HubView         HubViewCmd         `cmd:"" name:"hub-view" hidden:""`
 	HubNewSession   HubNewSessionCmd   `cmd:"" name:"hub-new-session" hidden:""`
 	HubResume       HubResumeCmd       `cmd:"" name:"hub-resume" hidden:""`
+	RemoteDispatch  RemoteDispatchCmd  `cmd:"" name:"remote-dispatch-run" hidden:""`
 	Resume          ResumeCmd          `cmd:"" help:"Resume a closed session by its handle (see the ID column of 'status list --closed')"`
 	HubStatus       HubStatusCmd       `cmd:"" name:"hub-status" hidden:""`
 	JumpNextBlocked JumpNextBlockedCmd `cmd:"" name:"jump-next-blocked" hidden:""`
@@ -754,6 +755,16 @@ type HubResumeCmd struct {
 func (c *HubResumeCmd) Run() error {
 	return cmd.RunHubResume(os.Stdout, cmd.HubResumeOptions{ProjectDir: c.Dir, WorkDir: c.WorkDir, Agent: c.Agent, SessionID: c.SessionID})
 }
+
+// RemoteDispatchCmd is serve's helper for a paired controller's dispatch:
+// run with cwd = the target project, it launches the job serve wrote under
+// its state dir (a job serve did not write is refused) and prints the
+// result lines.
+type RemoteDispatchCmd struct {
+	Job string `arg:"" help:"Job ID written by agentctl serve"`
+}
+
+func (c *RemoteDispatchCmd) Run() error { return cmd.RunRemoteDispatch(os.Stdout, c.Job) }
 
 // ResumeCmd implements `agentctl resume <handle>`: it relaunches a closed
 // session through the same path as the hub's Resume (hub-resume).

@@ -69,6 +69,14 @@ type DispatchOptions struct {
 	// PrintPrompt is `--print-prompt`: print the system prompt file and
 	// first message the dispatch would send, and launch nothing.
 	PrintPrompt bool
+	// Instructions is standing guidance appended to the system prompt
+	// (dispatch.Request.ExtraInstructions); remote dispatch only, no flag.
+	Instructions string
+	// TicketSpec and RemoteParent pass through to dispatch.Request (remote
+	// dispatch only, no flag): the spec the controller approved, injected
+	// verbatim, and the controller window behind the launch.
+	TicketSpec   *ctxstore.Entry
+	RemoteParent *windowstate.RemoteParent
 }
 
 // RunDispatch is the entry point for the dispatch command.
@@ -462,6 +470,9 @@ func adhocRequest(opts DispatchOptions) dispatch.AdhocRequest {
 		Branch:      opts.Branch,
 		NewBranch:   opts.NewBranch,
 		ScheduledBy: opts.ScheduledBy,
+
+		ExtraInstructions: opts.Instructions,
+		RemoteParent:      opts.RemoteParent,
 	}
 }
 
@@ -496,6 +507,11 @@ func issueRequestOptions(opts DispatchOptions) (dispatch.Request, error) {
 		return dispatch.Request{}, err
 	}
 	req.NewBranch = opts.NewBranch
+	req.Detached = opts.Detached
+	req.Effort = opts.Effort
+	req.ExtraInstructions = opts.Instructions
+	req.TicketSpec = opts.TicketSpec
+	req.RemoteParent = opts.RemoteParent
 	return req, nil
 }
 
