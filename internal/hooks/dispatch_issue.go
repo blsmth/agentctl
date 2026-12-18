@@ -69,6 +69,9 @@ type ghIssueJSON struct {
 type issuePreview struct {
 	Info   remoteapproval.IssueInfo
 	Prompt string
+	// Agent is the agent the labels infer, set only when no --agent was given
+	// and the fetch succeeded.
+	Agent string
 }
 
 // resolveIssuePreview fetches issue n for the approval, bounded by
@@ -98,6 +101,7 @@ func resolveIssuePreview(cfg *config.Config, command, cwd string, n int, agent s
 
 	if agent == "" && err == nil {
 		agent = agentlabel.InferOrDefault(issueLabelNames(issue))
+		p.Agent = agent
 	}
 	var specs []ctxstore.Entry
 	var specNote string

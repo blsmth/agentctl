@@ -171,6 +171,11 @@ type Plan struct {
 	Model       string
 	ModelSource string
 	Backend     string
+	// BackendIgnored is the agent-config backend the harness does not support
+	// (Caps.Backends false); the launch ignores it. BackendRejected is an
+	// explicit --backend on such a harness, which the launch refuses.
+	BackendIgnored  string
+	BackendRejected string
 	// BackendErr is set when Backend names no configured backend (the
 	// dispatch will fail).
 	BackendErr string
@@ -248,6 +253,13 @@ func Resolve(cfg *config.Config, in Input) Plan {
 		}
 		if caps.Backends {
 			p.Backend = BackendName(in.Backend, ac.Backend)
+		} else {
+			if in.Backend != "" {
+				// The launch refuses an explicit --backend here.
+				p.BackendRejected = BackendName(in.Backend, "")
+			} else {
+				p.BackendIgnored = BackendName("", ac.Backend)
+			}
 		}
 	}
 

@@ -549,7 +549,6 @@ func dispatchPreviewGate(agentName, command, cwd string) (approved, decided bool
 	// Where and how the agent will run. Best effort: it never fails the gate.
 	cfg := config.Load()
 	details := resolveDispatchDetails(cfg, command, bashCwd, tmpl)
-	vpHeight = dispatchPreviewVPHeight(vpHeight, details)
 
 	// Build the args struct.
 	args := DispatchPreviewArgs{
@@ -596,10 +595,21 @@ func dispatchPreviewGate(agentName, command, cwd string) (approved, decided bool
 	// unreachable GitHub only says so on the issue row.
 	if issue > 0 && !details.Unparsed && prompt == "" && promptKey == "" && tmpl == nil {
 		ip := resolveIssuePreview(cfg, command, bashCwd, issue, targetAgent)
+		if targetAgent == "" {
+			// No --agent: show the agent the labels pick (or that it is not
+			// known), not the default agent the first resolution assumed.
+			details = resolveDispatchDetailsFor(cfg, command, bashCwd, tmpl,
+				agentOverride{name: ip.Agent, unknown: ip.Agent == ""})
+		}
 		details.Issue = &ip.Info
 		args.Details = details
 		args.Prompt = ip.Prompt
 	}
+
+	vpHeight = dispatchPreviewVPHeight(vpHeight, details)
+	args.VPHeight = vpHeight
+	args.Account, args.Project = details.Account, details.Project
+	args.Details = details
 
 	// Dispatch text inside a script (an interpreter heredoc, a -c string):
 	// the gate still asks, but every field read from its words would be made
