@@ -11,6 +11,7 @@ import (
 	"github.com/blsmth/agentctl/internal/dispatchplan"
 	"github.com/blsmth/agentctl/internal/harness"
 	"github.com/blsmth/agentctl/internal/issueprompt"
+	"github.com/blsmth/agentctl/internal/launchopts"
 	"github.com/blsmth/agentctl/internal/logging"
 	"github.com/blsmth/agentctl/internal/paths"
 	"github.com/blsmth/agentctl/internal/prompttemplate"
@@ -208,10 +209,16 @@ func dispatchDetailsFor(cfg *config.Config, command, cwd string, tmpl *prompttem
 		d.AgentSource = dispatchplan.SourceLabels
 	}
 	if !p.Accounts && p.HarnessErr == "" && p.Harness != "" && f.account != "" {
-		d.Account = ignoredText(f.account, p.Harness)
+		// An explicit --account makes the launch fail on such a harness.
+		d.Account = unsupportedText(f.account, p.Harness, true)
 	}
-	if p.BackendIgnored != "" {
-		d.Backend = ignoredText(p.BackendIgnored, p.Harness)
+	switch {
+	case p.BackendRejected != "":
+		// An explicit --backend is refused by the launch on a harness
+		// without backends; only an agent-config backend is ignored.
+		d.Backend = unsupportedText(p.BackendRejected, p.Harness, true)
+	case p.BackendIgnored != "":
+		d.Backend = unsupportedText(p.BackendIgnored, p.Harness, false)
 	}
 	if labelAgent && ov.unknown {
 		// The agent is not known, so nothing read from the default agent's
@@ -221,6 +228,12 @@ func dispatchDetailsFor(cfg *config.Config, command, cwd string, tmpl *prompttem
 		d.Harness = ""
 		if f.plan.Harness != "" {
 			d.Harness = f.plan.Harness
+			if p.HarnessErr != "" {
+				d.Harness += " (unknown)"
+			}
+		}
+		if m := f.plan.Model; m != "" && m != launchopts.Inherit {
+			d.Model, d.ModelSource = m, dispatchplan.SourceFlag
 		}
 		d.Backend = ""
 		if f.plan.Backend != "" {
@@ -244,10 +257,14 @@ func dispatchDetailsFor(cfg *config.Config, command, cwd string, tmpl *prompttem
 	return d
 }
 
-// ignoredText marks a value the harness does not support. value comes from the
-// command line, so it is cleaned and capped; the wording is fixed.
-func ignoredText(value, harnessName string) string {
+// unsupportedText marks a value the harness does not support: an explicit
+// flag makes the launch fail, a configured value is ignored. value comes from
+// the command line, so it is cleaned and capped; the wording is fixed.
+func unsupportedText(value, harnessName string, fails bool) string {
 	value = textutil.Truncate(issueprompt.Clean(value, false), 40, "…")
+	if fails {
+		return value + " (not supported by " + harnessName + ", the dispatch will fail)"
+	}
 	return value + " (not supported by " + harnessName + ", ignored)"
 }
 

@@ -95,8 +95,10 @@ func TestResolveDispatchDetails_CodexIgnoredNotes(t *testing.T) {
 		tests := []struct {
 			name, command, account, backend string
 		}{
-			{"account flag", "agentctl dispatch --agent x --harness codex --account ll --prompt p", "ll (not supported by codex, ignored)", "local (not supported by codex, ignored)"},
-			{"backend flag", "agentctl dispatch --agent go-engineer --harness codex --backend other --prompt p", "", "other (not supported by codex, ignored)"},
+			{"account flag", "agentctl dispatch --agent x --harness codex --account ll --prompt p", "ll (not supported by codex, the dispatch will fail)", "local (not supported by codex, ignored)"},
+			{"agent config backend is ignored", "agentctl dispatch --agent x --harness codex --prompt p", "", "local (not supported by codex, ignored)"},
+			{"backend flag fails", "agentctl dispatch --agent go-engineer --harness codex --backend other --prompt p", "", "other (not supported by codex, the dispatch will fail)"},
+			{"backend flag overrides config", "agentctl dispatch --agent x --harness codex --backend other --prompt p", "", "other (not supported by codex, the dispatch will fail)"},
 			{"claude unchanged", "agentctl dispatch --agent go-engineer --prompt p", "", ""},
 		}
 		for _, tt := range tests {
