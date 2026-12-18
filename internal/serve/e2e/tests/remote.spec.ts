@@ -62,4 +62,6 @@ test("a host's approval says where it waits and is answered through the laptop",
   await expect.poll(async () => (await control.remoteActions()).filter((a) => a.kind === "approval")).toEqual([
     { kind: "approval", session: MEDIA, window: "@13", id, decision: "allow", device: "e2e-phone" },
   ]);
+  // The laptop keeps no history of a host's approvals: the page says what this phone did, with no lookup (no 404).
+  await expect(page.locator(".approvals")).toContainText("You approved this. It is no longer waiting.");
 });

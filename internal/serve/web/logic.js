@@ -2112,6 +2112,22 @@ export function approvalAnswerPath(approval) {
   return approvalApiPath(id);
 }
 
+/**
+ * isHostApprovalId reports whether an approval id is a paired host's
+ * ("homelab:<id>"). The laptop keeps no history of those: once one leaves
+ * the pending list there is nothing to look up.
+ */
+export function isHostApprovalId(id) {
+  const s = String(id ?? "");
+  const i = s.indexOf(":");
+  return i > 0 && HOST_NAME_RE.test(s.slice(0, i)) && i < s.length - 1;
+}
+
+/** hostAnsweredText says what this phone did with a paired host's approval that is no longer pending. */
+export function hostAnsweredText(decision) {
+  return decision === "allow" ? "You approved this. It is no longer waiting." : "You denied this. It is no longer waiting.";
+}
+
 /** approvalSession is the session of the window an approval is for, host-qualified for a paired host's. */
 export function approvalSession(a) {
   return hostSession(a?.host ?? "", a?.session ?? "");

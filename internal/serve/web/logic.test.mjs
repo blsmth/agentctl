@@ -35,7 +35,7 @@ import {
   manageProjects, mergeBulkResults, parseManageQuery, pruneSelection, renameBody, runPool, selectionState, serializeManageQuery, sortArtifactsManage, toggleAll,
 } from "./logic.js";
 import {
-  approvalAnswerPath, approvalSession, hostSession, hostStateText, isRemoteSession, qualifyFleet, qualifyWindow, splitHostSession, windowApiPath, windowDetailPath, windowHash, windowNode, terminalSocketUrl,
+  approvalAnswerPath, approvalSession, hostAnsweredText, isHostApprovalId, hostSession, hostStateText, isRemoteSession, qualifyFleet, qualifyWindow, splitHostSession, windowApiPath, windowDetailPath, windowHash, windowNode, terminalSocketUrl,
 } from "./logic.js";
 
 // Slash commands (phone "Run command").
@@ -1884,5 +1884,11 @@ console.log("ok: artifact pdf");
   assert.deepEqual(buildApprovalRequest(ha, "allow"), { method: "POST", path: `/v1/hosts/homelab/approvals/${"a".repeat(32)}`, body: { decision: "allow", payload_sha256: "h" } });
   assert.deepEqual(approvalsForWindow([ha, { id: "x", session: "agentctl-shop", window_id: "@12" }], "homelab:agentctl-shop", "@12"), [ha]);
   assert.equal(approvalsForWindow([ha], "agentctl-shop", "@12").length, 0);
+  assert.equal(isHostApprovalId(`homelab:${"a".repeat(32)}`), true);
+  assert.equal(isHostApprovalId("a".repeat(32)), false);
+  assert.equal(isHostApprovalId("Home:x"), false);
+  assert.equal(isHostApprovalId("homelab:"), false);
+  assert.equal(hostAnsweredText("allow"), "You approved this. It is no longer waiting.");
+  assert.equal(hostAnsweredText("deny"), "You denied this. It is no longer waiting.");
   console.log("ok: remote hosts");
 }
