@@ -317,7 +317,7 @@ func TestIsAgentctlDispatch_GoRun(t *testing.T) {
 // is built from whatever source is on disk, so it keeps the popup.
 func TestReviewExemption_GoRunIsNeverTrusted(t *testing.T) {
 	orig := reviewerGlobalFrom
-	reviewerGlobalFrom = func(*config.Config, string) bool { return true }
+	reviewerGlobalFrom = func(*config.Config, ...string) bool { return true }
 	t.Cleanup(func() { reviewerGlobalFrom = orig })
 	cfg := &config.Config{}
 	if !reviewExemptionTrusted(cfg, "agentctl dispatch --review-pr 5", "/tmp") {
