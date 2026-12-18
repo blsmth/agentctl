@@ -63,7 +63,7 @@ func (LiveSource) Fleet() ([]Group, error) {
 // FromFleet converts fleet groups with the metadata captured alongside their rows.
 func FromFleet(groups []fleet.Group) []Group {
 	out := make([]Group, 0, len(groups))
-	ix := fleet.NewIndex(groups, closedSessions())
+	known := knownIDs(groups, closedSessions())
 	for _, g := range groups {
 		meta := g.SnapshotMeta()
 		agents := g
@@ -78,7 +78,7 @@ func FromFleet(groups []fleet.Group) []Group {
 		}
 		g = agents
 		wins := g.Windows(meta)
-		labelWindows(ix, g.Rows, wins)
+		labelWindows(known, g.Rows, wins)
 		out = append(out, Group{
 			Session:    g.Session,
 			Key:        fleet.GroupKey(g),
@@ -93,6 +93,32 @@ func FromFleet(groups []fleet.Group) []Group {
 		})
 	}
 	return out
+}
+
+// knownIDs is the collision domain of handles: every live session ID and every
+// closed one, empty and shell IDs excluded, as fleet.NewIndex collects them.
+// Handles computed with fleet.Handle against it equal Index.HandleFor, without
+// NewIndex's per-record rows, labels and sort (the closed ledger is ~1k
+// records, and Index construction was a third of each refresh).
+func knownIDs(groups []fleet.Group, closed []closedlog.Record) []string {
+	n := len(closed)
+	for _, g := range groups {
+		n += len(g.Rows)
+	}
+	ids := make([]string, 0, n)
+	for _, g := range groups {
+		for _, r := range g.Rows {
+			if r.SessionID != "" && !r.Shell {
+				ids = append(ids, r.SessionID)
+			}
+		}
+	}
+	for i := range closed {
+		if closed[i].SessionID != "" {
+			ids = append(ids, closed[i].SessionID)
+		}
+	}
+	return ids
 }
 
 // closedSessions is the closed ledger the handle index is built from (a seam
@@ -113,7 +139,7 @@ func Closed(since time.Time) ([]closedlog.Record, error) {
 
 // labelWindows sets the person-facing Label (unique within the group) and
 // Handle of each window; rows and wins are aligned.
-func labelWindows(ix *fleet.Index, rows []fleet.Row, wins []fleet.Window) {
+func labelWindows(known []string, rows []fleet.Row, wins []fleet.Window) {
 	labels := make([]string, len(rows))
 	for i, r := range rows {
 		labels[i] = fleet.Label(r, fleet.Scope{})
@@ -124,7 +150,7 @@ func labelWindows(ix *fleet.Index, rows []fleet.Row, wins []fleet.Window) {
 			break
 		}
 		wins[i].Label = labels[i]
-		wins[i].Handle = ix.HandleFor(rows[i].SessionID)
+		wins[i].Handle = fleet.Handle(rows[i].SessionID, known)
 	}
 }
 

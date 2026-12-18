@@ -139,8 +139,20 @@ func (s *Server) loadFleet(w http.ResponseWriter) ([]fleetwatch.Group, bool) {
 	return groups, true
 }
 
+// snapshotFleet is the bus's current fleet for read-only routes the phone
+// polls: a poll must not cost a full fleet load. An empty snapshot (the bus
+// has not loaded yet, or no sessions) falls back to a fresh load. Actions
+// (write, approve, send, kill, terminal) keep loadFleet so they never act on
+// stale identity.
+func (s *Server) snapshotFleet(w http.ResponseWriter) ([]fleetwatch.Group, bool) {
+	if snap := s.bus.Snapshot(); len(snap) > 0 {
+		return snap, true
+	}
+	return s.loadFleet(w)
+}
+
 func (s *Server) handleFleet(w http.ResponseWriter, _ *http.Request) {
-	groups, ok := s.loadFleet(w)
+	groups, ok := s.snapshotFleet(w)
 	if !ok {
 		return
 	}
@@ -201,13 +213,20 @@ func detailFor(row fleet.Row, m fleet.Meta) windowDetail {
 	return d
 }
 
-// lookup resolves the {session} and {window} path values.
+// lookup resolves the {session} and {window} path values from the bus
+// snapshot. A window the snapshot lacks (brand new, not yet published, or just
+// closed) gets one fresh load, which decides between found and 404. Detail
+// fields derived from logs (recap, title, model) can lag by up to the bus's
+// fallback refresh.
 func (s *Server) lookup(w http.ResponseWriter, r *http.Request) (fleetwatch.Group, int, bool) {
+	session, id := r.PathValue("session"), normalizeWindowID(r.PathValue("window"))
+	if g, i, found := fleetwatch.Find(s.bus.Snapshot(), session, id); found {
+		return g, i, true
+	}
 	groups, ok := s.loadFleet(w)
 	if !ok {
 		return fleetwatch.Group{}, 0, false
 	}
-	session, id := r.PathValue("session"), normalizeWindowID(r.PathValue("window"))
 	g, i, found := fleetwatch.Find(groups, session, id)
 	if !found {
 		writeError(w, http.StatusNotFound, codeNotFound, fmt.Sprintf("no window %s in session %s", id, session))

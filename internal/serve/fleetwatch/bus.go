@@ -97,7 +97,16 @@ type Options struct {
 	// tick refreshes only when it differs from the last one (default
 	// tmux.Topology). An error means "assume changed".
 	Probe func() (string, error)
+	// Prune removes orphan sidecars from the watched windows dirs' runtime
+	// dirs; it runs off the bus goroutine, at most once per PruneEvery (default
+	// windowstate.PruneSidecars).
+	Prune func(runtimeDirs []string)
+	// PruneEvery bounds how often Prune runs (default DefaultPruneEvery).
+	PruneEvery time.Duration
 }
+
+// DefaultPruneEvery is the minimum time between sidecar prunes.
+const DefaultPruneEvery = time.Hour
 
 // Bus rebuilds the fleet on windowstate changes and publishes diffs.
 type Bus struct {
@@ -118,6 +127,10 @@ type Bus struct {
 	recordCache map[string][sha256.Size]byte // record path -> hash ignoring keep-fresh fields
 	lastFull    time.Time
 
+	pruneMu   sync.Mutex
+	lastPrune time.Time
+	pruning   bool
+
 	testErrs <-chan error // tests: stands in for watcher.Errors
 }
 
@@ -134,6 +147,12 @@ func NewBus(src Source, opts Options) *Bus {
 	}
 	if opts.Probe == nil {
 		opts.Probe = tmux.Topology
+	}
+	if opts.PruneEvery <= 0 {
+		opts.PruneEvery = DefaultPruneEvery
+	}
+	if opts.Prune == nil {
+		opts.Prune = pruneSidecars
 	}
 	return &Bus{
 		src: src, opts: opts,
@@ -560,6 +579,7 @@ func (b *Bus) Run(ctx context.Context) {
 				haveProbe = b.refresh() && err == nil
 				lastProbe = p
 			}
+			b.maybePrune()
 			if b.syncWatches(watcher, watched) {
 				// A new session's records may have changed before its watch
 				// was in place.
@@ -601,4 +621,46 @@ func (b *Bus) syncWatches(w *fsnotify.Watcher, watched map[string]bool) bool {
 		}
 	}
 	return added
+}
+
+// pruneSidecars is the default Options.Prune.
+func pruneSidecars(runtimeDirs []string) {
+	for _, d := range runtimeDirs {
+		if r := windowstate.PruneSidecars(d, time.Now()); r.Locks+r.Tombstones > 0 {
+			logging.Debug("fleetwatch: pruned %d locks, %d tombstones in %s", r.Locks, r.Tombstones, d)
+		}
+	}
+}
+
+// maybePrune starts a sidecar prune of the watched sessions' windows dirs when
+// PruneEvery has passed since the last one. It never blocks the bus: the work
+// runs on its own goroutine, one at a time. Windows dirs full of closed
+// windows' lock and tombstone files (over a thousand) cost a kqueue watcher an
+// fd and an lstat each.
+func (b *Bus) maybePrune() {
+	b.pruneMu.Lock()
+	if b.pruning || (!b.lastPrune.IsZero() && time.Since(b.lastPrune) < b.opts.PruneEvery) {
+		b.pruneMu.Unlock()
+		return
+	}
+	b.pruning = true
+	b.lastPrune = time.Now()
+	b.pruneMu.Unlock()
+
+	var dirs []string
+	seen := map[string]bool{}
+	for _, g := range b.Snapshot() {
+		if g.RuntimeDir != "" && !seen[g.RuntimeDir] {
+			seen[g.RuntimeDir] = true
+			dirs = append(dirs, g.RuntimeDir)
+		}
+	}
+	go func() {
+		defer func() {
+			b.pruneMu.Lock()
+			b.pruning = false
+			b.pruneMu.Unlock()
+		}()
+		b.opts.Prune(dirs)
+	}()
 }

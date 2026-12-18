@@ -13,9 +13,8 @@ func TestFleetLoadSnapshot(t *testing.T) {
 	t.Setenv("AGENTCTL_REGISTRY_DIR", filepath.Join(root, "registry"))
 	script := `#!/bin/sh
 case "$1" in
- list-sessions) echo "agentctl-p|$PROJECT/p"
- echo "agentctl-q|$PROJECT/q" ;;
- list-panes) printf '@1\t/p\tshell\n' ;;
+ list-panes) printf 'agentctl-p\t%s/p\t@1\t/p\tshell\n' "$PROJECT"
+ printf 'agentctl-q\t%s/q\t@1\t/p\tshell\n' "$PROJECT" ;;
  *) exit 1 ;;
 esac
 `

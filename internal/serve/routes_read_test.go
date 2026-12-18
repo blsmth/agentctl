@@ -26,11 +26,13 @@ type fakeFleet struct {
 	mu     sync.Mutex
 	groups []fleetwatch.Group
 	err    error
+	calls  int
 }
 
 func (f *fakeFleet) Fleet() ([]fleetwatch.Group, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.calls++
 	return f.groups, f.err
 }
 
@@ -603,5 +605,62 @@ func TestWindowEndpointBackfillsPromptFromTranscript(t *testing.T) {
 	}
 	if ws, _ := windowstate.ReadIn(g.RuntimeDir, "@523"); ws.Prompt != "derived from the log" {
 		t.Errorf("not persisted: %q", ws.Prompt)
+	}
+}
+
+func (f *fakeFleet) callCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.calls
+}
+
+// TestReadRoutesUseSnapshot: the polled read routes resolve from the bus
+// snapshot (no fleet load), fall back to a fresh load for a window the
+// snapshot lacks, and the action routes always load fresh.
+func TestReadRoutesUseSnapshot(t *testing.T) {
+	e := newReadEnv(t)
+	e.bus.Refresh() // publishes the snapshot (one load)
+	base := e.fleet.callCount()
+	win := "/v1/sessions/agentctl-proj/windows/@523"
+
+	for _, path := range []string{win, win + "/pane", "/v1/fleet"} {
+		if w := e.get(path); w.Code != 200 {
+			t.Fatalf("GET %s: %d %s", path, w.Code, w.Body)
+		}
+	}
+	if got := e.fleet.callCount(); got != base {
+		t.Errorf("snapshot reads loaded the fleet %d times", got-base)
+	}
+
+	// A window the snapshot lacks gets one fresh load: found when the source
+	// has it, 404 when it does not.
+	g := testGroup()
+	g.Windows[0].WindowID = "@900"
+	g.Rows[0].WindowID = "@900"
+	g.Meta = map[string]fleet.Meta{"@900": g.Meta["@523"]}
+	e.fleet.set(testGroup(), g)
+	if w := e.get("/v1/sessions/agentctl-proj/windows/@900"); w.Code != 200 {
+		t.Fatalf("new window: %d", w.Code)
+	}
+	if got := e.fleet.callCount(); got != base+1 {
+		t.Errorf("fallback loads = %d, want 1", got-base)
+	}
+	if w := e.get("/v1/sessions/agentctl-proj/windows/@777"); w.Code != 404 {
+		t.Errorf("missing window: %d, want 404", w.Code)
+	}
+}
+
+// TestReadRoutesFallBackWithoutSnapshot: before the bus has published, the
+// routes load fresh.
+func TestReadRoutesFallBackWithoutSnapshot(t *testing.T) {
+	e := newReadEnv(t)
+	if w := e.get("/v1/sessions/agentctl-proj/windows/@523"); w.Code != 200 {
+		t.Fatalf("window: %d", w.Code)
+	}
+	if w := e.get("/v1/fleet"); w.Code != 200 {
+		t.Fatalf("fleet: %d", w.Code)
+	}
+	if got := e.fleet.callCount(); got != 2 {
+		t.Errorf("loads = %d, want 2", got)
 	}
 }

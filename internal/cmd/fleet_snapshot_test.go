@@ -19,10 +19,10 @@ func snapshotFixture(t *testing.T) (registry.Entry, func(string)) {
 	t.Setenv("PROJECT", root)
 	script := `#!/bin/sh
 case "$1" in
- list-sessions) echo "agentctl-p|$PROJECT"
- if [ -n "$SECOND" ]; then echo "agentctl-q|$SECOND"; fi ;;
  list-panes) [ -z "$FAIL_LIST" ] || exit 1
- printf '@1\t/p\tworker\n' ;;
+ if [ "$2" != "-a" ]; then printf '@1\t/p\tworker\n'; exit 0; fi
+ printf 'agentctl-p\t%s\t@1\t/p\tworker\n' "$PROJECT"
+ if [ -n "$SECOND" ]; then printf 'agentctl-q\t%s\t@1\t/p\tworker\n' "$SECOND"; fi ;;
  *) exit 1 ;;
 esac
 `

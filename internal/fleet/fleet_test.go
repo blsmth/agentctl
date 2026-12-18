@@ -778,9 +778,9 @@ func TestLoadPrunesOnlyOnSuccessfulListing(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			prev := listSessionsFn
-			listSessionsFn = func() ([]tmux.SessionInfo, error) { return tt.sessions, tt.listErr }
-			t.Cleanup(func() { listSessionsFn = prev })
+			prev := listAllFn
+			listAllFn = func() (tmux.Listing, error) { return tmux.Listing{Sessions: tt.sessions}, tt.listErr }
+			t.Cleanup(func() { listAllFn = prev })
 
 			if _, err := Load(); err != nil {
 				t.Fatalf("Load: %v", err)
