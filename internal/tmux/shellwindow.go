@@ -12,14 +12,15 @@ const ShellWindowName = "shell"
 // newShellWindowArgs builds the argv for `tmux new-window` that opens a plain
 // shell (no command: the user's default shell) in dir, detached, at the end of
 // session. It prints the new window ID. The window env comes from the target
-// tmux session, never from the calling process.
+// tmux session, never from the calling process. dir is format-escaped: tmux
+// expands -c, and dir comes from the phone app (serve POST /v1/shell).
 func newShellWindowArgs(session, dir string) []string {
 	args := []string{
 		"new-window", "-d", "-P", "-F", "#{window_id}",
 		"-t", ExactSessionTarget(session),
 	}
 	if dir != "" {
-		args = append(args, "-c", dir)
+		args = append(args, "-c", FormatEscape(dir)) // -c is format-expanded
 	}
 	return append(args, "-n", ShellWindowName, "-e", "AGENTCTL=1")
 }

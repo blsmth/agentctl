@@ -38,8 +38,8 @@ func TestPaneMenuBindArgs(t *testing.T) {
 
 	// Menu order: Split right, Split below, separator, Zoom, Close.
 	items := []string{
-		`"Split right" | { split-window -h -c "#{q:pane_current_path}" }`,
-		`"Split below" - { split-window -v -c "#{q:pane_current_path}" }`,
+		`"Split right" | { split-window -h -c "#{q;q/h:pane_current_path}" }`,
+		`"Split below" - { split-window -v -c "#{q;q/h:pane_current_path}" }`,
 		`''`,
 		`Zoom pane}" z { resize-pane -Z }`,
 		`"#{?#{||:#{@agentctl_agent_pane},#{==:#{pane_index},#{pane-base-index}}},,Close pane}" X { kill-pane }`,
@@ -408,7 +408,7 @@ func TestPaneMenuViewerFormatsOnTmux(t *testing.T) {
 	if got := p.run("display-message", "-p", "-t", shell, viewerAgentPaneFmt); got != agent {
 		t.Errorf("split target = %q, want agent pane %q", got, agent)
 	}
-	wantDir := p.run("display-message", "-p", "-t", agent, "#{q:pane_current_path}")
+	wantDir := p.run("display-message", "-p", "-t", agent, "#{q;q/h:pane_current_path}")
 	if got := p.run("display-message", "-p", "-t", shell, viewerAgentPathFmt); got != wantDir {
 		t.Errorf("split cwd = %q, want agent cwd %q", got, wantDir)
 	}

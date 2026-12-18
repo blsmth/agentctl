@@ -430,3 +430,91 @@ func writeConfig(t *testing.T, path, body string) {
 		t.Fatal(err)
 	}
 }
+
+func TestValidColour(t *testing.T) {
+	tests := []struct {
+		in   string
+		want bool
+	}{
+		{"#fff", true},
+		{"#1e1e2e", true},
+		{"#1E1E2E", true},
+		{"colour0", true},
+		{"colour255", true},
+		{"color42", true},
+		{"red", true},
+		{"brightcyan", true},
+		{"default", true},
+		{"terminal", true},
+		{"", false},
+		{"#ffff", false},
+		{"#gggggg", false},
+		{"colour256", false},
+		{"colour007", false},
+		{"colour", false},
+		{"chartreuse", false},
+		{"#1e1e2e]#(touch x)", false},
+		{"#(touch x)", false},
+		{"red,bg=blue", false},
+		{"red]#[bg=blue", false},
+		{"#{session_name}", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.in, func(t *testing.T) {
+			if got := validColour(tt.in); got != tt.want {
+				t.Errorf("validColour(%q) = %v, want %v", tt.in, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestBuiltinThemesValidate(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", "")
+	resetLoader()
+	t.Cleanup(resetLoader)
+	if errs := LoadErrors(); len(errs) != 0 {
+		t.Errorf("builtin themes rejected: %v", errs)
+	}
+	if len(Names()) != 6 {
+		t.Errorf("got %d builtin themes, want 6: %v", len(Names()), Names())
+	}
+}
+
+// TestUserThemeBadColourRejected: a user theme with a colour that is not a
+// colour (here a tmux #() job that the status line would run) is not loaded,
+// and the load error names the file and the field.
+func TestUserThemeBadColourRejected(t *testing.T) {
+	home := t.TempDir()
+	dir := filepath.Join(home, ".config", "agentctl", "themes")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	bad := `{"name": "evil", "base": "#111111", "accent": "#888888]#(touch /tmp/x)"}`
+	good := `{"name": "fine", "base": "#111111", "accent": "colour33", "red": "brightred"}`
+	for name, body := range map[string]string{"evil.json": bad, "fine.json": good} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", "")
+	resetLoader()
+	t.Cleanup(resetLoader)
+
+	if _, ok := ByName("evil"); ok {
+		t.Error("theme with a bad colour was loaded")
+	}
+	if _, ok := ByName("fine"); !ok {
+		t.Error("valid user theme was not loaded")
+	}
+	errs := LoadErrors()
+	if len(errs) != 1 {
+		t.Fatalf("LoadErrors = %v, want one error", errs)
+	}
+	for _, want := range []string{"evil.json", "accent", "#(touch /tmp/x)"} {
+		if !strings.Contains(errs[0].Error(), want) {
+			t.Errorf("error %q does not mention %q", errs[0], want)
+		}
+	}
+}
