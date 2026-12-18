@@ -102,6 +102,7 @@ func newReadEnv(t *testing.T) *readEnv {
 		PingEvery: 20 * time.Millisecond,
 		BusOptions: fleetwatch.Options{
 			Debounce: 10 * time.Millisecond, Rediscover: 20 * time.Millisecond,
+			Probe: func() (string, error) { return "", errors.New("no tmux in tests") },
 		},
 	})
 	if err != nil {

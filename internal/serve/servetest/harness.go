@@ -123,7 +123,7 @@ func New(opts Options) (*Harness, error) {
 		Terminal: terminal{}, PTY: ptys{},
 		Pusher: pusher{}, NtfyBase: "http://127.0.0.1:1",
 		LaptopIdle: func(context.Context) (time.Duration, error) { return 0, errors.New("no laptop in servetest") },
-		BusOptions: fleetwatch.Options{Debounce: 10 * time.Millisecond, Rediscover: opts.Rediscover},
+		BusOptions: fleetwatch.Options{Debounce: 10 * time.Millisecond, Rediscover: opts.Rediscover, Probe: noProbe},
 		PingEvery:  5 * time.Second,
 		Artifacts:  arts.store, ArtifactDebounce: 10 * time.Millisecond, ArtifactPoll: time.Second, RenderPDF: arts.renderPDF,
 		Schedules: scheds.store(), RunSchedule: scheds.run, AgentPermissionMode: func(string) string { return "" },
@@ -287,3 +287,6 @@ func cloneGroups(groups []Group) []Group {
 	}
 	return out
 }
+
+// noProbe makes every bus tick a full refresh (there is no tmux here).
+func noProbe() (string, error) { return "", errors.New("no tmux in servetest") }

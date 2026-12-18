@@ -2,9 +2,14 @@ package fleetwatch
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"os"
 	"path/filepath"
-	"strings"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -12,6 +17,7 @@ import (
 
 	"github.com/blsmth/agentctl/internal/fleet"
 	"github.com/blsmth/agentctl/internal/logging"
+	"github.com/blsmth/agentctl/internal/tmux"
 	"github.com/blsmth/agentctl/internal/windowstate"
 )
 
@@ -67,7 +73,14 @@ type Event struct {
 const (
 	DefaultDebounce   = 200 * time.Millisecond
 	DefaultRediscover = 5 * time.Second
-	subBuffer         = 64
+	// DefaultFullRefresh is the longest the bus goes without a full refresh.
+	// Neither the record compare nor the tmux probe sees every fleet field, so
+	// these rely on it to reach clients: transcript-derived tokens, cost and
+	// context figures (read from the session logs), the closed ledger and the
+	// handles built from it, state.json enrichment, saved group order, remote
+	// host caches, and any time-relative value computed while loading.
+	DefaultFullRefresh = 30 * time.Second
+	subBuffer          = 64
 	// goneAfter is how many consecutive refreshes must miss a window before
 	// it is reported gone, so one failed tmux call is not a mass exit.
 	goneAfter = 2
@@ -77,6 +90,13 @@ const (
 type Options struct {
 	Debounce   time.Duration
 	Rediscover time.Duration
+	// FullRefresh bounds the time between full refreshes (default
+	// DefaultFullRefresh).
+	FullRefresh time.Duration
+	// Probe returns a cheap fingerprint of the tmux topology; a rediscover
+	// tick refreshes only when it differs from the last one (default
+	// tmux.Topology). An error means "assume changed".
+	Probe func() (string, error)
 }
 
 // Bus rebuilds the fleet on windowstate changes and publishes diffs.
@@ -92,6 +112,13 @@ type Bus struct {
 	subs    map[*Subscription]struct{}
 
 	refreshMu sync.Mutex // serializes Refresh
+
+	cacheMu     sync.Mutex
+	cacheValid  bool
+	recordCache map[string][sha256.Size]byte // record path -> hash ignoring keep-fresh fields
+	lastFull    time.Time
+
+	testErrs <-chan error // tests: stands in for watcher.Errors
 }
 
 // NewBus returns a Bus over src. Call Run to start watching.
@@ -101,6 +128,12 @@ func NewBus(src Source, opts Options) *Bus {
 	}
 	if opts.Rediscover <= 0 {
 		opts.Rediscover = DefaultRediscover
+	}
+	if opts.FullRefresh <= 0 {
+		opts.FullRefresh = DefaultFullRefresh
+	}
+	if opts.Probe == nil {
+		opts.Probe = tmux.Topology
 	}
 	return &Bus{
 		src: src, opts: opts,
@@ -154,14 +187,38 @@ func key(session, windowID string) string { return session + "\x00" + windowID }
 
 // Refresh rebuilds the fleet, diffs it against the previous one and
 // publishes the resulting events. A failed load changes nothing.
-func (b *Bus) Refresh() {
+func (b *Bus) Refresh() { b.refresh() }
+
+// refresh is Refresh reporting whether the load succeeded.
+func (b *Bus) refresh() bool {
 	b.refreshMu.Lock()
 	defer b.refreshMu.Unlock()
+	// Snapshot the records before loading the fleet: a change landing between
+	// the two is seen by the load and again by the next compare (one spare
+	// refresh), never missed.
+	b.mu.Lock()
+	known := b.cur
+	b.mu.Unlock()
+	cache, scanned := scanRecords(known, nil)
 	groups, err := b.src.Fleet()
 	if err != nil {
 		logging.Debug("fleetwatch: loading fleet: %v", err)
-		return
+		// recordsChanged already cached the change that triggered this
+		// refresh; forget the cache so the next event or tick retries.
+		b.cacheMu.Lock()
+		b.cacheValid = false
+		b.cacheMu.Unlock()
+		return false
 	}
+	// Directories of sessions that appeared with this load were not scanned
+	// above; scan them now.
+	fresh, _ := scanRecords(groups, scanned)
+	for k, v := range fresh {
+		cache[k] = v
+	}
+	b.cacheMu.Lock()
+	b.recordCache, b.cacheValid, b.lastFull = cache, true, time.Now()
+	b.cacheMu.Unlock()
 
 	b.mu.Lock()
 	events, next, snapshot := b.diffLocked(groups)
@@ -175,6 +232,104 @@ func (b *Bus) Refresh() {
 		b.publishLocked(ev)
 	}
 	b.mu.Unlock()
+	return true
+}
+
+// recordHash hashes a windowstate record without the fields that change on a
+// keep-fresh write (ctx_pushed_at, updated_at); key order is normalised.
+func recordHash(data []byte) ([sha256.Size]byte, error) {
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(data, &m); err != nil {
+		return [sha256.Size]byte{}, err
+	}
+	delete(m, "ctx_pushed_at")
+	delete(m, "updated_at")
+	canon, err := json.Marshal(m) // map keys marshal sorted
+	if err != nil {
+		return [sha256.Size]byte{}, err
+	}
+	return sha256.Sum256(canon), nil
+}
+
+// scanRecords hashes every readable *.json record in the windows/ dirs of
+// groups, skipping dirs in skipDirs. Unreadable
+// or unparseable files are left out, so a later event for one fails open.
+// It returns the hashes and the dirs it scanned.
+func scanRecords(groups []Group, skipDirs map[string]bool) (map[string][sha256.Size]byte, map[string]bool) {
+	out := make(map[string][sha256.Size]byte)
+	seen := make(map[string]bool)
+	for _, g := range groups {
+		dir := windowstate.WindowsDirFor(g.RuntimeDir)
+		if dir == "" {
+			continue
+		}
+		dir = filepath.Clean(dir)
+		if seen[dir] || skipDirs[dir] {
+			continue
+		}
+		seen[dir] = true
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			continue
+		}
+		for _, e := range entries {
+			if e.IsDir() || !strings.HasSuffix(e.Name(), ".json") {
+				continue
+			}
+			p := filepath.Join(dir, e.Name())
+			data, err := os.ReadFile(p)
+			if err != nil {
+				continue
+			}
+			if h, err := recordHash(data); err == nil {
+				out[p] = h
+			}
+		}
+	}
+	return out, seen
+}
+
+// recordsChanged re-reads the named records and reports whether any differs
+// from the cache taken at the last refresh (ignoring keep-fresh fields), was
+// created or removed, or could not be read. It fails open: true.
+func (b *Bus) recordsChanged(paths []string) bool {
+	b.cacheMu.Lock()
+	defer b.cacheMu.Unlock()
+	if !b.cacheValid {
+		return true
+	}
+	changed := false
+	for _, p := range paths {
+		data, err := os.ReadFile(p)
+		if err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				delete(b.recordCache, p)
+			}
+			changed = true
+			continue
+		}
+		h, err := recordHash(data)
+		if err != nil {
+			changed = true
+			continue
+		}
+		if old, ok := b.recordCache[p]; !ok || old != h {
+			b.recordCache[p] = h
+			changed = true
+		}
+	}
+	return changed
+}
+
+// fullRefreshDue reports whether FullRefresh has elapsed since the last one,
+// or the last load failed (no valid cache): the next tick or batch retries.
+func (b *Bus) fullRefreshDue() bool {
+	b.cacheMu.Lock()
+	defer b.cacheMu.Unlock()
+	if !b.cacheValid {
+		return true
+	}
+	return time.Since(b.lastFull) >= b.opts.FullRefresh
 }
 
 // Publish fans an event that does not come from the fleet (KindArtifact) out
@@ -325,21 +480,32 @@ func drain(c chan Event) {
 	}
 }
 
-// Run watches windowstate directories until ctx is done. It refreshes on
-// debounced file events and every Rediscover interval (sessions and windows
-// come and go without touching a windows/ dir).
+// Run watches windowstate directories until ctx is done. A debounced batch of
+// record events refreshes only if one of the named records really changed
+// (see recordsChanged); every Rediscover tick probes tmux and refreshes only
+// if the topology changed; and a full refresh happens at least every
+// FullRefresh regardless.
 func (b *Bus) Run(ctx context.Context) {
 	watcher, err := fsnotify.NewWatcher()
 	if err != nil {
 		logging.Warn("fleetwatch: fsnotify unavailable, polling only: %v", err)
 	}
 	var events <-chan fsnotify.Event
+	var werrs <-chan error
 	if watcher != nil {
 		defer func() { _ = watcher.Close() }()
 		events = watcher.Events
+		werrs = watcher.Errors
+	}
+	if b.testErrs != nil {
+		werrs = b.testErrs
 	}
 	watched := make(map[string]bool)
-	b.Refresh()
+	lastProbe, probeErr := b.opts.Probe()
+	haveProbe := probeErr == nil
+	if !b.refresh() {
+		haveProbe = false
+	}
 	b.syncWatches(watcher, watched)
 
 	tick := time.NewTicker(b.opts.Rediscover)
@@ -351,6 +517,16 @@ func (b *Bus) Run(ctx context.Context) {
 			debounce.Stop()
 		}
 	}()
+	pending := make(map[string]struct{}) // records named by the current batch
+	forceFull := false                   // the batch lost events: refresh regardless
+	arm := func() {
+		// Hooks rewrite windowstate on every tool call: coalesce a burst into
+		// one check Debounce after its first event.
+		if fire == nil {
+			debounce = time.NewTimer(b.opts.Debounce)
+			fire = debounce.C
+		}
+	}
 	for {
 		select {
 		case <-ctx.Done():
@@ -359,28 +535,48 @@ func (b *Bus) Run(ctx context.Context) {
 			if !relevantEvent(ev) {
 				continue
 			}
-			// Hooks rewrite windowstate on every tool call: coalesce a burst
-			// into one rebuild Debounce after its first event.
-			if fire == nil {
-				debounce = time.NewTimer(b.opts.Debounce)
-				fire = debounce.C
-			}
+			pending[filepath.Clean(ev.Name)] = struct{}{}
+			arm()
+		case err := <-werrs:
+			// ErrEventOverflow or a backend failure: events were lost.
+			logging.Debug("fleetwatch: watcher error: %v", err)
+			forceFull = true
+			arm()
 		case <-fire:
 			fire = nil
-			b.Refresh()
+			paths := make([]string, 0, len(pending))
+			for p := range pending {
+				paths = append(paths, p)
+			}
+			clear(pending)
+			full := forceFull
+			forceFull = false
+			if full || b.recordsChanged(paths) || b.fullRefreshDue() {
+				b.refresh()
+			}
 		case <-tick.C:
-			b.Refresh()
-			b.syncWatches(watcher, watched)
+			p, err := b.opts.Probe()
+			if err != nil || !haveProbe || p != lastProbe || b.fullRefreshDue() {
+				haveProbe = b.refresh() && err == nil
+				lastProbe = p
+			}
+			if b.syncWatches(watcher, watched) {
+				// A new session's records may have changed before its watch
+				// was in place.
+				b.refresh()
+			}
 		}
 	}
 }
 
 // syncWatches adds watches for new sessions' windows/ dirs and drops those
 // of sessions that are gone.
-func (b *Bus) syncWatches(w *fsnotify.Watcher, watched map[string]bool) {
+// It reports whether a watch was added.
+func (b *Bus) syncWatches(w *fsnotify.Watcher, watched map[string]bool) bool {
 	if w == nil {
-		return
+		return false
 	}
+	added := false
 	want := make(map[string]bool)
 	for _, g := range b.Snapshot() {
 		if dir := windowstate.WindowsDirFor(g.RuntimeDir); dir != "" {
@@ -396,6 +592,7 @@ func (b *Bus) syncWatches(w *fsnotify.Watcher, watched map[string]bool) {
 			continue // dir may not exist yet; retried on the next tick
 		}
 		watched[dir] = true
+		added = true
 	}
 	for dir := range watched {
 		if !want[dir] {
@@ -403,4 +600,5 @@ func (b *Bus) syncWatches(w *fsnotify.Watcher, watched map[string]bool) {
 			delete(watched, dir)
 		}
 	}
+	return added
 }

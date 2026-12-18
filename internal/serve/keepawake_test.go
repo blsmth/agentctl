@@ -2,6 +2,7 @@ package serve
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"testing"
 	"time"
@@ -84,7 +85,7 @@ func TestRunKeepAwakeFollowsFleet(t *testing.T) {
 	}
 	src := &fakeFleet{}
 	src.set(win("idle", false))
-	bus := fleetwatch.NewBus(src, fleetwatch.Options{})
+	bus := fleetwatch.NewBus(src, fleetwatch.Options{Probe: func() (string, error) { return "", errors.New("no tmux") }})
 	h := &fakeHolder{}
 	ctx, cancel := context.WithCancel(context.Background())
 	finished := make(chan struct{})
