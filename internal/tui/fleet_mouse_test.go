@@ -191,7 +191,7 @@ func TestButtonDecision(t *testing.T) {
 		{"stale row still closable", closeX, 10, tea.MouseLeft, 7, fleetClickClose},
 		{"row new column is not a button", newX - 4, 4, tea.MouseLeft, 2, fleetClickSelect},
 		{"right click row", 5, 4, tea.MouseRight, 2, fleetClickRename},
-		{"right click row on close col", closeX, 4, tea.MouseRight, 2, fleetClickRename},
+		{"right click row on close col", closeX, 4, tea.MouseRight, 2, fleetClickIgnore},
 		{"left click subheader", closeX, 3, tea.MouseLeft, 1, fleetClickIgnore},
 		{"right click subheader", 5, 3, tea.MouseRight, 1, fleetClickIgnore},
 		{"right click header opens the project panel", 5, 2, tea.MouseRight, 0, fleetClickProjPanel},

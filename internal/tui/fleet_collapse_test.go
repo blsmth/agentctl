@@ -369,8 +369,8 @@ func TestRightClickTogglesCollapse(t *testing.T) {
 	if _, act := m.buttonDecision(5, y, tea.MouseRight); act != fleetClickCollapse {
 		t.Fatalf("right click on a parent = %v, want collapse", act)
 	}
-	if _, act := m.buttonDecision(closeX, y, tea.MouseRight); act != fleetClickRename {
-		t.Errorf("right click on the parent's close button = %v, want rename (the ✕ never collapses)", act)
+	if _, act := m.buttonDecision(closeX, y, tea.MouseRight); act != fleetClickIgnore {
+		t.Errorf("right click on the parent's close button = %v, want ignore", act)
 	}
 	next, _ := m.Update(tea.MouseClickMsg{Button: tea.MouseRight, X: 5, Y: y})
 	m = next.(FleetModel)

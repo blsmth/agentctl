@@ -73,3 +73,28 @@ func TestRightClickCollapsibleRowTitleRenames(t *testing.T) {
 		t.Errorf("right click off the title = %v, want collapse", act)
 	}
 }
+
+// The first click of a double click selects the row, which collapses the
+// previously selected row's detail lines and moves the target up; the second
+// click lands on its new position and must still open the menu.
+func TestDoubleClickRowThatMovesOpensMenu(t *testing.T) {
+	f := newRenameFixture(t, 120)
+	a, b := f.lineOf(t, "@1"), f.lineOf(t, "@2")
+	f.m.selectLine(a)
+	if f.m.lineHeight(a, f.m.listColWidth()) < 2 {
+		t.Skip("selected row has no detail lines")
+	}
+	oldY := f.yOf(b)
+	f.withClock(t, func(advance func(time.Duration)) {
+		f.leftClick(t, 5, oldY)
+		newY := f.yOf(b)
+		if newY >= oldY {
+			t.Fatalf("row did not move: %d -> %d", oldY, newY)
+		}
+		advance(100 * time.Millisecond)
+		f.leftClick(t, 5, newY)
+	})
+	if !f.m.menuOpen || f.m.menuLine != b {
+		t.Errorf("menu=%v line=%d, want menu on %d", f.m.menuOpen, f.m.menuLine, b)
+	}
+}

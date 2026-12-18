@@ -408,7 +408,7 @@ func (m *FleetModel) confirmClose() tea.Cmd {
 	return nil
 }
 
-// ── Row context menu (double click) ─────────────────────────────────────────────────────────
+// ── Row context menu (double click) ──────────────────
 
 type fleetMenuItem struct {
 	label string

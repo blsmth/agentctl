@@ -174,6 +174,9 @@ func (m FleetModel) buttonDecision(x, y int, button tea.MouseButton) (idx int, a
 		if l.kind == fleetLineHeader {
 			return idx, fleetClickProjPanel
 		}
+		if (l.kind == fleetLineRow || l.kind == fleetLineRemoteRow) && sub == 0 && m.onCloseButton(x) {
+			return idx, fleetClickIgnore // the ✕ is a left-click button only
+		}
 		if m.rowCanRenameAt(idx) {
 			return idx, fleetClickRename
 		}
