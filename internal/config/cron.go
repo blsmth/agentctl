@@ -31,7 +31,8 @@ type CronConfig struct {
 	// MinInterval is a Go duration: `cron add` rejects a schedule that fires
 	// more often. Default 15m.
 	MinInterval string `json:"min_interval,omitempty"`
-	// MaxConcurrent caps live, not-done scheduled windows across all jobs.
+	// MaxConcurrent caps active scheduled windows across all jobs
+	// (cron.Active: live and not done, ended, died or timed out).
 	// Default 2.
 	MaxConcurrent int `json:"max_concurrent,omitempty"`
 	// SkipIfUsageAbove is the default usage gate. Default five_hour 80,

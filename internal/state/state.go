@@ -88,6 +88,12 @@ type AgentState struct {
 	// when it fired (windowstate scheduled_by/scheduled_at); empty otherwise.
 	ScheduledBy string    `json:"scheduled_by,omitempty"`
 	ScheduledAt time.Time `json:"scheduled_at,omitzero"`
+	// ScheduledRunEnded (windowstate scheduled_run_ended) and APIError
+	// (windowstate error: the API failure that ended a turn) say whether a
+	// scheduled window still holds a cron slot (cron.Holds). Read-side only:
+	// never in state.json or restore.json.
+	ScheduledRunEnded bool   `json:"-"`
+	APIError          string `json:"-"`
 
 	// ShortTitle is the window's generated row title (windowstate
 	// short_title.title, written by hook-title). Display-only: never in

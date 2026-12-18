@@ -93,7 +93,12 @@ func TestBuildOverview(t *testing.T) {
 	runs = append(runs,
 		cron.Entry{Time: now.Add(-time.Hour), Job: "broken", Result: cron.Failed("launch"), Note: "boom"},
 		cron.Entry{Time: now.Add(-time.Minute), Job: "soon", Result: cron.ResultSkippedUsage, Note: "five_hour usage 82% >= 80%"})
-	windows := []cron.Window{{ID: "@4", Job: "running", Session: "agentctl-p"}, {ID: "@5", Job: "later", Done: true}}
+	windows := []cron.Window{
+		{ID: "@4", Job: "running", Session: "agentctl-p"},
+		{ID: "@5", Job: "later", Done: true},
+		{ID: "@6", Job: "soon", RunError: "authentication_failed", Idle: true}, // died: holds no slot
+		{ID: "@7", Job: "broken", RunEnded: true},                              // ended: holds no slot
+	}
 	ov := BuildOverview(OverviewInput{Now: now, Jobs: jobs, Runs: runs, Windows: windows, SchedulerInstalled: false})
 	if ov.Active != 1 || ov.SchedulerInstalled || len(ov.Jobs) != len(jobs) {
 		t.Fatalf("overview = %+v", ov)
@@ -108,7 +113,10 @@ func TestBuildOverview(t *testing.T) {
 	if s := by["running"]; !s.Running || len(s.Windows) != 1 || s.Windows[0].WindowID != "@4" {
 		t.Errorf("running = %+v", s)
 	}
-	if s := by["broken"]; !s.FailedLast || s.Last == nil || s.Last.Note != "boom" {
+	if s := by["soon"]; s.Running || len(s.Windows) != 0 {
+		t.Errorf("soon (errored window) = %+v", s)
+	}
+	if s := by["broken"]; s.Running || !s.FailedLast || s.Last == nil || s.Last.Note != "boom" {
 		t.Errorf("broken = %+v", s)
 	}
 	if s := by["paused"]; s.Enabled || s.NextFire != nil {
@@ -177,10 +185,18 @@ func TestWindowsFromRows(t *testing.T) {
 		{Session: "s", AgentState: state.AgentState{WindowID: "@1", ScheduledBy: "nightly"}},
 		{Session: "s", AgentState: state.AgentState{WindowID: "@2", ScheduledBy: "nightly", Done: true}},
 		{Session: "s", AgentState: state.AgentState{WindowID: "@3"}},
+		{Session: "s", AgentState: state.AgentState{WindowID: "@4", ScheduledBy: "nightly", State: "idle", APIError: "rate_limit", ScheduledRunEnded: true}},
+		{Session: "s", AgentState: state.AgentState{WindowID: "@5", ScheduledBy: "nightly", State: "working"}},
 	}
 	got := WindowsFromRows(rows)
-	if len(got) != 2 || got[0].ID != "@1" || got[0].Job != "nightly" || got[0].Session != "s" || !got[1].Done {
+	if len(got) != 4 || got[0].ID != "@1" || got[0].Job != "nightly" || got[0].Session != "s" || !got[1].Done {
 		t.Errorf("windows = %+v", got)
+	}
+	if w := got[2]; w.RunError != "rate_limit" || !w.RunEnded || !w.Idle {
+		t.Errorf("errored row = %+v", w)
+	}
+	if got[3].Idle {
+		t.Errorf("working row = %+v", got[3])
 	}
 }
 

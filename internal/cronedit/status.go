@@ -47,7 +47,8 @@ type Status struct {
 	// NextFire is the next fire with jitter; nil when paused, invalid or
 	// never firing.
 	NextFire *time.Time `json:"next_fire,omitempty"`
-	// Running is set while a window the job launched is live and not done.
+	// Running is set while a window the job launched holds its slot
+	// (cron.Holds: live, not done, not ended, died or timed out).
 	Running bool            `json:"running"`
 	Windows []RunningWindow `json:"windows"`
 	// Last is the newest run entry (any result); FailedLast is set when it
@@ -75,8 +76,8 @@ type Overview struct {
 	// ("run agentctl cron install").
 	SchedulerInstalled bool      `json:"scheduler_installed"`
 	Throttles          Throttles `json:"throttles"`
-	// Active counts live, not-done scheduled windows (max_concurrent's
-	// count).
+	// Active counts the scheduled windows holding a max_concurrent slot
+	// (cron.Active, the count the tick's gate uses).
 	Active int      `json:"active"`
 	Jobs   []Status `json:"jobs"`
 }
@@ -115,18 +116,15 @@ func BuildOverview(in OverviewInput) Overview {
 		}
 		byJob[e.Job] = append(byJob[e.Job], e)
 	}
-	for _, w := range in.Windows {
-		if !w.Done {
-			o.Active++
-		}
-	}
+	active := cron.Active(in.Windows, in.Jobs, in.Now)
+	o.Active = len(active)
 	for _, j := range in.Jobs {
-		o.Jobs = append(o.Jobs, buildStatus(j, in.Now, byJob[j.Name], in.Windows, in.Check))
+		o.Jobs = append(o.Jobs, buildStatus(j, in.Now, byJob[j.Name], active, in.Check))
 	}
 	return o
 }
 
-func buildStatus(j cron.Job, now time.Time, runs []cron.Entry, windows []cron.Window, check func(cron.Job) []cron.FieldError) Status {
+func buildStatus(j cron.Job, now time.Time, runs []cron.Entry, active []cron.Window, check func(cron.Job) []cron.FieldError) Status {
 	st := Status{Name: j.Name, Job: j, Enabled: j.IsEnabled(), Words: cron.Words(j), Windows: []RunningWindow{}}
 	if err := j.Validate(); err != nil {
 		st.Invalid = err.Error()
@@ -143,8 +141,8 @@ func buildStatus(j cron.Job, now time.Time, runs []cron.Entry, windows []cron.Wi
 	} else if !next.IsZero() {
 		st.NextFire = &next
 	}
-	for _, w := range windows {
-		if w.Job == j.Name && !w.Done {
+	for _, w := range active {
+		if w.Job == j.Name {
 			st.Running = true
 			st.Windows = append(st.Windows, RunningWindow{WindowID: w.ID, Session: w.Session})
 		}
@@ -329,7 +327,10 @@ func WindowsFromRows(rows []fleet.Row) []cron.Window {
 		if r.ScheduledBy == "" || r.Shell {
 			continue
 		}
-		out = append(out, cron.Window{ID: r.WindowID, Job: r.ScheduledBy, Session: r.Session, Done: r.Done, ScheduledAt: r.ScheduledAt})
+		out = append(out, cron.Window{
+			ID: r.WindowID, Job: r.ScheduledBy, Session: r.Session, Done: r.Done, ScheduledAt: r.ScheduledAt,
+			RunEnded: r.ScheduledRunEnded, RunError: r.APIError, Idle: r.State != "working" && r.State != "blocked",
+		})
 	}
 	return out
 }
