@@ -158,6 +158,12 @@ func (c *Client) newRequest(ctx context.Context, method, path string, body io.Re
 // Do sends method path with in (JSON, when non-nil) and decodes a 2xx
 // answer into out (when non-nil). A non-2xx answer is an *APIError.
 func (c *Client) Do(ctx context.Context, method, path string, in, out any) error {
+	return c.doWith(ctx, c.http, method, path, in, out)
+}
+
+// doWith is Do over hc (c.stream for a call that outlasts requestTimeout,
+// bounded by ctx instead).
+func (c *Client) doWith(ctx context.Context, hc *http.Client, method, path string, in, out any) error {
 	var body io.Reader
 	if in != nil {
 		data, err := json.Marshal(in)
@@ -170,7 +176,7 @@ func (c *Client) Do(ctx context.Context, method, path string, in, out any) error
 	if err != nil {
 		return err
 	}
-	resp, err := c.http.Do(req)
+	resp, err := hc.Do(req)
 	if err != nil {
 		return fmt.Errorf("host %s: %s %s: %w", c.label(), method, req.URL.Path, err)
 	}

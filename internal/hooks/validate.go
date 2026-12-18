@@ -200,6 +200,7 @@ func ValidateBash() {
 		var approved, decided bool
 		var denyReason string
 		var pin *cronPin
+		var hpin *hostPin
 		gate := PreviewKindBash
 		switch {
 		case isCron:
@@ -211,6 +212,11 @@ func ValidateBash() {
 		case isRevert:
 			gate = gateAgentsRevert
 			approved, decided, denyReason = agentsRevertGate(agentName, command, input.Cwd)
+		case gateDispatch && dispatchTargetsHost(command):
+			// A paired remote host: the popup shows the host's plan, and
+			// what it showed is pinned for the CLI (recordHostPin).
+			gate = PreviewKindDispatch
+			approved, decided, denyReason, hpin = hostDispatchGate(agentName, command, input.Cwd)
 		case gateDispatch:
 			gate = PreviewKindDispatch
 			approved, decided, denyReason = dispatchGate(agentName, command, input.Cwd)
@@ -236,6 +242,9 @@ func ValidateBash() {
 					// What the dispatch CLI checks when the launch needs
 					// proof of a human's approval (dispatchapproval).
 					recordDispatchApprovals(windowID, command)
+					// A --host dispatch sends only the payload the popup
+					// showed (dispatchapproval.ConsumeHostDispatch).
+					recordHostPin(windowID, hpin, lastApproval.Source)
 				}
 				if isCron {
 					// The key text the popup showed, which cron add/edit

@@ -115,8 +115,12 @@ func isAgentctlDispatch(command string) bool {
 // unless EVERY non-help dispatch segment is an exempt reviewer dispatch (see
 // segmentIsReview), so one ordinary dispatch in the line keeps the gate for
 // the whole command; "all" and anything unrecognized gate everything (fail
-// closed).
+// closed). A dispatch to a paired remote host (--host) is gated in every
+// mode, "off" included: the CLI sends only what an approved popup showed.
 func dispatchNeedsApproval(command, mode string) bool {
+	if dispatchTargetsHost(command) {
+		return true
+	}
 	switch mode {
 	case config.DispatchApprovalOff:
 		return false
@@ -454,7 +458,7 @@ func segmentHasHelp(seg []cmdToken) bool {
 func isDispatchValueFlag(tok string) bool {
 	switch tok {
 	case "--agent", "-a", "--issue", "-i", "--prompt", "-p", "--prompt-key", "-k", "--review-pr", "--author",
-		"--dir", "--model", "-m", "--backend", "--account", "--harness", "--repo", "--timeout", "--template", "--branch":
+		"--dir", "--model", "-m", "--backend", "--account", "--harness", "--repo", "--timeout", "--template", "--branch", "--host":
 		return true
 	}
 	return false
@@ -619,7 +623,24 @@ func dispatchPreviewGate(agentName, command, cwd string) (approved, decided bool
 		targetAgent, issue, reviewPR = "", 0, 0
 	}
 
-	// Write to a temp JSON file.
+	notice := dispatchPopupNotice(agentName, targetAgent, issue, args.Prompt)
+	switch {
+	case details.Unparsed:
+		notice.Detail = "command containing agentctl dispatch"
+		notice.Action = "run a " + notice.Detail
+	case reviewPR > 0:
+		notice.Detail = fmt.Sprintf("%s reviewing PR #%d", targetAgent, reviewPR)
+		notice.Action = notice.Detail
+	case details.Issue != nil && details.Issue.Title != "":
+		notice.Detail += ": " + textutil.Truncate(details.Issue.Title, 80, "...")
+	}
+	return showDispatchPopup(target, agentName, args, notice)
+}
+
+// showDispatchPopup writes args for the dispatch-preview popup, sizes the
+// popup from the client inputs in args, and runs it (and the phone, through
+// notice) under the approval deadline. It returns what the gates return.
+func showDispatchPopup(target popupTarget, agentName string, args DispatchPreviewArgs, notice popupNotice) (approved, decided bool, denyReason string) {
 	tmpFile, err := os.CreateTemp("", "agentctl-dispatch-preview-*")
 	if err != nil {
 		logging.Log("hook-validate-bash: failed to create dispatch temp file: %v", err)
@@ -637,7 +658,7 @@ func dispatchPreviewGate(agentName, command, cwd string) (approved, decided bool
 
 	// Build popup dimensions from the worst-case size the model itself
 	// computes (tui.DispatchPreviewMaxPopupSize), fed by the contentWidth/
-	// vpHeight resolved from the client above -- so this hook and the
+	// vpHeight resolved from the client -- so this hook and the
 	// model's chrome arithmetic can never drift apart — see the doc comment
 	// on DispatchPreviewMaxPopupSize for why the hook can't just measure the
 	// real content: tmux fixes the popup's size before the model is built.
@@ -645,37 +666,24 @@ func dispatchPreviewGate(agentName, command, cwd string) (approved, decided bool
 	// readability floors in dispatchPreviewFit (dpMinContentWidth,
 	// dpMinVPHeight) can still legitimately exceed a genuinely tiny client.
 	sz := clampPopupToClient(tui.DispatchPreviewMaxPopupSize(
-		tui.WithContentWidth(contentWidth),
-		tui.WithMaxViewportHeight(vpHeight),
-		tui.WithDetails(details),
+		tui.WithContentWidth(args.ContentWidth),
+		tui.WithMaxViewportHeight(args.VPHeight),
+		tui.WithDetails(args.Details),
 	))
-	popupW := sz.Width
-	popupH := sz.Height
 
-	logging.Log("hook-validate-bash: launching dispatch popup agent=%s target=%s issue=%d",
-		agentName, targetAgent, issue)
+	logging.Log("hook-validate-bash: launching dispatch popup agent=%s target=%s issue=%d host=%s",
+		agentName, args.TargetAgent, args.Issue, args.Details.Host)
 
-	notice := dispatchPopupNotice(agentName, targetAgent, issue, args.Prompt)
-	switch {
-	case details.Unparsed:
-		notice.Detail = "command containing agentctl dispatch"
-		notice.Action = "run a " + notice.Detail
-	case reviewPR > 0:
-		notice.Detail = fmt.Sprintf("%s reviewing PR #%d", targetAgent, reviewPR)
-		notice.Action = notice.Detail
-	case details.Issue != nil && details.Issue.Title != "":
-		notice.Detail += ": " + textutil.Truncate(details.Issue.Title, 80, "...")
-	}
 	notice.Remote = &remoteDetails{
 		Kind:        remoteapproval.KindDispatch,
 		AskingAgent: agentName,
-		TargetAgent: targetAgent,
-		Issue:       issue,
+		TargetAgent: args.TargetAgent,
+		Issue:       args.Issue,
 		Prompt:      args.Prompt,
-		Command:     command,
-		Details:     details,
+		Command:     args.Command,
+		Details:     args.Details,
 	}
-	return runPopupWithDeadline(target, "dispatch", "hook-validate-bash: dispatch", popupW, popupH, tmpPath, notice)
+	return runPopupWithDeadline(target, "dispatch", "hook-validate-bash: dispatch", sz.Width, sz.Height, tmpPath, notice)
 }
 
 // unparsedDispatchArgs clears the fields of args read from the command's

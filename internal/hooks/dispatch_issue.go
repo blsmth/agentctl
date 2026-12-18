@@ -72,6 +72,9 @@ type issuePreview struct {
 	// Agent is the agent the labels infer, set only when no --agent was given
 	// and the fetch succeeded.
 	Agent string
+	// Spec is the ticket spec the prompt carries (cut as the launch cuts
+	// it); nil when none is injected.
+	Spec *ctxstore.Entry
 }
 
 // resolveIssuePreview fetches issue n for the approval, bounded by
@@ -88,6 +91,12 @@ func resolveIssuePreview(cfg *config.Config, command, cwd string, n int, agent s
 		}
 	}()
 	issue, repo, fromRemote, err := fetchPreviewIssue(command, cwd, n)
+	return buildIssuePreview(cfg, issue, repo, fromRemote, err, n, agent)
+}
+
+// buildIssuePreview is resolveIssuePreview after the fetch: issue as fetched
+// from repo (err when it failed), composed with the repo's ticket spec.
+func buildIssuePreview(cfg *config.Config, issue ghIssueJSON, repo string, fromRemote bool, err error, n int, agent string) (p issuePreview) {
 	if err != nil {
 		logging.Log("hook-validate-bash: issue #%d details unavailable: %v", n, err)
 		p.Info.Unavailable = shortReason(err)
@@ -111,6 +120,7 @@ func resolveIssuePreview(cfg *config.Config, command, cwd string, n int, agent s
 		} else {
 			if l.Found {
 				specs = []ctxstore.Entry{l.Entry}
+				p.Spec = &l.Entry
 				p.Info.SpecKey, p.Info.SpecBytes = l.Entry.Key, len(l.Entry.Content)
 			}
 			specNote = l.Note()

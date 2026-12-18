@@ -141,7 +141,7 @@ func record(windowID string, args []string, m marker) error {
 		os.Remove(tmp.Name())
 		return fmt.Errorf("writing dispatch approval: %w", err)
 	}
-	if err := os.Rename(tmp.Name(), filepath.Join(dir, Key(windowID, args))); err != nil {
+	if err := os.Rename(tmp.Name(), filepath.Join(dir, markerName(windowID, args, m.Kind))); err != nil {
 		os.Remove(tmp.Name())
 		return fmt.Errorf("writing dispatch approval: %w", err)
 	}
@@ -174,7 +174,7 @@ func consume(windowID string, args []string, kind string) (marker, error) {
 	if err != nil {
 		return marker{}, err
 	}
-	path := filepath.Join(dir, Key(windowID, args))
+	path := filepath.Join(dir, markerName(windowID, args, kind))
 	fi, err := os.Lstat(path)
 	if err != nil {
 		return marker{}, ErrNotApproved

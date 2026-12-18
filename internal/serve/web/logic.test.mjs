@@ -289,6 +289,18 @@ assert.ok(confu.lines[0].includes(`warning: not parsed (⚠ ${UNPARSED_DISPATCH_
 assert.equal(confu.lines.at(-1), apu.command);
 assert.equal(approvalNeedsConfirm(apu, "allow"), true);
 assert.equal(approvalNeedsConfirm(apd, "allow"), false);
+// A dispatch to a paired remote host: named in the title, a badged Host row
+// first, and why the host's plan is missing flagged on it.
+const aph = { ...apd, details: { ...details, other_project: false, asking_project: "", host: "homelab" } };
+assert.equal(approvalSummary(aph), "orch wants to dispatch general-purpose to blsmth.com on homelab");
+assert.equal(approvalSummary({ ...aph, details: { ...aph.details, project: "" } }), "orch wants to dispatch general-purpose on homelab");
+assert.deepEqual(approvalRows(aph)[0], { label: "Host", value: "homelab", detail: "", flag: "", badge: "remote" });
+assert.equal(approvalRows(aph)[1].label, "Project");
+const aphDown = { ...aph, details: { ...aph.details, project: "", dir: "", unavailable: "homelab unreachable" } };
+assert.deepEqual(approvalRows(aphDown)[0], { label: "Host", value: "homelab", detail: "", flag: "homelab unreachable", badge: "remote" });
+assert.equal(approvalRowText(approvalRows(aphDown)[0]), "host: homelab (remote · ⚠ homelab unreachable)");
+assert.ok(approvalConfirm(aph, "allow").lines[0].includes("host: homelab (remote)"));
+assert.ok(!approvalRows(apd).some((r) => r.label === "Host"));
 // Long prompts fold.
 assert.deepEqual(promptFold(""), { lines: 0, fold: false, label: "Show all" });
 assert.equal(promptFold("one").fold, false);

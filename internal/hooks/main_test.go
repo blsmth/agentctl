@@ -9,6 +9,7 @@ import (
 
 	ctxstore "github.com/blsmth/agentctl/internal/context"
 	"github.com/blsmth/agentctl/internal/fleet"
+	"github.com/blsmth/agentctl/internal/hosts"
 	"github.com/blsmth/agentctl/internal/notify"
 	"github.com/blsmth/agentctl/internal/remoteapproval"
 	"github.com/blsmth/agentctl/internal/testenv"
@@ -55,6 +56,10 @@ func TestMain(m *testing.M) {
 		return nil, errors.New("gh disabled in tests")
 	}
 	ticketSpec = func(string, int) (ctxstore.TicketSpecLookup, error) { return ctxstore.TicketSpecLookup{}, nil }
+	// Nor a real paired host's plan route.
+	hostPlan = func(context.Context, hosts.Host, hosts.DispatchRequest) (hosts.DispatchPlan, error) {
+		return hosts.DispatchPlan{}, errors.New("host plan disabled in tests")
+	}
 	code := m.Run()
 	cleanup()
 	os.Exit(code)

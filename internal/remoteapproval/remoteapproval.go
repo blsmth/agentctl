@@ -144,6 +144,13 @@ type Details struct {
 	// Issue is the GitHub issue of a `dispatch --issue N`, fetched for the
 	// approval; nil for every other dispatch and for older hooks.
 	Issue *IssueInfo `json:"issue_info"`
+	// Host is the paired remote host a `dispatch --host` runs on; "" for a
+	// dispatch on this machine. The other fields are then the plan the host
+	// resolved (POST /v1/remote/dispatch/plan).
+	Host string `json:"host"`
+	// Unavailable is the short reason the host's plan could not be read
+	// ("homelab unreachable"); the approval still asks.
+	Unavailable string `json:"unavailable"`
 }
 
 // IssueInfo is what the approval shows of the issue a `dispatch --issue N`

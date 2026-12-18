@@ -1,0 +1,2 @@
+Dispatched #42 → go-engineer on homelab (window homelab:@12)
+dispatch-result: {"window":"homelab:@12","pane":"","handle":"homelab:a3f9","session_name":"","agent":"go-engineer","mode":"dispatch","branch":"agent/go-engineer/issue-42","worktree":"/home/b/code/r/.worktrees/agent-go-engineer-issue-42","shared_checkout":false,"model":"opus","account":"","harness":"claude","host":"homelab","messaging":"agentctl-notice"}

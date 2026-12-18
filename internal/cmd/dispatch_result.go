@@ -41,6 +41,13 @@ type dispatchResultLine struct {
 	ReviewPR       *int    `json:"review_pr,omitempty"`
 	AuthorWindow   *string `json:"author_window,omitempty"`
 	AuthorFound    *bool   `json:"author_found,omitempty"`
+	// Host is the paired remote host a `dispatch --host` launched on; Window
+	// and Handle are then host-qualified (homelab:@12), SessionName and Pane
+	// are empty (SendMessage cannot reach the worker) and Messaging says
+	// how its news arrives ("agentctl-notice"). Both omitted for a local
+	// dispatch.
+	Host      string `json:"host,omitempty"`
+	Messaging string `json:"messaging,omitempty"`
 }
 
 // newDispatchResultLine builds the line for res. A review adds the PR and its
