@@ -784,23 +784,43 @@ func lockWindow(windowID string) (func(), error) { return local().lockWindow(win
 
 func (s store) lockWindow(windowID string) (func(), error) {
 	lockPath := s.filePath(windowID) + ".lock"
-	lockFile, err := safefs.OpenNoFollow(s.root, lockPath, os.O_CREATE|os.O_RDWR, 0o600)
+	// PruneSidecars may unlink the lock file while holding it. A waiter that
+	// then wins the flock holds an orphaned inode, so it checks the path still
+	// names the file it locked and retries on a fresh one otherwise.
+	for range 8 {
+		lockFile, err := safefs.OpenNoFollow(s.root, lockPath, os.O_CREATE|os.O_RDWR, 0o600)
+		if err != nil {
+			return nil, fmt.Errorf("opening lock file for %s: %w", windowID, err)
+		}
+		// Tighten a lock file created 0644 by an older version. Only chmod when
+		// needed: a chmod emits an fsnotify CHMOD event on every lock.
+		if fi, serr := lockFile.Stat(); serr != nil || fi.Mode().Perm() != 0o600 {
+			_ = lockFile.Chmod(0o600)
+		}
+		if err := syscall.Flock(int(lockFile.Fd()), syscall.LOCK_EX); err != nil {
+			lockFile.Close() //nolint:errcheck
+			return nil, fmt.Errorf("acquiring lock for %s: %w", windowID, err)
+		}
+		if !lockIsCurrent(lockFile, lockPath) {
+			lockFile.Close() //nolint:errcheck // releases the flock
+			continue
+		}
+		return func() {
+			syscall.Flock(int(lockFile.Fd()), syscall.LOCK_UN) //nolint:errcheck
+			lockFile.Close()                                   //nolint:errcheck
+		}, nil
+	}
+	return nil, fmt.Errorf("acquiring lock for %s: lock file kept being replaced", windowID)
+}
+
+// lockIsCurrent reports whether path still names the file f has open.
+func lockIsCurrent(f *os.File, path string) bool {
+	onDisk, err := os.Lstat(path)
 	if err != nil {
-		return nil, fmt.Errorf("opening lock file for %s: %w", windowID, err)
+		return false
 	}
-	// Tighten a lock file created 0644 by an older version. Only chmod when
-	// needed: a chmod emits an fsnotify CHMOD event on every lock.
-	if fi, serr := lockFile.Stat(); serr != nil || fi.Mode().Perm() != 0o600 {
-		_ = lockFile.Chmod(0o600)
-	}
-	if err := syscall.Flock(int(lockFile.Fd()), syscall.LOCK_EX); err != nil {
-		lockFile.Close() //nolint:errcheck
-		return nil, fmt.Errorf("acquiring lock for %s: %w", windowID, err)
-	}
-	return func() {
-		syscall.Flock(int(lockFile.Fd()), syscall.LOCK_UN) //nolint:errcheck
-		lockFile.Close()                                   //nolint:errcheck
-	}, nil
+	held, err := f.Stat()
+	return err == nil && os.SameFile(onDisk, held)
 }
 
 // tombstoneFresh reports whether windowID has an unexpired tombstone. An

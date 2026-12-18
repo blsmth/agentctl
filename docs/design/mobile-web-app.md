@@ -31,11 +31,15 @@ Phone (Safari / Home Screen PWA)
    │  HTTPS (local CA, trusted on the phone) over home LAN or UDM VPN
    ▼
 agentctl serve  (internal/serve; launchd LaunchAgent; selfexec hot reload)
-   ├─ reads: fleet (tmux list-sessions/list-windows + windowstate), tmux capture-pane, agent discovery
+   ├─ reads: fleet (one tmux list-panes -a + windowstate), tmux capture-pane, agent discovery
    ├─ writes: tmux send-keys (guarded), in-process ad-hoc dispatch
    ├─ events: fsnotify on every session runtime dir windows/ → diff → SSE + push triggers
    └─ push: Web Push (VAPID) → Apple push service → phone; optional ntfy
 ```
+
+### Snapshot-backed reads and sidecar pruning
+
+`GET /v1/fleet`, `GET .../windows/{window}` and `GET .../pane` (what the phone polls) resolve from the bus snapshot (`Bus.Snapshot()`), not a fresh `Fleet()` load; an empty snapshot or a window it lacks falls back to one fresh load, which decides found or 404. Log-derived detail (recap, title, model) can lag by up to the bus's full-refresh interval. Every write, approve, send, kill, close and terminal route, plus `/v1/agents` and `/v1/projects`, still loads fresh so an action never uses stale identity. Window handles are computed per live row with `fleet.Handle` against the live and closed IDs (same result as `fleet.NewIndex`, without building it). Once an hour the bus's rediscover tick prunes the watched windows dirs off the bus goroutine (`windowstate.PruneSidecars`): `.gone` tombstones older than `TombstoneTTL`, and `.json.lock` files with no record that nobody holds (removed under their own flock; `lockWindow` re-verifies the path after winning the flock, so a waiter never runs on an unlinked lock).
 
 ## Configuration (global config only)
 

@@ -169,20 +169,34 @@ func Load() ([]Group, error) { return load(false) }
 // Shells never contribute to the rollup.
 func LoadWithShells() ([]Group, error) { return load(true) }
 
-// listSessionsFn lists the live tmux sessions; a var so tests can fail it.
-var listSessionsFn = tmux.ListSessionsWithPathsErr
+// listAllFn lists the live tmux sessions and their windows in one tmux
+// call; a var so tests can fail it.
+var listAllFn = tmux.ListAllErr
 
 func load(shells bool) ([]Group, error) {
-	sessions, entries, err := liveEntries()
+	listing, lerr := listAllFn()
+	sessions, entries, err := liveEntries(listing.Sessions, lerr)
 	if err != nil {
 		return nil, err
+	}
+	// A session the listing lacks (or any session when it failed) cannot be
+	// listed: its group is empty, as when a per-session call failed.
+	listWindows := func(session string) ([]tmux.WindowInfo, error) {
+		if lerr != nil {
+			return nil, lerr
+		}
+		wins, ok := listing.Windows[session]
+		if !ok {
+			return nil, fmt.Errorf("tmux session %q not listed", session)
+		}
+		return wins, nil
 	}
 
 	merged := MergeSessions(sessions, entries)
 
 	groups := make([]Group, 0, len(merged))
 	for _, e := range merged {
-		groups = append(groups, loadGroup(e, shells))
+		groups = append(groups, loadGroupWith(e, shells, listWindows))
 	}
 	return OrderGroupsBy(groups, LoadGroupOrder()), nil
 }
@@ -192,8 +206,7 @@ func load(shells bool) ([]Group, error) {
 // is read but not pruned: a transient tmux error is not "every session is
 // gone", and registration is register-once, so a wrongful prune would hide
 // other projects from hook handle lookups until they next register.
-func liveEntries() ([]tmux.SessionInfo, []registry.Entry, error) {
-	sessions, lerr := listSessionsFn()
+func liveEntries(sessions []tmux.SessionInfo, lerr error) ([]tmux.SessionInfo, []registry.Entry, error) {
 	if lerr != nil {
 		logging.Log("fleet: %v; registry not pruned", lerr)
 		entries, err := registry.List()
@@ -301,6 +314,10 @@ func isAgentctlSessionName(name string) bool {
 func LoadGroup(e registry.Entry) Group { return loadGroup(e, false) }
 
 func loadGroup(e registry.Entry, withShells bool) Group {
+	return loadGroupWith(e, withShells, listWindowsFn)
+}
+
+func loadGroupWith(e registry.Entry, withShells bool, listWindows func(string) ([]tmux.WindowInfo, error)) Group {
 	project := projectDisplayName(e)
 	g := Group{
 		Session:    e.SessionName,
@@ -309,7 +326,7 @@ func loadGroup(e registry.Entry, withShells bool) Group {
 		RuntimeDir: e.RuntimeDir,
 		ProjectDir: e.ProjectDir,
 	}
-	view, err := readSession(e.SessionName, e.RuntimeDir)
+	view, err := readSessionWith(e.SessionName, e.RuntimeDir, listWindows)
 	if err != nil {
 		g.meta = map[string]Meta{}
 		return g

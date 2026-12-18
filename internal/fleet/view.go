@@ -39,7 +39,11 @@ type sessionView struct {
 var allFromFn = windowstate.AllFrom
 
 func readSession(session, runtimeDir string) (sessionView, error) {
-	wins, err := listWindowsFn(session)
+	return readSessionWith(session, runtimeDir, listWindowsFn)
+}
+
+func readSessionWith(session, runtimeDir string, listWindows func(string) ([]tmux.WindowInfo, error)) (sessionView, error) {
+	wins, err := listWindows(session)
 	if err != nil {
 		return sessionView{}, fmt.Errorf("listing windows: %w", err)
 	}

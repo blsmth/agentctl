@@ -182,8 +182,17 @@ func TestHarnessPatchAndFixtureSwap(t *testing.T) {
 	if w := call(t, h, "PUT", ControlPrefix+"fleet", `{"fixture":"empty"}`, true); w.Code != http.StatusOK {
 		t.Fatalf("swap = %d %s", w.Code, w.Body)
 	}
-	if b := call(t, h, "GET", "/v1/fleet", "", false).Body.String(); !strings.Contains(b, `"groups":[]`) {
-		t.Errorf("empty fixture served %s", b)
+	// /v1/fleet reads the bus snapshot, which catches up on the next refresh.
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		b := call(t, h, "GET", "/v1/fleet", "", false).Body.String()
+		if strings.Contains(b, `"groups":[]`) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("empty fixture served %s", b)
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 	if w := call(t, h, "PUT", ControlPrefix+"fleet", `{"groups":[{"session":"s","windows":[{"id":"@1","state":"nope"}]}]}`, true); w.Code != http.StatusBadRequest {
 		t.Errorf("invalid fixture = %d, want 400", w.Code)
