@@ -102,8 +102,9 @@ func LoadPushed() (*PushedRateLimits, error) { return LoadPushedFor("", false) }
 // SavePushed writes the rate limits of the "" account (see SavePushedFor).
 func SavePushed(pr *PushedRateLimits) error { return SavePushedFor("", pr) }
 
-// LoadPushedFor reads account's statusLine-sourced rate limit file. It
-// returns a nil *PushedRateLimits (not an error) when the file does not
+// LoadPushedFor reads account's statusLine-sourced rate limit file, or a
+// paired host's reading of the same account when that is newer (Newest; the
+// Source of such a reading is "@<host>"). It returns a nil *PushedRateLimits (not an error) when the file does not
 // exist -- callers treat that identically to "no pushed data yet".
 //
 // ownsLegacy marks account as the owner of pre-accounts data (the ~/.claude
@@ -111,19 +112,8 @@ func SavePushed(pr *PushedRateLimits) error { return SavePushedFor("", pr) }
 // exist yet, the pre-accounts single ratelimits.json is read instead (a
 // one-release fallback for data pushed before accounts were configured).
 func LoadPushedFor(account string, ownsLegacy bool) (*PushedRateLimits, error) {
-	path, err := pushedPathFor(account)
-	if err != nil {
-		return nil, err
-	}
-	pr, err := loadPushedFile(path)
-	if err != nil || pr != nil || account == "" || !ownsLegacy {
-		return pr, err
-	}
-	legacy, err := pushedRateLimitsPath()
-	if err != nil {
-		return nil, err
-	}
-	return loadPushedFile(legacy)
+	r, err := Newest(account, ownsLegacy, time.Now())
+	return r.Limits, err
 }
 
 func loadPushedFile(path string) (*PushedRateLimits, error) {
@@ -147,14 +137,20 @@ func SavePushedFor(account string, pr *PushedRateLimits) error {
 	if err != nil {
 		return err
 	}
-	data, err := json.MarshalIndent(pr, "", "  ")
+	data, err := marshalPushed(pr)
 	if err != nil {
-		return fmt.Errorf("marshaling rate limits: %w", err)
+		return err
 	}
-	data = append(data, '\n')
-
 	if err := safefs.ReplaceFile(path, data, 0o644); err != nil {
 		return fmt.Errorf("writing %s: %w", path, err)
 	}
 	return nil
+}
+
+func marshalPushed(pr *PushedRateLimits) ([]byte, error) {
+	data, err := json.MarshalIndent(pr, "", "  ")
+	if err != nil {
+		return nil, fmt.Errorf("marshaling rate limits: %w", err)
+	}
+	return append(data, '\n'), nil
 }

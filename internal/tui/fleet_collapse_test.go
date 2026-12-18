@@ -369,8 +369,8 @@ func TestRightClickTogglesCollapse(t *testing.T) {
 	if _, act := m.buttonDecision(5, y, tea.MouseRight); act != fleetClickCollapse {
 		t.Fatalf("right click on a parent = %v, want collapse", act)
 	}
-	if _, act := m.buttonDecision(closeX, y, tea.MouseRight); act != fleetClickMenu {
-		t.Errorf("right click on the parent's close button = %v, want menu", act)
+	if _, act := m.buttonDecision(closeX, y, tea.MouseRight); act != fleetClickIgnore {
+		t.Errorf("right click on the parent's close button = %v, want ignore", act)
 	}
 	next, _ := m.Update(tea.MouseClickMsg{Button: tea.MouseRight, X: 5, Y: y})
 	m = next.(FleetModel)
@@ -381,9 +381,9 @@ func TestRightClickTogglesCollapse(t *testing.T) {
 	if next.(FleetModel).isCollapsed("s1", "@1") {
 		t.Error("second right click should expand")
 	}
-	// A childless row still opens the menu.
+	// A childless row renames instead.
 	x := lineIndex(t, m, "R:x")
-	if _, act := m.buttonDecision(5, lineY(m, x), tea.MouseRight); act != fleetClickMenu {
-		t.Errorf("right click on a childless row = %v, want menu", act)
+	if _, act := m.buttonDecision(5, lineY(m, x), tea.MouseRight); act != fleetClickRename {
+		t.Errorf("right click on a childless row = %v, want rename", act)
 	}
 }

@@ -73,7 +73,7 @@ Every user-facing `agentctl` subcommand, grouped by job. Run `agentctl <command>
 | Command | What it does |
 |---|---|
 | `agentctl account add <name> --config-dir DIR` | Create and register an account dir, then log it in (`--label`, `--no-login`). |
-| `agentctl account list` / `doctor` / `rm <name>` | List accounts with login and 5h/7d usage / check shared links and stray credential env vars / unregister (never deletes the dir). |
+| `agentctl account list` / `doctor` / `rm <name>` | List accounts with login, 5h/7d usage (newest reading across paired hosts) and where it came from, and windows per machine / check shared links and stray credential env vars / unregister (never deletes the dir). |
 | `agentctl backend login <name>` | Store and verify a Nous Portal API key (`--stdin`, `--no-verify`). |
 | `agentctl backend logout <name>` / `status` | Remove a stored key / list backends and their credential source (`--verify`). |
 

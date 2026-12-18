@@ -221,7 +221,7 @@ func TestHealthz(t *testing.T) {
 		t.Errorf("healthz = %v", got)
 	}
 	f, ok := got["features"].([]any)
-	want := []any{"fleet", "launch-options", "host", "events", "push", "controller-presence", "closed", "schedules", "terminal", "approvals", "artifacts", "controller-v1"}
+	want := []any{"fleet", "launch-options", "host", "events", "push", "controller-presence", "closed", "schedules", "terminal", "approvals", "artifacts", "controller-v1", "ratelimits-exchange"}
 	if !ok || !slices.Equal(f, want) {
 		t.Errorf("features = %#v, want %v", got["features"], want)
 	}

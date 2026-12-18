@@ -414,8 +414,8 @@ without the hub causing it (`viewerSyncTarget`).
 | `r` | Refresh |
 | `q` / `esc` | Back to the previous tmux session (`switch-client -l`) |
 
-Right-click on a row opens a menu: focus, close, home, new. Right-click on a
-header offers new.
+Double-clicking a row opens a menu: focus, close, home, new. Right-click on a
+renamable row starts the rename; right-click on a header opens the project panel.
 
 ## Sidebar group dividers
 

@@ -23,6 +23,9 @@
 //     typed into the window that dispatched it (Local.Deliver), once: the
 //     notices ledger survives reconnects and restarts.
 //   - A remote row that goes blocked raises a desktop notification.
+//   - Every RatelimitEvery it swaps plan usage with the host: it stores the
+//     host's own 5h/7d readings as peer files (ratelimit.StorePeer) and
+//     pushes this machine's own, so each side gates cron on the newest.
 //   - Every PresenceEvery it tells the host whether the person is at this
 //     machine, so the host holds its phone pushes meanwhile.
 package hostwatch
@@ -42,6 +45,7 @@ import (
 	"github.com/blsmth/agentctl/internal/hosts"
 	"github.com/blsmth/agentctl/internal/logging"
 	"github.com/blsmth/agentctl/internal/notify"
+	"github.com/blsmth/agentctl/internal/ratelimit"
 )
 
 // Defaults for Options.
@@ -55,6 +59,10 @@ const (
 	DefaultNoticeRetry = 15 * time.Second
 	// presenceTimeout bounds one presence report.
 	presenceTimeout = 10 * time.Second
+	// DefaultRatelimitEvery is how often plan usage is swapped with each host.
+	DefaultRatelimitEvery = 60 * time.Second
+	// ratelimitTimeout bounds one usage exchange call.
+	ratelimitTimeout = 15 * time.Second
 )
 
 // Streamer is a host's event stream (hosts.Client.Events).
@@ -66,6 +74,13 @@ type Streamer interface {
 // host (hosts.Client.ReportPresence).
 type Presencer interface {
 	ReportPresence(ctx context.Context, laptopActive bool) error
+}
+
+// RateExchanger is implemented by a Streamer that can swap plan usage with
+// its host (hosts.Client.Ratelimits and PushRatelimits).
+type RateExchanger interface {
+	Ratelimits(ctx context.Context) ([]ratelimit.AccountLimits, error)
+	PushRatelimits(ctx context.Context, accounts []ratelimit.AccountLimits) error
 }
 
 // Local is what the watcher needs from this machine's serve. Either func may
@@ -117,6 +132,12 @@ type Options struct {
 	// DefaultNoticeRetry.
 	PresenceEvery time.Duration
 	NoticeRetry   time.Duration
+	// RatelimitEvery defaults to DefaultRatelimitEvery. LocalLimits (default
+	// ratelimit.LocalSnapshot) reads this machine's own usage and StorePeer
+	// (default ratelimit.StorePeer) records a host's.
+	RatelimitEvery time.Duration
+	LocalLimits    func() []ratelimit.AccountLimits
+	StorePeer      func(host string, in []ratelimit.AccountLimits, now time.Time) (int, error)
 }
 
 // Watcher follows every paired host. Run it once.
@@ -181,6 +202,15 @@ func New(opts Options) *Watcher {
 	}
 	if opts.NoticeRetry <= 0 {
 		opts.NoticeRetry = DefaultNoticeRetry
+	}
+	if opts.RatelimitEvery <= 0 {
+		opts.RatelimitEvery = DefaultRatelimitEvery
+	}
+	if opts.LocalLimits == nil {
+		opts.LocalLimits = ratelimit.LocalSnapshot
+	}
+	if opts.StorePeer == nil {
+		opts.StorePeer = ratelimit.StorePeer
 	}
 	return &Watcher{opts: opts, popups: newPopups(opts.Spawn, opts.MaxPopups)}
 }
@@ -306,6 +336,12 @@ func (w *Watcher) watchHost(ctx context.Context, h hosts.Host) {
 		var pwg sync.WaitGroup
 		pwg.Go(func() { w.reportPresence(sctx, h.Name, p) })
 		defer pwg.Wait()
+		defer scancel()
+	}
+	if x, ok := s.(RateExchanger); ok && h.Allows(hosts.ScopeRead) {
+		var rwg sync.WaitGroup
+		rwg.Go(func() { w.exchangeLimits(sctx, h, x) })
+		defer rwg.Wait()
 		defer scancel()
 	}
 	retry := time.NewTicker(w.opts.NoticeRetry)
@@ -513,6 +549,46 @@ func (w *Watcher) reportPresence(ctx context.Context, name string, p Presencer) 
 		case <-tick.C:
 		}
 	}
+}
+
+// exchangeLimits swaps plan usage with the host every RatelimitEvery until
+// ctx ends: its readings come in (read scope), this machine's go out (act
+// scope, skipped without it). A host without the routes (older build) is not
+// asked again.
+func (w *Watcher) exchangeLimits(ctx context.Context, h hosts.Host, x RateExchanger) {
+	tick := time.NewTicker(w.opts.RatelimitEvery)
+	defer tick.Stop()
+	for {
+		rctx, cancel := context.WithTimeout(ctx, ratelimitTimeout)
+		err := w.exchangeOnce(rctx, h, x)
+		cancel()
+		if e, ok := errors.AsType[*hosts.APIError](err); ok && e.Status == http.StatusNotFound {
+			logging.Log("hostwatch: %s does not share plan usage (older agentctl)", h.Name)
+			return
+		}
+		if err != nil && ctx.Err() == nil {
+			logging.Debug("hostwatch: %s: plan usage: %v", h.Name, err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+	}
+}
+
+func (w *Watcher) exchangeOnce(ctx context.Context, h hosts.Host, x RateExchanger) error {
+	theirs, err := x.Ratelimits(ctx)
+	if err != nil {
+		return err
+	}
+	if _, err := w.opts.StorePeer(h.Name, theirs, w.opts.Now()); err != nil {
+		return err
+	}
+	if !h.Allows(hosts.ScopeAct) {
+		return nil
+	}
+	return x.PushRatelimits(ctx, w.opts.LocalLimits())
 }
 
 // What apply asks the loop to do.

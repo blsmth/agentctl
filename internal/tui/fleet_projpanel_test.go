@@ -102,10 +102,10 @@ func TestProjPanelOpensOnHeaderRightClick(t *testing.T) {
 			t.Errorf("panel lacks %q:\n%s", want, out)
 		}
 	}
-	// Rows keep the footer menu.
+	// A row right click renames; it opens neither the menu nor the panel.
 	next, _ := buttonTestModel(t).Update(tea.MouseClickMsg{Button: tea.MouseRight, X: 5, Y: 4})
-	if got := next.(FleetModel); !got.menuOpen || got.projPanelOpen() {
-		t.Errorf("row right click: menu=%v panel=%v", got.menuOpen, got.projPanelOpen())
+	if got := next.(FleetModel); got.menuOpen || got.projPanelOpen() || !got.renameOpen() {
+		t.Errorf("row right click: menu=%v panel=%v rename=%v", got.menuOpen, got.projPanelOpen(), got.renameOpen())
 	}
 }
 
