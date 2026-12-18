@@ -303,8 +303,8 @@ func TestBuildCronPreview(t *testing.T) {
 		{name: "edit attached short agent", command: `agentctl cron edit paused -aother`, wantDeny: `cannot show "-aother"`},
 		{name: "edit attached short key", command: `agentctl cron edit paused -kKEY`, wantDeny: `cannot show "-kKEY"`},
 		{name: "edit quoted attached short prompt", command: `agentctl cron edit paused "-pEVIL"`, wantDeny: `cannot show "-pEVIL"`},
-		{name: "edit no-worktree with a value", command: `agentctl cron edit paused --no-worktree=true`, wantDeny: `cannot show "--no-worktree=true"`},
-		{name: "edit worktree with a value", command: `agentctl cron edit paused --worktree=false`, wantDeny: `cannot show "--worktree=false"`},
+		{name: "edit no-worktree with a value Kong rejects", command: `agentctl cron edit paused --no-worktree=maybe`, wantDeny: `cannot show "--no-worktree=maybe"`},
+		{name: "edit worktree with a value Kong rejects", command: `agentctl cron edit paused --worktree=nope`, wantDeny: `cannot show "--worktree=nope"`},
 		{name: "edit unknown flag", command: `agentctl cron edit paused --bogus x`, wantDeny: `cannot show "--bogus"`},
 		{name: "add attached short prompt", command: `agentctl cron add j --schedule @daily -a ops --dir /x -pEVIL`, wantDeny: `cron add: cannot show "-pEVIL"`},
 		{name: "add attached short agent", command: `agentctl cron add j --schedule @daily -aops --dir /x -p hi`, wantDeny: `cannot show "-aops"`},
@@ -502,5 +502,41 @@ func TestValidateBash_CronGate(t *testing.T) {
 				t.Errorf("decision %q reason %q, want %q containing %q", decision, reason, tt.wantResult, tt.wantReason)
 			}
 		})
+	}
+}
+
+// --no-worktree=VALUE and --worktree=VALUE are read as Kong reads them
+// (kongBool: true/1/yes, false/0/no, any case, the last one winning). A
+// value Kong rejects, t/f included, is denied.
+func TestCronParse_WorktreeValues(t *testing.T) {
+	tests := []struct {
+		args             string
+		noWT, wt, denied bool
+	}{
+		{args: "--no-worktree", noWT: true},
+		{args: "--no-worktree=true", noWT: true},
+		{args: "--no-worktree=1", noWT: true},
+		{args: "--no-worktree=yes", noWT: true},
+		{args: "--no-worktree=True", noWT: true},
+		{args: "--no-worktree=false"},
+		{args: "--no-worktree --no-worktree=false"},
+		{args: "--no-worktree --no-worktree=NO"},
+		{args: "--worktree=true", wt: true},
+		{args: "--worktree=yes", wt: true},
+		{args: "--worktree --worktree=0"},
+		{args: "--worktree --worktree=NO"},
+		{args: "--no-worktree=maybe", denied: true},
+		{args: "--no-worktree=t", denied: true},
+		{args: "--worktree=f", denied: true},
+	}
+	for _, tt := range tests {
+		segs := gatedCronSegments("agentctl cron edit paused " + tt.args)
+		if len(segs) != 1 {
+			t.Fatalf("%q: %d segments", tt.args, len(segs))
+		}
+		a := segs[0].parse()
+		if a.noWorktree != tt.noWT || a.worktree != tt.wt || (len(a.unknown) > 0) != tt.denied {
+			t.Errorf("%q: noWorktree=%v worktree=%v unknown=%q", tt.args, a.noWorktree, a.worktree, a.unknown)
+		}
 	}
 }

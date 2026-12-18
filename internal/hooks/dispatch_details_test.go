@@ -48,6 +48,34 @@ func TestParseDispatchPlanFlags(t *testing.T) {
 	}
 }
 
+// --no-worktree=VALUE is read as Kong reads it, the last one winning; a
+// value Kong rejects changes nothing.
+func TestParseDispatchPlanFlags_NoWorktreeValue(t *testing.T) {
+	tests := []struct {
+		cmd  string
+		want bool
+	}{
+		{"agentctl dispatch --issue 1 --no-worktree", true},
+		{"agentctl dispatch --issue 1 --no-worktree=true", true},
+		{"agentctl dispatch --issue 1 --no-worktree=1", true},
+		{"agentctl dispatch --issue 1 --no-worktree=false", false},
+		{"agentctl dispatch --issue 1 --no-worktree --no-worktree=false", false},
+		{"agentctl dispatch --issue 1 --no-worktree=false --no-worktree", true},
+		{"agentctl dispatch --issue 1 --no-worktree --no-worktree=bogus", true},
+		{"agentctl dispatch --issue 1 --no-worktree=yes", true},
+		{"agentctl dispatch --issue 1 --no-worktree=True", true},
+		{"agentctl dispatch --issue 1 --no-worktree --no-worktree=NO", false},
+		// Kong rejects t/f (strconv.ParseBool would not), so no change.
+		{"agentctl dispatch --issue 1 --no-worktree=t", false},
+		{"agentctl dispatch --issue 1 --no-worktree --no-worktree=f", true},
+	}
+	for _, tt := range tests {
+		if got := parseDispatchPlanFlags(tt.cmd).plan.NoWorktree; got != tt.want {
+			t.Errorf("%q: NoWorktree = %v, want %v", tt.cmd, got, tt.want)
+		}
+	}
+}
+
 func planInput(agentName, dir, model, backend, harnessName string, noWorktree bool) dispatchplan.Input {
 	return dispatchplan.Input{Agent: agentName, Dir: dir, Model: model, Backend: backend, Harness: harnessName, NoWorktree: noWorktree}
 }
