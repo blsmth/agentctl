@@ -198,6 +198,9 @@ type popupResult struct {
 	end               popupEnd
 	approved, decided bool
 	popupOpen         bool
+	// recorded: the verdict came from the popup's result file, i.e. the
+	// human answered (not a popup that failed to run and counts as deny).
+	recorded bool
 }
 
 // runPopupWithDeadline runs the popup under popupDeadline and hook-cancelling
@@ -307,10 +310,10 @@ func runPopupLoop(ctx context.Context, target popupTarget, logPrefix string, pop
 		switch readPopupResult(resultFile) {
 		case "allow":
 			logging.Log("%s: popup outcome=approved after %s", logPrefix, elapsed)
-			return popupResult{end: popupVerdict, approved: true, decided: true}
+			return popupResult{end: popupVerdict, approved: true, decided: true, recorded: true}
 		case "deny":
 			logging.Log("%s: popup outcome=denied after %s", logPrefix, elapsed)
-			return popupResult{end: popupVerdict, decided: true}
+			return popupResult{end: popupVerdict, decided: true, recorded: true}
 		}
 		if ctx.Err() != nil {
 			return popupResult{end: popupExpired, popupOpen: true}

@@ -22,8 +22,9 @@ const hostApprovalLog = "host-approval-popup"
 // Unlike the hook gates it never offers the approval to this machine's
 // phone (the host already offers it to the phones paired with it) and
 // never marks a local window blocked. approved is true only for an allow
-// the popup recorded; decided is false when nobody answered, the popup could
-// not be shown, or ctx ended, and then the caller must post nothing. When
+// the popup recorded; decided is false when nobody answered, no laptop
+// client is attached, the popup could not be shown or failed to run (tmux
+// exit 1 with no recorded verdict), or ctx ended, and then the caller must post nothing. When
 // ctx ends while the popup is open, the popup is closed.
 func ShowApprovalPopup(ctx context.Context, args DispatchPreviewArgs, deadline time.Time) (approved, decided bool) {
 	limit := time.Now().Add(popupDeadline)
@@ -34,6 +35,11 @@ func ShowApprovalPopup(ctx context.Context, args DispatchPreviewArgs, deadline t
 	defer cancel()
 
 	target := selectPopupClient(listClients(), "")
+	if target.Client == "" {
+		// Nobody is attached to show it to: leave it to the phone.
+		logging.Log("%s: no tmux client to show the approval on", hostApprovalLog)
+		return false, false
+	}
 	contentWidth, vpHeight := dispatchPreviewFit()
 	args.ContentWidth, args.VPHeight = contentWidth, vpHeight
 	if args.Kind == "" || args.Kind == PreviewKindDispatch {
@@ -64,7 +70,13 @@ func ShowApprovalPopup(ctx context.Context, args DispatchPreviewArgs, deadline t
 	pr := runPopupLoop(ctx, target, hostApprovalLog, sz.Width, sz.Height, argsFile)
 	switch pr.end {
 	case popupVerdict:
-		return pr.approved, pr.decided
+		// Only a verdict the human recorded counts: a popup that failed to
+		// run (tmux exit 1: client gone, no server) is no answer here, so
+		// the host keeps waiting and the phone can still answer.
+		if pr.recorded {
+			return pr.approved, pr.decided
+		}
+		logging.Log("%s: the popup ended without an answer", hostApprovalLog)
 	case popupExpired:
 		if pr.popupOpen {
 			if err := popupCloser(target.Client); err != nil {
