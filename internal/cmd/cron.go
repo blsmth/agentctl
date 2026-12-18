@@ -650,6 +650,7 @@ func cronWindows(jobs []cron.Job) ([]cron.Window, error) {
 			out = append(out, cron.Window{
 				ID: id, Job: ws.ScheduledBy, RuntimeDir: p.runtimeDir, Session: p.session,
 				MainPane: ws.MainPane, SessionID: ws.SessionID, Done: ws.Done || improveRunDone(ws), ScheduledAt: ws.ScheduledAt, RunEnded: ws.ScheduledRunEnded,
+				RunError: ws.Error, Idle: ws.State != "working" && ws.State != "blocked",
 			})
 		}
 	}

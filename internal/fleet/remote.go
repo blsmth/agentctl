@@ -45,6 +45,7 @@ func RowFromWindow(w Window) Row {
 			PRURL:          w.PRURL,
 			LastToolDetail: w.Activity,
 			ScheduledBy:    w.ScheduledBy,
+			APIError:       w.LastError,
 		},
 	}
 	r.Dispatched = w.Parent != "" || w.Detached || w.Mode != ""

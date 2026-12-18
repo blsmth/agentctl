@@ -209,3 +209,50 @@ func TestCronWindowsImproveDone(t *testing.T) {
 		t.Errorf("done = %v, want @1 done and @2 not", done)
 	}
 }
+
+// cronWindows carries the windowstate a run's death and idleness come from:
+// error (StopFailure) and state.
+func TestCronWindowsRunError(t *testing.T) {
+	rt := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(rt, "windows"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	recs := map[string]string{
+		"@1": `{"scheduled_by":"wodwo-status","state":"idle","error":"authentication_failed"}`,
+		"@2": `{"scheduled_by":"es-status","state":"working"}`,
+		"@3": `{"scheduled_by":"es-status","state":"idle","scheduled_run_ended":true}`,
+	}
+	for id, rec := range recs {
+		if err := os.WriteFile(filepath.Join(rt, "windows", id+".json"), []byte(rec), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	oldP, oldL := cronProjectFor, cronListWindows
+	t.Cleanup(func() { cronProjectFor, cronListWindows = oldP, oldL })
+	cronProjectFor = func(cron.Job) cronProject {
+		return cronProject{root: filepath.Dir(rt), runtimeDir: rt, session: "agentctl-p"}
+	}
+	cronListWindows = func(string) ([]tmux.WindowInfo, error) {
+		return []tmux.WindowInfo{{ID: "@1"}, {ID: "@2"}, {ID: "@3"}}, nil
+	}
+	ws, err := cronWindows([]cron.Job{{Name: "wodwo-status"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]cron.Window{}
+	for _, w := range ws {
+		got[w.ID] = w
+	}
+	if w := got["@1"]; w.RunError != "authentication_failed" || !w.Idle {
+		t.Errorf("@1 = %+v, want errored and idle", w)
+	}
+	if w := got["@2"]; w.RunError != "" || w.Idle {
+		t.Errorf("@2 = %+v, want working", w)
+	}
+	if w := got["@3"]; !w.RunEnded || !w.Idle {
+		t.Errorf("@3 = %+v, want run ended and idle", w)
+	}
+	if active := cron.Active(ws, nil, time.Now()); len(active) != 1 || active[0].ID != "@2" {
+		t.Errorf("active = %+v, want only @2", active)
+	}
+}

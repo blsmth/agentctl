@@ -375,6 +375,172 @@ func TestTickTimeoutSkipsResumedRun(t *testing.T) {
 	}
 }
 
+// Which live scheduled windows still hold an overlap/max_concurrent slot
+// (#2026-12-17: two runs whose login expired on their first turn, timed out
+// and left idle, skipped every job on the machine for a day).
+func TestTickSlotHolders(t *testing.T) {
+	job := hourlyJob("j")
+	timed := func(name string) Job {
+		j := hourlyJob(name)
+		j.Timeout = "30m"
+		return j
+	}
+	onTime := at(10, 0).Add(Jitter("j") + 30*time.Second)
+	tests := []struct {
+		name       string
+		windows    []Window
+		wantResult string
+		wantNote   string
+	}{
+		{name: "two timed-out windows: next job fires",
+			windows: []Window{
+				{ID: "@1235", Job: "wodwo-status", ScheduledAt: onTime.Add(-27 * time.Hour)},
+				{ID: "@1236", Job: "es-status", ScheduledAt: onTime.Add(-27 * time.Hour)},
+			}, wantResult: ResultFired},
+		{name: "timed out but still working: not counted",
+			windows: []Window{
+				{ID: "@1", Job: "wodwo-status", ScheduledAt: onTime.Add(-31 * time.Minute)},
+				{ID: "@2", Job: "es-status", ScheduledAt: onTime.Add(-5 * time.Minute)},
+			}, wantResult: ResultFired},
+		{name: "run ended, idle: not counted",
+			windows: []Window{
+				{ID: "@1", Job: "x", RunEnded: true, Idle: true},
+				{ID: "@2", Job: "y"},
+			}, wantResult: ResultFired},
+		{name: "run ended, resumed by a human: not counted",
+			windows: []Window{
+				{ID: "@1", Job: "x", RunEnded: true},
+				{ID: "@2", Job: "y"},
+			}, wantResult: ResultFired},
+		{name: "errored idle: not counted",
+			windows: []Window{
+				{ID: "@1", Job: "x", RunError: "authentication_failed", Idle: true},
+				{ID: "@2", Job: "y"},
+			}, wantResult: ResultFired},
+		{name: "errored own window: no overlap",
+			windows: []Window{{ID: "@1", Job: "j", RunError: "rate_limit", Idle: true}}, wantResult: ResultFired},
+		{name: "timed-out own window: no overlap",
+			windows: []Window{{ID: "@1", Job: "es-status", ScheduledAt: onTime.Add(-time.Hour)}}, wantResult: ResultFired},
+		{name: "still working under timeout: counted, note names holders",
+			windows: []Window{
+				{ID: "@1235", Job: "wodwo-status", ScheduledAt: onTime.Add(-10 * time.Minute)},
+				{ID: "@1236", Job: "es-status", ScheduledAt: onTime.Add(-10 * time.Minute)},
+			}, wantResult: ResultSkippedConcurrency,
+			wantNote: "2 scheduled runs active (max_concurrent 2): wodwo-status @1235, es-status @1236"},
+		{name: "overlap note names the holder",
+			windows: []Window{
+				{ID: "@7", Job: "j", ScheduledAt: onTime.Add(-10 * time.Minute)},
+				{ID: "@8", Job: "j", Done: true},
+			}, wantResult: ResultSkippedOverlap, wantNote: "previous run still active: j @7"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			seedState(t, dir, map[string]time.Time{"j": at(9, 0), "wodwo-status": onTime, "es-status": onTime})
+			f := &fakeEnv{windows: tt.windows}
+			jobs := []Job{job, timed("wodwo-status"), timed("es-status")}
+			res, err := Tick(f.deps(dir, onTime, config.CronConfig{}, jobs...))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got *Entry
+			for i, e := range res.Entries {
+				if e.Job == "j" {
+					got = &res.Entries[i]
+				}
+			}
+			if got == nil || got.Result != tt.wantResult {
+				t.Fatalf("j entry = %+v, want %s (all: %+v)", got, tt.wantResult, res.Entries)
+			}
+			if tt.wantNote != "" && got.Note != tt.wantNote {
+				t.Errorf("note = %q, want %q", got.Note, tt.wantNote)
+			}
+		})
+	}
+}
+
+func TestActive(t *testing.T) {
+	now := time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
+	j := Job{Name: "j", Timeout: "30m"}
+	ws := []Window{
+		{ID: "@1", Job: "j", ScheduledAt: now.Add(-10 * time.Minute)},            // working
+		{ID: "@2", Job: "j", ScheduledAt: now.Add(-30 * time.Minute)},            // at its timeout
+		{ID: "@3", Job: "gone", ScheduledAt: now.Add(-48 * time.Hour)},           // deleted job: no timeout
+		{ID: "@4", Job: "j", Done: true},                                         // done
+		{ID: "@5", Job: "j", RunEnded: true},                                     // ended, resumed
+		{ID: "@6", Job: "j", RunError: "server_error"},                           // died
+		{ID: "@7", Job: "j", ScheduledAt: time.Time{}, RunError: "", Idle: true}, // no launch time: counted
+	}
+	var ids []string
+	for _, w := range Active(ws, []Job{j}, now) {
+		ids = append(ids, w.ID)
+	}
+	if fmt.Sprint(ids) != "[@1 @3 @7]" {
+		t.Errorf("active = %v, want [@1 @3 @7]", ids)
+	}
+}
+
+// A timeout on a window that is already idle records why it no longer
+// counts; a run that died on an API error is not sent C-c.
+func TestTickTimeoutIdleNotes(t *testing.T) {
+	dir := t.TempDir()
+	job := hourlyJob("j")
+	job.Timeout = "30m"
+	seedState(t, dir, map[string]time.Time{"j": at(10, 0)})
+	f := &fakeEnv{windows: []Window{
+		{ID: "@1", Job: "j", ScheduledAt: at(9, 0), RunError: "authentication_failed", Idle: true},
+		{ID: "@2", Job: "j", ScheduledAt: at(9, 0), Idle: true},
+		{ID: "@3", Job: "j", ScheduledAt: at(9, 0)},
+		{ID: "@4", Job: "j", ScheduledAt: at(9, 0), RunError: "rate_limit"}, // resumed by a human
+	}}
+	if _, err := Tick(f.deps(dir, at(10, 10), config.CronConfig{}, job)); err != nil {
+		t.Fatal(err)
+	}
+	if fmt.Sprint(f.interrupts) != "[@2 @3]" {
+		t.Errorf("interrupts = %v, want [@2 @3]", f.interrupts)
+	}
+	runs, _ := ReadRuns(dir, "j")
+	want := map[string]string{
+		"@1": "running 70m, over its 30m timeout; idle with error: authentication_failed; no longer counted",
+		"@2": "running 70m, over its 30m timeout; already idle, sent C-c; no longer counted",
+		"@3": "running 70m, over its 30m timeout; sent C-c; no longer counted",
+	}
+	if len(runs) != len(want) {
+		t.Fatalf("runs = %+v", runs)
+	}
+	for _, r := range runs {
+		if r.Note != want[r.WindowID] {
+			t.Errorf("%s note = %q, want %q", r.WindowID, r.Note, want[r.WindowID])
+		}
+	}
+}
+
+// A timed-out window ID that tmux reuses for a newer launch of the same job
+// (after a restart) is a new run: it gets its own timeout.
+func TestTickTimeoutReusedWindowID(t *testing.T) {
+	dir := t.TempDir()
+	job := hourlyJob("j")
+	job.Timeout = "30m"
+	seedState(t, dir, map[string]time.Time{"j": at(10, 0)})
+	f := &fakeEnv{windows: []Window{{ID: "@1", Job: "j", ScheduledAt: at(9, 0)}}}
+	if _, err := Tick(f.deps(dir, at(9, 40), config.CronConfig{}, job)); err != nil {
+		t.Fatal(err)
+	}
+	f.windows = []Window{{ID: "@1", Job: "j", ScheduledAt: at(10, 0)}}
+	if _, err := Tick(f.deps(dir, at(10, 10), config.CronConfig{}, job)); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := LoadState(dir); len(st.Jobs["j"].TimedOut) != 0 {
+		t.Errorf("stale timed_out kept for the reused ID: %v", st.Jobs["j"].TimedOut)
+	}
+	if _, err := Tick(f.deps(dir, at(10, 31), config.CronConfig{}, job)); err != nil {
+		t.Fatal(err)
+	}
+	if fmt.Sprint(f.interrupts) != "[@1 @1]" {
+		t.Errorf("interrupts = %v, want the new run interrupted too", f.interrupts)
+	}
+}
+
 func TestUsageGate(t *testing.T) {
 	now := time.Date(2026, 11, 17, 12, 0, 0, 0, time.UTC)
 	th := config.CronUsageThresholds{FiveHour: 80, SevenDay: 90}

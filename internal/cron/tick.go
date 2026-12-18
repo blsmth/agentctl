@@ -54,6 +54,12 @@ type Window struct {
 	// RunEnded: the scheduled run finished a turn at some point, so a human
 	// may have resumed the window and the job timeout no longer applies.
 	RunEnded bool
+	// RunError is the error type of an API failure that ended a turn
+	// (windowstate error, written by StopFailure: "authentication_failed",
+	// "rate_limit", ...); "" when none since launch. The run died there.
+	RunError string
+	// Idle: the agent is not working or blocked, so a C-c does nothing.
+	Idle bool
 }
 
 // LaunchRequest is one fire handed to Deps.Launch.
@@ -99,7 +105,8 @@ type Deps struct {
 	Usage func(account string) (*ratelimit.PushedRateLimits, error)
 	// Launch starts one fire.
 	Launch func(LaunchRequest) (LaunchResult, error)
-	// Interrupt sends C-c to a timed-out window and marks it blocked.
+	// Interrupt sends C-c to a timed-out window and marks it with a timeout
+	// attention. It is not called for a run that died on an API error.
 	Interrupt func(w Window, job Job, timeout time.Duration) error
 	// Notify sends a desktop notification: the job name as the title, the
 	// event ("Cron run failed · project") as the subtitle, the cause as the
@@ -174,7 +181,6 @@ type ticker struct {
 	st      *State
 	now     time.Time
 	windows []Window
-	running int
 	res     TickResult
 	// sync holds one-shot outcomes to mirror into the jobs file.
 	sync map[string]OneShotOutcome
@@ -323,38 +329,42 @@ func (t *ticker) loadWindows() {
 		t.d.logf("cron: listing scheduled windows: %v", err)
 	}
 	t.windows = ws
-	t.running = countRunning(ws)
 }
 
-func countRunning(ws []Window) int {
-	n := 0
-	for _, w := range ws {
-		if !w.Done {
-			n++
-		}
-	}
-	return n
+// active lists the windows holding a scheduled-run slot (Active).
+func (t *ticker) active() []Window {
+	return Active(t.windows, t.d.Jobs, t.now)
 }
 
 // checkTimeouts interrupts each live, not-done window whose job timeout has
-// passed, once per window.
+// passed, once per window. From then on the window no longer counts toward
+// overlap or max_concurrent (Holds), whether or not the C-c stopped it.
 func (t *ticker) checkTimeouts() {
 	for _, job := range t.d.Jobs {
 		js := t.st.Jobs[job.Name]
-		js.TimedOut = slices.DeleteFunc(js.TimedOut, func(id string) bool {
-			return !slices.ContainsFunc(t.windows, func(w Window) bool { return w.ID == id && w.Job == job.Name })
-		})
 		timeout := job.TimeoutDuration()
+		// Keep an ID only while its window is still the run that timed out:
+		// a window under its timeout is a newer launch that reused the ID
+		// (tmux restarted), and it gets its own C-c.
+		js.TimedOut = slices.DeleteFunc(js.TimedOut, func(id string) bool {
+			return !slices.ContainsFunc(t.windows, func(w Window) bool {
+				return w.ID == id && w.Job == job.Name && pastTimeout(w, timeout, t.now)
+			})
+		})
 		for _, w := range t.windows {
-			if w.Job != job.Name || timeout == 0 || w.Done || w.RunEnded || w.ScheduledAt.IsZero() ||
-				t.now.Sub(w.ScheduledAt) < timeout || slices.Contains(js.TimedOut, w.ID) {
+			// A window whose run ended or died and that a human resumed is
+			// the human's now: never interrupt it.
+			if w.Job != job.Name || w.Done || w.RunEnded || (w.RunError != "" && !w.Idle) ||
+				!pastTimeout(w, timeout, t.now) || slices.Contains(js.TimedOut, w.ID) {
 				continue
 			}
 			e := Entry{Time: t.now, Job: job.Name, Result: ResultTimeout, WindowID: w.ID, Session: w.Session,
-				Note: fmt.Sprintf("running %s, over its %s timeout; sent C-c", t.now.Sub(w.ScheduledAt).Round(time.Minute), timeout)}
-			if t.d.Interrupt != nil {
+				Note: fmt.Sprintf("running %s, over its %s timeout; %s; no longer counted", ShortDuration(t.now.Sub(w.ScheduledAt).Round(time.Minute)), ShortDuration(timeout), timeoutAction(w))}
+			// A run that died on an API error already carries that error's
+			// attention and alert: leave them, there is nothing to stop.
+			if t.d.Interrupt != nil && w.RunError == "" {
 				if err := t.d.Interrupt(w, job, timeout); err != nil {
-					e.Note = "interrupt failed: " + err.Error()
+					e.Note = joinNote(e.Note, "interrupt failed: "+err.Error())
 				}
 			}
 			js.TimedOut = append(js.TimedOut, w.ID)
@@ -367,6 +377,19 @@ func (t *ticker) checkTimeouts() {
 			t.st.Jobs[job.Name] = js
 		}
 	}
+}
+
+// timeoutAction says what a timeout did to w: a C-c stops a working run;
+// it does nothing on an idle one, and a run that died on an API error (say
+// an expired login) is not sent one.
+func timeoutAction(w Window) string {
+	switch {
+	case w.RunError != "":
+		return "idle with error: " + w.RunError
+	case w.Idle:
+		return "already idle, sent C-c"
+	}
+	return "sent C-c"
 }
 
 func (t *ticker) record(e Entry) {
@@ -560,15 +583,14 @@ func (t *ticker) gate(job Job, account string, force bool) (result, note string,
 	if force {
 		return "", "forced", false
 	}
+	active := t.active()
 	if job.Overlap != OverlapAllow {
-		for _, w := range t.windows {
-			if w.Job == job.Name && !w.Done {
-				return ResultSkippedOverlap, "previous run still active in window " + w.ID, true
-			}
+		if own := slices.DeleteFunc(slices.Clone(active), func(w Window) bool { return w.Job != job.Name }); len(own) > 0 {
+			return ResultSkippedOverlap, "previous run still active: " + holderList(own), true
 		}
 	}
-	if max := t.d.Config.EffectiveMaxConcurrent(); t.running >= max {
-		return ResultSkippedConcurrency, fmt.Sprintf("%d scheduled runs active (max_concurrent %d)", t.running, max), true
+	if max := t.d.Config.EffectiveMaxConcurrent(); len(active) >= max {
+		return ResultSkippedConcurrency, fmt.Sprintf("%d scheduled runs active (max_concurrent %d): %s", len(active), max, holderList(active)), true
 	}
 	var pr *ratelimit.PushedRateLimits
 	var err error
@@ -605,7 +627,6 @@ func (t *ticker) launch(job Job, scheduled time.Time, e Entry) Entry {
 		t.d.notifyFailed(job, "Cron run failed", err)
 		return e
 	}
-	t.running++
 	t.windows = append(t.windows, Window{ID: res.WindowID, Job: job.Name, Session: res.Session, SessionID: res.SessionID, ScheduledAt: t.now})
 	e.Result, e.WindowID, e.Session, e.SessionID = ResultFired, res.WindowID, res.Session, res.SessionID
 	t.record(e)
