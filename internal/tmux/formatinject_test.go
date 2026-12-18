@@ -75,7 +75,7 @@ var formatEscapers = []string{"FormatEscape"}
 // formatArgAllowlist holds the non-constant values the guard accepts, keyed
 // by "<func>: <expr>", each with the reason it is safe.
 var formatArgAllowlist = map[string]string{
-	// Theme colours are validated on load (theme.validateColour): only hex,
+	// Theme colours are validated on load (theme.validColour): only hex,
 	// colourN, named colours and default/terminal get through, none of which
 	// holds a '#(' or '#{'. They cannot be FormatEscaped, since that would
 	// break #[fg=#rrggbb].
