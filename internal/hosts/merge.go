@@ -211,9 +211,8 @@ func (m *Merger) Cached() []HostView {
 	if len(list) == 0 {
 		return nil
 	}
-	if m.StaleAfter <= 0 {
-		m.StaleAfter = config.Load().RemoteHosts.EffectiveStaleAfter()
-	}
+	// Read, never assigned: serve calls Cached from many goroutines.
+	stale := m.staleAfter()
 	now := m.Now()
 	out := make([]HostView, 0, len(list))
 	for _, h := range list {
@@ -221,14 +220,22 @@ func (m *Merger) Cached() []HostView {
 		if err != nil && !cacheMissing(err) {
 			logging.Debug("hosts: %v", err)
 		}
-		out = append(out, m.viewOf(h, c, err != nil, now))
+		out = append(out, m.viewOf(h, c, err != nil, now, stale))
 	}
 	return out
 }
 
+// staleAfter is StaleAfter, or remote_hosts.stale_after_seconds when unset.
+func (m *Merger) staleAfter() time.Duration {
+	if m.StaleAfter > 0 {
+		return m.StaleAfter
+	}
+	return config.Load().RemoteHosts.EffectiveStaleAfter()
+}
+
 // viewOf cleans host h's cache into a HostView.
-func (m *Merger) viewOf(h Host, c FleetCache, missing bool, now time.Time) HostView {
-	v := HostView{Host: h, State: m.hostState(c, missing, now)}
+func (m *Merger) viewOf(h Host, c FleetCache, missing bool, now time.Time, staleAfter time.Duration) HostView {
+	v := HostView{Host: h, State: hostState(c, missing, now, staleAfter)}
 	for _, cg := range c.Groups {
 		g := Group{
 			Session: Clean(cg.Session),
@@ -252,7 +259,7 @@ func (m *Merger) viewOf(h Host, c FleetCache, missing bool, now time.Time) HostV
 
 // groupsOf converts host h's cache to fleet groups.
 func (m *Merger) groupsOf(h Host, c FleetCache, missing bool, now time.Time) []fleet.Group {
-	v := m.viewOf(h, c, missing, now)
+	v := m.viewOf(h, c, missing, now, m.StaleAfter)
 	hs := v.State
 	out := make([]fleet.Group, 0, len(v.Groups))
 	for _, cg := range v.Groups {
@@ -276,11 +283,11 @@ func (m *Merger) groupsOf(h Host, c FleetCache, missing bool, now time.Time) []f
 }
 
 // hostState is nil for a live cache, else why its rows are last known.
-func (m *Merger) hostState(c FleetCache, missing bool, now time.Time) *fleet.HostState {
+func hostState(c FleetCache, missing bool, now time.Time, staleAfter time.Duration) *fleet.HostState {
 	if missing {
 		return &fleet.HostState{Error: "not reached yet"}
 	}
-	stale := c.FetchedAt.IsZero() || now.Sub(c.FetchedAt) > m.StaleAfter
+	stale := c.FetchedAt.IsZero() || now.Sub(c.FetchedAt) > staleAfter
 	if c.Connected && !stale {
 		return nil
 	}

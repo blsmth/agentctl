@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -114,5 +115,25 @@ func TestCachedViews(t *testing.T) {
 	}
 	if views[1].State == nil || views[1].State.Error != "not reached yet" || len(views[1].Groups) != 0 {
 		t.Errorf("nas view %+v", views[1])
+	}
+}
+
+// Cached runs from many goroutines in serve (fleet requests, phone
+// streams): it must not write the Merger, StaleAfter unset included.
+func TestCachedConcurrent(t *testing.T) {
+	f := newFakeMerger(t)
+	f.StaleAfter = 0
+	testRecord(t, f.Store, "homelab")
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Go(func() {
+			if v := f.Cached(); len(v) != 1 {
+				t.Errorf("views = %d", len(v))
+			}
+		})
+	}
+	wg.Wait()
+	if f.StaleAfter != 0 {
+		t.Errorf("Cached wrote StaleAfter = %v", f.StaleAfter)
 	}
 }

@@ -11,6 +11,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/blsmth/agentctl/internal/config"
 	"github.com/blsmth/agentctl/internal/fleet"
 	"github.com/blsmth/agentctl/internal/hosts"
 	"github.com/blsmth/agentctl/internal/serve/fleetwatch"
@@ -65,7 +66,8 @@ type cachedClient struct {
 
 func newWatchedHosts(w *hostwatch.Watcher) *watchedHosts {
 	return &watchedHosts{
-		merger:  &hosts.Merger{Store: w.Store(), StateDir: w.StateDir(), Now: time.Now},
+		// StaleAfter is fixed here: Views runs from many goroutines at once.
+		merger:  &hosts.Merger{Store: w.Store(), StateDir: w.StateDir(), Now: time.Now, StaleAfter: config.Load().RemoteHosts.EffectiveStaleAfter()},
 		watch:   w,
 		clients: map[string]cachedClient{},
 	}
