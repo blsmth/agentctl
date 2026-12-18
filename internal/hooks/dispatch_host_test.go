@@ -396,6 +396,12 @@ func TestParseHostFlags_NoWorktreeValue(t *testing.T) {
 		{"agentctl dispatch --host h --issue 4 --no-worktree --no-worktree=false", false},
 		{"agentctl dispatch --host h --issue 4 --no-worktree --no-worktree=bogus", true},
 		{"agentctl dispatch --host h --issue 4", false},
+		{"agentctl dispatch --host h --issue 4 --no-worktree=yes", true},
+		{"agentctl dispatch --host h --issue 4 --no-worktree=True", true},
+		{"agentctl dispatch --host h --issue 4 --no-worktree --no-worktree=NO", false},
+		// Kong rejects t/f (strconv.ParseBool would not), so no change.
+		{"agentctl dispatch --host h --issue 4 --no-worktree=t", false},
+		{"agentctl dispatch --host h --issue 4 --no-worktree --no-worktree=f", true},
 	}
 	for _, tt := range tests {
 		if got := parseHostFlags(gatedDispatchSegment(tt.cmd)).noWorktree; got != tt.want {

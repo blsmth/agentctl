@@ -506,7 +506,8 @@ func TestValidateBash_CronGate(t *testing.T) {
 }
 
 // --no-worktree=VALUE and --worktree=VALUE are read as Kong reads them
-// (strconv.ParseBool, the last one winning).
+// (kongBool: true/1/yes, false/0/no, any case, the last one winning). A
+// value Kong rejects, t/f included, is denied.
 func TestCronParse_WorktreeValues(t *testing.T) {
 	tests := []struct {
 		args             string
@@ -515,11 +516,18 @@ func TestCronParse_WorktreeValues(t *testing.T) {
 		{args: "--no-worktree", noWT: true},
 		{args: "--no-worktree=true", noWT: true},
 		{args: "--no-worktree=1", noWT: true},
+		{args: "--no-worktree=yes", noWT: true},
+		{args: "--no-worktree=True", noWT: true},
 		{args: "--no-worktree=false"},
 		{args: "--no-worktree --no-worktree=false"},
+		{args: "--no-worktree --no-worktree=NO"},
 		{args: "--worktree=true", wt: true},
+		{args: "--worktree=yes", wt: true},
 		{args: "--worktree --worktree=0"},
+		{args: "--worktree --worktree=NO"},
 		{args: "--no-worktree=maybe", denied: true},
+		{args: "--no-worktree=t", denied: true},
+		{args: "--worktree=f", denied: true},
 	}
 	for _, tt := range tests {
 		segs := gatedCronSegments("agentctl cron edit paused " + tt.args)

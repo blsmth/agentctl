@@ -58,9 +58,9 @@ func parseDispatchPlanFlags(command string) dispatchFlags {
 		}
 		if name, value, ok := strings.Cut(tok, "="); ok && strings.HasPrefix(name, "--") {
 			if name == "--no-worktree" {
-				// Kong parses the value (strconv.ParseBool); a bad one fails
-				// the CLI, so it changes nothing here.
-				if b, err := strconv.ParseBool(value); err == nil {
+				// Kong parses the value (kongBool); a bad one fails the CLI,
+				// so it changes nothing here.
+				if b, ok := kongBool(value); ok {
 					f.plan.NoWorktree = b
 				}
 				continue

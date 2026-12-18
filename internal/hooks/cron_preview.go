@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"time"
 
@@ -194,12 +193,12 @@ func (s cronSegment) parse() cronArgs {
 		case tok == "--worktree":
 			a.worktree = true
 		case strings.HasPrefix(tok, "--no-worktree=") || strings.HasPrefix(tok, "--worktree="):
-			// Kong parses the value (strconv.ParseBool), the last one
-			// winning. A value it rejects cannot be shown faithfully.
+			// Kong parses the value (kongBool), the last one winning. A
+			// value it rejects cannot be shown faithfully.
 			name, val, _ := strings.Cut(tok, "=")
-			b, err := strconv.ParseBool(val)
+			b, ok := kongBool(val)
 			switch {
-			case err != nil:
+			case !ok:
 				a.unknown = append(a.unknown, tok)
 			case name == "--no-worktree":
 				a.noWorktree = b
