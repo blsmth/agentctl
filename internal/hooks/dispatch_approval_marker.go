@@ -5,11 +5,13 @@ import (
 	"fmt"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/blsmth/agentctl/internal/agent"
 	"github.com/blsmth/agentctl/internal/config"
 	"github.com/blsmth/agentctl/internal/dispatchapproval"
+	"github.com/blsmth/agentctl/internal/dispatchplan"
 	"github.com/blsmth/agentctl/internal/logging"
 	"github.com/blsmth/agentctl/internal/paths"
 )
@@ -69,11 +71,13 @@ func segmentArgs(seg []cmdToken) ([]string, bool) {
 }
 
 // reviewerGlobalFrom reports whether the review agent resolves to its global
-// definition from dir, as the CLI's discovery would. A var for tests.
-var reviewerGlobalFrom = func(cfg *config.Config, dir string) bool {
-	res := agent.ResolvesGlobal(cfg, config.DefaultReviewAgent, dir)
+// definition with dirs as the project dirs, as the CLI's discovery would: a
+// project-local definition in any of them shadows the global one. A var for
+// tests.
+var reviewerGlobalFrom = func(cfg *config.Config, dirs ...string) bool {
+	res := agent.ResolvesGlobal(cfg, config.DefaultReviewAgent, dirs...)
 	if !res.Global {
-		logging.Log("hook-validate-bash: %s from %s is not the global definition: %s", config.DefaultReviewAgent, dir, res.Reason)
+		logging.Log("hook-validate-bash: %s from %v is not the global definition: %s", config.DefaultReviewAgent, dirs, res.Reason)
 	}
 	return res.Global
 }
@@ -81,8 +85,10 @@ var reviewerGlobalFrom = func(cfg *config.Config, dir string) bool {
 // reviewExemptionTrusted reports whether a command that dispatchNeedsApproval
 // exempted under "non-review" can keep the exemption: the line runs in the
 // directory and environment this hook sees (lineChangesContext is false) and
-// from cwd the reviewer resolves to the global definition. When false the
-// dispatch is gated, so the human sees it and the CLI finds an approval.
+// for every dispatch on it the reviewer resolves to the global definition
+// from where that dispatch runs (reviewerDirs: its --dir, else cwd). When
+// false the dispatch is gated, so the human sees it and the CLI finds an
+// approval.
 func reviewExemptionTrusted(cfg *config.Config, command, cwd string) bool {
 	if lineRunsAgentctlFromSource(command) {
 		// Built from whatever source is on disk: no exemption.
@@ -93,7 +99,47 @@ func reviewExemptionTrusted(cfg *config.Config, command, cwd string) bool {
 		logging.Log("hook-validate-bash: review dispatch line runs non-agentctl commands before the dispatch; gating")
 		return false
 	}
-	return reviewerGlobalFrom(cfg, cwd)
+	checked := map[string]bool{}
+	for _, inv := range dispatchInvocations(command) {
+		if inv.readOnly() {
+			continue
+		}
+		// Only exempt reviews reach here (dispatchNeedsApproval), so the
+		// --dir is a literal, existing directory or absent.
+		dir, _ := segmentReview(inv.seg)
+		dirs := reviewerDirs(dir, cwd)
+		key := strings.Join(dirs, "\x00")
+		if checked[key] {
+			continue
+		}
+		checked[key] = true
+		if !reviewerGlobalFrom(cfg, dirs...) {
+			return false
+		}
+	}
+	if len(checked) == 0 {
+		return reviewerGlobalFrom(cfg, cwd)
+	}
+	return true
+}
+
+// reviewerDirs are the project dirs a review's reviewer is resolved from: cwd
+// alone without a --dir; with one, the dir, the project it belongs to (the
+// checkout a .worktrees/<x> path or a linked worktree was cut from, symlinks
+// resolved) and cwd, which the CLI's body resolution also scans
+// (internal/cmd reviewerGate). More dirs can only find a project-local
+// definition, never hide one, so this is at least as strict as the CLI.
+func reviewerDirs(dir, cwd string) []string {
+	if dir == "" {
+		return []string{cwd}
+	}
+	var dirs []string
+	for _, d := range []string{dir, dispatchplan.ProjectRoot(dir), dispatchplan.GitProjectRoot(dir), cwd} {
+		if d != "" && !slices.Contains(dirs, d) {
+			dirs = append(dirs, d)
+		}
+	}
+	return dirs
 }
 
 // lineChangesContext reports whether something in the line could make a

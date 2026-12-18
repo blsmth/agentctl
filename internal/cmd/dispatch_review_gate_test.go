@@ -239,6 +239,64 @@ func TestDispatchReviewPR_LocalOnlyInWorktree(t *testing.T) {
 	}
 }
 
+// A review with --dir is an exempt review when the dir is an absolute,
+// existing directory, and the reviewer is resolved from that dir: a
+// project-local reviewer there needs an approval keyed with the --dir words.
+func TestDispatchReviewPR_DirArg(t *testing.T) {
+	repo := t.TempDir()
+	tests := []struct {
+		name     string
+		args     []string
+		local    []string
+		approved bool
+		wantErr  string
+	}{
+		{name: "global reviewer from --dir launches",
+			args: []string{"--review-pr", "42", "--agent", "code-reviewer", "--model", "opus", "--dir", repo}},
+		{name: "local reviewer in --dir is refused",
+			args: []string{"--review-pr", "42", "--dir", repo}, local: []string{repo},
+			wantErr: "not your global agent definition"},
+		{name: "local reviewer in --dir launches with an approval",
+			args: []string{"--review-pr", "42", "--dir", repo}, local: []string{repo}, approved: true},
+		{name: "relative --dir is outside the exemption",
+			args: []string{"--review-pr", "42", "--dir", "rel"},
+			wantErr: "not a plain code-reviewer review"},
+		{name: "unexpanded ~ is outside the exemption",
+			args: []string{"--review-pr", "42", "--dir=~/x"},
+			wantErr: "not a plain code-reviewer review"},
+		{name: "missing --dir is outside the exemption",
+			args: []string{"--review-pr", "42", "--dir", filepath.Join(repo, "nope")},
+			wantErr: "not a plain code-reviewer review"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			clearApprovals(t)
+			s := &reviewStubs{pr: dispatch.PullRequest{State: "OPEN"}, result: dispatch.Result{WindowID: "@40"}}
+			stubReviewDispatch(t, s)
+			g := &gateStubs{agentSession: true, local: tt.local, args: tt.args}
+			stubReviewerGate(t, g)
+			if tt.approved {
+				if err := dispatchapproval.Record(gateWindow, tt.args); err != nil {
+					t.Fatal(err)
+				}
+			}
+			_, _, err := dispatchReviewPR(DispatchOptions{ReviewPR: 42, Dir: repo})
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("err = %v, want %q", err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(g.resolved) == 0 || !slices.Contains(g.resolved[0], repo) {
+				t.Errorf("reviewer resolved from %v, want the --dir %s", g.resolved, repo)
+			}
+		})
+	}
+}
+
 func TestDispatchArgsFrom(t *testing.T) {
 	tests := []struct {
 		argv []string

@@ -156,6 +156,16 @@ func TestResolveDispatchDetails(t *testing.T) {
 			},
 		},
 		{
+			"review with --dir shows the --dir project",
+			"agentctl dispatch --review-pr 7 --agent code-reviewer --dir " + f.blog,
+			remoteapproval.Details{
+				Project: "blsmth.com", Dir: dispatchplan.AbbrevHome(f.blog), DirSource: "flag",
+				AskingProject: "agentctl", OtherProject: true,
+				Agent: "code-reviewer", AgentSource: "not found", Model: "default",
+				Mode: "review PR #7", Worktree: "worktree", PermissionMode: "auto",
+			},
+		},
+		{
 			"pi harness drops the permission mode",
 			"agentctl dispatch --agent go-engineer --harness pi --prompt x",
 			remoteapproval.Details{

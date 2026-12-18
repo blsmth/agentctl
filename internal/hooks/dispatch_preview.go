@@ -13,6 +13,7 @@ import (
 	ctxstore "github.com/blsmth/agentctl/internal/context"
 	"github.com/blsmth/agentctl/internal/dispatchapproval"
 	"github.com/blsmth/agentctl/internal/logging"
+	"github.com/blsmth/agentctl/internal/paths"
 	"github.com/blsmth/agentctl/internal/prompttemplate"
 	"github.com/blsmth/agentctl/internal/remoteapproval"
 	"github.com/blsmth/agentctl/internal/shellquote"
@@ -156,9 +157,10 @@ func (inv dispatchInvocation) isReview() bool {
 //   - Its agent resolves to config.DefaultReviewAgent: no --agent/-a at all
 //     (the CLI default for --review-pr), or a last --agent/-a/--agent=
 //     whose literal value is that name.
-//   - Every flag is in reviewExemptValueFlags or reviewExemptBoolFlags. Any
-//     other flag (--issue, --dir, which picks where the agent body is
-//     resolved, --backend, --account, --harness, --no-worktree) or a stray
+//   - Every flag is in reviewExemptValueFlags or reviewExemptBoolFlags, or
+//     is --dir with a literal directory (reviewDirLiteral; the last --dir
+//     must pass dispatchapproval.ReviewDirOK once expanded). Any other flag
+//     (--issue, --backend, --account, --harness, --no-worktree) or a stray
 //     word means it is not exempt.
 //
 // Quoting does not matter for flags (the shell strips it). It fails closed
@@ -166,14 +168,23 @@ func (inv dispatchInvocation) isReview() bool {
 // expanding word in flag position, an unquoted expanding value (word
 // splitting), an unquoted glob or brace character (*?[{), or an attached
 // short flag ("-ax"). Words a wrapper appends are the caller's concern
-// (dispatchInvocation.isReview).
+// (dispatchInvocation.isReview). Where the reviewer resolves from (the
+// --dir or the cwd) is reviewExemptionTrusted's.
 func segmentIsReview(seg []cmdToken) bool {
+	_, ok := segmentReview(seg)
+	return ok
+}
+
+// segmentReview is segmentIsReview also returning the review's --dir,
+// expanded ("" when it has none).
+func segmentReview(seg []cmdToken) (dir string, review bool) {
 	found, ok := false, false
 	agent, agentOK := config.DefaultReviewAgent, true
+	hasDir := false
 	for i := 0; i < len(seg); i++ {
 		t := seg[i]
 		if t.expands || t.pattern {
-			return false
+			return "", false
 		}
 		name, inline, hasInline := t.text, "", false
 		if strings.HasPrefix(name, "--") {
@@ -184,18 +195,18 @@ func segmentIsReview(seg []cmdToken) bool {
 		if reviewExemptBoolFlags[name] && !hasInline {
 			continue
 		}
-		if !reviewExemptValueFlags[name] {
-			return false
+		if !reviewExemptValueFlags[name] && name != dispatchapproval.ReviewDirFlag {
+			return "", false
 		}
-		value := cmdToken{text: inline}
+		value := cmdToken{text: inline, quoted: t.quoted}
 		if !hasInline {
 			if i+1 >= len(seg) {
-				return false
+				return "", false
 			}
 			i++
 			value = seg[i]
 			if value.expands && !value.quoted || value.pattern {
-				return false
+				return "", false
 			}
 		}
 		switch name {
@@ -203,9 +214,43 @@ func segmentIsReview(seg []cmdToken) bool {
 			found, ok = true, positiveLiteral(value)
 		case "--agent", "-a":
 			agent, agentOK = value.text, !value.expands
+		case dispatchapproval.ReviewDirFlag:
+			// Any --dir the shell could change fails, even one a later
+			// --dir overrides; the last literal one decides.
+			d, literal := reviewDirLiteral(value, hasInline)
+			if !literal {
+				return "", false
+			}
+			dir, hasDir = d, true
 		}
 	}
-	return found && ok && agentOK && agent == config.DefaultReviewAgent
+	if hasDir && !dispatchapproval.ReviewDirOK(dir) {
+		return "", false
+	}
+	return dir, found && ok && agentOK && agent == config.DefaultReviewAgent
+}
+
+// reviewDirLiteral returns the directory a --dir value names as the shell
+// will pass it, and whether that is certain: no expansion ($, backticks; a
+// glob or brace is refused before this), and a leading ~ only as an
+// unquoted, separate "~/..." word, which every shell expands to $HOME. A
+// quoted or partly quoted ~, ~user, a bare ~, and the inline --dir=~/x form
+// (bash expands a ~ after "=", zsh does not by default) are not certain.
+func reviewDirLiteral(v cmdToken, inline bool) (string, bool) {
+	if v.expands || v.pattern {
+		return "", false
+	}
+	p := v.text
+	if strings.HasPrefix(p, "~") {
+		if inline || v.quoted || !strings.HasPrefix(p, "~/") {
+			return "", false
+		}
+		p = paths.ExpandHome(p)
+		if strings.HasPrefix(p, "~") {
+			return "", false // no home dir
+		}
+	}
+	return p, true
 }
 
 // reviewExemptValueFlags and reviewExemptBoolFlags are the flags an exempt

@@ -39,8 +39,8 @@ func stubReviewerGlobal(t *testing.T, global bool) *[]string {
 	t.Helper()
 	var dirs []string
 	orig := reviewerGlobalFrom
-	reviewerGlobalFrom = func(_ *config.Config, dir string) bool {
-		dirs = append(dirs, dir)
+	reviewerGlobalFrom = func(_ *config.Config, d ...string) bool {
+		dirs = append(dirs, d...)
 		return global
 	}
 	t.Cleanup(func() { reviewerGlobalFrom = orig })
