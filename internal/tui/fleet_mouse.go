@@ -12,7 +12,8 @@ import (
 
 // fleetClickAction is what a mouse click on the hub should do. Clicks only
 // select (the live pane follows the selection). The only side effects are the
-// explicit "+ new" / "sweep" / "✕" buttons and the right-click menu.
+// explicit "+ new" / "sweep" / "✕" buttons, the double-click row menu and the
+// right-click rename.
 type fleetClickAction int
 
 const (
@@ -23,9 +24,9 @@ const (
 	fleetClickNewAgent                            // armed selector's "agent": launch an agent
 	fleetClickNewCron                             // armed selector's "cron": new schedule in the project
 	fleetClickClose                               // row's "✕" button: arm / confirm close
-	fleetClickMenu                                // right click: open the context menu
+	fleetClickMenu                                // double click on a row: open the context menu
 	fleetClickProjPanel                           // right click on a project header: open the project panel
-	fleetClickRename                              // double click on a row's title: open the rename editor
+	fleetClickRename                              // right click on a renamable row: open the rename editor
 	fleetClickFold                                // header's project name: fold / unfold the group
 	fleetClickCollapse                            // a parent row's ▾/▸ marker: collapse / expand its sub-agents
 	fleetClickNewSched                            // a "+ new schedule" line: open the new-schedule form
@@ -147,9 +148,11 @@ func (m FleetModel) clickDecision(x, y int) (idx int, action fleetClickAction) {
 }
 
 // buttonDecision resolves a click with the given button. Right click on a row
-// that has sub-agents (anywhere but its ✕) toggles its collapse, on a project
-// header it opens the project panel, anywhere else on a row it opens the
-// context menu; left click on a header's "+ new" or a
+// that has sub-agents toggles its collapse (anywhere but its ✕, and except on a
+// renamable row's title text, which renames), on a project header it opens the
+// project panel, on any other renamable row it opens the rename editor, and on
+// a row that cannot be renamed it does nothing. The context menu belongs to the
+// double click (see doubleClickRow). Left click on a header's "+ new" or a
 // row's "✕" triggers that button, anything else on a line just selects it.
 func (m FleetModel) buttonDecision(x, y int, button tea.MouseButton) (idx int, action fleetClickAction) {
 	idx, sub, ok := m.lineAtSub(x, y)
@@ -159,14 +162,20 @@ func (m FleetModel) buttonDecision(x, y int, button tea.MouseButton) (idx int, a
 	l := m.lines[idx]
 	switch button {
 	case tea.MouseRight:
-		if (l.kind == fleetLineRow && m.lineCollapsible(idx) && !(sub == 0 && m.onCloseButton(x))) || l.kind == fleetLineSchedHead {
+		if l.kind == fleetLineRow && m.lineCollapsible(idx) && !(sub == 0 && m.onCloseButton(x)) {
+			if sub == 0 && m.rowCanRenameAt(idx) && m.onRowTitle(idx, x) {
+				return idx, fleetClickRename
+			}
+			return idx, fleetClickCollapse
+		}
+		if l.kind == fleetLineSchedHead {
 			return idx, fleetClickCollapse
 		}
 		if l.kind == fleetLineHeader {
 			return idx, fleetClickProjPanel
 		}
-		if l.kind == fleetLineRow || l.kind == fleetLineClosed || l.kind == fleetLineSchedule || (l.kind == fleetLineRemoteRow && l.selectable()) {
-			return idx, fleetClickMenu
+		if m.rowCanRenameAt(idx) {
+			return idx, fleetClickRename
 		}
 		return idx, fleetClickIgnore
 	case tea.MouseLeft:
@@ -331,8 +340,8 @@ func (m FleetModel) handleClickBody(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 	}
 	idx, action := m.buttonDecision(msg.X, msg.Y, msg.Button)
 	if msg.Button == tea.MouseLeft {
-		if m.doubleClickTitle(msg.X, msg.Y, idx, action) {
-			action = fleetClickRename
+		if m.doubleClickRow(msg.X, msg.Y, idx, action) {
+			action = fleetClickMenu
 		}
 	}
 	if action != fleetClickNewShell && action != fleetClickNewAgent && action != fleetClickNewCron {
@@ -450,43 +459,72 @@ func (m FleetModel) handleClickBody(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 	return m, nil
 }
 
-// fleetDoubleClickWindow is the longest gap between two left clicks on a row's
-// title that counts as a double click.
+// fleetDoubleClickWindow is the longest gap between two left clicks on a row
+// that counts as a double click.
 const fleetDoubleClickWindow = 400 * time.Millisecond
 
-// fleetLastClick is the previous left click on a renamable row's title, keyed
-// by window rather than line index so a reorder between clicks does not matter.
+// fleetLastClick is the previous left click on a menu row, keyed by the row's
+// identity rather than its line index so a reorder between clicks does not
+// matter.
 type fleetLastClick struct {
-	session, windowID string
-	at                time.Time
+	key string
+	at  time.Time
 }
 
-// doubleClickTitle records a left click and reports whether it completes a
-// double click on a renamable row's title. Only a plain select on the title
-// text counts, so the ✕, the collapse marker and headers never start or finish
-// one. A completed double click consumes the record.
-func (m *FleetModel) doubleClickTitle(x, y, idx int, action fleetClickAction) bool {
+// rowClickKey is a stable identity for a line that has a context menu: the
+// window for agent and remote rows, the closed record for a closed row and the
+// job in its block for a schedule row. "" means the line has no menu.
+func (m FleetModel) rowClickKey(idx int) string {
+	if idx < 0 || idx >= len(m.lines) {
+		return ""
+	}
+	l := m.lines[idx]
+	switch l.kind {
+	case fleetLineRow:
+		return "row\x00" + l.row.Session + "\x00" + l.row.WindowID
+	case fleetLineRemoteRow:
+		if !l.selectable() {
+			return ""
+		}
+		return "remote\x00" + l.row.Session + "\x00" + l.row.WindowID
+	case fleetLineClosed:
+		c := l.closed
+		return "closed\x00" + c.Session + "\x00" + c.WindowID + "\x00" + c.ClosedAt.Format(time.RFC3339Nano)
+	case fleetLineSchedule:
+		if l.schedNew {
+			return ""
+		}
+		return "sched\x00" + l.schedBlock + "\x00" + l.sched.Name
+	}
+	return ""
+}
+
+// doubleClickRow records a left click and reports whether it completes a
+// double click on a row that has a context menu. Only a plain select counts,
+// so the ✕, the collapse marker, the resume button and headers never start or
+// finish one. A completed double click consumes the record.
+func (m *FleetModel) doubleClickRow(x, y, idx int, action fleetClickAction) bool {
 	prev := m.lastClick
 	m.lastClick = nil
 	if action != fleetClickSelect {
 		return false
 	}
 	_, sub, ok := m.lineAtSub(x, y)
-	if !ok || !m.rowCanRenameAt(idx) {
+	key := m.rowClickKey(idx)
+	if !ok || key == "" {
 		return false
 	}
-	r := m.lines[idx].row
 	now := fleetNow()
 	// The first click selects the row, which can move it up the list by the
 	// previous selection's detail lines, so the second click may land on one of
-	// the row's own detail lines instead of the title.
-	if prev != nil && prev.session == r.Session && prev.windowID == r.WindowID && now.Sub(prev.at) <= fleetDoubleClickWindow {
+	// the row's own detail lines instead of its first line.
+	if prev != nil && prev.key == key && now.Sub(prev.at) <= fleetDoubleClickWindow {
 		return true
 	}
-	if sub != 0 || !m.onRowTitle(idx, x) {
+	if sub != 0 {
 		return false
 	}
-	m.lastClick = &fleetLastClick{session: r.Session, windowID: r.WindowID, at: now}
+	m.lastClick = &fleetLastClick{key: key, at: now}
 	return false
 }
 

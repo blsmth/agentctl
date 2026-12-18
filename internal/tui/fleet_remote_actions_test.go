@@ -404,8 +404,19 @@ func TestRemoteMouse(t *testing.T) {
 	if idx, act := m.clickDecision(w-fleetSidebarRightGutter-1, y); idx != rowIdx || act != fleetClickClose {
 		t.Errorf("✕ click = (%d,%v)", idx, act)
 	}
-	if _, act := m.buttonDecision(5, y, tea.MouseRight); act != fleetClickMenu {
-		t.Errorf("right click = %v, want menu", act)
+	if _, act := m.buttonDecision(5, y, tea.MouseRight); act != fleetClickIgnore {
+		t.Errorf("right click = %v, want ignore", act)
+	}
+	// A double click opens the row menu.
+	orig := fleetNow
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	fleetNow = func() time.Time { return now }
+	defer func() { fleetNow = orig }()
+	dn, _ := m.Update(tea.MouseClickMsg{Button: tea.MouseLeft, X: 5, Y: y})
+	now = now.Add(100 * time.Millisecond)
+	dn, _ = dn.Update(tea.MouseClickMsg{Button: tea.MouseLeft, X: 5, Y: y})
+	if dm := dn.(FleetModel); !dm.menuOpen || dm.menuLine != rowIdx {
+		t.Errorf("double click: menu=%v line=%d, want menu on %d", dm.menuOpen, dm.menuLine, rowIdx)
 	}
 	if items := m.fleetMenuItems(rowIdx); len(items) != 4 || items[3].key != "x" {
 		t.Errorf("menu = %+v", items)

@@ -13,8 +13,8 @@ import (
 	"github.com/blsmth/agentctl/internal/windowstate"
 )
 
-// The hub's rename: R, the row menu's "rename", or a double click on a row's
-// title opens an inline editor in place of the title. Enter saves the text
+// The hub's rename: R, the row menu's "rename", or a right click on a
+// renamable row opens an inline editor in place of the title. Enter saves the text
 // as the window's human title (windowstate short_title, Manual), which the
 // title pipeline never replaces; an empty save clears it so automatic titles
 // resume. Esc, or a click anywhere else, cancels.

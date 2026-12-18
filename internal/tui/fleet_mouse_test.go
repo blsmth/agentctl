@@ -3,6 +3,7 @@ package tui
 import (
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -189,8 +190,8 @@ func TestButtonDecision(t *testing.T) {
 		{"row elsewhere selects", 5, 4, tea.MouseLeft, 2, fleetClickSelect},
 		{"stale row still closable", closeX, 10, tea.MouseLeft, 7, fleetClickClose},
 		{"row new column is not a button", newX - 4, 4, tea.MouseLeft, 2, fleetClickSelect},
-		{"right click row", 5, 4, tea.MouseRight, 2, fleetClickMenu},
-		{"right click row on close col", closeX, 4, tea.MouseRight, 2, fleetClickMenu},
+		{"right click row", 5, 4, tea.MouseRight, 2, fleetClickRename},
+		{"right click row on close col", closeX, 4, tea.MouseRight, 2, fleetClickRename},
 		{"left click subheader", closeX, 3, tea.MouseLeft, 1, fleetClickIgnore},
 		{"right click subheader", 5, 3, tea.MouseRight, 1, fleetClickIgnore},
 		{"right click header opens the project panel", 5, 2, tea.MouseRight, 0, fleetClickProjPanel},
@@ -272,9 +273,26 @@ func TestHandleClickActions(t *testing.T) {
 			t.Error("selection moving away should cancel")
 		}
 	})
-	t.Run("right click opens menu, click item", func(t *testing.T) {
+	// doubleClickAt opens a row's menu with two quick left clicks.
+	doubleClickAt := func(m FleetModel, x, y int) FleetModel {
+		orig := fleetNow
+		now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+		fleetNow = func() time.Time { return now }
+		defer func() { fleetNow = orig }()
+		next, _ := m.Update(tea.MouseClickMsg{Button: tea.MouseLeft, X: x, Y: y})
+		now = now.Add(100 * time.Millisecond)
+		next, _ = next.Update(tea.MouseClickMsg{Button: tea.MouseLeft, X: x, Y: y})
+		return next.(FleetModel)
+	}
+	t.Run("right click renames, no menu", func(t *testing.T) {
 		next, _ := m.Update(tea.MouseClickMsg{Button: tea.MouseRight, X: 5, Y: 4})
 		got := next.(FleetModel)
+		if got.menuOpen {
+			t.Fatal("right click must not open the menu")
+		}
+	})
+	t.Run("double click opens menu, click item", func(t *testing.T) {
+		got := doubleClickAt(m, 5, 4)
 		if !got.menuOpen {
 			t.Fatal("menu should open")
 		}
@@ -290,9 +308,9 @@ func TestHandleClickActions(t *testing.T) {
 		}
 	})
 	t.Run("menu footer is on the rendered message line", func(t *testing.T) {
-		next, _ := m.Update(tea.MouseClickMsg{Button: tea.MouseRight, X: 5, Y: 4})
-		lines := strings.Split(ansi.Strip(next.(FleetModel).render()), "\n")
-		y := next.(FleetModel).footerMessageY()
+		next := doubleClickAt(m, 5, 4)
+		lines := strings.Split(ansi.Strip(next.render()), "\n")
+		y := next.footerMessageY()
 		if y >= len(lines) || !strings.Contains(lines[y], "[close]") {
 			t.Errorf("line %d = %q, want menu", y, lines[min(y, len(lines)-1)])
 		}

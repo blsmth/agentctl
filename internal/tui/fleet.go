@@ -578,7 +578,7 @@ type FleetModel struct {
 	// after one use.
 	closePending *fleetClosePending
 
-	// menuOpen/menuLine: the right-click context menu (rendered in the footer)
+	// menuOpen/menuLine: the row context menu, opened by a double click (rendered in the footer)
 	// and the line it was opened on.
 	menuOpen bool
 	menuLine int
@@ -771,7 +771,7 @@ type FleetModel struct {
 	search     *fleetSearch
 	searchIdx  *searchIndex
 	searchSeq  int
-	lastClick  *fleetLastClick // previous left click on a title, for double-click detection
+	lastClick  *fleetLastClick // previous left click on a menu row, for double-click detection
 	titleHolds map[string]fleetTitleHold
 
 	// activity is the activity pane (see fleet_activity.go). paneQuietUntil
@@ -3275,7 +3275,7 @@ func groupSweepable(g fleet.Group) int {
 //
 // The per-state counts sit flush right; "+ new" follows them, only on the
 // selected or hovered header (or as the armed shell | cron | agent
-// selector). Sweep, close and kill live in the project panel (right click).
+// selector). Sweep, close and kill live in the project panel (right click on the header).
 func (m FleetModel) groupHeaderLayout(g fleet.Group, selected bool, hover fleetHoverRegion, cw int) (string, fleetHeaderSpans) {
 	// The project bar runs through the header so it never breaks; the
 	// selection marker takes the slot after it, as on rows.

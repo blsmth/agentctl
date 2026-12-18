@@ -1207,14 +1207,14 @@ func TestClosedResumeButtonUnresumable(t *testing.T) {
 	}
 }
 
-func TestClosedResumeButtonRightClickStillMenu(t *testing.T) {
+func TestClosedResumeButtonRightClickDoesNothing(t *testing.T) {
 	_, m, _, _ := closedSetup(t)
 	m = openClosedTab(t, m, "s1")
 	selectClosed(t, &m, "@5")
 	y, idx := closedBtnLine(t, m, "@5")
 	x := closedBtnX(t, m, idx)
-	if i, a := m.buttonDecision(x, y, tea.MouseRight); i != idx || a != fleetClickMenu {
-		t.Errorf("right click = %d %v", i, a)
+	if i, a := m.buttonDecision(x, y, tea.MouseRight); i != idx || a != fleetClickIgnore {
+		t.Errorf("right click = %d %v, want ignore", i, a)
 	}
 }
 
