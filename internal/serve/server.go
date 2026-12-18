@@ -475,6 +475,7 @@ func (s *Server) routes(rt *Router) {
 	s.registerApprovals(rt)
 	s.registerArtifacts(rt)
 	s.registerControllers(rt)
+	s.registerRatelimits(rt)
 }
 
 // registerCore registers the foundation endpoints.

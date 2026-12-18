@@ -1,0 +1,4 @@
+NAME      DIR                 LABEL  EMAIL            ORG           PLAN  5H   7D   SOURCE   WINDOWS
+ll *      ~/.claude           LL     b@ll.com         Lincoln Loop  team  55%  30%  homelab  local 3, homelab 1
+personal  ~/.claude-personal  -      (not logged in)  -             -     5%   6%   local    homelab 2
+* default account

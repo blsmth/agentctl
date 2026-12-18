@@ -16,6 +16,8 @@ import (
 
 	"github.com/blsmth/agentctl/internal/claudehome"
 	"github.com/blsmth/agentctl/internal/config"
+	"github.com/blsmth/agentctl/internal/fleet"
+	"github.com/blsmth/agentctl/internal/hosts"
 	"github.com/blsmth/agentctl/internal/ratelimit"
 	"github.com/blsmth/agentctl/internal/shellquote"
 )
@@ -300,7 +302,8 @@ func RunAccountList(out io.Writer) error {
 		return nil
 	}
 	tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "NAME\tDIR\tLABEL\tEMAIL\tORG\tPLAN\t5H\t7D")
+	fmt.Fprintln(tw, "NAME\tDIR\tLABEL\tEMAIL\tORG\tPLAN\t5H\t7D\tSOURCE\tWINDOWS")
+	windows := accountWindows()
 	for _, a := range claudehome.All() {
 		if a.Name == "" {
 			continue
@@ -319,9 +322,9 @@ func RunAccountList(out io.Writer) error {
 		default:
 			email, org, plan = orDash(info.Email), orDash(info.OrgName), orDash(info.SubscriptionType)
 		}
-		fiveH, sevenD := usageCells(a.Name)
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
-			name, abbreviateHome(a.Dir), orDash(a.Label), email, org, plan, fiveH, sevenD)
+		fiveH, sevenD, source := usageCellsFrom(a.Name)
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
+			name, abbreviateHome(a.Dir), orDash(a.Label), email, org, plan, fiveH, sevenD, source, windowsCell(windows[a.Name]))
 	}
 	if err := tw.Flush(); err != nil {
 		return err
@@ -346,11 +349,23 @@ var usageNow = time.Now
 //   - a missing window in stale data, or no data at all, renders "-" (we
 //     cannot tell whether a window opened since).
 func usageCells(account string) (string, string) {
-	pr, err := ratelimit.LoadPushedFor(account, account == claudehome.HomeAccount())
-	if err != nil || pr == nil {
-		return "-", "-"
-	}
+	a, b, _ := usageCellsFrom(account)
+	return a, b
+}
+
+// usageCellsFrom is usageCells plus where the reading came from: "local" or
+// the paired host whose reading was newer ("-" with no data).
+func usageCellsFrom(account string) (fiveH, sevenD, source string) {
 	now := usageNow()
+	r, err := ratelimit.Newest(account, account == claudehome.HomeAccount(), now)
+	pr := r.Limits
+	if err != nil || pr == nil {
+		return "-", "-", "-"
+	}
+	source = "local"
+	if r.Host != "" {
+		source = r.Host
+	}
 	fresh := pr.Recent(now)
 	stale := ""
 	if !fresh {
@@ -368,7 +383,66 @@ func usageCells(account string) (string, string) {
 		}
 		return fmt.Sprintf("%s%.0f%%", stale, w.UsedPercentage)
 	}
-	return cell(pr.FiveHour), cell(pr.SevenDay)
+	return cell(pr.FiveHour), cell(pr.SevenDay), source
+}
+
+// accountWindows counts the agent windows per account and machine ("local"
+// or the host's name): what this machine's tmux runs and what the paired
+// hosts' caches last reported. A window with no account runs on the default
+// one. A var so tests can replace the tmux and host reads.
+var accountWindows = func() map[string]map[string]int {
+	out := map[string]map[string]int{}
+	def := ""
+	for _, a := range claudehome.All() {
+		if claudehome.IsDefaultAccount(a.Name) {
+			def = a.Name
+		}
+	}
+	add := func(groups []fleet.Group, machine func(fleet.Group) string) {
+		for _, g := range groups {
+			for _, r := range g.Rows {
+				if r.Shell {
+					continue
+				}
+				acct := r.Account
+				if acct == "" {
+					acct = def
+				}
+				if out[acct] == nil {
+					out[acct] = map[string]int{}
+				}
+				out[acct][machine(g)]++
+			}
+		}
+	}
+	if local, err := fleet.Load(); err == nil {
+		add(local, func(fleet.Group) string { return "local" })
+	}
+	add(hosts.RemoteGroups(), func(g fleet.Group) string { return g.Host })
+	return out
+}
+
+// windowsCell renders per-machine window counts: "local 3, homelab 1", "-"
+// for none.
+func windowsCell(m map[string]int) string {
+	if len(m) == 0 {
+		return "-"
+	}
+	names := make([]string, 0, len(m))
+	for n := range m {
+		names = append(names, n)
+	}
+	sort.Slice(names, func(i, j int) bool {
+		if (names[i] == "local") != (names[j] == "local") {
+			return names[i] == "local"
+		}
+		return names[i] < names[j]
+	})
+	parts := make([]string, len(names))
+	for i, n := range names {
+		parts[i] = fmt.Sprintf("%s %d", n, m[n])
+	}
+	return strings.Join(parts, ", ")
 }
 
 func orDash(s string) string {

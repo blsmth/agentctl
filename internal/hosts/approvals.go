@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"time"
 
+	"github.com/blsmth/agentctl/internal/ratelimit"
 	"github.com/blsmth/agentctl/internal/remoteapproval"
 )
 
@@ -139,4 +140,32 @@ func (c *Client) ReportPresence(ctx context.Context, laptopActive bool) error {
 		LaptopActive bool `json:"laptop_active"`
 	}{laptopActive}
 	return c.Do(ctx, http.MethodPost, PresencePath, in, nil)
+}
+
+// Paths of the usage exchange (serve's /v1/ratelimits routes).
+const (
+	RatelimitsPath     = "/v1/ratelimits"
+	RatelimitsPeerPath = "/v1/ratelimits/peer"
+)
+
+// RatelimitsBody is the body of GET /v1/ratelimits and POST
+// /v1/ratelimits/peer.
+type RatelimitsBody struct {
+	Accounts []ratelimit.AccountLimits `json:"accounts"`
+}
+
+// Ratelimits reads the host's own 5h/7d readings: GET /v1/ratelimits (read
+// scope).
+func (c *Client) Ratelimits(ctx context.Context) ([]ratelimit.AccountLimits, error) {
+	var out RatelimitsBody
+	if err := c.Do(ctx, http.MethodGet, RatelimitsPath, nil, &out); err != nil {
+		return nil, err
+	}
+	return out.Accounts, nil
+}
+
+// PushRatelimits hands the host this machine's own readings: POST
+// /v1/ratelimits/peer (act scope).
+func (c *Client) PushRatelimits(ctx context.Context, accounts []ratelimit.AccountLimits) error {
+	return c.Do(ctx, http.MethodPost, RatelimitsPeerPath, RatelimitsBody{Accounts: accounts}, nil)
 }

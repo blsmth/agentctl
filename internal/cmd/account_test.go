@@ -32,6 +32,9 @@ func accountEnv(t *testing.T) (home string, cfgPath string) {
 	config.SetConfigPathForTest(cfgPath)
 	t.Cleanup(func() { config.SetConfigPathForTest("") })
 
+	oldWin := accountWindows
+	accountWindows = func() map[string]map[string]int { return nil }
+	t.Cleanup(func() { accountWindows = oldWin })
 	oldAuth, oldPopup, oldTmux, oldEnv := accountAuthStatus, openLoginPopup, inTmux, tmuxGlobalEnvSet
 	accountAuthStatus = func(string) (authInfo, error) {
 		return authInfo{LoggedIn: true, Email: "me@example.com", OrgName: "Me", SubscriptionType: "max"}, nil
@@ -375,5 +378,60 @@ func TestUsageCells(t *testing.T) {
 	}
 	if a, b := usageCells("nodata"); a != "-" || b != "-" {
 		t.Errorf("no file = (%q, %q), want dashes", a, b)
+	}
+}
+
+// TestAccountListGolden pins the table with a peer's newer reading for one
+// account and windows on both machines.
+func TestAccountListGolden(t *testing.T) {
+	home, cfgPath := accountEnv(t)
+	body := `{"accounts":{"ll":{"config_dir":"~/.claude","label":"LL"},"personal":{"config_dir":"~/.claude-personal"}},"default_account":"ll"}`
+	if err := os.WriteFile(cfgPath, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	accountAuthStatus = func(dir string) (authInfo, error) {
+		if dir == filepath.Join(home, ".claude") {
+			return authInfo{LoggedIn: true, Email: "b@ll.com", OrgName: "Lincoln Loop", SubscriptionType: "team"}, nil
+		}
+		return authInfo{}, nil
+	}
+	now := time.Unix(2_000_000_000, 0)
+	usageNow = func() time.Time { return now }
+	t.Cleanup(func() { usageNow = time.Now })
+	reset := now.Add(time.Hour).Unix()
+	win := func(p float64) *ratelimit.PushedWindow {
+		return &ratelimit.PushedWindow{UsedPercentage: p, ResetsAt: reset}
+	}
+	// ll: the local reading is older than homelab's.
+	if err := ratelimit.SavePushedFor("ll", &ratelimit.PushedRateLimits{UpdatedAt: now.Add(-time.Minute).Unix(), FiveHour: win(10), SevenDay: win(20)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ratelimit.StorePeer("homelab", []ratelimit.AccountLimits{{Account: "ll", Limits: ratelimit.PushedRateLimits{UpdatedAt: now.Unix(), FiveHour: win(55), SevenDay: win(30)}}}, now); err != nil {
+		t.Fatal(err)
+	}
+	// personal: only a local reading.
+	if err := ratelimit.SavePushedFor("personal", &ratelimit.PushedRateLimits{UpdatedAt: now.Unix(), FiveHour: win(5), SevenDay: win(6)}); err != nil {
+		t.Fatal(err)
+	}
+	accountWindows = func() map[string]map[string]int {
+		return map[string]map[string]int{"ll": {"local": 3, "homelab": 1}, "personal": {"homelab": 2}}
+	}
+	var out bytes.Buffer
+	if err := RunAccountList(&out); err != nil {
+		t.Fatal(err)
+	}
+	got := strings.ReplaceAll(out.String(), home, "~")
+	path := filepath.Join("testdata", "account_list.golden")
+	if os.Getenv("UPDATE_GOLDEN") != "" {
+		if err := os.WriteFile(path, []byte(got), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("%v (set UPDATE_GOLDEN=1 to create)", err)
+	}
+	if got != string(want) {
+		t.Errorf("output differs from %s (UPDATE_GOLDEN=1 to rewrite):\n%s", path, got)
 	}
 }
