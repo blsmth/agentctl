@@ -81,6 +81,10 @@ func newSkipEnv(t *testing.T, opts Options) *skipEnv {
 	e.src.set(g)
 	e.rec("@1.json", "idle", "", time.Unix(1000, 0))
 	opts.Debounce = 10 * time.Millisecond
+	if opts.MinEventGap == 0 {
+		// These tests time single batches; the gap has its own (synctest) tests.
+		opts.MinEventGap = time.Nanosecond
+	}
 	if opts.Rediscover == 0 {
 		opts.Rediscover = time.Hour
 	}

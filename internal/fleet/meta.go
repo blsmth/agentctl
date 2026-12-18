@@ -144,8 +144,8 @@ func (g Group) SnapshotMeta() map[string]Meta {
 	return LoadMeta(g)
 }
 
-// LoadMeta freshly reads every windowstate record in a group's runtime directory,
-// keyed by window ID. Returns an empty (non-nil) map when the group has no
+// LoadMeta reads every windowstate record in a group's runtime directory as it
+// is now (stat-gated: unchanged files come from the cache), keyed by window ID. Returns an empty (non-nil) map when the group has no
 // runtime dir or the directory is unreadable — a group whose windowstate is
 // missing still renders from tmux, just without launch metadata. A remote
 // group (Host set) has no local records: its map is always empty.

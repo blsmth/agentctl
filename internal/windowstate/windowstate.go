@@ -872,10 +872,15 @@ func (s store) transactMaybe(windowID string, mustExist bool, fn func(*WindowSta
 	defer unlock()
 
 	if s.tombstoneFresh(windowID) {
+		// A late hook after Remove: taking the lock recreated the lock file,
+		// which nothing would delete. Delete it while still holding it (see
+		// Remove).
+		os.Remove(s.filePath(windowID) + ".lock") //nolint:errcheck
 		return old, updated, ErrGone
 	}
 	if mustExist {
 		if _, err := os.Lstat(s.filePath(windowID)); err != nil {
+			os.Remove(s.filePath(windowID) + ".lock") //nolint:errcheck // as above
 			return old, updated, ErrNoRecord
 		}
 	}
@@ -972,9 +977,12 @@ func Revive(windowID string) {
 }
 
 // Remove deletes the state file for windowID under the per-window flock and
-// leaves a tombstone so a late hook Update cannot recreate it. The lock file
-// is left in place (deleting it while held would let a waiter lock an
-// orphaned inode); RemoveAll cleans it up.
+// leaves a tombstone so a late hook Update cannot recreate it. It also deletes
+// the window's lock file while still holding its flock: a waiter that then
+// wins the flock on the unlinked inode sees in lockWindow that the path no
+// longer names it and retries on a fresh file, so whoever holds a lock holds
+// the inode its path names. PruneSidecars is the backstop for lock files left
+// by older versions or a crash.
 //
 // Nothing is removed when the windows dir chain contains a symlink: deleting
 // through one would remove files wherever it points.
@@ -982,8 +990,8 @@ func Remove(windowID string) {
 	if windowsDir == "" || checkDir() != nil {
 		return
 	}
-	unlock := lockOrLog(windowID, "Remove")
-	defer unlock()
+	release := lockForRemoval(windowID, "Remove")
+	defer release()
 	removeLocked(windowID)
 }
 
@@ -991,38 +999,61 @@ func Remove(windowID string) {
 // but reports whether this caller was the one that removed it, returning the
 // record as it was. Of any number of concurrent Claims for the same window
 // exactly one returns true, so it is the single point where "this window is
-// gone" is acted on once.
+// gone" is acted on once. A successful claim deletes the lock file as Remove
+// does.
 //
 // confirm, when non-nil, runs under the per-window lock after the record is
 // found and before it is removed; returning false aborts the claim. A caller
 // passes a fresh "is the tmux window really gone" check there: a launch that
 // recycled the @N ID holds the same lock to write its new record, so it is
 // either seen as live here or its record is written after this claim.
-func Claim(windowID string, confirm func() bool) (WindowState, bool) {
+func Claim(windowID string, confirm func() bool) (ws WindowState, claimed bool) {
 	if windowsDir == "" || checkDir() != nil {
 		return WindowState{}, false
 	}
-	unlock := lockOrLog(windowID, "Claim")
-	defer unlock()
+	unlock, err := lockWindow(windowID)
+	if err != nil {
+		logging.Log("windowstate: Claim %s without lock: %v", windowID, err)
+	} else {
+		// Deferred in this order so the lock file goes before the unlock.
+		defer unlock()
+		defer func() {
+			if claimed {
+				removeLockFile(windowID)
+			}
+		}()
+	}
 	if _, err := os.Lstat(filePath(windowID)); err != nil {
 		return WindowState{}, false
 	}
 	if confirm != nil && !confirm() {
 		return WindowState{}, false
 	}
-	ws, _ := Read(windowID) // a corrupt record is still claimed (zero value)
+	ws, _ = Read(windowID) // a corrupt record is still claimed (zero value)
 	removeLocked(windowID)
 	return ws, true
 }
 
-// lockOrLog takes the window lock, or logs and returns a no-op release.
-func lockOrLog(windowID, op string) func() {
+// lockForRemoval takes the window lock for a removal. The returned release
+// deletes the lock file, then unlocks; without the lock (logged) it does
+// nothing, since the file is not ours to delete.
+func lockForRemoval(windowID, op string) func() {
 	unlock, err := lockWindow(windowID)
 	if err != nil {
 		logging.Log("windowstate: %s %s without lock: %v", op, windowID, err)
 		return func() {}
 	}
-	return unlock
+	return func() {
+		removeLockFile(windowID)
+		unlock()
+	}
+}
+
+// removeLockFile unlinks windowID's lock file. The caller holds its flock, so
+// the path names the held inode (lockWindow verified it, and nothing else
+// unlinks a lock it does not hold).
+func removeLockFile(windowID string) {
+	os.Remove(filePath(windowID) + ".lock") //nolint:errcheck
 }
 
 // removeLocked deletes windowID's record and leftovers and writes the
