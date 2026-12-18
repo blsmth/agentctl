@@ -101,9 +101,9 @@ func codexRulelessBox(lines []string) bool {
 	}
 	footer := -1
 	switch n := len(rest); {
-	case n >= 1 && codexFooterStatus(rest[n-1]):
+	case n >= 1 && codexFooterStatus(rest[n-1], 2):
 		footer = n - 1
-	case n >= 2 && codexFooterStatus(rest[n-2]) && len(rest[n-1]) <= 100:
+	case n >= 2 && codexFooterStatus(rest[n-2], 1) && codexFooterHint(rest[n-1]):
 		footer = n - 2
 	}
 	if footer < 0 || footer > 8 {
@@ -117,9 +117,24 @@ func codexRulelessBox(lines []string) bool {
 	return true
 }
 
-// codexFooterStatus is the footer's status line: model · path [· title].
-func codexFooterStatus(t string) bool {
-	return t != "" && t[0] < 0x80 && strings.Count(t, " · ") >= 2
+// codexFooterStatus is the footer status line: model · path [· title]. A fresh
+// window has no title yet (one separator), accepted only when a hint line
+// anchors it (minSeps 1); alone it needs the title (minSeps 2).
+func codexFooterStatus(t string, minSeps int) bool {
+	return t != "" && t[0] < 0x80 && strings.Count(t, " · ") >= minSeps
+}
+
+// codexFooterHint is the short key-hint line under the status line.
+func codexFooterHint(t string) bool {
+	if len(t) > 100 {
+		return false
+	}
+	for _, k := range []string{"shortcuts", "esc ", "copy"} {
+		if strings.Contains(t, k) {
+			return true
+		}
+	}
+	return false
 }
 
 // codexDialogShowing reports a dialog heading with a numbered option row

@@ -66,6 +66,10 @@ func TestClassifyCodexSynthetic(t *testing.T) {
 		{"norules echoed prompt then reply then box", "› do the thing\n\n• Done.\n\n› Ask Codex to do anything\n\n" + footer, Idle},
 		{"norules echoed prompt with reply and no footer", "› do the thing\n\n• Done.\n  GPT · a · b\n", Unknown},
 		{"norules multi-line draft", "› first line\n  second line\n\n" + footer, Idle},
+		{"norules untitled footer with hint", "› Ask Codex to do anything\n\n  GPT-6.3-Astra low · ~/code/proj\n  ← for agents · ? for shortcuts\n", Idle},
+		{"norules untitled footer without hint", "› Ask Codex to do anything\n\n  GPT-6.3-Astra low · ~/code/proj\n", Unknown},
+		{"norules echoed prompt then foo bar", "› do the thing\n  some text\n  foo · bar\n", Unknown},
+		{"norules echoed prompt then foo bar and text", "› do the thing\n  foo · bar\n  more text\n", Unknown},
 		{"norules box without footer", "› Ask Codex to do anything\n", Unknown},
 	}
 	for _, tt := range tests {
