@@ -2,6 +2,7 @@ package serve
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"sort"
 	"sync"
@@ -9,6 +10,8 @@ import (
 
 	"github.com/blsmth/agentctl/internal/claudehome"
 	"github.com/blsmth/agentctl/internal/config"
+	"github.com/blsmth/agentctl/internal/dispatch"
+	"github.com/blsmth/agentctl/internal/harness"
 	"github.com/blsmth/agentctl/internal/launchopts"
 	"github.com/blsmth/agentctl/internal/logging"
 	"github.com/blsmth/agentctl/internal/tokens"
@@ -30,6 +33,10 @@ type LaunchConfig struct {
 	AgentBackend string
 	AgentModel   string
 	AgentEffort  string
+	// AgentHarness is the agent's configured harness name: agents.<name>.harness,
+	// else its frontmatter's (harness.Resolve's precedence). "" or an unknown
+	// name launches on harness.Default.
+	AgentHarness string
 	NousModels   []string
 	// Accounts are the configured account names, sorted. Empty when none.
 	Accounts []string
@@ -41,9 +48,9 @@ type LaunchConfig struct {
 }
 
 // LaunchConfigSource reads the effective launch configuration of agent in a
-// session's project.
+// session's project (projectDir, where project agent definitions are found).
 type LaunchConfigSource interface {
-	LaunchConfig(session, runtimeDir, agent string) (LaunchConfig, error)
+	LaunchConfig(session, runtimeDir, agent, projectDir string) (LaunchConfig, error)
 }
 
 // OllamaLister lists an Ollama backend's live models.
@@ -52,16 +59,26 @@ type OllamaLister func(ctx context.Context, b config.BackendConfig) ([]string, e
 // configLaunchSource reads the real config under the project's session.
 type configLaunchSource struct{}
 
-func (configLaunchSource) LaunchConfig(session, runtimeDir, agent string) (LaunchConfig, error) {
+func (configLaunchSource) LaunchConfig(session, runtimeDir, agent, projectDir string) (LaunchConfig, error) {
 	var out LaunchConfig
 	err := withSession(session, runtimeDir, func() error {
 		cfg := config.Load()
 		ac := cfg.ForAgent(agent)
+		// Resolved exactly as the launch does (config, then frontmatter); an
+		// unknown configured name is kept so the default falls back to
+		// harness.Default, as the launch popup shows it.
+		hName := ac.Harness
+		if hName == "" {
+			if h, err := dispatch.ResolveHarness(cfg, agent, "", projectDir); err == nil {
+				hName = h.Name()
+			}
+		}
 		out = LaunchConfig{
 			Backends:     cfg.Backends,
 			AgentBackend: ac.Backend,
 			AgentModel:   ac.Model,
 			AgentEffort:  ac.EffortLevel,
+			AgentHarness: hName,
 			NousModels:   tokens.CatalogModelIDs(),
 
 			AgentAccount:   ac.Account,
@@ -166,7 +183,7 @@ type launchChoices struct {
 }
 
 func (s *Server) launchChoices(session, runtimeDir, agent, projectDir string) (launchChoices, error) {
-	lc, err := s.launchCfg.LaunchConfig(session, runtimeDir, agent)
+	lc, err := s.launchCfg.LaunchConfig(session, runtimeDir, agent, projectDir)
 	if err != nil {
 		return launchChoices{}, err
 	}
@@ -174,6 +191,7 @@ func (s *Server) launchChoices(session, runtimeDir, agent, projectDir string) (l
 		AgentBackend: lc.AgentBackend,
 		AgentModel:   lc.AgentModel,
 		AgentEffort:  lc.AgentEffort,
+		AgentHarness: lc.AgentHarness,
 		Backends:     launchopts.SpecsFromConfig(lc.Backends),
 		AnthropicIDs: launchopts.AnthropicIDNotes(),
 		NousModels:   lc.NousModels,
@@ -230,7 +248,25 @@ type launchModels struct {
 	ModelListError string                   `json:"model_list_error,omitempty"`
 }
 
+// launchHarness is one entry of the harness selector.
+type launchHarness struct {
+	Name    string `json:"name"`
+	Default bool   `json:"default"`
+	// Installed is false when the harness's program is missing on this
+	// machine; Note then says what to do. A dispatch on it is refused.
+	Installed bool   `json:"installed"`
+	Note      string `json:"note,omitempty"`
+	// Backends is whether the backend choice applies (false on codex, which
+	// uses its own login: the backend is ignored).
+	Backends bool `json:"backends"`
+	// Models is the model list on a harness without backends, default
+	// first; omitted when models[backend] applies.
+	Models []launchopts.ModelChoice `json:"models,omitempty"`
+}
+
 type launchDefaults struct {
+	// Harness is the agent's own harness (no override).
+	Harness string `json:"harness"`
 	Backend string `json:"backend"`
 	Model   string `json:"model"`
 	Effort  string `json:"effort"`
@@ -239,25 +275,38 @@ type launchDefaults struct {
 }
 
 type launchOptionsBody struct {
-	Backends []launchBackend         `json:"backends"`
-	Models   map[string]launchModels `json:"models"`
-	Efforts  []string                `json:"efforts"`
-	Defaults launchDefaults          `json:"defaults"`
+	// Harnesses are the harnesses a launch can pick, claude first.
+	Harnesses []launchHarness         `json:"harnesses"`
+	Backends  []launchBackend         `json:"backends"`
+	Models    map[string]launchModels `json:"models"`
+	Efforts   []string                `json:"efforts"`
+	Defaults  launchDefaults          `json:"defaults"`
 	// Accounts are the configured account names; omitted when none, so a
 	// client hides its Account field.
 	Accounts []string `json:"accounts,omitempty"`
 }
 
-func (c launchChoices) body() launchOptionsBody {
+// body is the launch-options answer. notes maps each harness name to why it
+// cannot launch ("" or absent = installed), from harnessNotes.
+func (c launchChoices) body(notes map[string]string) launchOptionsBody {
 	names, def := c.in.BackendNames()
+	defH := c.in.DefaultHarness()
 	b := launchOptionsBody{
 		Models:  map[string]launchModels{},
 		Efforts: c.in.EffortOptions(),
 		Defaults: launchDefaults{
+			Harness: defH,
 			Backend: def, Model: c.in.DefaultModel(def), Effort: c.in.DefaultEffort(),
 			Account: c.defaultAccount,
 		},
 		Accounts: c.accounts,
+	}
+	for _, h := range launchopts.HarnessChoices() {
+		e := launchHarness{Name: h, Default: h == defH, Installed: notes[h] == "", Note: notes[h], Backends: launchopts.HasBackends(h)}
+		if !e.Backends {
+			e.Models = c.in.HarnessModelChoices(h, def)
+		}
+		b.Harnesses = append(b.Harnesses, e)
 	}
 	for _, n := range names {
 		kind := "anthropic"
@@ -289,5 +338,48 @@ func (s *Server) handleLaunchOptions(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, codeInternal, "reading launch options")
 		return
 	}
-	writeJSON(w, http.StatusOK, c.body())
+	writeJSON(w, http.StatusOK, c.body(s.harnessNotes()))
+}
+
+// harnessInstallHint names what to install for a harness whose program is
+// missing.
+var harnessInstallHint = map[string]string{
+	harness.Claude: "Claude Code",
+	harness.Codex:  "Codex CLI",
+	harness.Pi:     "pi",
+}
+
+// harnessNote is the reason a launch on harness name cannot run because its
+// program is not installed.
+func harnessNote(name string) string {
+	hint := harnessInstallHint[name]
+	if hint == "" {
+		hint = name
+	}
+	if name == harness.Default {
+		return fmt.Sprintf("%s not installed: install %s", name, hint)
+	}
+	return fmt.Sprintf("%s not installed: install %s or pick %s", name, hint, harness.Default)
+}
+
+// harnessNotes preflights every harness once and maps each one that cannot
+// launch to its note.
+func (s *Server) harnessNotes() map[string]string {
+	out := map[string]string{}
+	for _, h := range launchopts.HarnessChoices() {
+		if err := s.harnessPreflight(h); err != nil {
+			logging.Debug("serve: harness %s preflight: %v", h, err)
+			out[h] = harnessNote(h)
+		}
+	}
+	return out
+}
+
+// preflightHarness is the real harness check: the program is on PATH.
+func preflightHarness(name string) error {
+	h, err := harness.Lookup(name)
+	if err != nil {
+		return err
+	}
+	return harness.Preflight(h)
 }

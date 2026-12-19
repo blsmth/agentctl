@@ -45,6 +45,9 @@ type Inputs struct {
 	AgentBackend string
 	AgentModel   string
 	AgentEffort  string
+	// AgentHarness is the agent's configured harness name (config, else
+	// frontmatter); "" is harness.Default. See DefaultHarness.
+	AgentHarness string
 	// Backends is the configured backends map.
 	Backends map[string]BackendSpec
 	// AnthropicIDs are the known Anthropic model ids with labels.

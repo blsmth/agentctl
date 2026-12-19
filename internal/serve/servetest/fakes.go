@@ -42,6 +42,12 @@ type Action struct {
 	SkipReview bool `json:"skip_review,omitempty"`
 	// Template is a dispatch's display-only template name.
 	Template string `json:"template,omitempty"`
+	// Harness, Backend, Model and Effort are a dispatch's resolved launch
+	// overrides ("" = the agent's own).
+	Harness string `json:"harness,omitempty"`
+	Backend string `json:"backend,omitempty"`
+	Model   string `json:"model,omitempty"`
+	Effort  string `json:"effort,omitempty"`
 }
 
 // world is the fake machine: the fixture fleet, its panes and the recorded
@@ -313,7 +319,8 @@ func (s sweeper) run(_ context.Context, t sweeprun.Target, dryRun bool) (sweepru
 type dispatcher struct{ w *world }
 
 func (d dispatcher) Dispatch(req serve.DispatchRequest) (serve.DispatchResult, error) {
-	d.w.record(Action{Kind: "dispatch", Session: req.Session, Agent: req.Agent, Text: req.Prompt, Dir: req.Dir, Instructions: req.Instructions, SkipReview: req.SkipReview, Template: req.Template})
+	d.w.record(Action{Kind: "dispatch", Session: req.Session, Agent: req.Agent, Text: req.Prompt, Dir: req.Dir, Instructions: req.Instructions, SkipReview: req.SkipReview, Template: req.Template,
+		Harness: req.Harness, Backend: req.Backend, Model: req.Model, Effort: req.Effort})
 	return serve.DispatchResult{WindowID: "@900", Session: req.Session, Branch: "agent/" + req.Agent + "/adhoc"}, nil
 }
 
@@ -344,15 +351,35 @@ func (agents) Agents([]string) ([]serve.AgentInfo, error) {
 	return []serve.AgentInfo{
 		{Name: "go-engineer", Description: "Writes Go", Scope: "global"},
 		{Name: "lead", Description: "Orchestrates", Scope: "global", Orchestrator: true},
+		{Name: "porter", Description: "Ports code on codex", Scope: "global"},
 		{Name: "reviewer", Description: "Reviews PRs", Scope: "project", Project: "shop", ProjectDir: "/fixture/shop"},
 	}, nil
 }
 
 type launchConfig struct{}
 
-func (launchConfig) LaunchConfig(string, string, string) (serve.LaunchConfig, error) {
+func (launchConfig) LaunchConfig(_, _, agent, _ string) (serve.LaunchConfig, error) {
 	// Two accounts, so the Schedules form's Account select has something to show.
-	return serve.LaunchConfig{Accounts: []string{"personal", "work"}, DefaultAccount: "personal"}, nil
+	lc := serve.LaunchConfig{Accounts: []string{"personal", "work"}, DefaultAccount: "personal"}
+	// The reviewer (project) and porter (global) run on codex, so the Harness
+	// picker has a non-Claude default. The lead runs on pi, which
+	// harnessPreflight reports as not installed: an uninstalled default.
+	switch agent {
+	case "reviewer", "porter":
+		lc.AgentHarness, lc.AgentModel = "codex", "gpt-5.5"
+	case "lead":
+		lc.AgentHarness = "pi"
+	}
+	return lc, nil
+}
+
+// harnessPreflight reports pi as not installed, so the phone shows a disabled
+// harness with its note; no binary is ever looked up.
+func harnessPreflight(name string) error {
+	if name == "pi" {
+		return errors.New("servetest: pi is not installed")
+	}
+	return nil
 }
 
 func noOllama(context.Context, config.BackendConfig) ([]string, error) { return nil, nil }

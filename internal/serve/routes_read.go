@@ -98,6 +98,9 @@ func (s *Server) registerRead(rt *Router) {
 	rt.Device("GET /v1/agents", s.handleAgents)
 	rt.Device("GET /v1/projects", s.handleProjects)
 	rt.Feature("launch-options")
+	// launch-harness: launch options list harnesses and POST /v1/dispatch
+	// takes "harness"; a client without it never sends the field.
+	rt.Feature("launch-harness")
 	rt.Device("GET /v1/launch-options", s.handleLaunchOptions)
 	rt.Device("GET /v1/templates", s.handleTemplates)
 	rt.Feature("host")

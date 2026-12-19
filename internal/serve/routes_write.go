@@ -920,6 +920,9 @@ type dispatchIn struct {
 	Model      string `json:"model,omitempty"`
 	Backend    string `json:"backend,omitempty"`
 	Effort     string `json:"effort,omitempty"`
+	// Harness is the harness to launch on (one of harness.Names); "" is the
+	// agent's own. Sent only by clients that saw the launch-harness feature.
+	Harness string `json:"harness,omitempty"`
 	// Template names the prompt template the sheet was filled from. It is
 	// display-only metadata: the prompt sent is the edited text.
 	Template string `json:"template,omitempty"`
@@ -994,12 +997,23 @@ func (s *Server) handleDispatch(_ *http.Request, in dispatchIn, a *auditEntry) o
 			return failure(http.StatusBadRequest, codeBadRequest, err.Error())
 		}
 	}
+	// The harness name ends up only in dispatch.Request.Harness, but it is
+	// still held to the exact registered names: no case folding, no aliases.
+	if in.Harness != "" && !slices.Contains(harness.Names(), in.Harness) {
+		return failure(http.StatusBadRequest, codeBadRequest, fmt.Sprintf("unknown harness (valid: %s)", strings.Join(harness.Names(), ", ")))
+	}
 	if in.Template != "" && !prompttemplate.ValidName(in.Template) {
 		return failure(http.StatusBadRequest, codeBadRequest, "invalid template name")
 	}
 	g, out, ok := s.dispatchTarget(in.Agent, in.ProjectDir, a)
 	if !ok {
 		return out
+	}
+	if in.Harness != "" {
+		if err := s.harnessPreflight(in.Harness); err != nil {
+			logging.Warn("serve: dispatch on harness %s: %v", in.Harness, err)
+			return failure(http.StatusConflict, codeHarnessNotInstalled, harnessNote(in.Harness))
+		}
 	}
 	// The prompt text is required above; images only add screenshot lines to it.
 	prompt, out, ok := appendImages(in.Prompt, g.RuntimeDir, uploads.DispatchKey, in.Images)
@@ -1012,23 +1026,24 @@ func (s *Server) handleDispatch(_ *http.Request, in dispatchIn, a *auditEntry) o
 	if out, ok := checkText("prompt", prompt); !ok {
 		return out
 	}
-	backend, model, effort := in.Backend, in.Model, in.Effort
-	if in.Backend != "" || in.Model != "" || in.Effort != "" {
+	pick := launchPick{Backend: in.Backend, Model: in.Model, Effort: in.Effort}
+	if in.Harness != "" || in.Backend != "" || in.Model != "" || in.Effort != "" {
 		c, err := s.launchChoices(g.Session, g.RuntimeDir, in.Agent, g.Dir)
 		if err != nil {
 			logging.Warn("serve: dispatch launch options: %v", err)
 			return failure(http.StatusInternalServerError, codeInternal, "reading launch options")
 		}
-		backend, model, effort, out, ok = resolveLaunchChoice(c, in)
+		pick, out, ok = resolveLaunchChoice(c, in)
 		if !ok {
 			return out
 		}
 	}
-	a.Backend, a.Model, a.Effort = clip(in.Backend), clip(in.Model), clip(in.Effort)
+	a.Harness, a.Backend, a.Model, a.Effort = clip(in.Harness), clip(in.Backend), clip(in.Model), clip(in.Effort)
 	s.auditAttempt(*a)
 
 	res, err := s.dispatcher.Dispatch(DispatchRequest{
-		Agent: in.Agent, Prompt: prompt, Instructions: instructions, SkipReview: in.SkipReview, Template: in.Template, Model: model, Backend: backend, Effort: effort,
+		Agent: in.Agent, Prompt: prompt, Instructions: instructions, SkipReview: in.SkipReview, Template: in.Template,
+		Model: pick.Model, Backend: pick.Backend, Effort: pick.Effort, Harness: pick.Harness,
 		Dir: g.Dir, Session: g.Session, RuntimeDir: g.RuntimeDir,
 	})
 	if err != nil {
@@ -1073,13 +1088,28 @@ func (s *Server) handleShell(_ *http.Request, in shellIn, a *auditEntry) outcome
 	return success(ShellResult{Session: g.Session, WindowID: id})
 }
 
-// resolveLaunchChoice checks the requested backend, model and effort against
-// what the agent's launch options offer and maps them to the launch overrides
-// exactly as the tmux popup does. An empty backend selects the agent's
-// default; "none" is accepted as an alias of "anthropic".
-func resolveLaunchChoice(c launchChoices, in dispatchIn) (backend, model, effort string, out outcome, ok bool) {
-	bad := func(msg string) (string, string, string, outcome, bool) {
-		return "", "", "", failure(http.StatusBadRequest, codeBadRequest, msg), false
+// launchPick is the launch overrides a dispatch resolves to ("" = the
+// agent's config decides).
+type launchPick struct {
+	Harness, Backend, Model, Effort string
+}
+
+// resolveLaunchChoice checks the requested harness, backend, model and effort
+// against what the agent's launch options offer and maps them to the launch
+// overrides exactly as the tmux popup does. An empty harness or backend
+// selects the agent's default; "none" is accepted as an alias of
+// "anthropic". in.Harness must already be one of harness.Names.
+//
+// On a harness without backends (codex) a known backend is ignored, as the
+// popup ignores its backend row, and a Claude model is refused, as the popup
+// refuses it.
+func resolveLaunchChoice(c launchChoices, in dispatchIn) (launchPick, outcome, bool) {
+	bad := func(msg string) (launchPick, outcome, bool) {
+		return launchPick{}, failure(http.StatusBadRequest, codeBadRequest, msg), false
+	}
+	h := c.in.DefaultHarness()
+	if in.Harness != "" {
+		h = in.Harness
 	}
 	names, def := c.in.BackendNames()
 	sel := in.Backend
@@ -1090,6 +1120,22 @@ func resolveLaunchChoice(c launchChoices, in dispatchIn) (backend, model, effort
 		sel = launchopts.BackendAnthropic
 	case !slices.Contains(names, sel):
 		return bad("unknown backend")
+	}
+	effort := c.in.ResultEffort(effortOrInherit(in.Effort, c))
+	if !launchopts.HasBackends(h) {
+		if err := launchopts.CheckHarnessModel(h, in.Model); err != nil {
+			return bad(err.Error())
+		}
+		model := in.Model
+		if model == "" {
+			model = c.in.HarnessDefaultModel(h, sel)
+		}
+		return launchPick{
+			Harness: c.in.ResultHarness(h),
+			Backend: c.in.HarnessResultBackend(h, sel),
+			Model:   c.in.HarnessResultModel(h, sel, model),
+			Effort:  effort,
+		}, outcome{}, true
 	}
 	if in.Model != "" && in.Model != launchopts.Inherit {
 		offered := slices.ContainsFunc(c.in.ModelChoices(sel), func(m launchopts.ModelChoice) bool {
@@ -1108,11 +1154,16 @@ func resolveLaunchChoice(c launchChoices, in dispatchIn) (backend, model, effort
 	if in.Model == launchopts.Inherit && sel != launchopts.BackendAnthropic {
 		return bad("model is not offered for this backend")
 	}
-	model = in.Model
+	model := in.Model
 	if model == "" {
-		model = c.in.DefaultModel(sel)
+		model = c.in.HarnessDefaultModel(h, sel)
 	}
-	return c.in.ResultBackend(sel), c.in.ResultModel(sel, model), c.in.ResultEffort(effortOrInherit(in.Effort, c)), outcome{}, true
+	return launchPick{
+		Harness: c.in.ResultHarness(h),
+		Backend: c.in.HarnessResultBackend(h, sel),
+		Model:   c.in.HarnessResultModel(h, sel, model),
+		Effort:  effort,
+	}, outcome{}, true
 }
 
 func effortOrInherit(e string, c launchChoices) string {
