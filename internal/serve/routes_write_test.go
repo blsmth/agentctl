@@ -342,6 +342,8 @@ func newWriteEnvWith(t *testing.T, allowWrite bool, mutate func(*Options)) *writ
 		OpenProject:    e.opener.open,
 		GroupOrderPath: func() (string, error) { return filepath.Join(dir, "group-order.json"), nil },
 		RenderPDF:      noRealPDF,
+		// Every harness counts as installed; no PATH lookup in tests.
+		HarnessPreflight: func(string) error { return nil },
 	}
 	if mutate != nil {
 		mutate(&opts)

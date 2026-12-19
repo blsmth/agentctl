@@ -121,7 +121,9 @@ type auditEntry struct {
 	Schedule string `json:"schedule,omitempty"`
 	// Artifact is the id a /v1/artifacts write acts on.
 	Artifact string `json:"artifact,omitempty"`
-	// Backend, Model and Effort are the requested launch choices (not secret).
+	// Harness, Backend, Model and Effort are the requested launch choices
+	// (not secret).
+	Harness string `json:"harness,omitempty"`
 	Backend string `json:"backend,omitempty"`
 	Model   string `json:"model,omitempty"`
 	Effort  string `json:"effort,omitempty"`

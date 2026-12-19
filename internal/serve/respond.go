@@ -43,6 +43,9 @@ const (
 	codeBusy               = "busy"
 	codeSessionNotRunning  = "session_not_running"
 	codeUnsupportedHarness = "unsupported_harness"
+	// codeHarnessNotInstalled: a dispatch asked for a harness whose program
+	// is not installed on this machine.
+	codeHarnessNotInstalled = "harness_not_installed"
 )
 
 // apiError is the JSON body of every error response.

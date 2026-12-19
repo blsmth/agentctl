@@ -123,7 +123,7 @@ func New(opts Options) (*Harness, error) {
 		AdvertiseHost: "127.0.0.1", HTTPSPort: 8443,
 		Fleet: w, Panes: p, MainPanes: p, Agents: agents{}, Awake: holder{},
 		Keys: keys{w}, Injector: injector{w}, Closer: closer{w}, Children: noChildren{}, Dispatcher: dispatcher{w}, Shells: shells{w}, Sweep: sweeper{w}.run,
-		LaunchConfig: launchConfig{}, OllamaModels: noOllama,
+		LaunchConfig: launchConfig{}, OllamaModels: noOllama, HarnessPreflight: harnessPreflight,
 		Terminal: terminal{}, PTY: ptys{},
 		Pusher: pusher{}, NtfyBase: "http://127.0.0.1:1",
 		LaptopIdle: func(context.Context) (time.Duration, error) { return 0, errors.New("no laptop in servetest") },

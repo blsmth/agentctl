@@ -218,3 +218,29 @@ func TestLaunchDispatcherPassesInstructions(t *testing.T) {
 		t.Errorf("launch request = %+v", got)
 	}
 }
+
+// Regression: the launch dispatcher dropped Backend and Effort, so the
+// phone's backend and effort picks never reached the launch.
+func TestLaunchDispatcherPassesLaunchChoices(t *testing.T) {
+	rt := testRuntimeDir(t)
+	var got dispatch.AdhocRequest
+	d := launchDispatcher{
+		repoSlug:        func(string) (string, error) { return "o/r", nil },
+		checkRuntimeDir: func(string) error { return nil },
+		validateAgent:   func(string, string) error { return nil },
+		launch: func(req dispatch.AdhocRequest) (dispatch.Result, error) {
+			got = req
+			return dispatch.Result{WindowID: "@9"}, nil
+		},
+	}
+	_, err := d.Dispatch(DispatchRequest{
+		Agent: "a", Prompt: "p", Model: "llama3", Backend: "local", Effort: "max", Harness: "pi",
+		Dir: filepath.Dir(rt), Session: "agentctl-proj", RuntimeDir: rt,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Model != "llama3" || got.Backend != "local" || got.Effort != "max" || got.Harness != "pi" {
+		t.Errorf("launch request = %+v", got)
+	}
+}

@@ -293,6 +293,7 @@ body.term-open nav { display: none; }
 .launch-opts .seg { display: flex; flex-wrap: wrap; gap: .4rem; }
 .launch-opts .seg .btn[aria-pressed="true"] { background: var(--accent, #3b82f6); color: #fff; }
 .launch-opts select, .launch-opts input { width: 100%; }
+.launch-opts .harness-note { margin: .35rem 0 0; font-size: .8rem; }
 
 /* Remote approvals */
 .approval-banner { display: block; font-weight: 600; text-decoration: none; }

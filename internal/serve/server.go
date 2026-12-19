@@ -130,6 +130,10 @@ type Options struct {
 	// backend's live models; nil means dispatch.ListOllamaModels.
 	LaunchConfig LaunchConfigSource
 	OllamaModels OllamaLister
+	// HarnessPreflight checks that a harness's program is installed, for
+	// launch options and dispatch validation; nil means harness.Preflight.
+	// Tests stub it so no binary is looked up.
+	HarnessPreflight func(name string) error
 	// Live terminal dependencies; nil means tmux viewer sessions and
 	// creack/pty. TerminalSizeEvery is the window-size poll; 0 means 2s.
 	Terminal          TerminalTmux
@@ -255,7 +259,9 @@ type Server struct {
 	scheduleRuns    sweepGuard
 	mainPanes       MainPanes
 	launchCfg       LaunchConfigSource
-	ollama          *ollamaCache
+	// harnessPreflight is Options.HarnessPreflight or harness.Preflight.
+	harnessPreflight func(name string) error
+	ollama           *ollamaCache
 	// answered remembers recently answered dialogs (see handleAnswer);
 	// answerSettle bounds the wait for an answered dialog to redraw.
 	answered     answeredDialogs
@@ -382,6 +388,10 @@ func New(opts Options) (*Server, error) {
 	s.launchCfg = opts.LaunchConfig
 	if s.launchCfg == nil {
 		s.launchCfg = configLaunchSource{}
+	}
+	s.harnessPreflight = opts.HarnessPreflight
+	if s.harnessPreflight == nil {
+		s.harnessPreflight = preflightHarness
 	}
 	s.ollama = &ollamaCache{list: opts.OllamaModels, now: now}
 	if s.ollama.list == nil {

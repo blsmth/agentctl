@@ -5,7 +5,7 @@ import {
   SWIPE_REVEAL, canSwipeClose, swipeAxis, swipeCommit, swipeOffset,
   ansiColor, approvalBannerText, approvalConfirm, approvalNeedsConfirm, approvalHash, approvalsForWindow, approvalSummary, buildApprovalRequest,
   approvalProject, approvalPromptLabel, approvalRows, approvalRowText, labelList, promptFold, PROMPT_FOLD_LINES, UNPARSED_DISPATCH_WARNING,
-  DISPATCH_UPLOAD_PATH, buildDispatchRequest, buildShellRequest, canShell, templateFill, templateLabel, templatesPath, choiceLabel, confirmLines, dispatchHash, artifactContextParagraph, artifactDispatchHash, dispatchPromptPrefill, dispatchPromptReady, agentHint, formatCountdown, launchOptionsPath, modelPicker, normalizePane,
+  DISPATCH_UPLOAD_PATH, buildDispatchRequest, buildShellRequest, canShell, templateFill, templateLabel, templatesPath, choiceLabel, confirmLines, dispatchHash, artifactContextParagraph, artifactDispatchHash, dispatchPromptPrefill, dispatchPromptReady, agentHint, formatCountdown, harnessEntry, harnessHasBackends, launchOptionsPath, launchRequestChoice, modelPicker, modelPickerFor, normalizePane, presetModel,
   findUrlRanges, linkifyBlocks, splitRunsByRanges, parseAnsi, parseRoute, removeApproval, resolvedText, secondsLeft, splitPane, upsertApproval, withReceived,
   handleHash, handleApiPath, handleOutcome, windowWho,
   bucketLabel, kindLabel, rowTags, rowChips, rowTitle, rowHeadline, rowRole, detailTitle, truncateWords, agentChip, rowDetailLine, treeRows,
@@ -145,6 +145,50 @@ assert.equal(modelPicker(lo, "local").def, "qwen3");
 assert.equal(modelPicker(lo, "missing").choices.length, 0);
 assert.equal(choiceLabel({ value: "opus", note: "alias", default: false }), "opus (alias)");
 assert.equal(choiceLabel({ value: "inherit", note: "", default: true }), "inherit \u2605 default");
+
+// Harness choice (launch-harness).
+const lh = {
+  ...lo,
+  defaults: { harness: "claude", backend: "anthropic", model: "inherit", effort: "high" },
+  harnesses: [
+    { name: "claude", default: true, installed: true, backends: true },
+    { name: "codex", default: false, installed: true, backends: false, models: [{ value: "gpt-5.5", note: "", default: true }, { value: "inherit", note: "", default: false }] },
+    { name: "pi", default: false, installed: false, note: "pi not installed: install pi or pick claude", backends: true },
+  ],
+};
+assert.equal(harnessEntry(lh, "pi").installed, false);
+assert.equal(harnessEntry(lh, "nope"), null);
+assert.equal(harnessEntry(lo, "codex"), null); // an older serve lists no harnesses
+assert.equal(harnessHasBackends(lh, "codex"), false);
+assert.equal(harnessHasBackends(lh, "claude"), true);
+assert.equal(harnessHasBackends(lo, "codex"), true); // unknown to the server: unchanged behaviour
+// codex offers its own list, never the Claude aliases.
+assert.deepEqual(modelPickerFor(lh, "codex", "anthropic").choices.map((c) => c.value), ["gpt-5.5", "inherit"]);
+assert.equal(modelPickerFor(lh, "codex", "anthropic").def, "gpt-5.5");
+assert.deepEqual(modelPickerFor(lh, "claude", "anthropic"), modelPicker(lh, "anthropic"));
+assert.deepEqual(modelPickerFor(lo, "codex", "local"), modelPicker(lo, "local"));
+// The default harness is not sent; another one is; codex drops the backend.
+assert.deepEqual(launchRequestChoice({ harness: "claude", backend: "anthropic", model: "opus", effort: "high" }, lh), { backend: "anthropic", model: "opus", effort: "high" });
+assert.deepEqual(launchRequestChoice({ harness: "codex", backend: "anthropic", model: "gpt-5.5", effort: "high" }, lh), { harness: "codex", model: "gpt-5.5", effort: "high" });
+assert.deepEqual(launchRequestChoice({ harness: "pi", backend: "local", model: "qwen3" }, lh), { harness: "pi", backend: "local", model: "qwen3" });
+// An agent configured for codex picked back to claude sends claude explicitly.
+const lhCodex = { ...lh, defaults: { ...lh.defaults, harness: "codex" } };
+assert.deepEqual(launchRequestChoice({ harness: "claude", backend: "anthropic", model: "inherit" }, lhCodex), { harness: "claude", backend: "anthropic", model: "inherit" });
+assert.deepEqual(launchRequestChoice({ harness: "codex", backend: "anthropic", model: "inherit" }, lhCodex), { model: "inherit" });
+// A template's model on codex: a Claude alias falls back to codex's default, a listed model is kept.
+assert.equal(presetModel(lh, "codex", "anthropic", "opus"), "gpt-5.5");
+assert.equal(presetModel(lh, "codex", "anthropic", "inherit"), "inherit");
+assert.equal(presetModel(lh, "codex", "anthropic", ""), "gpt-5.5");
+// Elsewhere the preset is kept even when unlisted (the server accepts full Anthropic ids).
+assert.equal(presetModel(lh, "claude", "anthropic", "claude-opus-4-1"), "claude-opus-4-1");
+assert.equal(presetModel(lh, "pi", "anthropic", "opus"), "opus");
+assert.equal(presetModel(lo, "codex", "anthropic", "opus"), "opus"); // older serve: unchanged
+// No harness feature / older serve: exactly the old body.
+assert.deepEqual(launchRequestChoice({ backend: "local", model: "qwen3", effort: "" }, lo), { backend: "local", model: "qwen3" });
+assert.deepEqual(buildDispatchRequest("a", "/d", "p", { harness: "codex", model: "gpt-5.5" }).body, { agent: "a", project_dir: "/d", prompt: "p", harness: "codex", model: "gpt-5.5" });
+assert.deepEqual(confirmLines({ agent: "a", project_dir: "/d", prompt: "p", harness: "codex", model: "gpt-5.5" }), [
+  "agent: a\nproject: /d\nharness: codex\nmodel: gpt-5.5", "p",
+]);
 assert.deepEqual(confirmLines({ agent: "a", project_dir: "/d", prompt: "p", backend: "local", model: "m", effort: "low" }), [
   "agent: a\nproject: /d\nbackend: local\nmodel: m\neffort: low", "p",
 ]);

@@ -2,7 +2,7 @@
 import { ApiError, get, send, uploadImages } from "./api.js";
 import { imagePicker } from "./attach.js";
 import {
-  DISPATCH_UPLOAD_PATH, agentHint, buildDispatchRequest, dispatchPromptPrefill, dispatchPromptReady, choiceLabel, confirmLines, agentGroups, defaultAgentFor, launchOptionsPath, modelPicker, templateFill, templateLabel, templatesPath, windowHash,
+  DISPATCH_UPLOAD_PATH, agentHint, buildDispatchRequest, dispatchPromptPrefill, dispatchPromptReady, choiceLabel, confirmLines, agentGroups, defaultAgentFor, harnessHasBackends, launchOptionsPath, launchRequestChoice, modelPicker, modelPickerFor, presetModel, templateFill, templateLabel, templatesPath, windowHash,
 } from "./logic.js";
 import { clear, confirmSheet, h, toast } from "./ui.js";
 
@@ -71,7 +71,11 @@ export function mountDispatch(root, ctx, { dir, context = "" } = {}) {
     ),
   );
 
-  const picker = launchPicker(launchBox, { onError: (e) => toast(`Could not load launch options: ${e.message}`, "error") });
+  const picker = launchPicker(launchBox, {
+    onError: (e) => toast(`Could not load launch options: ${e.message}`, "error"),
+    // An older serve without launch-harness would reject the field.
+    withHarness: ctx.hasFeature("launch-harness"),
+  });
   const loadOptions = () => (withOptions ? picker.load(agent.value, project.value) : undefined);
   // projects is the loaded /v1/projects list; userPickedAgent stops a later
   // project change from overriding a hand-picked agent.
@@ -187,7 +191,7 @@ export function mountDispatch(root, ctx, { dir, context = "" } = {}) {
     const skip = withSkipReview && orchestrators.has(agent.value) && skipReview.checked;
     const n = att ? att.count() : 0;
     const tplName = withTemplates ? template.value : "";
-    const [agentName, dir, picked] = [agent.value, project.value, picker.options() ? picker.choice() : {}];
+    const [agentName, dir, picked] = [agent.value, project.value, picker.options() ? launchRequestChoice(picker.choice(), picker.options()) : {}];
     const confirmed = await confirmSheet({
       title: "Dispatch?",
       lines: confirmLines(buildDispatchRequest(agentName, dir, text, picked, [], extra, skip, tplName).body, n),
@@ -226,8 +230,13 @@ export function mountDispatch(root, ctx, { dir, context = "" } = {}) {
  * ({backend, model, effort}, any may be empty) overrides the server defaults
  * for the fields it sets. onChange(choice, opts) fires on every user change.
  * A stale response (a newer load, or stop()) is dropped.
+ *
+ * withHarness adds a Harness picker above them (the server advertises
+ * launch-harness and lists harnesses): an uninstalled harness is disabled
+ * with its note, and on a harness without backends (codex) the backend row
+ * is shown as not applicable and the model list is the harness's own.
  */
-export function launchPicker(box, { onError = () => {}, onChange = () => {}, schedule = false } = {}) {
+export function launchPicker(box, { onError = () => {}, onChange = () => {}, schedule = false, withHarness = false } = {}) {
   let opts = null;
   let choice = {};
   let loadSeq = 0;
@@ -251,9 +260,40 @@ export function launchPicker(box, { onError = () => {}, onChange = () => {}, sch
     return e === d ? `default (${e})` : e;
   };
 
+  const harnessOn = () => withHarness && !schedule && (opts?.harnesses ?? []).length > 0;
+
+  function harnessRow() {
+    const seg = h("div", { class: "seg", role: "group", "aria-label": "Harness" });
+    const notes = [];
+    for (const e of opts.harnesses) {
+      const on = choice.harness === e.name;
+      seg.append(
+        h(
+          "button",
+          {
+            type: "button",
+            class: "btn",
+            "aria-pressed": String(on),
+            disabled: !e.installed && !on,
+            title: e.note || null,
+            onclick: () => {
+              changed({ ...choice, harness: e.name, model: modelPickerFor(opts, e.name, choice.backend).def });
+              render();
+            },
+          },
+          e.installed ? e.name : `${e.name} (not installed)`,
+        ),
+      );
+      if (!e.installed && e.note) notes.push(h("p", { class: "muted harness-note" }, e.note));
+    }
+    return h("div", {}, h("div", { class: "muted" }, "Harness"), seg, ...notes);
+  }
+
   function render() {
     clear(box);
     if (!opts) return;
+    const withH = harnessOn();
+    const hasBackends = !withH || harnessHasBackends(opts, choice.harness);
     const names = (opts.backends ?? []).map((b) => b.name);
     const unknownBackend = schedule && choice.backend && !names.includes(choice.backend);
     const backends = h("div", { class: "seg", role: "group", "aria-label": "Backend" });
@@ -264,7 +304,8 @@ export function launchPicker(box, { onError = () => {}, onChange = () => {}, sch
           {
             type: "button",
             class: "btn",
-            "aria-pressed": String(choice.backend === b.name),
+            "aria-pressed": String(hasBackends && choice.backend === b.name),
+            disabled: !hasBackends,
             onclick: () => {
               changed({ ...choice, backend: b.name, model: modelPicker(opts, b.name).def });
               render();
@@ -275,7 +316,7 @@ export function launchPicker(box, { onError = () => {}, onChange = () => {}, sch
       );
     }
     if (unknownBackend) backends.append(h("button", { type: "button", class: "btn", "aria-pressed": "true" }, `${choice.backend}${UNKNOWN}`));
-    const mp = modelPicker(opts, choice.backend);
+    const mp = withH ? modelPickerFor(opts, choice.harness, choice.backend) : modelPicker(opts, choice.backend);
     let model;
     if (mp.freeText) {
       model = h("input", { type: "text", value: choice.model ?? "", autocapitalize: "off", autocorrect: "off", spellcheck: "false" });
@@ -294,8 +335,19 @@ export function launchPicker(box, { onError = () => {}, onChange = () => {}, sch
     effort.value = choice.effort;
     effort.addEventListener("change", () => changed({ ...choice, effort: effort.value }));
     const rows = [];
+    if (withH) rows.push(harnessRow());
     // One backend: nothing to choose (a stored unknown one still shows).
-    if (!schedule || names.length > 1 || unknownBackend) rows.push(h("div", {}, h("div", { class: "muted" }, "Backend"), backends));
+    if (!schedule || names.length > 1 || unknownBackend) {
+      rows.push(
+        h(
+          "div",
+          {},
+          h("div", { class: "muted" }, "Backend"),
+          backends,
+          hasBackends ? null : h("p", { class: "muted harness-note" }, `Not used on ${choice.harness}: it runs on its own login`),
+        ),
+      );
+    }
     rows.push(
       h("label", {}, "Model", model, mp.freeText ? h("span", { class: "muted" }, `${mp.error}; type a model name`) : null),
       h("label", {}, "Effort", effort),
@@ -325,7 +377,14 @@ export function launchPicker(box, { onError = () => {}, onChange = () => {}, sch
         if (seq !== loadSeq) return;
         opts = o;
         choice = { backend: o.defaults.backend, model: o.defaults.model, effort: o.defaults.effort, account: "" };
+        if (harnessOn()) {
+          choice.harness = o.defaults.harness;
+          // An agent that runs on codex starts from codex's own model list.
+          choice.model = modelPickerFor(o, choice.harness, choice.backend).def;
+        }
         for (const k of ["backend", "model", "effort", "account"]) if (preset[k]) choice[k] = preset[k];
+        // A template's model codex cannot run falls back to codex's default.
+        if (harnessOn()) choice.model = presetModel(o, choice.harness, choice.backend, choice.model);
         render();
       } catch (e) {
         if (seq === loadSeq) onError(e);
