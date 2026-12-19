@@ -194,6 +194,12 @@ func (c *Client) ResolveURL(p, public string) (string, error) {
 // DialTerminal opens the window's terminal WebSocket (read scope; the host
 // drops input unless the credential has act). The caller closes it.
 func (c *Client) DialTerminal(ctx context.Context, session, windowID string) (*websocket.Conn, error) {
+	return c.DialTerminalAs(ctx, session, windowID, "")
+}
+
+// DialTerminalAs is DialTerminal on behalf of a person or device (the
+// X-Agentctl-On-Behalf-Of header the host audits), when onBehalfOf is set.
+func (c *Client) DialTerminalAs(ctx context.Context, session, windowID, onBehalfOf string) (*websocket.Conn, error) {
 	if err := c.host.Can(ActionView); err != nil {
 		return nil, err
 	}
@@ -202,12 +208,16 @@ func (c *Client) DialTerminal(ctx context.Context, session, windowID string) (*w
 	if err != nil {
 		return nil, err
 	}
+	header := http.Header{
+		"Authorization": req.Header.Values("Authorization"),
+		csrfHeader:      {"1"},
+	}
+	if onBehalfOf != "" {
+		header.Set(OnBehalfOfHeader, onBehalfOf)
+	}
 	conn, resp, err := websocket.Dial(ctx, req.URL.String(), &websocket.DialOptions{
 		HTTPClient: c.stream,
-		HTTPHeader: http.Header{
-			"Authorization": req.Header.Values("Authorization"),
-			csrfHeader:      {"1"},
-		},
+		HTTPHeader: header,
 	})
 	if err != nil {
 		if resp != nil {

@@ -12,6 +12,7 @@ import {
   applyWindow,
   hasFeature,
   parseRoute,
+  qualifyFleet,
   removeApproval,
   upsertApproval,
   withReceived,
@@ -104,7 +105,8 @@ function startFeed() {
   startLive({
     events: ctx.hasFeature("events"),
     onFleet(body) {
-      store.fleet = body;
+      // A paired host's groups come with host-qualified sessions from here on.
+      store.fleet = qualifyFleet(body);
       store.fleetAt = Date.now();
       store.emit({ type: "fleet" });
       // A fleet event starts every (re)connected stream: events may have

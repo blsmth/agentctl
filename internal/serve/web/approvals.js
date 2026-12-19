@@ -11,9 +11,12 @@ import {
   approvalHash,
   approvalPromptLabel,
   approvalRows,
+  approvalSession,
   approvalSummary,
   buildApprovalRequest,
   formatCountdown,
+  hostAnsweredText,
+  isHostApprovalId,
   promptFold,
   resolvedText,
   secondsLeft,
@@ -25,6 +28,9 @@ import { clear, confirmSheet, h, toast } from "./ui.js";
  * answerApproval confirms (when needed) and sends one answer. On 409 (already answered, or
  * changed) or 404 it toasts and asks the store to refetch.
  */
+/** answeredHere maps a paired host's approval id to the decision this phone sent. */
+const answeredHere = new Map();
+
 async function answerApproval(ctx, a, decision, buttons = []) {
   let req;
   try {
@@ -37,6 +43,9 @@ async function answerApproval(ctx, a, decision, buttons = []) {
   for (const b of buttons) b.disabled = true;
   try {
     await send(req);
+    // The laptop forgets a host's approval once answered: remember what
+    // this phone said, for its page.
+    if (isHostApprovalId(a.id)) answeredHere.set(a.id, decision);
     toast(decision === "allow" ? "Approved" : "Denied");
   } catch (e) {
     for (const b of buttons) b.disabled = false;
@@ -111,7 +120,7 @@ export function approvalCard(ctx, a, countdowns, { compact = false } = {}) {
   const left = h("span", { class: "countdown" }, formatCountdown(secondsLeft(a, Date.now())));
   countdowns.push({ el: left, approval: a });
   const facts = [
-    h("div", {}, h("span", { class: "meta" }, "from "), a.project ? h("span", { class: "meta" }, `${a.project} \u203A `) : null, h("a", { href: windowHash(a.session, a.window_id) }, a.asking_agent || "agent")),
+    h("div", {}, h("span", { class: "meta" }, "from "), a.project ? h("span", { class: "meta" }, `${a.project} \u203A `) : null, h("a", { href: windowHash(approvalSession(a), a.window_id) }, a.asking_agent || "agent")),
   ];
   const rows = detailRows(a);
   if (rows) {
@@ -177,10 +186,24 @@ export function mountApprovals(root, ctx, { id }) {
   // pending: a history entry, or "gone" for 404.
   let resolved = null;
   let lookedUp = false;
+  // wasPending: the last render showed the approval as pending.
+  let wasPending = false;
 
   async function lookup() {
     if (lookedUp) return;
     lookedUp = true;
+    if (isHostApprovalId(id)) {
+      // The laptop keeps no history of a paired host's approvals (its GET
+      // is 404 once one resolves): re-read the pending list instead, and
+      // say what this phone did if it answered it.
+      await ctx.refreshApprovals();
+      if (!(ctx.store.approvals ?? []).some((a) => a.id === id)) {
+        const decision = answeredHere.get(id);
+        resolved = decision ? { answeredHere: decision } : { gone: true };
+      }
+      render();
+      return;
+    }
     try {
       const r = await get(approvalApiPath(id));
       resolved = r?.status === "resolved" ? r : null;
@@ -210,8 +233,14 @@ export function mountApprovals(root, ctx, { id }) {
     countdowns = [];
     const all = ctx.store.approvals ?? [];
     const shown = id ? all.filter((a) => a.id === id) : all;
+    wasPending = shown.length > 0;
     if (id && shown.length === 0) {
-      if (resolved && !resolved.gone) list.append(resolvedCard(resolved, { withBack: true }));
+      if (resolved?.answeredHere) {
+        list.append(
+          h("p", { class: "pad" }, hostAnsweredText(resolved.answeredHere)),
+          h("p", { class: "pad" }, h("a", { href: approvalHash("") }, "Approvals")),
+        );
+      } else if (resolved && !resolved.gone) list.append(resolvedCard(resolved, { withBack: true }));
       else if (resolved?.gone) {
         list.append(
           h("p", { class: "muted pad" }, "This approval is no longer available."),
@@ -236,8 +265,9 @@ export function mountApprovals(root, ctx, { id }) {
   ctx.refreshApprovals();
   const unsub = ctx.store.subscribe((ev) => {
     if (ev?.type === "approvals") {
-      // A pending approval that just resolved needs a fresh lookup.
-      if (id && !(ctx.store.approvals ?? []).some((a) => a.id === id)) {
+      // A pending approval that just resolved needs a fresh lookup (only
+      // then: a lookup refreshes the list itself, and must not loop).
+      if (id && wasPending && !(ctx.store.approvals ?? []).some((a) => a.id === id)) {
         lookedUp = false;
         resolved = null;
       }

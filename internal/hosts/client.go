@@ -194,6 +194,38 @@ func (c *Client) doWith(ctx context.Context, hc *http.Client, method, path strin
 	return nil
 }
 
+// Forward sends method path with a raw JSON body (nil for none) on behalf of
+// a person or device (the X-Agentctl-On-Behalf-Of header, when set) and
+// returns the host's status and body, whatever the status: the laptop's
+// serve relays them to the phone. The body is read up to maxResponseBytes;
+// a longer one is an error. Only a transport failure is an error.
+func (c *Client) Forward(ctx context.Context, method, path, onBehalfOf string, body []byte) (int, []byte, error) {
+	var rd io.Reader
+	if body != nil {
+		rd = bytes.NewReader(body)
+	}
+	req, err := c.newRequest(ctx, method, path, rd)
+	if err != nil {
+		return 0, nil, err
+	}
+	if onBehalfOf != "" {
+		req.Header.Set(OnBehalfOfHeader, onBehalfOf)
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return 0, nil, fmt.Errorf("host %s: %s %s: %w", c.label(), method, req.URL.Path, err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
+	if err != nil {
+		return 0, nil, fmt.Errorf("host %s: reading %s: %w", c.label(), req.URL.Path, err)
+	}
+	if len(data) > maxResponseBytes {
+		return 0, nil, fmt.Errorf("host %s: %s answer is larger than %d bytes", c.label(), req.URL.Path, maxResponseBytes)
+	}
+	return resp.StatusCode, data, nil
+}
+
 // label names the host in errors: its name, or the URL before pairing.
 func (c *Client) label() string {
 	if c.host.Name != "" {

@@ -8,6 +8,8 @@
 // With -scene it serves a demo scene's fleet instead of the default fixture
 // (internal/demo/phonefix): `just demo-phone-shot` drives it with Playwright.
 // It then also serves GET /__scene, the scene's windows and their approvals.
+// With -remote the phone also sees a paired host, homelab, through the
+// laptop (its groups, a pending approval, the proxied window views).
 //
 // It prints the app URL (with a one-time login link that sets the device
 // cookie) and serves until interrupted. Not part of the agentctl binary.
@@ -45,6 +47,7 @@ func run() error {
 	sceneArg := flag.String("scene", "", "demo scene (name in -scenes, or a path containing a /) to serve instead of the default fixture")
 	scenes := flag.String("scenes", "demo/scenes", "scene directory for -scene")
 	fixtures := flag.String("fixtures", "demo/transcripts", "transcript fixture directory for -scene")
+	remote := flag.Bool("remote", false, "also show a paired host, homelab (servetest.HomelabFixture), with one pending approval")
 	flag.Parse()
 
 	var sc *scene
@@ -79,6 +82,16 @@ func run() error {
 		return err
 	}
 	defer h.Close()
+	if *remote {
+		if err := h.SetRemote(true); err != nil {
+			return err
+		}
+		if _, err := h.OpenRemoteApproval(servetest.ApprovalSpec{
+			AskingAgent: "test-writer", Session: "agentctl-media", WindowID: "@13", Command: "rm -rf testdata/cache",
+		}); err != nil {
+			return err
+		}
+	}
 	if sc != nil {
 		if err := sc.openApprovals(h); err != nil {
 			return err

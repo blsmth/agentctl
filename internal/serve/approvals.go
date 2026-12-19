@@ -77,6 +77,9 @@ type approvalView struct {
 	Deadline         string                 `json:"deadline"`
 	SecondsRemaining int                    `json:"seconds_remaining"`
 	PayloadSHA256    string                 `json:"payload_sha256"`
+	// Host is the paired remote host the approval waits on (ID is then
+	// "<host>:<id>"); omitted for this machine's approvals.
+	Host string `json:"host,omitempty"`
 }
 
 // Resolved outcomes shown to the phone.
@@ -576,11 +579,17 @@ func (s *Server) registerApprovals(rt *Router) {
 	rt.Approve("POST /v1/approvals/{id}", writeRoute(s, "approval", s.handleApprovalAnswer))
 }
 
-func (s *Server) handleApprovals(w http.ResponseWriter, _ *http.Request) {
+// handleApprovals lists this machine's pending approvals and, for a phone,
+// the paired hosts' (ID "<host>:<id>", answered through
+// POST /v1/hosts/{host}/approvals/{id}).
+func (s *Server) handleApprovals(w http.ResponseWriter, r *http.Request) {
 	now := s.now()
 	views := []approvalView{}
 	for _, p := range s.approvals.list() {
 		views = append(views, p.view(now))
+	}
+	if s.mergesRemote(r) {
+		views = append(views, remoteApprovalViews(s.remote.Approvals(), now)...)
 	}
 	writeJSON(w, http.StatusOK, struct {
 		Approvals []approvalView     `json:"approvals"`
@@ -593,6 +602,19 @@ func (s *Server) handleApprovals(w http.ResponseWriter, _ *http.Request) {
 func (s *Server) handleApprovalGet(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	now := s.now()
+	if host, hid, ok := strings.Cut(id, ":"); ok {
+		// A paired host's approval, while it is pending; once resolved the
+		// laptop has no history of it (404 "no longer available").
+		if ha, found := s.findRemoteApproval(host, hid); found && s.mergesRemote(r) {
+			writeJSON(w, http.StatusOK, struct {
+				approvalView
+				Status string `json:"status"`
+			}{remoteApprovalView(ha, now), "pending"})
+			return
+		}
+		writeError(w, http.StatusNotFound, codeNotFound, "no such approval")
+		return
+	}
 	if remoteapproval.ValidID(id) {
 		p, res := s.approvals.lookup(id, now)
 		switch {

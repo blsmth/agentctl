@@ -165,6 +165,21 @@ export class Control {
     return (await this.call<{ id: string }>("POST", "approvals", spec)).id;
   }
 
+  /** setRemote shows or hides the paired host "homelab" (servetest.HomelabFixture), offline: its rows last known; reset hides it. */
+  setRemote(on: boolean, offline = false) {
+    return this.call("POST", "remote", { on, offline });
+  }
+
+  /** openRemoteApproval opens an approval on homelab; the phone lists it as "homelab:<id>". */
+  async openRemoteApproval(spec: Record<string, unknown>): Promise<string> {
+    return (await this.call<{ id: string }>("POST", "remote/approvals", spec)).id;
+  }
+
+  /** remoteActions are what homelab recorded (proxied replies, answers, closes). */
+  async remoteActions(): Promise<Action[]> {
+    return (await this.call<{ actions: Action[] }>("GET", "remote/actions")).actions;
+  }
+
   /** waitForActions polls until the recorded actions satisfy pred, and returns them. */
   async waitForActions(pred: (a: Action[]) => boolean, timeout = 5000): Promise<Action[]> {
     let last: Action[] = [];

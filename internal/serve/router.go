@@ -99,6 +99,16 @@ func (rt *Router) Dispatch(pattern string, h http.HandlerFunc) {
 	rt.handle(pattern, routeScope{scope: ScopeDispatch}, true, h)
 }
 
+// HostProxy registers a route that forwards a phone's request to a paired
+// remote host (routes_hosts.go). Only a paired phone may call it, and it is
+// held to the level the same request has on this machine: scope (a phone
+// has read, act and approve) and, when write is set, serve.allow_write. A
+// controller is always refused, so no machine relays another's requests
+// onward.
+func (rt *Router) HostProxy(pattern, scope string, write bool, h http.HandlerFunc) {
+	rt.handle(pattern, routeScope{scope: scope, phoneOnly: true}, write, h)
+}
+
 // Self registers a handler any paired device may call about itself,
 // whatever its scopes (a controller revoking its own credential).
 func (rt *Router) Self(pattern string, h http.HandlerFunc) {

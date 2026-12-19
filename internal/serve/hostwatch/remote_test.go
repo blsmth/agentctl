@@ -99,6 +99,7 @@ type remoteEnv struct {
 	alerts []notify.Options
 	alMu   sync.Mutex
 	cancel context.CancelFunc
+	w      *Watcher
 	done   chan struct{}
 }
 
@@ -147,6 +148,7 @@ func (e *remoteEnv) start(t *testing.T, local Local, tweak func(*Options)) {
 	}
 	w := New(opts)
 	w.SetLocal(local)
+	e.w = w
 	ctx, cancel := context.WithCancel(t.Context())
 	e.cancel, e.done = cancel, make(chan struct{})
 	go func() { w.Run(ctx); close(e.done) }()

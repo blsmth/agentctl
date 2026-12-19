@@ -40,8 +40,9 @@ export function stateRank(state) {
 /**
  * waitingIndex finds the windows that are waiting on sub-agents: idle or done
  * at the prompt while a direct child (win.parent === their window_id, as
- * treeRows matches, but across every group) is working, blocked or itself
- * waiting. It returns Map<window_id, child windows> for waiting windows only.
+ * treeRows matches, but across every group of the same machine) is working,
+ * blocked or itself waiting. It returns Map<windowNode, child windows> for
+ * waiting windows only (windowNode: window IDs repeat between hosts).
  * Computed as a least fixpoint, so a parent cycle of idle windows never
  * becomes waiting and the loop always ends.
  */
@@ -51,19 +52,21 @@ export function waitingIndex(groups) {
   for (const g of groups ?? []) {
     for (const w of g.windows ?? []) {
       all.push(w);
-      if (w.window_id && !byId.has(w.window_id)) byId.set(w.window_id, w);
+      const id = windowNode(w);
+      if (w.window_id && !byId.has(id)) byId.set(id, w);
     }
   }
   const byParent = new Map();
   for (const w of all) {
     if (!w.parent || !w.window_id || w.parent === w.window_id) continue;
-    if (!byParent.has(w.parent)) byParent.set(w.parent, []);
-    byParent.get(w.parent).push(w);
+    const p = parentNode(w);
+    if (!byParent.has(p)) byParent.set(p, []);
+    byParent.get(p).push(w);
   }
   const waiting = new Map();
   const active = (w) => {
     const s = effectiveState(w);
-    return s === "working" || s === "blocked" || waiting.has(w.window_id);
+    return s === "working" || s === "blocked" || waiting.has(windowNode(w));
   };
   for (let changed = true; changed; ) {
     changed = false;
@@ -82,30 +85,33 @@ export function waitingIndex(groups) {
 }
 
 /**
- * parentOf resolves win's dispatcher in the fleet feed (across every group,
- * as waitingIndex matches). It returns null for no parent, a self-parent or a
- * parent that is not a live window in the feed, so callers never draw a dead
- * link. Window ids are unique, so cycles cannot make this loop.
+ * parentOf resolves win's dispatcher in the fleet feed (across every group
+ * of win's machine, as waitingIndex matches). It returns null for no parent,
+ * a self-parent or a parent that is not a live window in the feed, so
+ * callers never draw a dead link. Window ids are unique per machine, so
+ * cycles cannot make this loop.
  */
 export function parentOf(groups, win) {
   if (!win || !win.parent || win.parent === win.window_id) return null;
+  const want = parentNode(win);
   for (const g of groups ?? []) {
-    for (const w of g.windows ?? []) if (w.window_id === win.parent) return w;
+    for (const w of g.windows ?? []) if (windowNode(w) === want) return w;
   }
   return null;
 }
 
 /**
- * childrenOf lists win's direct live children (win.parent === win.window_id,
- * the same definition as waitingIndex and treeRows, across every group) in
- * attention order. A window is never its own child.
+ * childrenOf lists win's direct live children (win.parent === win.window_id
+ * on the same machine, the same definition as waitingIndex and treeRows,
+ * across every group) in attention order. A window is never its own child.
  */
 export function childrenOf(groups, win) {
   if (!win || !win.window_id) return [];
+  const me = windowNode(win);
   const kids = [];
   for (const g of groups ?? []) {
     for (const w of g.windows ?? []) {
-      if (w.parent === win.window_id && w.window_id && w.window_id !== win.window_id) kids.push(w);
+      if (w.parent && parentNode(w) === me && w.window_id && windowNode(w) !== me) kids.push(w);
     }
   }
   return sortWindows(kids);
@@ -118,9 +124,10 @@ export function childrenOf(groups, win) {
 export function displayState(win, index) {
   const s = effectiveState(win);
   if (s !== "idle" && s !== "done") return s;
-  const kids = index ? index.get(win.window_id) : win.waiting_on;
+  const kids = index ? index.get(windowNode(win)) : win.waiting_on;
   return kids && kids.length > 0 ? "waiting" : s;
 }
+
 
 /** waitingLabel is "waiting on 2 agents" / "waiting on 1 agent". */
 export function waitingLabel(n) {
@@ -154,7 +161,7 @@ export function rollup(windows) {
 export function sortGroups(groups) {
   const waiting = waitingIndex(groups);
   return groups.map((g) => {
-    const annotated = (g.windows ?? []).map((w) => (waiting.has(w.window_id) ? { ...w, waiting_on: waiting.get(w.window_id) } : w));
+    const annotated = (g.windows ?? []).map((w) => (waiting.has(windowNode(w)) ? { ...w, waiting_on: waiting.get(windowNode(w)) } : w));
     const windows = sortWindows(annotated);
     return { ...g, windows, rollup: rollup(windows) };
   });
@@ -244,6 +251,8 @@ export function buildSweepRequest(session, preview, includeBare = false) {
  */
 export function canSweep(group, features) {
   if (!group || !hasFeature(features, "write")) return false;
+  // A paired host's group: sweeping is for that host's own phone.
+  if (group.host) return false;
   return Boolean(group.session) && Boolean(group.dir) && group.session !== HUB_SESSION;
 }
 
@@ -519,7 +528,8 @@ const DEFAULT_BACKENDS = new Set(["", "anthropic", "claude", "default"]);
 
 /**
  * rowChips is the ordered chip list for a fleet row's last line, as
- * {kind, text}: PR, #issue, agent, model, backend, scheduled. Empty when the
+ * {kind, text}: host (a paired host's window), PR, #issue, agent, model,
+ * backend, scheduled, handle. Empty when the
  * window has nothing worth showing.
  */
 export function rowChips(win) {
@@ -794,9 +804,100 @@ export function handleOutcome(handle, res, err) {
   return { message: `Could not look up ${handle}.` };
 }
 
-/** windowApiPath is the API path for a window; tmux ids like "@523" are escaped. */
+// --- Paired remote hosts ------------------------------------------------------
+//
+// The laptop merges its paired hosts' groups into the fleet (group.host and
+// window.host set) and proxies their windows under /v1/hosts/{host}/. On the
+// phone a remote window's session is host-qualified, "homelab:agentctl-shop":
+// tmux session names never contain ":", so the prefix always means a host,
+// and routes (#/w/homelab:agentctl-shop/@12), window keys and API paths all
+// follow from it.
+
+const HOST_NAME_RE = /^[a-z][a-z0-9-]{0,30}$/;
+
+/** splitHostSession splits a host-qualified session into {host, session}; host is "" for this machine's. */
+export function splitHostSession(session) {
+  const s = String(session ?? "");
+  const i = s.indexOf(":");
+  if (i <= 0) return { host: "", session: s };
+  const host = s.slice(0, i);
+  if (!HOST_NAME_RE.test(host)) return { host: "", session: s };
+  return { host, session: s.slice(i + 1) };
+}
+
+/** hostSession is the session as the phone names it: "host:session" for a remote one. */
+export function hostSession(host, session) {
+  return host ? `${host}:${session}` : session;
+}
+
+/**
+ * qualifyFleet returns a fleet body with every remote group's and window's
+ * session host-qualified, so the rest of the app tells a laptop
+ * "agentctl-shop" from homelab's. Local groups are untouched.
+ */
+export function qualifyFleet(body) {
+  if (!body || !Array.isArray(body.groups)) return body;
+  const groups = body.groups.map((g) => {
+    if (!g.host) return g;
+    const session = hostSession(g.host, g.session);
+    return { ...g, session, windows: (g.windows ?? []).map((w) => ({ ...w, host: g.host, session })) };
+  });
+  return { ...body, groups };
+}
+
+/**
+ * qualifyWindow stamps a window detail fetched through a host-qualified
+ * session with its host, as the fleet feed's copy has.
+ */
+export function qualifyWindow(win, session) {
+  const { host } = splitHostSession(session);
+  return host && win ? { ...win, host, session } : win;
+}
+
+/** isRemoteSession reports whether a session names a paired host's window. */
+export function isRemoteSession(session) {
+  return splitHostSession(session).host !== "";
+}
+
+/**
+ * hostStateText says why a remote group's rows may be old ("" while its
+ * host is live): "offline for 5m", "access revoked", "not updating".
+ */
+export function hostStateText(hs, nowMs = Date.now()) {
+  if (!hs) return "";
+  if (hs.revoked) return "access revoked";
+  if (!hs.connected) {
+    const ago = hs.since ? formatSince(hs.since, nowMs) : "";
+    return ago ? `offline for ${ago}` : "offline";
+  }
+  return "not updating";
+}
+
+/** windowNode identifies a window across machines: window IDs repeat between hosts. */
+export function windowNode(win) {
+  return win?.host ? `${win.host}:${win.window_id}` : (win?.window_id ?? "");
+}
+
+/** parentNode is the windowNode of win's dispatcher ("" for none); a parent is on the same machine. */
+function parentNode(win) {
+  if (!win?.parent) return "";
+  return win.host ? `${win.host}:${win.parent}` : win.parent;
+}
+
+/**
+ * windowApiPath is the API path for a window; tmux ids like "@523" are
+ * escaped. A host-qualified session gives the laptop's proxy path.
+ */
 export function windowApiPath(session, windowId) {
-  return `/v1/sessions/${encodeURIComponent(session)}/windows/${encodeURIComponent(windowId)}`;
+  const { host, session: s } = splitHostSession(session);
+  const path = `/sessions/${encodeURIComponent(s)}/windows/${encodeURIComponent(windowId)}`;
+  return host ? `/v1/hosts/${encodeURIComponent(host)}${path}` : `/v1${path}`;
+}
+
+/** windowDetailPath is the GET path of a window's detail (the proxy's is …/detail). */
+export function windowDetailPath(session, windowId) {
+  const base = windowApiPath(session, windowId);
+  return isRemoteSession(session) ? `${base}/detail` : base;
 }
 
 /** windowHash is the app route for a window. */
@@ -1346,7 +1447,7 @@ export function fullPrompt(win, line) {
 export function stateLabel(win, nowMs, index) {
   const s = displayState(win, index);
   let text = s;
-  if (s === "waiting") text = waitingLabel((index ? index.get(win.window_id) : win.waiting_on).length);
+  if (s === "waiting") text = waitingLabel((index ? index.get(windowNode(win)) : win.waiting_on).length);
   else if (s === "attention") text = attentionLabel(win.attention);
   const since = formatSince(win.blocked_since || win.state_since, nowMs);
   return since ? `${text} for ${since}` : text;
@@ -1990,9 +2091,44 @@ export function approvalHash(id) {
   return id ? `#/approvals/${encodeURIComponent(id)}` : "#/approvals";
 }
 
-/** approvalApiPath is the answer endpoint of an approval. */
+/** approvalApiPath is the GET path of one approval (a paired host's id is "host:id"). */
 export function approvalApiPath(id) {
   return `/v1/approvals/${encodeURIComponent(id)}`;
+}
+
+/**
+ * approvalAnswerPath is where an approval's answer is posted: this machine's
+ * route, or for a paired host's approval (approval.host set, id
+ * "host:id") the laptop's proxy to that host.
+ */
+export function approvalAnswerPath(approval) {
+  const host = approval?.host ?? "";
+  const id = String(approval?.id ?? "");
+  if (host && id.startsWith(`${host}:`)) {
+    return `/v1/hosts/${encodeURIComponent(host)}/approvals/${encodeURIComponent(id.slice(host.length + 1))}`;
+  }
+  return approvalApiPath(id);
+}
+
+/**
+ * isHostApprovalId reports whether an approval id is a paired host's
+ * ("homelab:<id>"). The laptop keeps no history of those: once one leaves
+ * the pending list there is nothing to look up.
+ */
+export function isHostApprovalId(id) {
+  const s = String(id ?? "");
+  const i = s.indexOf(":");
+  return i > 0 && HOST_NAME_RE.test(s.slice(0, i)) && i < s.length - 1;
+}
+
+/** hostAnsweredText says what this phone did with a paired host's approval that is no longer pending. */
+export function hostAnsweredText(decision) {
+  return decision === "allow" ? "You approved this. It is no longer waiting." : "You denied this. It is no longer waiting.";
+}
+
+/** approvalSession is the session of the window an approval is for, host-qualified for a paired host's. */
+export function approvalSession(a) {
+  return hostSession(a?.host ?? "", a?.session ?? "");
 }
 
 /**
@@ -2005,7 +2141,7 @@ export function buildApprovalRequest(approval, decision) {
   if (!approval || !approval.id || !approval.payload_sha256) throw new Error("no approval to answer");
   return {
     method: "POST",
-    path: approvalApiPath(approval.id),
+    path: approvalAnswerPath(approval),
     body: { decision, payload_sha256: approval.payload_sha256 },
   };
 }
@@ -2032,7 +2168,7 @@ export function removeApproval(list, id) {
 
 /** approvalsForWindow lists the pending approvals a window is asking for. */
 export function approvalsForWindow(list, session, windowId) {
-  return (list ?? []).filter((a) => a.session === session && a.window_id === windowId);
+  return (list ?? []).filter((a) => approvalSession(a) === session && a.window_id === windowId);
 }
 
 /** secondsLeft is the approval's remaining time on the phone's clock. */
@@ -2058,6 +2194,14 @@ export function approvalProject(a) {
 
 /** approvalSummary is the one-line description of what is being asked. */
 export function approvalSummary(a) {
+  const s = approvalAsk(a);
+  // A paired host's approval, answered through the laptop: say whose.
+  // No-break space: "on" and the host never wrap apart.
+  return a.host ? `${s} on\u00a0${a.host}` : s;
+}
+
+/** approvalAsk is approvalSummary without the host. */
+function approvalAsk(a) {
   const who = a.asking_agent || "An agent";
   if (a.kind === "dispatch") {
     if (a.details?.unparsed) return `${who} wants to run a command containing agentctl dispatch`;

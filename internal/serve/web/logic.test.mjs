@@ -34,6 +34,9 @@ import {
   BULK_DELETE_MAX, MANAGE_OTHER, bulkDeleteConfirm, bulkDeleteToast, chunkIds, filterArtifactsManage, formatSize, manageDefaults, manageFiltered, manageGroups, manageHash,
   manageProjects, mergeBulkResults, parseManageQuery, pruneSelection, renameBody, runPool, selectionState, serializeManageQuery, sortArtifactsManage, toggleAll,
 } from "./logic.js";
+import {
+  approvalAnswerPath, approvalSession, hostAnsweredText, isHostApprovalId, hostSession, hostStateText, isRemoteSession, qualifyFleet, qualifyWindow, splitHostSession, windowApiPath, windowDetailPath, windowHash, windowNode, terminalSocketUrl,
+} from "./logic.js";
 
 // Slash commands (phone "Run command").
 assert.equal(commandWord("/compact focus"), "/compact");
@@ -1793,4 +1796,98 @@ console.log("ok: artifact pdf");
   }
   const mid = linkifyBlocks([{ runs: [{ t: "https://a.io/x ok" }] }, { runs: [{ t: "b/c" }] }]);
   assert.equal(mid[1].runs[0].href, undefined);
+}
+
+// Paired remote hosts: host-qualified sessions, proxy paths, host labels.
+{
+  assert.deepEqual(splitHostSession("homelab:agentctl-shop"), { host: "homelab", session: "agentctl-shop" });
+  assert.deepEqual(splitHostSession("agentctl-shop"), { host: "", session: "agentctl-shop" });
+  // Not a host name: kept whole (a session never has ":", so this is junk, not a host).
+  assert.deepEqual(splitHostSession("Home:x"), { host: "", session: "Home:x" });
+  assert.deepEqual(splitHostSession(":x"), { host: "", session: ":x" });
+  assert.equal(hostSession("homelab", "s"), "homelab:s");
+  assert.equal(hostSession("", "s"), "s");
+  assert.equal(isRemoteSession("homelab:s"), true);
+  assert.equal(isRemoteSession("s"), false);
+
+  // API paths: a host-qualified session goes through the laptop's proxy.
+  assert.equal(windowApiPath("agentctl-shop", "@12"), "/v1/sessions/agentctl-shop/windows/%4012");
+  assert.equal(windowApiPath("homelab:agentctl-shop", "@12"), "/v1/hosts/homelab/sessions/agentctl-shop/windows/%4012");
+  assert.equal(windowApiPath("homelab:a/b", "@12"), "/v1/hosts/homelab/sessions/a%2Fb/windows/%4012");
+  assert.equal(windowDetailPath("agentctl-shop", "@12"), "/v1/sessions/agentctl-shop/windows/%4012");
+  assert.equal(windowDetailPath("homelab:agentctl-shop", "@12"), "/v1/hosts/homelab/sessions/agentctl-shop/windows/%4012/detail");
+  assert.equal(windowHash("homelab:agentctl-shop", "@12"), "#/w/homelab%3Aagentctl-shop/%4012");
+  assert.deepEqual(parseRoute("#/w/homelab%3Aagentctl-shop/%4012"), { name: "window", session: "homelab:agentctl-shop", windowId: "@12" });
+  assert.deepEqual(parseRoute("#/w/homelab:agentctl-shop/@12"), { name: "window", session: "homelab:agentctl-shop", windowId: "@12" });
+  assert.equal(
+    terminalSocketUrl({ protocol: "https:", host: "laptop:8443" }, "homelab:agentctl-shop", "@12"),
+    "wss://laptop:8443/v1/hosts/homelab/sessions/agentctl-shop/windows/%4012/terminal",
+  );
+  assert.equal(buildReplyRequest("homelab:s", "@3", "hi").path, "/v1/hosts/homelab/sessions/s/windows/%403/reply");
+  assert.equal(buildCommandRequest("homelab:s", "@3", "/compact").path, "/v1/hosts/homelab/sessions/s/windows/%403/command");
+  assert.equal(buildQueueRequest("homelab:s", "@3", "x").path, "/v1/hosts/homelab/sessions/s/windows/%403/queue");
+
+  // qualifyFleet: remote groups and their windows get host-qualified sessions; local ones are untouched.
+  const local = { session: "agentctl-shop", windows: [{ session: "agentctl-shop", window_id: "@12", state: "idle" }] };
+  const remote = { host: "homelab", session: "agentctl-shop", key: "homelab:/h/shop", windows: [{ session: "agentctl-shop", window_id: "@12", state: "working" }] };
+  const q = qualifyFleet({ generated: "t", groups: [local, remote] });
+  assert.equal(q.groups[0], local);
+  assert.equal(q.groups[1].session, "homelab:agentctl-shop");
+  assert.equal(q.groups[1].windows[0].session, "homelab:agentctl-shop");
+  assert.equal(q.groups[1].windows[0].host, "homelab");
+  assert.equal(remote.session, "agentctl-shop", "input not mutated");
+  assert.equal(qualifyFleet(null), null);
+  assert.deepEqual(qualifyWindow({ window_id: "@12", session: "agentctl-shop" }, "homelab:agentctl-shop"), { window_id: "@12", session: "homelab:agentctl-shop", host: "homelab" });
+  assert.deepEqual(qualifyWindow({ window_id: "@12" }, "agentctl-shop"), { window_id: "@12" });
+
+  // Window IDs repeat between machines: waiting, parent and children stay on one machine.
+  const groups = qualifyFleet({
+    groups: [
+      { session: "a", windows: [{ session: "a", window_id: "@1", state: "idle" }] },
+      { host: "homelab", session: "b", windows: [{ session: "b", window_id: "@1", state: "idle" }, { session: "b", window_id: "@2", state: "working", parent: "@1" }] },
+    ],
+  }).groups;
+  const idx = waitingIndex(groups);
+  assert.equal(displayState(groups[0].windows[0], idx), "idle", "laptop @1 is not homelab's @1");
+  assert.equal(displayState(groups[1].windows[0], idx), "waiting");
+  assert.equal(windowNode(groups[1].windows[0]), "homelab:@1");
+  assert.equal(parentOf(groups, groups[1].windows[1]), groups[1].windows[0]);
+  assert.deepEqual(childrenOf(groups, groups[0].windows[0]), []);
+  assert.deepEqual(childrenOf(groups, groups[1].windows[0]).map((w) => w.window_id), ["@2"]);
+  assert.equal(sortGroups(groups)[0].windows[0].waiting_on, undefined);
+  assert.equal(sortGroups(groups)[1].windows.find((w) => w.window_id === "@1").waiting_on.length, 1);
+
+  // Host chips and labels.
+  // The group header names the host: rows carry no host chip.
+  assert.deepEqual(rowChips({ host: "homelab", issue: 7 }).map((c) => c.kind), ["issue"]);
+  const nowMs = Date.parse("2026-12-18T12:10:00Z");
+  assert.equal(hostStateText(null, nowMs), "");
+  assert.equal(hostStateText({ connected: false, since: "2026-12-18T12:05:00Z" }, nowMs), "offline for 5m");
+  assert.equal(hostStateText({ connected: false }, nowMs), "offline");
+  assert.equal(hostStateText({ connected: false, revoked: true }, nowMs), "access revoked");
+  assert.equal(hostStateText({ connected: true, error: "no update for 2m" }, nowMs), "not updating");
+
+  // A host's group is never swept from here.
+  assert.equal(canSweep({ session: "homelab:s", dir: "/h/s", host: "homelab", windows: [] }, ["write"]), false);
+  assert.equal(canSweep({ session: "s", dir: "/h/s", windows: [] }, ["write"]), true);
+
+  // Approvals: a host's approval says whose, links to its window, answers through the proxy.
+  const ha = { id: `homelab:${"a".repeat(32)}`, host: "homelab", kind: "bash", asking_agent: "w", session: "agentctl-shop", window_id: "@12", payload_sha256: "h" };
+  assert.equal(approvalSummary(ha), "w wants to run a command on\u00a0homelab");
+  assert.equal(approvalSummary({ ...ha, host: undefined }), "w wants to run a command");
+  assert.equal(approvalSession(ha), "homelab:agentctl-shop");
+  assert.equal(approvalAnswerPath(ha), `/v1/hosts/homelab/approvals/${"a".repeat(32)}`);
+  assert.equal(approvalAnswerPath({ id: "abc" }), "/v1/approvals/abc");
+  // A host field that does not prefix the id is not trusted for routing.
+  assert.equal(approvalAnswerPath({ id: "abc", host: "homelab" }), "/v1/approvals/abc");
+  assert.deepEqual(buildApprovalRequest(ha, "allow"), { method: "POST", path: `/v1/hosts/homelab/approvals/${"a".repeat(32)}`, body: { decision: "allow", payload_sha256: "h" } });
+  assert.deepEqual(approvalsForWindow([ha, { id: "x", session: "agentctl-shop", window_id: "@12" }], "homelab:agentctl-shop", "@12"), [ha]);
+  assert.equal(approvalsForWindow([ha], "agentctl-shop", "@12").length, 0);
+  assert.equal(isHostApprovalId(`homelab:${"a".repeat(32)}`), true);
+  assert.equal(isHostApprovalId("a".repeat(32)), false);
+  assert.equal(isHostApprovalId("Home:x"), false);
+  assert.equal(isHostApprovalId("homelab:"), false);
+  assert.equal(hostAnsweredText("allow"), "You approved this. It is no longer waiting.");
+  assert.equal(hostAnsweredText("deny"), "You denied this. It is no longer waiting.");
+  console.log("ok: remote hosts");
 }

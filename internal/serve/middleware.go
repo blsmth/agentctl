@@ -187,8 +187,8 @@ type routeScope struct {
 }
 
 func (rs routeScope) allows(d Device) bool {
-	if rs.phoneOnly {
-		return !d.IsController()
+	if rs.phoneOnly && d.IsController() {
+		return false
 	}
 	return rs.scope == "" || d.Allows(rs.scope)
 }

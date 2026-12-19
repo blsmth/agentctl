@@ -54,6 +54,10 @@ import {
   headerLines,
   terminalHash,
   windowApiPath,
+  windowDetailPath,
+  isRemoteSession,
+  qualifyWindow,
+  splitHostSession,
 } from "./logic.js";
 import { trustCard } from "./trust.js";
 import { clear, confirmSheet, fitTermFont, h, toast } from "./ui.js";
@@ -419,7 +423,11 @@ export function mountWindow(root, ctx, { session, windowId }) {
   const canWrite = ctx.hasFeature("write");
   const canQueue = canWrite && ctx.hasFeature("queue");
   const canCommand = canWrite && ctx.hasFeature("command");
-  const canUpload = canWrite && ctx.hasFeature("upload");
+  // A paired host's window (host-qualified session) is reached through the
+  // laptop: images are stored on the laptop, so no attachments, and its
+  // artifacts are the host's own.
+  const remote = isRemoteSession(session);
+  const canUpload = canWrite && ctx.hasFeature("upload") && !remote;
   let win = null;
   let waiting = new Map();
   let pane = null;
@@ -616,7 +624,7 @@ export function mountWindow(root, ctx, { session, windowId }) {
       }
     }
     waitingKids.hidden = waitingKids.childElementCount === 0;
-    where.textContent = [projectAgent(win.project, dt.agent), win.branch].filter(Boolean).join(" · ");
+    where.textContent = [remote ? `on ${splitHostSession(session).host}` : "", projectAgent(win.project, dt.agent), win.branch].filter(Boolean).join(" · ");
     const { task: line, recap: summary } = headerLines(win);
     taskCollapsed = line;
     taskFull = fullPrompt(win, line);
@@ -999,7 +1007,7 @@ export function mountWindow(root, ctx, { session, windowId }) {
 
   async function refreshWindow() {
     try {
-      win = await get(base);
+      win = qualifyWindow(await get(windowDetailPath(session, windowId)), session);
     } catch (e) {
       fetchFailed(e);
       return false;
@@ -1051,7 +1059,7 @@ export function mountWindow(root, ctx, { session, windowId }) {
   const onVisible = () => !document.hidden && refresh();
   document.addEventListener("visibilitychange", onVisible);
   async function loadArtifactChip() {
-    if (!ctx.hasFeature("artifacts")) return;
+    if (!ctx.hasFeature("artifacts") || remote) return;
     try {
       const n = artifactsForWindow((await get("/v1/artifacts")).artifacts, session, windowId).length;
       if (disposed) return;
