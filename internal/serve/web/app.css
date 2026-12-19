@@ -89,11 +89,12 @@ button.closed-main:disabled { opacity: .6; cursor: progress; }
 .win-chips .tag.handle-chip, .handle-chip { font-family: ui-monospace, monospace; opacity: .7; }
 .win-chips .tag.sched-chip { white-space: nowrap; max-width: 12rem; overflow: hidden; text-overflow: ellipsis; }
 /* A paired host's window or group: where it runs (remote hosts through the laptop). */
-.win-chips .tag.host-chip { color: var(--waiting); border-color: var(--waiting); }
-.group-head .host-chip { flex: none; font-size: .75rem; font-weight: 600; padding: 0 .5rem; border-radius: 999px; border: 1px solid var(--waiting); color: var(--waiting); white-space: nowrap; max-width: 55%; overflow: hidden; text-overflow: ellipsis; }
+.group-head .host-chip { flex: none; font-size: .75rem; font-weight: 600; padding: 0 .4rem; border-radius: 4px; border: 1px solid var(--muted); color: var(--fg); white-space: nowrap; max-width: 55%; overflow: hidden; text-overflow: ellipsis; }
 .group-head .host-chip.host-down { border-color: var(--line); color: var(--muted); }
 .group-head .host-chip .host-state { font-weight: 500; }
-.group.host-stale .node { opacity: .6; }
+/* Dim a stale host's row content, never the row: a translucent row would let a swipe shell's red through. */
+.group.host-stale .win > * { opacity: .55; }
+.host-note { margin: 0; padding: .1rem 1rem .4rem; font-size: .8rem; color: var(--muted); }
 .bar h1.win-h1 { display: flex; align-items: baseline; gap: .4rem; min-width: 0; }
 .win-h1 .h1-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .win-h1 .tag.kind-chip { flex: none; font-weight: 500; padding: 0 .4rem; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }

@@ -534,8 +534,6 @@ const DEFAULT_BACKENDS = new Set(["", "anthropic", "claude", "default"]);
  */
 export function rowChips(win) {
   const chips = [];
-  // A paired host's window says where it runs first.
-  if (win.host) chips.push({ kind: "host-chip", text: win.host });
   const pr = prChip(win);
   if (pr) chips.push({ kind: "pr", text: pr });
   if (win.issue > 0) chips.push({ kind: "issue", text: `#${win.issue}` });
@@ -2198,7 +2196,8 @@ export function approvalProject(a) {
 export function approvalSummary(a) {
   const s = approvalAsk(a);
   // A paired host's approval, answered through the laptop: say whose.
-  return a.host ? `${s} on ${a.host}` : s;
+  // No-break space: "on" and the host never wrap apart.
+  return a.host ? `${s} on\u00a0${a.host}` : s;
 }
 
 /** approvalAsk is approvalSummary without the host. */

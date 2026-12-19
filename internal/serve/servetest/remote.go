@@ -10,9 +10,11 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"sync"
+	"time"
 
 	"github.com/coder/websocket"
 
+	"github.com/blsmth/agentctl/internal/fleet"
 	"github.com/blsmth/agentctl/internal/hosts"
 	"github.com/blsmth/agentctl/internal/serve"
 	"github.com/blsmth/agentctl/internal/serve/hostwatch"
@@ -49,6 +51,21 @@ type remoteWorld struct {
 	mu   sync.Mutex
 	on   bool
 	host *Harness
+	// offline shows the host's rows as last known: unreachable since
+	// offlineSince, as hostwatch's cache would after a disconnect.
+	offline bool
+}
+
+// offlineSince is when SetRemoteOffline's host went away.
+var offlineSince = time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+
+func (rw *remoteWorld) state() *fleet.HostState {
+	rw.mu.Lock()
+	defer rw.mu.Unlock()
+	if !rw.offline {
+		return nil
+	}
+	return &fleet.HostState{Since: offlineSince, Error: "connection refused"}
 }
 
 var errNoRemote = errors.New("servetest: no paired host")
@@ -78,7 +95,7 @@ func (rw *remoteWorld) Views() []hosts.HostView {
 			body.Groups[i].Windows[j].Host = RemoteHostName
 		}
 	}
-	return []hosts.HostView{{Host: hosts.Host{Name: RemoteHostName}, Groups: body.Groups}}
+	return []hosts.HostView{{Host: hosts.Host{Name: RemoteHostName}, Groups: body.Groups, State: rw.state()}}
 }
 
 // Approvals implements serve.RemoteHosts: the host's pending approvals
@@ -157,6 +174,9 @@ func (h *Harness) SetRemote(on bool) error {
 		rw.host = host
 	}
 	rw.on = on
+	if !on {
+		rw.offline = false
+	}
 	host := rw.host
 	rw.mu.Unlock()
 	if !on && host != nil {
@@ -166,6 +186,15 @@ func (h *Harness) SetRemote(on bool) error {
 	}
 	h.Server.RemoteChanged()
 	return nil
+}
+
+// SetRemoteOffline shows the paired host's rows as last known (offline) or
+// live again. SetRemote(false) clears it.
+func (h *Harness) SetRemoteOffline(offline bool) {
+	h.remote.mu.Lock()
+	h.remote.offline = offline
+	h.remote.mu.Unlock()
+	h.Server.RemoteChanged()
 }
 
 // OpenRemoteApproval opens an approval on the paired host (SetRemote on).

@@ -15,7 +15,7 @@ test.beforeEach(async ({ control }) => {
   await control.setRemote(true);
 });
 
-test("homelab's group is listed after the laptop's, with a host chip on the group and its rows", async ({ page }) => {
+test("homelab's group is listed after the laptop's, with a host chip on the group", async ({ page }) => {
   await openFleet(page);
   const group = page.locator(".fleet section.group.remote");
   await expect(group).toHaveCount(1);
@@ -24,11 +24,27 @@ test("homelab's group is listed after the laptop's, with a host chip on the grou
   await expect(page.locator(".fleet section.group h2")).toHaveText(["shop", "blog", "hub", "media"]);
   // No launching, sweeping or reordering into a host's group from here.
   await expect(group.locator(".group-add, .group-sweep")).toHaveCount(0);
-  await expect(remoteRow(page, "@12").locator(".win-chips .tag").first()).toHaveText("homelab");
+  // The header names the host: its rows carry no host chip.
+  await expect(remoteRow(page, "@12").locator(".win-chips .host-chip")).toHaveCount(0);
   // Window IDs repeat between machines: the laptop's @12 is not homelab's.
   await expect(remoteRow(page, "@12")).toHaveClass(/\bworking\b/);
   await expect(remoteRow(page, "@13")).toHaveClass(/\bblocked\b/);
   await expect(page.locator(`.fleet a.win[href="#/w/agentctl-shop/%4012"]`)).toHaveClass(/\bwaiting\b/);
+});
+
+test("an offline host's rows say they are last known and offer no swipe-to-close", async ({ page, control }) => {
+  await openFleet(page);
+  const group = page.locator(".fleet section.group.remote");
+  // Live: the finished row closes by swipe, as a local one does.
+  await expect(remoteRow(page, "@14").locator("xpath=../..")).toHaveClass(/\bswipe\b/);
+  await control.setRemote(true, true);
+  await expect(group).toHaveClass(/\bhost-stale\b/);
+  await expect(group.locator(".group-head .host-chip")).toContainText(/^homelab · offline for /);
+  await expect(group.locator(".host-note")).toHaveText("Last known rows: not updating from this host.");
+  await expect(remoteRow(page, "@14")).toBeVisible();
+  await expect(group.locator(".swipe")).toHaveCount(0);
+  // The row stays opaque (only its content dims), so nothing red shows through.
+  await expect(remoteRow(page, "@14").locator("xpath=..")).toHaveCSS("opacity", "1");
 });
 
 test("a remote window opens through the laptop and a reply reaches the host", async ({ page, control }) => {

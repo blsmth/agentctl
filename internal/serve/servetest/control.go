@@ -23,7 +23,7 @@ import (
 //	PUT  /__test/schedules SchedulesSpec -> {dir}: replace the cron jobs/runs; dir is a real project dir
 //	GET  /__test/schedules {runs, dir}: the jobs run-now fired
 //	PUT  /__test/closed    {closed: [ClosedSpec]}: replace the closed ledger
-//	POST /__test/remote    {on}: show or hide the paired host "homelab" (HomelabFixture)
+//	POST /__test/remote    {on, offline}: show or hide the paired host "homelab" (HomelabFixture), offline: its rows last known
 //	POST /__test/remote/approvals ApprovalSpec -> {id}: open an approval on homelab
 //	GET  /__test/remote/actions {actions: [...]} recorded on homelab
 //
@@ -64,7 +64,8 @@ func (h *Harness) registerControl(mux *http.ServeMux) {
 	mux.HandleFunc("PUT "+p+"closed", h.handleSetClosed)
 	mux.HandleFunc("POST "+p+"remote", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
-			On bool `json:"on"`
+			On      bool `json:"on"`
+			Offline bool `json:"offline"`
 		}
 		if !decode(w, r, &in) {
 			return
@@ -72,6 +73,9 @@ func (h *Harness) registerControl(mux *http.ServeMux) {
 		if err := h.SetRemote(in.On); err != nil {
 			writeErr(w, http.StatusInternalServerError, err)
 			return
+		}
+		if in.On {
+			h.SetRemoteOffline(in.Offline)
 		}
 		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 	})

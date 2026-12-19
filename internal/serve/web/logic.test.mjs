@@ -1858,9 +1858,8 @@ console.log("ok: artifact pdf");
   assert.equal(sortGroups(groups)[1].windows.find((w) => w.window_id === "@1").waiting_on.length, 1);
 
   // Host chips and labels.
-  assert.deepEqual(rowChips({ host: "homelab", issue: 7 }).map((c) => c.kind), ["host-chip", "issue"]);
-  assert.equal(rowChips({ host: "homelab" })[0].text, "homelab");
-  assert.equal(rowChips({ issue: 7 }).some((c) => c.kind === "host-chip"), false);
+  // The group header names the host: rows carry no host chip.
+  assert.deepEqual(rowChips({ host: "homelab", issue: 7 }).map((c) => c.kind), ["issue"]);
   const nowMs = Date.parse("2026-12-18T12:10:00Z");
   assert.equal(hostStateText(null, nowMs), "");
   assert.equal(hostStateText({ connected: false, since: "2026-12-18T12:05:00Z" }, nowMs), "offline for 5m");
@@ -1874,7 +1873,7 @@ console.log("ok: artifact pdf");
 
   // Approvals: a host's approval says whose, links to its window, answers through the proxy.
   const ha = { id: `homelab:${"a".repeat(32)}`, host: "homelab", kind: "bash", asking_agent: "w", session: "agentctl-shop", window_id: "@12", payload_sha256: "h" };
-  assert.equal(approvalSummary(ha), "w wants to run a command on homelab");
+  assert.equal(approvalSummary(ha), "w wants to run a command on\u00a0homelab");
   assert.equal(approvalSummary({ ...ha, host: undefined }), "w wants to run a command");
   assert.equal(approvalSession(ha), "homelab:agentctl-shop");
   assert.equal(approvalAnswerPath(ha), `/v1/hosts/homelab/approvals/${"a".repeat(32)}`);

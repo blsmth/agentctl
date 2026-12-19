@@ -165,9 +165,9 @@ export class Control {
     return (await this.call<{ id: string }>("POST", "approvals", spec)).id;
   }
 
-  /** setRemote shows or hides the paired host "homelab" (servetest.HomelabFixture); reset hides it. */
-  setRemote(on: boolean) {
-    return this.call("POST", "remote", { on });
+  /** setRemote shows or hides the paired host "homelab" (servetest.HomelabFixture), offline: its rows last known; reset hides it. */
+  setRemote(on: boolean, offline = false) {
+    return this.call("POST", "remote", { on, offline });
   }
 
   /** openRemoteApproval opens an approval on homelab; the phone lists it as "homelab:<id>". */

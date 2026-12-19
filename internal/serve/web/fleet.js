@@ -179,12 +179,20 @@ function shellRow(sh, swipe) {
  */
 function hostChip(g) {
   const state = hostStateText(g.host_state, Date.now());
+  // An empty host group is already headed by the host's name: the chip says only its state.
+  const named = (g.windows ?? []).length > 0 || !state;
   return h(
     "span",
     { class: `host-chip${state ? " host-down" : ""}`, title: state ? `${g.host}: ${state}; rows are the last known` : `Runs on ${g.host}` },
-    g.host,
-    state ? h("span", { class: "host-state" }, ` · ${state}`) : null,
+    named ? g.host : null,
+    state ? h("span", { class: "host-state" }, named ? ` · ${state}` : state) : null,
   );
+}
+
+/** hostNote says, under a stale host's header, that its rows are the last known (no hover on a phone). */
+function hostNote(g) {
+  if (!g.host_state || (g.windows ?? []).length === 0) return null;
+  return h("p", { class: "host-note" }, "Last known rows: not updating from this host.");
 }
 
 /** groupSummary is a folded project's per-state counts, as on the hub's group header. */
@@ -426,7 +434,8 @@ export function mountFleet(root, ctx) {
       const key = collapseKey(g.session, e);
       const toggle = kids.length > 0 ? disclosure(kids, collapsed.has(key), flip(key)) : null;
       const expanded = kids.length > 0 && !collapsed.has(key);
-      return e.bucket ? bucketRow(e, toggle, expanded) : windowRow(e, toggle, expanded, swipe, trust);
+      // A close to an offline or revoked host can only fail: no swipe there.
+      return e.bucket ? bucketRow(e, toggle, expanded) : windowRow(e, toggle, expanded, g.host_state ? null : swipe, trust);
     });
     for (const sh of shellRows(g, ctx.features)) nodes.push(shellRow(sh, ctx.hasFeature("write") ? swipe : null));
     return { nodes, live };
@@ -466,7 +475,7 @@ export function mountFleet(root, ctx) {
       const gk = groupKey(g.session);
       live.add(gk);
       const folded = collapsed.has(gk);
-      const name = g.project || splitHostSession(g.session).session;
+      const name = g.project || splitHostSession(g.session).session || g.host;
       // A paired host's group is listed after this machine's: it reads, replies and
       // closes through the laptop, but is never reordered, swept or launched into.
       const reorderable = Boolean(g.key) && !g.host && ctx.hasFeature("write");
@@ -492,7 +501,7 @@ export function mountFleet(root, ctx) {
           ? addButton(g, name)
           : null,
       );
-      const section = h("section", { class: `group ${g.rollup}${folded ? " folded" : ""}${g.host ? " remote" : ""}${g.host_state ? " host-stale" : ""}`, "data-session": g.session }, head, ...(folded ? [] : nodes));
+      const section = h("section", { class: `group ${g.rollup}${folded ? " folded" : ""}${g.host ? " remote" : ""}${g.host_state ? " host-stale" : ""}`, "data-session": g.session }, head, ...(folded ? [] : [hostNote(g), ...nodes].filter(Boolean)));
       // Only keyed project groups reorder, and only with the write feature
       // (the route is a write); a lone group has nowhere to go.
       if (reorderable && groups.length > 1) {
