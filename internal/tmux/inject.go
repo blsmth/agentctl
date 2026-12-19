@@ -162,6 +162,19 @@ var ErrDialogBlocking = errors.New("permission dialog is showing in the target p
 // landed. Delivery is treated as FAILED, never as success.
 var ErrCannotVerify = errors.New("could not establish pane state")
 
+// ErrUnconfirmed is joined to every inject error returned after the text was
+// typed into the pane: the keys reached the agent, and only whether they were
+// submitted is uncertain. A caller must not type the same text again (it
+// would arrive twice); it reports the delivery as unconfirmed instead. An
+// error without it means nothing was typed, so a retry is safe.
+var ErrUnconfirmed = errors.New("text was typed but its submission was not confirmed")
+
+// typedErr marks err, returned after the content was typed, as
+// ErrUnconfirmed while keeping its own sentinels (ErrDialogBlocking, ...).
+func typedErr(err error) error {
+	return fmt.Errorf("%w: %w", ErrUnconfirmed, err)
+}
+
 // checkInjectable is the fail-CLOSED gate in front of every keystroke sent to
 // a pane. It returns nil only when the full visible pane is positively
 // classified as an agent at a prompt (idle, or busy -- Claude Code queues
@@ -251,7 +264,7 @@ func InjectUnclassifiedToPane(paneID, content string) error {
 	}
 	time.Sleep(pasteSettleDelay)
 	if err := injectSendEnter(paneID); err != nil {
-		return fmt.Errorf("pane %s: send enter: %w", paneID, err)
+		return fmt.Errorf("pane %s: send enter: %w", paneID, typedErr(err))
 	}
 	return nil
 }
@@ -272,7 +285,7 @@ func InjectCommandToPane(paneID, content string) error {
 	}
 	time.Sleep(pasteSettleDelay)
 	if err := guardedEnter(ClaudePane, paneID); err != nil {
-		return fmt.Errorf("pane %s: send enter: %w", paneID, err)
+		return fmt.Errorf("pane %s: send enter: %w", paneID, typedErr(err))
 	}
 	return nil
 }
@@ -284,12 +297,22 @@ func InjectCommandToPane(paneID, content string) error {
 // injectCapturePane seams without needing a real tmux window.
 //
 // Every send is gated by checkInjectable (fail closed), and an unverifiable
-// outcome is a delivery failure, not a success.
+// outcome is a delivery failure, not a success. Once the content is typed,
+// every error is ErrUnconfirmed: the text is in the pane and must not be
+// typed again.
 func sendAndVerifySubmission(r PaneReader, paneID, content string) error {
 	if err := guardedLiteral(r, paneID, content); err != nil {
 		return fmt.Errorf("send content: %w", err)
 	}
+	if err := submitTyped(r, paneID, content); err != nil {
+		return typedErr(err)
+	}
+	return nil
+}
 
+// submitTyped is sendAndVerifySubmission after the content was typed: wait
+// for it to show, then Enter and verify, re-sending only Enter.
+func submitTyped(r PaneReader, paneID, content string) error {
 	time.Sleep(pasteSettleDelay)
 
 	if err := awaitTyped(r, paneID, content); err != nil {
@@ -404,10 +427,24 @@ func promptStillStaged(captured string) bool {
 	after := line[strings.Index(line, promptGlyph)+len(promptGlyph):]
 	// Real captures render the box's padding as U+00A0 after the glyph, so
 	// treat any Unicode space (and U+2800 padding) as blank, not just ASCII.
-	return strings.TrimFunc(after, func(r rune) bool {
+	text := strings.TrimFunc(after, func(r rune) bool {
 		return unicode.IsSpace(r) || r == '\u2800' || strings.ContainsRune(promptBoxBorder, r)
-	}) != ""
+	})
+	return text != "" && text != claudeQueuedHint
 }
+
+// claudeQueuedHint is the dim placeholder Claude Code (2.1.x) draws in its
+// otherwise empty input box once a message typed mid-turn is queued:
+//
+//	\u276f probe line
+//	  \u23bf  Queued \u00b7 ctrl+x ctrl+s to send now
+//	\u2026
+//	\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
+//	\u276f Press up to edit queued messages
+//	\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
+//
+// The box is empty, so the Enter that queued the message submitted it.
+const claudeQueuedHint = "Press up to edit queued messages"
 
 // isRuleLine reports whether line is a horizontal rule: non-space content
 // that is mostly "─", optionally with a short label.

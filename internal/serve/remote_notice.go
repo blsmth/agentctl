@@ -24,8 +24,10 @@ const codeSessionChanged = "session_changed"
 // works or idles, refused on a dialog), and only while the window still
 // runs session sessionID (checked under the window lock). A window that is
 // gone or runs another session is hostwatch.ErrNoticeUndeliverable; any
-// other refusal is retried by hostwatch. Each delivery is audited as
-// "remote_notice".
+// other refusal is retried by hostwatch. A notice the inject path typed but
+// could not confirm submitted returns nil (audited "ok_unconfirmed"): the
+// text is in the window, and a retry would type it twice. Each delivery is
+// audited as "remote_notice".
 func (s *Server) deliverRemoteNotice(window, sessionID, text string) error {
 	if !hosts.ValidWindowID(window) || sessionID == "" {
 		return hostwatch.ErrNoticeUndeliverable
@@ -60,10 +62,9 @@ func (s *Server) deliverRemoteNotice(window, sessionID, text string) error {
 		return outcome{}, true
 	}
 	out := s.deliverTextChecked(session, window, replyIn{Text: text}, &a, true, false, check)
-	a.Result = "ok"
-	if out.status >= 400 {
-		a.Result = out.code
-	}
+	// A notice typed but not confirmed submitted (auditUnconfirmed) is a
+	// success: hostwatch records it in the ledger and never types it again.
+	a.Result = out.auditResult()
 	s.recordAudit(a)
 	switch {
 	case out.status < 400:

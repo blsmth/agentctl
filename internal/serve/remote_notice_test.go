@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -13,6 +14,7 @@ import (
 	"github.com/blsmth/agentctl/internal/hosts"
 	"github.com/blsmth/agentctl/internal/remoteapproval"
 	"github.com/blsmth/agentctl/internal/serve/hostwatch"
+	"github.com/blsmth/agentctl/internal/tmux"
 )
 
 const noticeLine = "[agentctl] homelab:@12 go-engineer (issue #42) is done. agentctl status peek homelab:@12"
@@ -62,6 +64,43 @@ func TestDeliverRemoteNotice(t *testing.T) {
 				if final == nil || final.Window != "@523" || (final.Result == "ok") != tc.injected {
 					t.Errorf("audit = %+v", e.auditLines(t))
 				}
+			}
+		})
+	}
+}
+
+// A notice the inject path typed but could not confirm submitted counts as
+// delivered (hostwatch records it and never types it again); a refusal
+// before anything was typed stays a retryable error.
+func TestDeliverRemoteNoticeUnconfirmed(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		injErr     error
+		wantErr    bool
+		wantResult string
+	}{
+		{"typed, still staged after the retries", fmt.Errorf("pane %%1: %w", fmt.Errorf("%w: content still staged", tmux.ErrUnconfirmed)), false, auditUnconfirmed},
+		{"typed, dialog after Enter", fmt.Errorf("%w: %w", tmux.ErrUnconfirmed, tmux.ErrDialogBlocking), false, auditUnconfirmed},
+		{"dialog before typing", fmt.Errorf("send content: %w", tmux.ErrDialogBlocking), true, codeNotIdle},
+		{"pane unreadable before typing", fmt.Errorf("send content: %w", tmux.ErrCannotVerify), true, codeActionFailed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newWriteEnv(t, false)
+			g := writeGroup("working", false, "lead", "bare")
+			g.Rows[0].SessionID = "parent-sess"
+			e.fleet.set(g)
+			e.panes.set(workingPane)
+			e.inj.err = tc.injErr
+			err := e.deliverRemoteNotice("@523", "parent-sess", noticeLine)
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("err = %v, want error %v", err, tc.wantErr)
+			}
+			if errors.Is(err, hostwatch.ErrNoticeUndeliverable) {
+				t.Fatalf("err = %v: a retryable refusal reported undeliverable", err)
+			}
+			lines := e.auditLines(t)
+			if len(lines) == 0 || lines[len(lines)-1].Action != "remote_notice" || lines[len(lines)-1].Result != tc.wantResult {
+				t.Errorf("audit = %+v, want final result %q", lines, tc.wantResult)
 			}
 		})
 	}
