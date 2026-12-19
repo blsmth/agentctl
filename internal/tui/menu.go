@@ -264,6 +264,10 @@ type MenuModel struct {
 	notice     string // one-shot footer message
 	sessCursor int
 
+	// harnessOK holds which harnesses passed preflight, checked once when the
+	// popup opens.
+	harnessOK map[string]bool
+
 	ollama   map[string]*ollamaState
 	sessions map[string]*sessionState
 
@@ -306,6 +310,10 @@ func NewMenuModel(cfg MenuConfig) MenuModel {
 		sessions: map[string]*sessionState{},
 		width:    MenuPopupWidth - 2,
 		height:   MenuPopupHeight - 2,
+	}
+	m.harnessOK = map[string]bool{}
+	for _, n := range harnessChoices() {
+		m.harnessOK[n] = m.preflightHarness(n) == nil
 	}
 	m.applyFilter()
 	return m
@@ -705,7 +713,13 @@ func (m MenuModel) cycle(delta int) (tea.Model, tea.Cmd) {
 	switch m.field {
 	case fHarness:
 		hs := harnessChoices()
-		return m.setHarness(a, hs[wrap(indexOf(hs, m.opts.harness)+delta, len(hs))])
+		for i := 1; i <= len(hs); i++ {
+			next := hs[wrap(indexOf(hs, m.opts.harness)+delta*i, len(hs))]
+			if m.harnessOK[next] {
+				return m.setHarness(a, next)
+			}
+		}
+		return m, nil
 	case fBackend:
 		if m.opts.harness == harness.Codex {
 			return m, nil // Codex has its own login: nothing to cycle

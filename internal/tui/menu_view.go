@@ -13,6 +13,7 @@ import (
 	"github.com/blsmth/agentctl/internal/harness"
 	"github.com/blsmth/agentctl/internal/launchopts"
 	"github.com/blsmth/agentctl/internal/sessions"
+	"github.com/blsmth/agentctl/internal/theme"
 	"github.com/blsmth/agentctl/internal/tokens"
 )
 
@@ -453,6 +454,29 @@ func choiceList(choices []string, sel string) string {
 	return strings.Join(parts, "  ")
 }
 
+// harnessList renders the harness choices; one that failed preflight is
+// struck through and dim (the selected one keeps its markers).
+func (m MenuModel) harnessList(sel string) string {
+	names := harnessChoices()
+	parts := make([]string, len(names))
+	for i, c := range names {
+		switch {
+		case !m.harnessOK[c]:
+			st := lipgloss.NewStyle().Foreground(lipgloss.Color(theme.Current().Subtle)).Strikethrough(true)
+			if c == sel {
+				parts[i] = menuHintKeyStyle.Render("▸") + st.Render(c) + menuHintKeyStyle.Render("◂")
+			} else {
+				parts[i] = st.Render(c)
+			}
+		case c == sel:
+			parts[i] = menuHintKeyStyle.Render("▸") + mnValueFocusSty.Render(c) + menuHintKeyStyle.Render("◂")
+		default:
+			parts[i] = mnDescStyle.Render(c)
+		}
+	}
+	return strings.Join(parts, "  ")
+}
+
 // sheetLines renders the options sheet as exactly height lines.
 func (m MenuModel) sheetLines(width, height int) []string {
 	a, ok := m.current()
@@ -464,7 +488,17 @@ func (m MenuModel) sheetLines(width, height int) []string {
 	valW := max(10, width-2-optLabelW-2-16)
 
 	var out []string
-	out = append(out, m.sheetRow(fHarness, "Harness", choiceList(harnessChoices(), o.harness), "←→", o.harness != def.harness, width))
+	hHint := "←→"
+	var missing []string
+	for _, n := range harnessChoices() {
+		if !m.harnessOK[n] {
+			missing = append(missing, n)
+		}
+	}
+	if len(missing) > 0 {
+		hHint = strings.Join(missing, ", ") + " not installed"
+	}
+	out = append(out, m.sheetRow(fHarness, "Harness", m.harnessList(o.harness), hHint, o.harness != def.harness, width))
 	if o.harness == harness.Codex {
 		out = append(out, m.sheetRow(fBackend, "Backend", mnNoteStyle.Render("n/a on codex"), "", false, width))
 	} else {

@@ -156,21 +156,46 @@ func TestHarnessValidation(t *testing.T) {
 			t.Errorf("view=%v field=%v err=%q", m.view, m.field, m.errMsg)
 		}
 	})
-	t.Run("missing program rejected on the harness field", func(t *testing.T) {
-		m := harnessMenu(t, "plain", func(c *MenuConfig) {
+	t.Run("missing program of the agent's own harness rejected on the harness row", func(t *testing.T) {
+		m := harnessMenu(t, "cx", func(c *MenuConfig) {
 			c.Preflight = func(n string) error {
 				if n == "codex" {
-					return errors.New("codex is not installed")
+					return errors.New("the codex binary is not on PATH (install it)")
 				}
 				return nil
 			}
 		})
-		m, _ = press(t, m, "tab", "up", "right", "enter")
-		if m.view != viewSheet || m.field != fHarness || !strings.Contains(m.errMsg, "not installed") {
+		if m.opts.harness != "codex" {
+			t.Fatalf("own harness must stay selected, got %q", m.opts.harness)
+		}
+		m, _ = press(t, m, "enter")
+		if m.view != viewSheet || m.field != fHarness || m.errMsg != "codex not installed" {
 			t.Errorf("view=%v field=%v err=%q", m.view, m.field, m.errMsg)
 		}
 		if m.Result().Action == "launch" {
 			t.Error("must not launch")
+		}
+		row := ansi.Strip(strings.Join(m.sheetLines(90, 20), "\n"))
+		if !strings.Contains(row, "codex not installed") {
+			t.Errorf("hint missing:\n%s", row)
+		}
+	})
+	t.Run("arrows skip a missing harness", func(t *testing.T) {
+		m := harnessMenu(t, "plain", func(c *MenuConfig) {
+			c.Preflight = func(n string) error {
+				if n == "codex" {
+					return errors.New("missing")
+				}
+				return nil
+			}
+		})
+		m, _ = press(t, m, "tab", "up", "right")
+		if m.opts.harness != "pi" {
+			t.Errorf("harness = %q, want pi", m.opts.harness)
+		}
+		m, _ = press(t, m, "left")
+		if m.opts.harness != "claude" {
+			t.Errorf("harness = %q, want claude", m.opts.harness)
 		}
 	})
 }

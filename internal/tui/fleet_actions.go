@@ -334,7 +334,7 @@ func (m *FleetModel) pickHarness(g *fleet.Group, i int) tea.Cmd {
 	}
 	n := names[i]
 	if !m.newHarnessOK[n] {
-		m.jumpErr = n + " is not installed"
+		m.jumpErr = harnessMissingMsg(n)
 		return nil
 	}
 	m.cancelNew()
@@ -398,20 +398,42 @@ func (m *FleetModel) handleNewKey(key string) (cmd tea.Cmd, handled bool) {
 	return nil, false
 }
 
+// harnessMissingMsg is the hub's message for a harness that failed preflight.
+func harnessMissingMsg(name string) string {
+	prog := name
+	if name == harness.Codex {
+		prog = "Codex CLI"
+	}
+	return name + " not installed: install " + prog + " or pick claude"
+}
+
+// moveHarnessHL moves the highlight by dir, skipping harnesses that failed
+// preflight (claude always passes, so the walk ends).
+func (m *FleetModel) moveHarnessHL(dir int) {
+	n := len(harnessChoices())
+	names := harnessChoices()
+	for i := 1; i <= n; i++ {
+		j := ((m.newHarnessHL+dir*i)%n + n) % n
+		if m.newHarnessOK[names[j]] {
+			m.newHarnessHL = j
+			return
+		}
+	}
+}
+
 // handleHarnessKey handles a key on the claude | codex | pi step. Esc goes back
 // to the shell | cron | agent step; ←/→ (h/l, tab) move the highlight; enter or
 // a launches it; 1-3 pick by position.
 func (m *FleetModel) handleHarnessKey(g *fleet.Group, key string) (tea.Cmd, bool) {
-	n := len(harnessChoices())
 	switch key {
 	case "esc", "n":
 		m.newHarness, m.newHarnessHL, m.newHarnessOK = false, 0, nil
 		return nil, true
 	case "left", "h", "shift+tab":
-		m.newHarnessHL = (m.newHarnessHL + n - 1) % n
+		m.moveHarnessHL(-1)
 		return nil, true
 	case "right", "l", "tab":
-		m.newHarnessHL = (m.newHarnessHL + 1) % n
+		m.moveHarnessHL(1)
 		return nil, true
 	case "enter", "a":
 		return m.pickHarness(g, m.newHarnessHL), true

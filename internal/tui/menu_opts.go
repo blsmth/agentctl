@@ -225,8 +225,8 @@ func (m MenuModel) validateModel(backend, value string) error {
 // validate checks the whole selection before launch and returns the options
 // field the first error belongs to.
 func (m MenuModel) validate(a MenuAgent) (optField, error) {
-	if err := m.preflightHarness(m.opts.harness); err != nil {
-		return fHarness, err
+	if ok, known := m.harnessOK[m.opts.harness]; known && !ok {
+		return fHarness, fmt.Errorf("%s not installed", m.opts.harness)
 	}
 	if strings.TrimSpace(m.opts.dir) == "" {
 		return fDir, fmt.Errorf("working directory is empty")

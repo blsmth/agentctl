@@ -80,7 +80,25 @@ var fleetNewHints = []fleetHint{
 var fleetHarnessHints = []fleetHint{
 	{"⏎", "launch"},
 	{"←→", "choose"},
+	{"1-3", "pick"},
 	{"esc", "back"},
+}
+
+// harnessStepHints are fleetHarnessHints plus, when a harness failed
+// preflight, a plain-text note (strikethrough alone is unreliable under
+// NO_COLOR or some tmux setups).
+func (m FleetModel) harnessStepHints() []fleetHint {
+	var missing []string
+	for _, n := range harnessChoices() {
+		if !m.newHarnessOK[n] {
+			missing = append(missing, n)
+		}
+	}
+	if len(missing) == 0 {
+		return fleetHarnessHints
+	}
+	out := append([]fleetHint(nil), fleetHarnessHints...)
+	return append(out, fleetHint{"⚠", strings.Join(missing, ", ") + " not installed"})
 }
 
 const fleetHintSep = " · "
@@ -201,7 +219,7 @@ func (m FleetModel) footerHints() []fleetHint {
 	case m.renameOpen():
 		hints = fleetRenameHints
 	case m.newArmed() && m.newHarness:
-		hints = fleetHarnessHints
+		hints = m.harnessStepHints()
 	case m.newArmed():
 		hints = fleetNewHints
 	case m.sweepArmed():

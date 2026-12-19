@@ -91,7 +91,8 @@ func TestHarnessStepKeys(t *testing.T) {
 		{"left wraps to pi", []string{"a", "left", "enter"}, nil, []string{"pi"}, false},
 		{"digit picks", []string{"a", "2"}, nil, []string{"codex"}, false},
 		{"missing codex is inert", []string{"a", "2"}, []string{"codex"}, nil, true},
-		{"missing codex enter is inert", []string{"a", "right", "enter"}, []string{"codex"}, nil, true},
+		{"arrows skip a missing codex", []string{"a", "right", "enter"}, []string{"codex"}, []string{"pi"}, false},
+		{"left skips a missing codex", []string{"a", "left", "left", "enter"}, []string{"codex"}, []string{""}, false},
 		{"esc goes back", []string{"a", "esc"}, nil, nil, true},
 		{"esc esc cancels", []string{"a", "esc", "esc"}, nil, nil, false},
 	}
@@ -111,7 +112,7 @@ func TestHarnessStepKeys(t *testing.T) {
 	t.Run("inert pick says why", func(t *testing.T) {
 		stubHarnessLaunch(t, "codex")
 		m, _ := hubPress(t, armedHeaderModel(t), "a", "2")
-		if !strings.Contains(m.jumpErr, "codex is not installed") {
+		if !strings.Contains(m.jumpErr, "codex not installed: install Codex CLI or pick claude") {
 			t.Errorf("jumpErr = %q", m.jumpErr)
 		}
 	})
@@ -177,7 +178,7 @@ func TestHarnessStepMouse(t *testing.T) {
 		m, got := setup(t, "pi")
 		sp := m.pointerHeaderSpans(m.groups[0], m.listColWidth()).harness
 		next, cmd := click(m, sp[2][0])
-		if cmd || len(*got) != 0 || !next.newArmed() || !strings.Contains(next.jumpErr, "pi is not installed") {
+		if cmd || len(*got) != 0 || !next.newArmed() || !strings.Contains(next.jumpErr, "pi not installed") {
 			t.Errorf("cmd=%v launched=%v armed=%v err=%q", cmd, *got, next.newArmed(), next.jumpErr)
 		}
 	})
@@ -221,4 +222,16 @@ func TestHarnessStepRenderingAndReload(t *testing.T) {
 			t.Errorf("armed=%v step=%v", m.newArmed(), m.newHarness)
 		}
 	})
+}
+
+func TestHarnessStepHighlightAndFooter(t *testing.T) {
+	stubHarnessLaunch(t, "codex")
+	m, _ := hubPress(t, armedHeaderModel(t), "a", "right")
+	if m.newHarnessHL != 2 {
+		t.Errorf("highlight = %d, want pi (2)", m.newHarnessHL)
+	}
+	f := ansi.Strip(m.renderFooter(120))
+	if !strings.Contains(f, "codex not installed") || !strings.Contains(f, "1-3 pick") {
+		t.Errorf("footer = %q", f)
+	}
 }
