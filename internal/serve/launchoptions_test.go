@@ -16,7 +16,7 @@ import (
 
 type fakeLaunchCfg struct{ cfg LaunchConfig }
 
-func (f fakeLaunchCfg) LaunchConfig(_, _, _ string) (LaunchConfig, error) { return f.cfg, nil }
+func (f fakeLaunchCfg) LaunchConfig(_, _, _, _ string) (LaunchConfig, error) { return f.cfg, nil }
 
 type fakeOllama struct {
 	mu     sync.Mutex

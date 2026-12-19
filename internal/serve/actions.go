@@ -133,8 +133,10 @@ type DispatchRequest struct {
 	Model    string
 	// Backend and Effort are the launch overrides, already resolved the way
 	// the launch popup does ("" = agent config).
-	Backend    string
-	Effort     string
+	Backend string
+	Effort  string
+	// Harness is the validated harness override ("" = the agent's own).
+	Harness    string
 	Dir        string
 	Session    string
 	RuntimeDir string
@@ -365,6 +367,9 @@ func (d launchDispatcher) Dispatch(req DispatchRequest) (DispatchResult, error) 
 			AgentName:         req.Agent,
 			WorkDir:           req.Dir,
 			Model:             req.Model,
+			Backend:           req.Backend,
+			Effort:            req.Effort,
+			Harness:           req.Harness,
 			UseWorktree:       true,
 			Detached:          true,
 			RepoSlug:          slug,

@@ -17,6 +17,11 @@ export type Action = {
   id?: string;
   decision?: string;
   instructions?: string;
+  skip_review?: boolean;
+  harness?: string;
+  backend?: string;
+  model?: string;
+  effort?: string;
 };
 
 export type FixtureWindow = {

@@ -1138,7 +1138,7 @@ export function buildDispatchRequest(agent, projectDir, prompt, choice = {}, ima
   if (skipReview === true) body.skip_review = true;
   if (template) body.template = template;
   if (images.length) body.images = images;
-  for (const k of ["backend", "model", "effort"]) if (choice[k]) body[k] = choice[k];
+  for (const k of ["harness", "backend", "model", "effort"]) if (choice[k]) body[k] = choice[k];
   return { method: "POST", path: "/v1/dispatch", body };
 }
 
@@ -1222,6 +1222,53 @@ export function modelPicker(opts, backend) {
   return { freeText: Boolean(m?.model_list_error), choices, def, error: m?.model_list_error ?? "" };
 }
 
+/**
+ * harnessEntry is the launch-options entry of a harness ({name, default,
+ * installed, note, backends, models}), or null when the server lists none
+ * (an older serve) or not that one.
+ */
+export function harnessEntry(opts, name) {
+  return (opts?.harnesses ?? []).find((x) => x.name === name) ?? null;
+}
+
+/**
+ * harnessHasBackends reports whether the backend choice applies on a harness:
+ * false only when the server says so (codex uses its own login).
+ */
+export function harnessHasBackends(opts, name) {
+  return harnessEntry(opts, name)?.backends !== false;
+}
+
+/**
+ * modelPickerFor is modelPicker for a harness: a harness without backends
+ * offers its own model list (no Claude aliases on codex); the others the
+ * backend's.
+ */
+export function modelPickerFor(opts, harness, backend) {
+  const e = harnessEntry(opts, harness);
+  if (e && e.backends === false) {
+    const choices = e.models ?? [];
+    const def = choices.find((c) => c.default)?.value ?? choices[0]?.value ?? "";
+    return { freeText: false, choices, def, error: "" };
+  }
+  return modelPicker(opts, backend);
+}
+
+/**
+ * launchRequestChoice is the launch part of a dispatch body for a picker
+ * choice: harness only when it differs from the agent's own (so picking claude
+ * for a codex agent is sent as "claude"), and no backend on a harness where it
+ * does not apply.
+ */
+export function launchRequestChoice(choice, opts) {
+  const out = {};
+  const def = opts?.defaults?.harness ?? "";
+  if (choice.harness && def && choice.harness !== def) out.harness = choice.harness;
+  for (const k of ["backend", "model", "effort"]) if (choice[k]) out[k] = choice[k];
+  if (!harnessHasBackends(opts, choice.harness || def)) delete out.backend;
+  return out;
+}
+
 /** choiceLabel is the option text of a model choice: value, note, default mark. */
 export function choiceLabel(c) {
   return `${c.value}${c.note ? ` (${c.note})` : ""}${c.default ? " \u2605 default" : ""}`;
@@ -1239,6 +1286,7 @@ export const DISPATCH_UPLOAD_PATH = "/v1/dispatch/upload";
 export function confirmLines(body, imageCount = 0) {
   const rows = [`agent: ${body.agent}`, `project: ${body.project_dir}`];
   if (imageCount) rows.push(`images: ${imageCount}`);
+  if (body.harness) rows.push(`harness: ${body.harness}`);
   if (body.backend) rows.push(`backend: ${body.backend}`);
   if (body.model) rows.push(`model: ${body.model}`);
   if (body.effort) rows.push(`effort: ${body.effort}`);
