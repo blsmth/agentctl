@@ -109,18 +109,25 @@ func RunMenu(writeSettings WriteAgentSettingsFn, createMenu func(name string)) {
 		// Clear the terminal so the launch output replaces this TUI instead
 		// of rendering below it (we're inside the same display-popup).
 		fmt.Print("\033[H\033[2J")
-		RunLaunchAgentOpts(result.Agent, result.Dir, LaunchOptions{
-			Backend:    result.Backend,
-			Model:      result.Model,
-			Effort:     result.Effort,
-			NoWorktree: result.NoWorktree,
-		})
+		RunLaunchAgentOpts(result.Agent, result.Dir, menuLaunchOptions(result))
 	case "resume":
 		fmt.Print("\033[H\033[2J")
 		LaunchWithResume(result.Agent, result.SessionID, result.Dir, writeSettings)
 	case "create":
 		fmt.Print("\033[H\033[2J")
 		createMenu(result.Name)
+	}
+}
+
+// menuLaunchOptions turns a "launch" result of the menu popup into the
+// launch overrides; empty fields keep deferring to the agent config.
+func menuLaunchOptions(r tui.MenuResult) LaunchOptions {
+	return LaunchOptions{
+		Harness:    r.Harness,
+		Backend:    r.Backend,
+		Model:      r.Model,
+		Effort:     r.Effort,
+		NoWorktree: r.NoWorktree,
 	}
 }
 
@@ -168,7 +175,7 @@ func buildMenuAgents(cfg *config.Config, agents []agent.Agent, runningByID map[s
 	if cwd == "" {
 		cwd, _ = os.UserHomeDir()
 	}
-	entry := func(name, desc, dir string, section tui.MenuSection) tui.MenuAgent {
+	entry := func(name, desc, dir, fmHarness string, section tui.MenuSection) tui.MenuAgent {
 		var instances []string
 		for _, id := range ids {
 			inst := runningByID[id]
@@ -180,6 +187,11 @@ func buildMenuAgents(cfg *config.Config, agents []agent.Agent, runningByID map[s
 			section = tui.SectionPinned
 		}
 		ac := cfg.ForAgent(name)
+		// Same precedence as harness.Resolve: config over frontmatter.
+		hName := ac.Harness
+		if hName == "" {
+			hName = fmHarness
+		}
 		if dir == "" {
 			dir = cwd
 		}
@@ -188,6 +200,7 @@ func buildMenuAgents(cfg *config.Config, agents []agent.Agent, runningByID map[s
 			Description: desc,
 			Instances:   instances,
 			Section:     section,
+			Harness:     hName,
 			Backend:     ac.Backend,
 			Model:       ac.Model,
 			Effort:      ac.EffortLevel,
@@ -199,11 +212,11 @@ func buildMenuAgents(cfg *config.Config, agents []agent.Agent, runningByID map[s
 	for _, a := range agents {
 		section := menuSection(a, cwd)
 		seen[a.Name] = true
-		out = append(out, entry(a.Name, a.Description, a.Dir, section))
+		out = append(out, entry(a.Name, a.Description, a.Dir, a.Harness, section))
 	}
 	for _, name := range claudeBuiltinAgents {
 		if !seen[name] {
-			out = append(out, entry(name, "", "", tui.SectionBuiltin))
+			out = append(out, entry(name, "", "", "", tui.SectionBuiltin))
 		}
 	}
 	return out

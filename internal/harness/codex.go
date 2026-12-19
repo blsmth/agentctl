@@ -71,6 +71,10 @@ func codexPolicyFor(mode string) codexPolicy {
 	return codexPolicy{"on-request", "workspace-write"}
 }
 
+// IsClaudeModel reports whether model is a Claude name or model ID, which
+// Codex drops from a launch (see claudeModel).
+func IsClaudeModel(model string) bool { return claudeModel(model) }
+
 // claudeModel reports whether model is a Claude alias or model ID, which a
 // shared agent config may carry and Codex cannot run.
 func claudeModel(model string) bool {

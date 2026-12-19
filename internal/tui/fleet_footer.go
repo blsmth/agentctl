@@ -76,6 +76,13 @@ var fleetNewHints = []fleetHint{
 	{"esc", "cancel"},
 }
 
+// fleetHarnessHints replace the footer on the selector's second step.
+var fleetHarnessHints = []fleetHint{
+	{"⏎", "launch"},
+	{"←→", "choose"},
+	{"esc", "back"},
+}
+
 const fleetHintSep = " · "
 
 func renderHint(h fleetHint) string {
@@ -193,6 +200,8 @@ func (m FleetModel) footerHints() []fleetHint {
 		hints = m.projPanelHints()
 	case m.renameOpen():
 		hints = fleetRenameHints
+	case m.newArmed() && m.newHarness:
+		hints = fleetHarnessHints
 	case m.newArmed():
 		hints = fleetNewHints
 	case m.sweepArmed():

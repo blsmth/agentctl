@@ -10,6 +10,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/blsmth/agentctl/internal/harness"
 	"github.com/blsmth/agentctl/internal/launchopts"
 	"github.com/blsmth/agentctl/internal/sessions"
 	"github.com/blsmth/agentctl/internal/tokens"
@@ -265,6 +266,13 @@ func wrapDesc(desc string, width int) []string {
 // runsSummary is the "runs" line: what a plain launch of a would use.
 func (m MenuModel) runsSummary(a MenuAgent) string {
 	o := m.newAgentOpts(a)
+	if o.harness == harness.Codex {
+		wt := "worktree"
+		if !o.worktree {
+			wt = "no worktree"
+		}
+		return strings.Join([]string{o.model, "codex", "effort " + o.effort, wt}, " · ")
+	}
 	class, _ := m.billingFor(o.backend, o.model)
 	model := o.model
 	if model == "" {
@@ -456,7 +464,12 @@ func (m MenuModel) sheetLines(width, height int) []string {
 	valW := max(10, width-2-optLabelW-2-16)
 
 	var out []string
-	out = append(out, m.sheetRow(fBackend, "Backend", choiceList(o.backends, o.backend), "←→", o.backend != def.backend, width))
+	out = append(out, m.sheetRow(fHarness, "Harness", choiceList(harnessChoices(), o.harness), "←→", o.harness != def.harness, width))
+	if o.harness == harness.Codex {
+		out = append(out, m.sheetRow(fBackend, "Backend", mnNoteStyle.Render("n/a on codex"), "", false, width))
+	} else {
+		out = append(out, m.sheetRow(fBackend, "Backend", choiceList(o.backends, o.backend), "←→", o.backend != def.backend, width))
+	}
 
 	mv := o.model
 	for _, c := range m.modelChoices() {
@@ -495,7 +508,7 @@ func (m MenuModel) sheetLines(width, height int) []string {
 func (m MenuModel) modelNotes() []string {
 	var notes []string
 	be := m.opts.backend
-	if _, ok := m.cfg.Backends[be]; ok && !m.isNous(be) {
+	if _, ok := m.cfg.Backends[be]; ok && m.opts.harness != harness.Codex && !m.isNous(be) {
 		switch st := m.ollama[be]; {
 		case st == nil || !st.done:
 			notes = append(notes, mnNoteStyle.Render("loading…"))

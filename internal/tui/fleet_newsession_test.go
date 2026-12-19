@@ -41,7 +41,7 @@ func stubNewSession(t *testing.T, origin, home string) *newSessionCalls {
 		calls.envs = append(calls.envs, env)
 		return "some output\n@77\n", nil
 	}
-	fleetLaunch = func(g fleet.Group) tea.Cmd {
+	fleetLaunch = func(g fleet.Group, _ string) tea.Cmd {
 		calls.launched = append(calls.launched, g.Session)
 		return func() tea.Msg { return fleetLaunchedMsg{session: g.Session, windowID: "@88"} }
 	}

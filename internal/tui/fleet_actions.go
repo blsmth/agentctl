@@ -12,6 +12,7 @@ import (
 
 	"github.com/blsmth/agentctl/internal/config"
 	"github.com/blsmth/agentctl/internal/fleet"
+	"github.com/blsmth/agentctl/internal/harness"
 	"github.com/blsmth/agentctl/internal/reconcile"
 	"github.com/blsmth/agentctl/internal/selfpath"
 	"github.com/blsmth/agentctl/internal/tmux"
@@ -135,8 +136,14 @@ type fleetClosedMsg struct {
 
 // fleetLaunchArgs is the argv (after the executable) of a hub "new" launch.
 // Hub-launched agents start in auto permission mode.
-func fleetLaunchArgs() []string {
-	return []string{"launch", "--background", "--permission-mode", "auto"}
+// A non-Claude harness adds --harness <name>; Claude is the default and never
+// gets the flag.
+func fleetLaunchArgs(harnessName string) []string {
+	args := []string{"launch", "--background", "--permission-mode", "auto"}
+	if harnessName != "" && harnessName != harness.Default {
+		args = append(args, "--harness", harnessName)
+	}
+	return args
 }
 
 // fleetLaunch is the per-group launch; a seam so tests never spawn agentctl.
@@ -144,13 +151,14 @@ var fleetLaunch = fleetLaunchCmd
 
 // fleetLaunchCmd runs `agentctl launch --background` for g as a subprocess so
 // the TUI never blocks and the hub's own process state cannot leak in.
-func fleetLaunchCmd(g fleet.Group) tea.Cmd {
+// harnessName "" or claude launches the default harness.
+func fleetLaunchCmd(g fleet.Group, harnessName string) tea.Cmd {
 	return func() tea.Msg {
 		exe, err := selfpath.Spawnable()
 		if err != nil {
 			return fleetLaunchedMsg{session: g.Session, err: fmt.Errorf("locating agentctl: %w", err)}
 		}
-		c := exec.Command(exe, fleetLaunchArgs()...)
+		c := exec.Command(exe, fleetLaunchArgs(harnessName)...)
 		c.Dir = g.ProjectDir
 		c.Env = fleetLaunchEnv(g, os.Environ())
 		var stdout, stderr bytes.Buffer
@@ -233,8 +241,9 @@ func (m *FleetModel) groupOfLine(idx int) *fleet.Group {
 	return nil
 }
 
-// launchForGroup starts a background agent launch in g's project.
-func (m *FleetModel) launchForGroup(g *fleet.Group) tea.Cmd {
+// launchForGroup starts a background agent launch in g's project on the given
+// harness ("" = the agent's own).
+func (m *FleetModel) launchForGroup(g *fleet.Group, harnessName string) tea.Cmd {
 	if g == nil {
 		return nil
 	}
@@ -243,8 +252,12 @@ func (m *FleetModel) launchForGroup(g *fleet.Group) tea.Cmd {
 		return nil
 	}
 	m.jumpErr = ""
-	m.setProgress("launching agent in " + m.projectLabel(g.Session) + "…")
-	return fleetLaunch(*g)
+	what := "agent"
+	if harnessName != "" && harnessName != harness.Default {
+		what = harnessName + " agent"
+	}
+	m.setProgress("launching " + what + " in " + m.projectLabel(g.Session) + "…")
+	return fleetLaunch(*g, harnessName)
 }
 
 // shellForGroup opens a shell window in g's project.
@@ -287,7 +300,49 @@ func (m *FleetModel) armNew(idx int) {
 	m.newSession, m.newLine = g.Session, idx
 }
 
-func (m *FleetModel) cancelNew() { m.newSession, m.newLine = "", 0 }
+func (m *FleetModel) cancelNew() {
+	m.newSession, m.newLine = "", 0
+	m.newHarness, m.newHarnessHL, m.newHarnessOK = false, 0, nil
+}
+
+// fleetHarnessPreflight reports whether harness name can launch on this
+// machine (its program is installed). A seam so tests never probe PATH.
+var fleetHarnessPreflight = func(name string) error {
+	h, err := harness.Lookup(name)
+	if err != nil {
+		return err
+	}
+	return harness.Preflight(h)
+}
+
+// openHarnessStep turns the armed selector into the claude | codex | pi step.
+// Preflight runs here, once, not per render.
+func (m *FleetModel) openHarnessStep() {
+	m.newHarness, m.newHarnessHL = true, 0
+	m.newHarnessOK = map[string]bool{}
+	for _, n := range harnessChoices() {
+		m.newHarnessOK[n] = fleetHarnessPreflight(n) == nil
+	}
+}
+
+// pickHarness launches the harness at index i of the step, or explains why it
+// cannot.
+func (m *FleetModel) pickHarness(g *fleet.Group, i int) tea.Cmd {
+	names := harnessChoices()
+	if i < 0 || i >= len(names) {
+		return nil
+	}
+	n := names[i]
+	if !m.newHarnessOK[n] {
+		m.jumpErr = n + " is not installed"
+		return nil
+	}
+	m.cancelNew()
+	if n == harness.Default {
+		n = ""
+	}
+	return m.launchForGroup(g, n)
+}
 
 // validateNew cancels the selector when its group is gone, can no longer
 // launch, or no longer owns the armed line (after a reload).
@@ -322,6 +377,9 @@ func (m *FleetModel) handleNewKey(key string) (cmd tea.Cmd, handled bool) {
 		m.cancelNew()
 		return nil, key == "s" || key == "a" || key == fleetCronKey || key == "c" || key == "enter" || key == "esc" || key == "n"
 	}
+	if m.newHarness {
+		return m.handleHarnessKey(g, key)
+	}
 	switch key {
 	case "s":
 		m.cancelNew()
@@ -330,11 +388,35 @@ func (m *FleetModel) handleNewKey(key string) (cmd tea.Cmd, handled bool) {
 		m.cancelNew()
 		return m.cronForGroup(g), true
 	case "a", "enter":
-		m.cancelNew()
-		return m.launchForGroup(g), true
+		m.openHarnessStep()
+		return nil, true
 	case "esc", "n":
 		m.cancelNew()
 		return nil, true
+	}
+	m.cancelNew()
+	return nil, false
+}
+
+// handleHarnessKey handles a key on the claude | codex | pi step. Esc goes back
+// to the shell | cron | agent step; ←/→ (h/l, tab) move the highlight; enter or
+// a launches it; 1-3 pick by position.
+func (m *FleetModel) handleHarnessKey(g *fleet.Group, key string) (tea.Cmd, bool) {
+	n := len(harnessChoices())
+	switch key {
+	case "esc", "n":
+		m.newHarness, m.newHarnessHL, m.newHarnessOK = false, 0, nil
+		return nil, true
+	case "left", "h", "shift+tab":
+		m.newHarnessHL = (m.newHarnessHL + n - 1) % n
+		return nil, true
+	case "right", "l", "tab":
+		m.newHarnessHL = (m.newHarnessHL + 1) % n
+		return nil, true
+	case "enter", "a":
+		return m.pickHarness(g, m.newHarnessHL), true
+	case "1", "2", "3":
+		return m.pickHarness(g, int(key[0]-'1')), true
 	}
 	m.cancelNew()
 	return nil, false

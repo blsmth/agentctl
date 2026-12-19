@@ -387,8 +387,8 @@ func TestSelectorClicks(t *testing.T) {
 	})
 	t.Run("agent", func(t *testing.T) {
 		got, cmd := click(m, agent[0], 2)
-		if !cmd || got.newArmed() || !strings.Contains(got.infoMsg, "launching agent in s1") {
-			t.Errorf("cmd=%v armed=%v info=%q", cmd, got.newArmed(), got.infoMsg)
+		if cmd || !got.newArmed() || !got.newHarness {
+			t.Errorf("agent should open the harness step: cmd=%v armed=%v step=%v", cmd, got.newArmed(), got.newHarness)
 		}
 	})
 	t.Run("cron", func(t *testing.T) {
@@ -430,8 +430,8 @@ func TestSelectorKeys(t *testing.T) {
 		wantArmed bool
 	}{
 		{"s", true, "opening shell in s1", false},
-		{"a", true, "launching agent in s1", false},
-		{"enter", true, "launching agent in s1", false},
+		{"a", false, "", true}, // opens the harness step
+		{"enter", false, "", true},
 		{"esc", false, "", false},
 		{"n", false, "", false},
 		{"z", false, "", false},
