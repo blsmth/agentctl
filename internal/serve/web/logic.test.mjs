@@ -5,7 +5,7 @@ import {
   SWIPE_REVEAL, canSwipeClose, swipeAxis, swipeCommit, swipeOffset,
   ansiColor, approvalBannerText, approvalConfirm, approvalNeedsConfirm, approvalHash, approvalsForWindow, approvalSummary, buildApprovalRequest,
   approvalProject, approvalPromptLabel, approvalRows, approvalRowText, labelList, promptFold, PROMPT_FOLD_LINES, UNPARSED_DISPATCH_WARNING,
-  DISPATCH_UPLOAD_PATH, buildDispatchRequest, buildShellRequest, canShell, templateFill, templateLabel, templatesPath, choiceLabel, confirmLines, dispatchHash, artifactContextParagraph, artifactDispatchHash, dispatchPromptPrefill, dispatchPromptReady, agentHint, formatCountdown, harnessEntry, harnessHasBackends, launchOptionsPath, launchRequestChoice, modelPicker, modelPickerFor, normalizePane, presetModel,
+  DISPATCH_UPLOAD_PATH, buildDispatchRequest, buildShellRequest, canShell, templateFill, templateLabel, templatesPath, choiceLabel, confirmLines, dispatchHash, artifactContextParagraph, artifactDispatchHash, dispatchPromptPrefill, dispatchPromptReady, agentHint, formatCountdown, harnessAriaLabel, harnessEntry, harnessHasBackends, launchOptionsPath, launchRequestChoice, modelPicker, modelPickerFor, normalizePane, presetModel,
   findUrlRanges, linkifyBlocks, splitRunsByRanges, parseAnsi, parseRoute, removeApproval, resolvedText, secondsLeft, splitPane, upsertApproval, withReceived,
   handleHash, handleApiPath, handleOutcome, windowWho,
   bucketLabel, kindLabel, rowTags, rowChips, rowTitle, rowHeadline, rowRole, detailTitle, truncateWords, agentChip, rowDetailLine, treeRows,
@@ -159,6 +159,10 @@ const lh = {
 assert.equal(harnessEntry(lh, "pi").installed, false);
 assert.equal(harnessEntry(lh, "nope"), null);
 assert.equal(harnessEntry(lo, "codex"), null); // an older serve lists no harnesses
+assert.equal(harnessAriaLabel("claude", true, true), "claude, default");
+assert.equal(harnessAriaLabel("pi", false, false), "pi, not installed");
+assert.equal(harnessAriaLabel("pi", true, false), "pi, default, not installed");
+assert.equal(harnessAriaLabel("codex", false, true), "codex");
 assert.equal(harnessHasBackends(lh, "codex"), false);
 assert.equal(harnessHasBackends(lh, "claude"), true);
 assert.equal(harnessHasBackends(lo, "codex"), true); // unknown to the server: unchanged behaviour

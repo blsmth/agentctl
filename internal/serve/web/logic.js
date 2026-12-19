@@ -1232,6 +1232,14 @@ export function harnessEntry(opts, name) {
 }
 
 /**
+ * harnessAriaLabel names a Harness chip for screen readers: the chip's text
+ * only shows a ★ on the agent's default and nothing for an uninstalled one.
+ */
+export function harnessAriaLabel(name, isDefault, installed) {
+  return [name, isDefault ? "default" : "", installed ? "" : "not installed"].filter(Boolean).join(", ");
+}
+
+/**
  * harnessHasBackends reports whether the backend choice applies on a harness:
  * false only when the server says so (codex uses its own login).
  */

@@ -2,7 +2,7 @@
 import { ApiError, get, send, uploadImages } from "./api.js";
 import { imagePicker } from "./attach.js";
 import {
-  DISPATCH_UPLOAD_PATH, agentHint, buildDispatchRequest, dispatchPromptPrefill, dispatchPromptReady, choiceLabel, confirmLines, agentGroups, defaultAgentFor, harnessHasBackends, launchOptionsPath, launchRequestChoice, modelPicker, modelPickerFor, presetModel, templateFill, templateLabel, templatesPath, windowHash,
+  DISPATCH_UPLOAD_PATH, agentHint, buildDispatchRequest, dispatchPromptPrefill, dispatchPromptReady, choiceLabel, confirmLines, agentGroups, defaultAgentFor, harnessAriaLabel, harnessHasBackends, launchOptionsPath, launchRequestChoice, modelPicker, modelPickerFor, presetModel, templateFill, templateLabel, templatesPath, windowHash,
 } from "./logic.js";
 import { clear, confirmSheet, h, toast } from "./ui.js";
 
@@ -216,8 +216,15 @@ export function mountDispatch(root, ctx, { dir, context = "" } = {}) {
       toast("Dispatched");
       location.hash = res?.window_id ? windowHash(res.session, res.window_id) : "#/";
     } catch (e) {
-      toast(e instanceof ApiError ? e.message : String(e), "error");
       submit.disabled = false;
+      // The harness went missing since the sheet loaded: reload the options so
+      // its chip comes back disabled, and keep the reason under the row.
+      // Only the launch box re-renders; the prompt and images stay.
+      if (withOptions && e instanceof ApiError && e.code === "harness_not_installed") {
+        picker.load(agentName, dir, {}, { error: e.message });
+        return;
+      }
+      toast(e instanceof ApiError ? e.message : String(e), "error");
     }
   });
   return () => picker.stop();
@@ -240,6 +247,9 @@ export function launchPicker(box, { onError = () => {}, onChange = () => {}, sch
   let opts = null;
   let choice = {};
   let loadSeq = 0;
+  // harnessError is a refused dispatch's reason (harness_not_installed),
+  // shown under the Harness row until the next harness tap or load.
+  let harnessError = "";
   const changed = (c) => {
     choice = c;
     onChange(choice, opts);
@@ -267,6 +277,7 @@ export function launchPicker(box, { onError = () => {}, onChange = () => {}, sch
     const notes = [];
     for (const e of opts.harnesses) {
       const on = choice.harness === e.name;
+      const isDefault = e.name === opts.defaults?.harness;
       seg.append(
         h(
           "button",
@@ -274,18 +285,22 @@ export function launchPicker(box, { onError = () => {}, onChange = () => {}, sch
             type: "button",
             class: "btn",
             "aria-pressed": String(on),
+            "aria-label": harnessAriaLabel(e.name, isDefault, e.installed),
             disabled: !e.installed && !on,
             title: e.note || null,
             onclick: () => {
+              harnessError = "";
               changed({ ...choice, harness: e.name, model: modelPickerFor(opts, e.name, choice.backend).def });
               render();
             },
           },
-          e.installed ? e.name : `${e.name} (not installed)`,
+          isDefault ? `${e.name} ★` : e.name,
         ),
       );
-      if (!e.installed && e.note) notes.push(h("p", { class: "muted harness-note" }, e.note));
+      // A refused dispatch's message already says why; don't repeat it.
+      if (!e.installed && e.note && e.note !== harnessError) notes.push(h("p", { class: "muted harness-note" }, e.note));
     }
+    if (harnessError) notes.push(h("p", { class: "harness-note harness-error", role: "alert" }, harnessError));
     return h("div", {}, h("div", { class: "muted" }, "Harness"), seg, ...notes);
   }
 
@@ -344,7 +359,7 @@ export function launchPicker(box, { onError = () => {}, onChange = () => {}, sch
           {},
           h("div", { class: "muted" }, "Backend"),
           backends,
-          hasBackends ? null : h("p", { class: "muted harness-note" }, `Not used on ${choice.harness}: it runs on its own login`),
+          hasBackends ? null : h("p", { class: "muted harness-note" }, `Not used on ${choice.harness}: billed through the ${choice.harness} login`),
         ),
       );
     }
@@ -367,10 +382,11 @@ export function launchPicker(box, { onError = () => {}, onChange = () => {}, sch
   }
 
   return {
-    async load(agent, project, preset = {}) {
+    async load(agent, project, preset = {}, { error = "" } = {}) {
       if (!agent || !project) return;
       const seq = ++loadSeq;
       opts = null;
+      harnessError = error;
       render();
       try {
         const o = await get(launchOptionsPath(agent, project));
