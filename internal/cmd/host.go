@@ -24,6 +24,7 @@ import (
 var (
 	hostStore            = hosts.DefaultStore
 	hostCallerIsAgent    = dispatch.CallerIsAgentSession
+	hostCallerWindow     = dispatch.CallerAgentWindow
 	hostNow              = time.Now
 	hostLocalAgentNames  = localGlobalAgentNames
 	hostLocalMachineName = localMachineName
@@ -41,7 +42,17 @@ var hostRequiredFeatures = []string{hosts.FeatureController, "fleet", "events", 
 // errHostHumanOnly refuses `host add|rm` from an agent session, backing the
 // hook rule that makes them human-only.
 func errHostHumanOnly(sub string) error {
-	return fmt.Errorf("agentctl host %s is human-only: it hands out or drops a controller credential for another machine; run it yourself in a plain shell", sub)
+	msg := fmt.Sprintf("agentctl host %s is human-only: it hands out or drops a controller credential for another machine", sub)
+	id, name := hostCallerWindow()
+	switch {
+	case id != "" && name != "":
+		msg += fmt.Sprintf("; this shell is in tmux window %s, which hosts the agent session %q, so it was treated as an agent", id, name)
+	case id != "":
+		msg += fmt.Sprintf("; this shell is in tmux window %s, which has (or had) an agent session, so it was treated as an agent", id)
+	default:
+		msg += "; this shell was treated as an agent session"
+	}
+	return errors.New(msg + ". Run it in a brand-new tmux window or in a terminal outside tmux")
 }
 
 // HostAddOptions are `agentctl host add`'s arguments.

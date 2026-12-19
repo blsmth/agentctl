@@ -1295,6 +1295,17 @@ func CallerIsAgentSession() bool {
 	return resolveOrchestratorFn().Known()
 }
 
+// CallerAgentWindow reports the tmux window CallerIsAgentSession treated as an
+// agent session and, when windowstate verified one, its session name. Both are
+// empty when the caller is not an agent session.
+func CallerAgentWindow() (windowID, name string) {
+	o := resolveOrchestratorFn()
+	if !o.Known() {
+		return "", ""
+	}
+	return o.WindowID, o.Name
+}
+
 // resolveOrchestratorFn is the seam launchOrchestrator resolves through.
 var resolveOrchestratorFn = resolveOrchestrator
 

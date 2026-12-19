@@ -473,3 +473,27 @@ func TestRunHostDoctor(t *testing.T) {
 		}
 	})
 }
+
+func TestErrHostHumanOnlyNamesWindow(t *testing.T) {
+	prev := hostCallerWindow
+	t.Cleanup(func() { hostCallerWindow = prev })
+	tests := []struct {
+		name, id, agent string
+		want            []string
+	}{
+		{"window and agent", "@12", "worker", []string{"human-only", "@12", `"worker"`, "brand-new tmux window", "outside tmux"}},
+		{"window only", "@12", "", []string{"@12", "has (or had) an agent session", "brand-new tmux window"}},
+		{"unknown", "", "", []string{"treated as an agent session", "outside tmux"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			hostCallerWindow = func() (string, string) { return tt.id, tt.agent }
+			got := errHostHumanOnly("add").Error()
+			for _, w := range tt.want {
+				if !strings.Contains(got, w) {
+					t.Errorf("%q missing %q", got, w)
+				}
+			}
+		})
+	}
+}
