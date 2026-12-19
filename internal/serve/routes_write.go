@@ -674,6 +674,14 @@ func (s *Server) deliverTextChecked(session, window string, in replyIn, a *audit
 	// a dialog (tmux.ErrDialogBlocking).
 	if err := s.deliver(target, text, allowWorking, command); err != nil {
 		logging.Warn("serve: %s %s:%s: %v", a.Action, rw.group.Session, rw.window.WindowID, err)
+		// The text is in the pane: report it delivered, unconfirmed, so
+		// neither the phone (a failed send keeps its draft for another tap)
+		// nor a notice retry types it a second time.
+		if errors.Is(err, tmux.ErrUnconfirmed) {
+			out := success(unconfirmedBody)
+			out.result = auditUnconfirmed
+			return out
+		}
 		if errors.Is(err, tmux.ErrDialogBlocking) {
 			return failure(http.StatusConflict, codeNotIdle, "a dialog appeared; refresh and try again")
 		}

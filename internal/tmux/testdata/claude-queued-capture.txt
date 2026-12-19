@@ -1,0 +1,13 @@
+⏺ Queuing a probe line in own pane and capturing rendering
+  ⎿  $ tmux send-keys -t %1609 -l "probe queued render test - ignore this line"
+
+❯ probe queued render test - ignore this line
+  ⎿  Queued · ctrl+x ctrl+s to send now
+
+✳ Blanching… (39s · ↓ 2.2k tokens · thought for 1s)
+  ⎿  Tip: Use /btw to ask a side question without interrupting Claude
+
+──────────────────────────────────────────────────────────── agent-go-engineer-adhoc-534bba23 ─
+❯ Press up to edit queued messages
+───────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt

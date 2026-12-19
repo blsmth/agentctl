@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"mime"
 	"net"
@@ -315,6 +316,8 @@ type outcome struct {
 	msg    string
 	body   any
 	header http.Header
+	// result, when set on a success, is its audit result instead of "ok".
+	result string
 }
 
 func success(body any) outcome { return outcome{status: http.StatusOK, body: body} }
@@ -323,10 +326,34 @@ func failure(status int, code, msg string) outcome {
 	return outcome{status: status, code: code, msg: msg}
 }
 
+// auditResult is out's audit result: its error code, or "ok" (or the
+// success's own result).
+func (out outcome) auditResult() string {
+	switch {
+	case out.status >= 400:
+		return out.code
+	case out.result != "":
+		return out.result
+	}
+	return "ok"
+}
+
 // okBody is the success body of the window actions.
 var okBody = struct {
 	OK bool `json:"ok"`
 }{true}
+
+// auditUnconfirmed is the audit result of a message that was typed into the
+// pane but whose submission the inject path could not confirm. It counts as
+// delivered: sending it again would type it twice.
+const auditUnconfirmed = "ok_unconfirmed"
+
+// unconfirmedBody is the success body of a message typed but not confirmed
+// submitted (tmux.ErrUnconfirmed).
+var unconfirmedBody = struct {
+	OK          bool `json:"ok"`
+	Unconfirmed bool `json:"unconfirmed"`
+}{true, true}
 
 // decodeStrict decodes exactly one JSON object with no unknown fields.
 func decodeStrict(body []byte, v any) error {
@@ -357,18 +384,15 @@ func writeRoute[T any](s *Server, action string, h func(r *http.Request, in T, a
 			}
 			return h(r, in, &a)
 		})
-		for k, v := range out.header {
-			w.Header()[k] = v
-		}
+		maps.Copy(w.Header(), out.header)
+		a.Result = out.auditResult()
 		if out.status >= 400 {
-			a.Result = out.code
 			if out.body != nil {
 				writeJSON(w, out.status, out.body)
 			} else {
 				writeError(w, out.status, out.code, out.msg)
 			}
 		} else {
-			a.Result = "ok"
 			writeJSON(w, out.status, out.body)
 		}
 		s.recordAudit(a)

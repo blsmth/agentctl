@@ -704,7 +704,7 @@ func TestAnswerMultiSelectToggleTwice(t *testing.T) {
 	d, _ := panestate.ParseDialog(multiSelectPane)
 	e := newWriteEnv(t, true)
 	e.panes.set(multiSelectPane)
-	for i := 0; i < 2; i++ {
+	for i := range 2 {
 		if w := e.post(winPath+"/answer", fmt.Sprintf(`{"key":"1","dialog_hash":%q}`, d.Hash)); w.Code != 200 {
 			t.Fatalf("toggle %d: %d %s", i, w.Code, w.Body)
 		}
@@ -954,6 +954,40 @@ func TestQueue(t *testing.T) {
 			lines := e.auditLines(t)
 			if len(lines) == 0 || lines[len(lines)-1].Action != "queue" {
 				t.Errorf("audit = %+v, want a queue line", lines)
+			}
+		})
+	}
+}
+
+// A reply or queued message the inject path typed but could not confirm
+// submitted is a 200 with unconfirmed set, audited ok_unconfirmed: a failure
+// would keep the phone's draft, and a second tap would type it twice.
+func TestTextUnconfirmedIsDelivered(t *testing.T) {
+	unconfirmed := fmt.Errorf("pane %%1: %w", fmt.Errorf("%w: content still staged", tmux.ErrUnconfirmed))
+	for _, tc := range []struct {
+		route, state, pane string
+		err                error
+	}{
+		{"reply", "idle", idlePane, unconfirmed},
+		{"queue", "working", workingPane, unconfirmed},
+		{"queue", "working", workingPane, fmt.Errorf("%w: %w", tmux.ErrUnconfirmed, tmux.ErrDialogBlocking)},
+	} {
+		t.Run(tc.route+": "+tc.err.Error(), func(t *testing.T) {
+			e := newWriteEnv(t, true)
+			e.fleet.set(writeGroup(tc.state, false, "go-engineer", "dispatch"))
+			e.panes.set(tc.pane)
+			e.inj.err = tc.err
+			w := e.post(winPath+"/"+tc.route, `{"text":"hi"}`)
+			if w.Code != http.StatusOK {
+				t.Fatalf("status %d: %s", w.Code, w.Body)
+			}
+			var body struct{ OK, Unconfirmed bool }
+			if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || !body.OK || !body.Unconfirmed {
+				t.Errorf("body = %s (%v)", w.Body, err)
+			}
+			lines := e.auditLines(t)
+			if len(lines) == 0 || lines[len(lines)-1].Result != auditUnconfirmed {
+				t.Errorf("audit = %+v, want final result %q", lines, auditUnconfirmed)
 			}
 		})
 	}

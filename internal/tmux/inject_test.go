@@ -113,6 +113,19 @@ func TestPromptStillStaged(t *testing.T) {
 			captured: mustReadFixture(t, "testdata/wake-falseneg-capture.txt"),
 			want:     false,
 		},
+		{
+			// Regression: a message typed into a working Claude Code
+			// (2.1.x) is queued; the box then shows a dim hint, not text.
+			name:     "working pane with a queued message: hint in the empty box",
+			captured: mustReadFixture(t, "testdata/claude-queued-capture.txt"),
+			want:     false,
+		},
+		{
+			name: "working pane with a queued message and new text typed in the box",
+			captured: "❯ queued line\n  ⎿  Queued · ctrl+x ctrl+s to send now\n" +
+				"──────────────────────────── lead ─\n❯ more typed text\n────────────────────────────\n",
+			want: true,
+		},
 	}
 
 	for _, tt := range tests {
@@ -337,6 +350,149 @@ func TestSendAndVerifySubmission_CaptureErrorAfterEnterIsFailure(t *testing.T) {
 	}
 }
 
+// Regression: in a working Claude pane the Enter queues the message, and the
+// box shows "Press up to edit queued messages". That is one Enter and done,
+// not three more Enters and a failure.
+func TestSendAndVerifySubmission_QueuedWhileWorkingIsSuccess(t *testing.T) {
+	queued := mustReadFixture(t, "testdata/claude-queued-capture.txt")
+	busy := "✳ Blanching… (39s)\n──────── lead ──\n❯\n──────────\n  ⏵⏵ auto mode on · esc to interrupt\n"
+	var r recorder
+	r.install(t, func(_, enters int) (string, error) {
+		if enters == 0 {
+			return busy, nil
+		}
+		return queued, nil
+	})
+
+	if err := sendAndVerifySubmission(ClaudePane, "%1", "probe queued render test - ignore this line"); err != nil {
+		t.Fatalf("error: %v", err)
+	}
+	if r.literals != 1 || r.enters != 1 {
+		t.Errorf("literals=%d enters=%d, want 1/1", r.literals, r.enters)
+	}
+}
+
+// Once the text is typed, every failure is ErrUnconfirmed (callers must not
+// type it again); a failure before anything was typed never is.
+func TestSendAndVerifySubmission_UnconfirmedOnlyAfterTyping(t *testing.T) {
+	tests := []struct {
+		name         string
+		capture      func(n, enters int) (string, error)
+		literalErr   error
+		enterErr     error
+		wantTyped    bool
+		wantSentinel error
+	}{
+		{
+			name:         "dialog before typing",
+			capture:      func(_, _ int) (string, error) { return dialogPane, nil },
+			wantSentinel: ErrDialogBlocking,
+		},
+		{
+			name:         "unrecognised before typing",
+			capture:      func(_, _ int) (string, error) { return "$ ls\n", nil },
+			wantSentinel: ErrCannotVerify,
+		},
+		{
+			name:       "literal send fails",
+			capture:    func(_, _ int) (string, error) { return idlePane, nil },
+			literalErr: errors.New("boom"),
+		},
+		{
+			name: "dialog between typing and Enter",
+			capture: func(n, _ int) (string, error) {
+				if n == 1 {
+					return idlePane, nil
+				}
+				return dialogPane, nil
+			},
+			wantTyped:    true,
+			wantSentinel: ErrDialogBlocking,
+		},
+		{
+			name:      "Enter send fails",
+			capture:   func(_, _ int) (string, error) { return idlePane, nil },
+			enterErr:  errors.New("boom"),
+			wantTyped: true,
+		},
+		{
+			name: "dialog after Enter",
+			capture: func(_, enters int) (string, error) {
+				if enters == 0 {
+					return idlePane, nil
+				}
+				return dialogPane, nil
+			},
+			wantTyped:    true,
+			wantSentinel: ErrDialogBlocking,
+		},
+		{
+			name: "capture error after Enter",
+			capture: func(_, enters int) (string, error) {
+				if enters == 0 {
+					return idlePane, nil
+				}
+				return "", errors.New("gone")
+			},
+			wantTyped:    true,
+			wantSentinel: ErrCannotVerify,
+		},
+		{
+			name: "still staged after the retry budget",
+			capture: func(_, enters int) (string, error) {
+				if enters == 0 {
+					return idlePane, nil
+				}
+				return stagedPane, nil
+			},
+			wantTyped: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var r recorder
+			captures := 0
+			withInjectSeams(t,
+				func(string, string) error {
+					if tt.literalErr != nil {
+						return tt.literalErr
+					}
+					r.literals++
+					return nil
+				},
+				func(string) error {
+					if tt.enterErr != nil {
+						return tt.enterErr
+					}
+					r.enters++
+					return nil
+				},
+				func(string) (string, error) { captures++; return tt.capture(captures, r.enters) },
+			)
+			err := sendAndVerifySubmission(ClaudePane, "%1", "hello")
+			if err == nil {
+				t.Fatal("want an error")
+			}
+			if got := errors.Is(err, ErrUnconfirmed); got != tt.wantTyped {
+				t.Errorf("errors.Is(%v, ErrUnconfirmed) = %v, want %v", err, got, tt.wantTyped)
+			}
+			if tt.wantSentinel != nil && !errors.Is(err, tt.wantSentinel) {
+				t.Errorf("err = %v, want it to wrap %v", err, tt.wantSentinel)
+			}
+		})
+	}
+}
+
+func TestInjectUnclassifiedToPaneEnterFailureIsUnconfirmed(t *testing.T) {
+	withInjectSeams(t,
+		func(string, string) error { return nil },
+		func(string) error { return errors.New("boom") },
+		func(string) (string, error) { return idlePane, nil })
+	if err := InjectUnclassifiedToPane("%5", "hi"); !errors.Is(err, ErrUnconfirmed) {
+		t.Errorf("err = %v, want ErrUnconfirmed", err)
+	}
+}
+
 func TestVerifySubmission(t *testing.T) {
 	tests := []struct {
 		name string
@@ -408,7 +564,9 @@ func TestInjectCommandToPaneRefusesDialog(t *testing.T) {
 	withInjectSeams(t,
 		func(_, c string) error { sent = append(sent, c); return nil },
 		func(string) error { sent = append(sent, "enter"); return nil },
-		func(string) (string, error) { return "Do you want to proceed?\n❯ 1. Yes\n  2. No\n  Esc to cancel\n", nil })
+		func(string) (string, error) {
+			return "Do you want to proceed?\n❯ 1. Yes\n  2. No\n  Esc to cancel\n", nil
+		})
 	if err := InjectCommandToPane("%5", "/model"); !errors.Is(err, ErrDialogBlocking) || len(sent) != 0 {
 		t.Errorf("err %v sent %v", err, sent)
 	}
