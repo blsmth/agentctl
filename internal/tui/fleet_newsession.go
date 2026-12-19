@@ -262,7 +262,7 @@ func (m *FleetModel) submitNewSession() tea.Cmd {
 	}
 	m.cancelNewSession()
 	if g := m.groupForDir(dir); g != nil {
-		return m.launchForGroup(g)
+		return m.launchForGroup(g, "")
 	}
 	m.jumpErr = ""
 	m.setProgress("starting a session in " + dir + "…")

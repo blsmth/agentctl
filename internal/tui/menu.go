@@ -15,6 +15,7 @@ import (
 	"github.com/sahilm/fuzzy"
 
 	"github.com/blsmth/agentctl/internal/config"
+	"github.com/blsmth/agentctl/internal/harness"
 	"github.com/blsmth/agentctl/internal/theme"
 )
 
@@ -83,6 +84,7 @@ type MenuAgent struct {
 	Description string
 	Instances   []string // running instance window names
 	Section     MenuSection
+	Harness     string // harness the agent config or frontmatter selects ("" = claude)
 	Backend     string // backend the agent config selects ("" = Anthropic)
 	Model       string // model the agent config selects
 	Effort      string // effort_level the agent config selects
@@ -112,6 +114,8 @@ type MenuConfig struct {
 	// LoadSessions lists recent sessions for an agent; called lazily from a
 	// tea.Cmd, once per highlighted agent.
 	LoadSessions func(agent string) []MenuSession
+	// Preflight checks that a harness can launch (nil = harness.Preflight).
+	Preflight func(name string) error
 	// NousModels lists cached Nous catalog ids (nil = tokens.CatalogModelIDs).
 	NousModels func() []string
 	// Now is the clock (nil = time.Now).
@@ -125,6 +129,7 @@ type MenuResult struct {
 	Name       string // create only: the filter text to pre-fill the new agent name
 	Agent      string // base agent name
 	Instance   string // specific instance to switch to
+	Harness    string // dispatch.Request.Harness: "" unless changed from the agent's own
 	Backend    string // dispatch.Request.Backend ("", "none" or a name)
 	Model      string // dispatch.Request.Model
 	Effort     string // dispatch.Request.Effort
@@ -206,7 +211,8 @@ const (
 type optField int
 
 const (
-	fBackend optField = iota
+	fHarness optField = iota
+	fBackend
 	fModel
 	fEffort
 	fDir
@@ -258,6 +264,10 @@ type MenuModel struct {
 	notice     string // one-shot footer message
 	sessCursor int
 
+	// harnessOK holds which harnesses passed preflight, checked once when the
+	// popup opens.
+	harnessOK map[string]bool
+
 	ollama   map[string]*ollamaState
 	sessions map[string]*sessionState
 
@@ -300,6 +310,10 @@ func NewMenuModel(cfg MenuConfig) MenuModel {
 		sessions: map[string]*sessionState{},
 		width:    MenuPopupWidth - 2,
 		height:   MenuPopupHeight - 2,
+	}
+	m.harnessOK = map[string]bool{}
+	for _, n := range harnessChoices() {
+		m.harnessOK[n] = m.preflightHarness(n) == nil
 	}
 	m.applyFilter()
 	return m
@@ -429,7 +443,7 @@ func (m MenuModel) fetchCmds() tea.Cmd {
 		})
 	}
 	be := m.opts.backend
-	if _, known := m.cfg.Backends[be]; known && !m.isNous(be) && m.ollama[be] == nil && m.cfg.FetchOllama != nil {
+	if _, known := m.cfg.Backends[be]; known && m.opts.harness != harness.Codex && !m.isNous(be) && m.ollama[be] == nil && m.cfg.FetchOllama != nil {
 		m.ollama[be] = &ollamaState{}
 		fetch := m.cfg.FetchOllama
 		cmds = append(cmds, func() tea.Msg {
@@ -697,7 +711,19 @@ func (m MenuModel) cycle(delta int) (tea.Model, tea.Cmd) {
 	}
 	m.errMsg = ""
 	switch m.field {
+	case fHarness:
+		hs := harnessChoices()
+		for i := 1; i <= len(hs); i++ {
+			next := hs[wrap(indexOf(hs, m.opts.harness)+delta*i, len(hs))]
+			if m.harnessOK[next] {
+				return m.setHarness(a, next)
+			}
+		}
+		return m, nil
 	case fBackend:
+		if m.opts.harness == harness.Codex {
+			return m, nil // Codex has its own login: nothing to cycle
+		}
 		i := indexOf(m.opts.backends, m.opts.backend)
 		m.opts.backend = m.opts.backends[wrap(i+delta, len(m.opts.backends))]
 		m.opts.model = m.defaultModel(a, m.opts.backend)
@@ -742,6 +768,7 @@ func (m MenuModel) launch() (tea.Model, tea.Cmd) {
 	m.result = MenuResult{
 		Action:     "launch",
 		Agent:      a.Name,
+		Harness:    m.resultHarness(a),
 		Backend:    m.resultBackend(a),
 		Model:      m.resultModel(a),
 		Effort:     m.resultEffort(a),

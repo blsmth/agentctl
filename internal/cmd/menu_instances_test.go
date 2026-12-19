@@ -8,6 +8,7 @@ import (
 
 	"github.com/blsmth/agentctl/internal/agent"
 	"github.com/blsmth/agentctl/internal/config"
+	"github.com/blsmth/agentctl/internal/tui"
 )
 
 func TestBuildMenuAgentsInstancesMostRecentFirst(t *testing.T) {
@@ -69,4 +70,25 @@ func TestBuildMenuAgentsNumericWindowFallback(t *testing.T) {
 		}
 	}
 	t.Fatal("go-engineer not in menu")
+}
+
+func TestMenuLaunchOptionsPassesHarness(t *testing.T) {
+	got := menuLaunchOptions(tui.MenuResult{Harness: "codex", Model: "gpt-5", NoWorktree: true})
+	if got.Harness != "codex" || got.Model != "gpt-5" || !got.NoWorktree || got.Backend != "" {
+		t.Errorf("options = %+v", got)
+	}
+	if got := menuLaunchOptions(tui.MenuResult{}); got != (LaunchOptions{}) {
+		t.Errorf("untouched form must defer everything, got %+v", got)
+	}
+}
+
+func TestBuildMenuAgentsHarness(t *testing.T) {
+	cfg := &config.Config{Agents: map[string]config.AgentConfig{"cfg": {Harness: "codex"}, "both": {Harness: "pi"}}}
+	agents := []agent.Agent{{Name: "cfg"}, {Name: "fm", Harness: "pi"}, {Name: "both", Harness: "codex"}, {Name: "plain"}}
+	want := map[string]string{"cfg": "codex", "fm": "pi", "both": "pi", "plain": ""}
+	for _, a := range buildMenuAgents(cfg, agents, nil, nil) {
+		if w, ok := want[a.Name]; ok && a.Harness != w {
+			t.Errorf("%s harness = %q, want %q", a.Name, a.Harness, w)
+		}
+	}
 }

@@ -562,6 +562,12 @@ type FleetModel struct {
 	// armed from); empty when none. Cleared when the cursor moves off newLine.
 	newSession string
 	newLine    int
+	// newHarness is the selector's second step (claude | codex | pi);
+	// newHarnessHL is the highlighted choice and newHarnessOK which harnesses
+	// passed preflight when the step opened.
+	newHarness   bool
+	newHarnessHL int
+	newHarnessOK map[string]bool
 
 	// sweepSession/sweepLine/sweepPlan are the group whose sweep preview is
 	// awaiting y/n, the cursor line it was armed on and the previewed plan;
@@ -3160,6 +3166,9 @@ type fleetHeaderSpans struct {
 	name [2]int // fold marker and project name
 	add  [2]int // "+ new" button or armed selector; zero when not shown
 	cron bool   // the armed selector shows its "cron" choice
+	// harness are the claude | codex | pi labels of the selector's second
+	// step, indexed like harnessChoices (zero when that step is not drawn).
+	harness [3][2]int
 	// counts are the per-state count slots, indexed like fleetStateFilters
 	// (blocked, working, attention, done, idle); blank slots, the attention
 	// slot when no row needs attention, and a hidden counts block are zero.
@@ -3252,6 +3261,25 @@ func renderGroupTabs(t fleetGroupTab, hover fleetHoverRegion, start, room int) (
 	return "", spans
 }
 
+// harnessStepText renders the second step of the armed selector: the
+// highlighted harness in the accent, installed ones muted, uninstalled ones
+// struck through and inert.
+func (m FleetModel) harnessStepText() string {
+	sep := fleetDimStyle.Render(fleetSelSep)
+	parts := make([]string, 0, 3)
+	for i, n := range harnessChoices() {
+		st := fleetDimStyle
+		switch {
+		case !m.newHarnessOK[n]:
+			st = lipgloss.NewStyle().Foreground(lipgloss.Color(theme.Current().Subtle)).Strikethrough(true)
+		case i == m.newHarnessHL:
+			st = fleetNewHoverStyle
+		}
+		parts = append(parts, st.Render(n))
+	}
+	return strings.Join(parts, sep)
+}
+
 // fleetMinHeaderName is the project-name width the armed selector never
 // squeezes the header below: the counts give way first.
 const fleetMinHeaderName = 4
@@ -3295,7 +3323,7 @@ func (m FleetModel) groupHeaderLayout(g fleet.Group, selected bool, hover fleetH
 	}
 	limit := cw - fleetSidebarRightGutter
 
-	var add, addCron string
+	var add, addCron, harnessText string
 	armed := m.newArmedFor(g)
 	if groupCanLaunch(g) && (armed || selected || hover != fleetHoverNone) {
 		if armed {
@@ -3309,6 +3337,9 @@ func (m FleetModel) groupHeaderLayout(g fleet.Group, selected bool, hover fleetH
 				cron, agent = fleetNewHoverStyle, fleetDimStyle
 			}
 			sep := fleetDimStyle.Render(fleetSelSep)
+			if m.newHarness {
+				harnessText = m.harnessStepText()
+			}
 			add = shell.Render(fleetShellLabel) + sep + agent.Render(fleetAgentLabel)
 			addCron = shell.Render(fleetShellLabel) + sep + cron.Render(fleetCronLabel) + sep + agent.Render(fleetAgentLabel)
 		} else {
@@ -3334,7 +3365,18 @@ func (m FleetModel) groupHeaderLayout(g fleet.Group, selected bool, hover fleetH
 		return right + add
 	}
 	fits := func(right string) bool { return limit-lipgloss.Width(right)-1 >= headW+fleetMinHeaderName }
-	if armed && add != "" {
+	if armed && harnessText != "" {
+		// Second step: the three harnesses replace the whole selector, which
+		// is never wider than shell | cron | agent, so it fits wherever that
+		// does; the counts give way first, as for the first step.
+		add = harnessText
+		if !fits(build(add)) {
+			showCounts = false
+			if !fits(build(add)) {
+				showCounts = true
+			}
+		}
+	} else if armed && add != "" {
 		// Three choices when they fit beside the counts and a minimal name;
 		// failing that the counts give way to the selector while it is
 		// armed; failing that cron does (its key still works).
@@ -3353,6 +3395,14 @@ func (m FleetModel) groupHeaderLayout(g fleet.Group, selected bool, hover fleetH
 	right := build(add)
 	if add != "" {
 		spans.add = [2]int{limit - lipgloss.Width(add), limit}
+		if harnessText != "" {
+			col := spans.add[0]
+			for i, n := range harnessChoices() {
+				w := lipgloss.Width(n)
+				spans.harness[i] = [2]int{col, col + w}
+				col += w + lipgloss.Width(fleetSelSep)
+			}
+		}
 	}
 	leftW := limit - lipgloss.Width(right) - 1
 	tabEnd := leftW // where the tab strip must stop

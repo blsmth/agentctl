@@ -21,7 +21,8 @@ const (
 	fleetClickSelect                              // move the cursor only, like j/k
 	fleetClickNew                                 // header's "+ new" button: arm the shell | cron | agent selector
 	fleetClickNewShell                            // armed selector's "shell": open a shell window
-	fleetClickNewAgent                            // armed selector's "agent": launch an agent
+	fleetClickNewAgent                            // armed selector's "agent": open the harness step
+	fleetClickNewHarness                          // second step: launch the clicked harness
 	fleetClickNewCron                             // armed selector's "cron": new schedule in the project
 	fleetClickClose                               // row's "✕" button: arm / confirm close
 	fleetClickMenu                                // double click on a row: open the context menu
@@ -134,6 +135,19 @@ func (m FleetModel) onSelector(g fleet.Group, x int) fleetHoverRegion {
 	return fleetHoverNone
 }
 
+// harnessAt returns the index (into harnessChoices) of the harness label of
+// g's armed second step at column x, or -1. Labels get one column of slack
+// either side, so the separators belong to the neighbour.
+func (m FleetModel) harnessAt(g fleet.Group, x int) int {
+	spans := m.pointerHeaderSpans(g, m.listColWidth()).harness
+	for i, sp := range spans {
+		if sp[1] > 0 && x >= sp[0]-1 && x < sp[1]+1 {
+			return i
+		}
+	}
+	return -1
+}
+
 // onCloseButton reports whether column x hits a row's right-aligned "✕"
 // (with slack that includes the gutter).
 func (m FleetModel) onCloseButton(x int) bool {
@@ -188,7 +202,11 @@ func (m FleetModel) buttonDecision(x, y int, button tea.MouseButton) (idx int, a
 	switch l.kind {
 	case fleetLineHeader:
 		if groupCanLaunch(l.group) {
-			if m.newArmedFor(l.group) {
+			if m.newArmedFor(l.group) && m.newHarness {
+				if m.harnessAt(l.group, x) >= 0 {
+					return idx, fleetClickNewHarness
+				}
+			} else if m.newArmedFor(l.group) {
 				switch m.onSelector(l.group, x) {
 				case fleetHoverNewShell:
 					return idx, fleetClickNewShell
@@ -347,7 +365,7 @@ func (m FleetModel) handleClickBody(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 			action = fleetClickMenu
 		}
 	}
-	if action != fleetClickNewShell && action != fleetClickNewAgent && action != fleetClickNewCron {
+	if action != fleetClickNewShell && action != fleetClickNewAgent && action != fleetClickNewCron && action != fleetClickNewHarness {
 		m.cancelNew() // any other click dismisses the selector
 	}
 	m.cancelSweep() // any click cancels an armed sweep
@@ -372,8 +390,13 @@ func (m FleetModel) handleClickBody(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) 
 		return m, m.shellForGroup(m.groupForSession(m.lines[idx].group.Session))
 	case fleetClickNewAgent:
 		m.closeMenu()
-		m.cancelNew()
-		return m, m.launchForGroup(m.groupForSession(m.lines[idx].group.Session))
+		m.openHarnessStep()
+		return m, nil
+	case fleetClickNewHarness:
+		m.closeMenu()
+		g := m.groupForSession(m.lines[idx].group.Session)
+		cmd := m.pickHarness(g, m.harnessAt(m.lines[idx].group, msg.X))
+		return m, cmd
 	case fleetClickNewCron:
 		m.closeMenu()
 		return m, m.cronForGroup(m.groupForSession(m.lines[idx].group.Session))

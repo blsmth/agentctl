@@ -537,6 +537,10 @@ func TestNKeyArmsSelectorThenAgentLaunches(t *testing.T) {
 		t.Fatalf("n on a row should arm the selector; armed=%q", next.(FleetModel).newSession)
 	}
 	next, cmd = next.Update(tea.KeyPressMsg{Code: 'a', Text: "a"})
+	if cmd != nil || !next.(FleetModel).newHarness {
+		t.Fatalf("a should open the harness step; cmd=%v", cmd != nil)
+	}
+	next, cmd = next.Update(tea.KeyPressMsg{Code: 'a', Text: "a"})
 	if cmd == nil || !strings.Contains(next.(FleetModel).infoMsg, "s1") {
 		t.Errorf("a should launch in its group; info=%q", next.(FleetModel).infoMsg)
 	}

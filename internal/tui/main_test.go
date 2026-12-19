@@ -39,11 +39,12 @@ func TestMain(m *testing.M) {
 	fleetServeToggle = func() (string, error) { return "", errors.New("serve toggle disabled in tests") }
 	// Never spawn agentctl (launch, hub-new-session) or read the real hub
 	// origin; tests that need them replace these.
-	fleetLaunch = func(g fleet.Group) tea.Cmd {
+	fleetLaunch = func(g fleet.Group, _ string) tea.Cmd {
 		return func() tea.Msg {
 			return fleetLaunchedMsg{session: g.Session, err: errors.New("launch disabled in tests")}
 		}
 	}
+	fleetHarnessPreflight = func(string) error { return nil }
 	fleetNewSessionRun = func(string, []string) (string, error) {
 		return "", errors.New("hub-new-session disabled in tests")
 	}

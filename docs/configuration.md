@@ -815,6 +815,8 @@ A harness is the terminal coding-agent program that runs in an agent's window. T
 3. `harness: <name>` in the agent definition's frontmatter
 4. `claude`
 
+**Interactive pickers.** Both ways of starting a new agent by hand offer the choice. The launch popup (prefix `a`, `tab` for options) has a `Harness` row (`claude`, `codex`, `pi`; `←`/`→`) that starts on what the agent's config or frontmatter resolves to and is sent as `--harness` only when you change it, so an untouched form launches exactly as before; choosing `claude` for an agent configured for `codex` is an explicit override. On `codex` the Backend row reads `n/a on codex` and no backend is sent (Codex uses its own login), and the model starts at `inherit` (or the agent's own non-Claude model) because Codex drops Claude names; the model picker takes any typed Codex model, and a Claude model is rejected on the Model row. Switching harness resets the model only when it was still the old default or would be invalid on the new harness (a Claude name on Codex); pi keeps the backend and model rows as on Claude. A harness whose program is not installed (checked once when the popup opens) is struck through, named in the row's hint, skipped by `←`/`→` and refused on the Harness row if it is the agent's own. In the hub, `+ new` → `agent` shows a second step `claude | codex | pi` on the same line (see [keybindings](keybindings.md)); uninstalled harnesses are dimmed and cannot be picked.
+
 Config wins over frontmatter for the same reason it does for `model`: your own config outranks a definition file that may have come with a cloned repo. The harness is recorded in windowstate and `restore.json`, so restore relaunches the window on the same harness (records without it mean `claude`).
 
 ```yaml

@@ -10,8 +10,10 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/blsmth/agentctl/internal/harness"
 	"github.com/blsmth/agentctl/internal/launchopts"
 	"github.com/blsmth/agentctl/internal/sessions"
+	"github.com/blsmth/agentctl/internal/theme"
 	"github.com/blsmth/agentctl/internal/tokens"
 )
 
@@ -265,6 +267,13 @@ func wrapDesc(desc string, width int) []string {
 // runsSummary is the "runs" line: what a plain launch of a would use.
 func (m MenuModel) runsSummary(a MenuAgent) string {
 	o := m.newAgentOpts(a)
+	if o.harness == harness.Codex {
+		wt := "worktree"
+		if !o.worktree {
+			wt = "no worktree"
+		}
+		return strings.Join([]string{o.model, "codex", "effort " + o.effort, wt}, " · ")
+	}
 	class, _ := m.billingFor(o.backend, o.model)
 	model := o.model
 	if model == "" {
@@ -445,6 +454,29 @@ func choiceList(choices []string, sel string) string {
 	return strings.Join(parts, "  ")
 }
 
+// harnessList renders the harness choices; one that failed preflight is
+// struck through and dim (the selected one keeps its markers).
+func (m MenuModel) harnessList(sel string) string {
+	names := harnessChoices()
+	parts := make([]string, len(names))
+	for i, c := range names {
+		switch {
+		case !m.harnessOK[c]:
+			st := lipgloss.NewStyle().Foreground(lipgloss.Color(theme.Current().Subtle)).Strikethrough(true)
+			if c == sel {
+				parts[i] = menuHintKeyStyle.Render("▸") + st.Render(c) + menuHintKeyStyle.Render("◂")
+			} else {
+				parts[i] = st.Render(c)
+			}
+		case c == sel:
+			parts[i] = menuHintKeyStyle.Render("▸") + mnValueFocusSty.Render(c) + menuHintKeyStyle.Render("◂")
+		default:
+			parts[i] = mnDescStyle.Render(c)
+		}
+	}
+	return strings.Join(parts, "  ")
+}
+
 // sheetLines renders the options sheet as exactly height lines.
 func (m MenuModel) sheetLines(width, height int) []string {
 	a, ok := m.current()
@@ -456,7 +488,22 @@ func (m MenuModel) sheetLines(width, height int) []string {
 	valW := max(10, width-2-optLabelW-2-16)
 
 	var out []string
-	out = append(out, m.sheetRow(fBackend, "Backend", choiceList(o.backends, o.backend), "←→", o.backend != def.backend, width))
+	hHint := "←→"
+	var missing []string
+	for _, n := range harnessChoices() {
+		if !m.harnessOK[n] {
+			missing = append(missing, n)
+		}
+	}
+	if len(missing) > 0 {
+		hHint = strings.Join(missing, ", ") + " not installed"
+	}
+	out = append(out, m.sheetRow(fHarness, "Harness", m.harnessList(o.harness), hHint, o.harness != def.harness, width))
+	if o.harness == harness.Codex {
+		out = append(out, m.sheetRow(fBackend, "Backend", mnNoteStyle.Render("n/a on codex"), "", false, width))
+	} else {
+		out = append(out, m.sheetRow(fBackend, "Backend", choiceList(o.backends, o.backend), "←→", o.backend != def.backend, width))
+	}
 
 	mv := o.model
 	for _, c := range m.modelChoices() {
@@ -495,7 +542,7 @@ func (m MenuModel) sheetLines(width, height int) []string {
 func (m MenuModel) modelNotes() []string {
 	var notes []string
 	be := m.opts.backend
-	if _, ok := m.cfg.Backends[be]; ok && !m.isNous(be) {
+	if _, ok := m.cfg.Backends[be]; ok && m.opts.harness != harness.Codex && !m.isNous(be) {
 		switch st := m.ollama[be]; {
 		case st == nil || !st.done:
 			notes = append(notes, mnNoteStyle.Render("loading…"))

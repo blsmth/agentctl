@@ -40,6 +40,7 @@ func newTestMenu(t *testing.T, mut func(*MenuConfig)) MenuModel {
 		Agents:     menuTestAgents(),
 		Backends:   testBackends(),
 		NousModels: func() []string { return []string{"deep/seek", "qwen/qwen3-coder-next"} },
+		Preflight:  func(string) error { return nil },
 		Now:        func() time.Time { return time.Date(2026, 1, 10, 12, 0, 0, 0, time.UTC) },
 	}
 	if mut != nil {
