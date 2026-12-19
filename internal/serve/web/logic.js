@@ -1255,6 +1255,21 @@ export function modelPickerFor(opts, harness, backend) {
 }
 
 /**
+ * presetModel is the model a launch picker starts from when a preset (a
+ * template's model) is applied on harness/backend. On a harness without
+ * backends (codex), a model its list does not offer (a template's "opus")
+ * falls back to that list's default, since the server refuses a Claude model
+ * there. Elsewhere the preset is kept: the server accepts Anthropic ids that
+ * the list may not show.
+ */
+export function presetModel(opts, harness, backend, model) {
+  const mp = modelPickerFor(opts, harness, backend);
+  if (!model) return mp.def;
+  if (harnessHasBackends(opts, harness) || mp.freeText) return model;
+  return mp.choices.some((c) => c.value === model) ? model : mp.def;
+}
+
+/**
  * launchRequestChoice is the launch part of a dispatch body for a picker
  * choice: harness only when it differs from the agent's own (so picking claude
  * for a codex agent is sent as "claude"), and no backend on a harness where it

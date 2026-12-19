@@ -351,6 +351,7 @@ func (agents) Agents([]string) ([]serve.AgentInfo, error) {
 	return []serve.AgentInfo{
 		{Name: "go-engineer", Description: "Writes Go", Scope: "global"},
 		{Name: "lead", Description: "Orchestrates", Scope: "global", Orchestrator: true},
+		{Name: "porter", Description: "Ports code on codex", Scope: "global"},
 		{Name: "reviewer", Description: "Reviews PRs", Scope: "project", Project: "shop", ProjectDir: "/fixture/shop"},
 	}, nil
 }
@@ -360,9 +361,14 @@ type launchConfig struct{}
 func (launchConfig) LaunchConfig(_, _, agent, _ string) (serve.LaunchConfig, error) {
 	// Two accounts, so the Schedules form's Account select has something to show.
 	lc := serve.LaunchConfig{Accounts: []string{"personal", "work"}, DefaultAccount: "personal"}
-	// The reviewer runs on codex, so the Harness picker has a non-Claude default.
-	if agent == "reviewer" {
+	// The reviewer (project) and porter (global) run on codex, so the Harness
+	// picker has a non-Claude default. The lead runs on pi, which
+	// harnessPreflight reports as not installed: an uninstalled default.
+	switch agent {
+	case "reviewer", "porter":
 		lc.AgentHarness, lc.AgentModel = "codex", "gpt-5.5"
+	case "lead":
+		lc.AgentHarness = "pi"
 	}
 	return lc, nil
 }

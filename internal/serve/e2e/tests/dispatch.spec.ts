@@ -152,3 +152,36 @@ test("harness picker: a codex agent defaults to codex and sends claude when swit
   const actions = await control.waitForActions((a) => a.some((x) => x.kind === "dispatch"));
   expect(actions.find((x) => x.kind === "dispatch")!.harness).toBe("claude");
 });
+
+test("harness picker: a template's Claude model on a codex agent falls back to codex's default", async ({ page, control, guard }) => {
+  guard.allow(/HTTP 404|status of 404/);
+  // Seeding templates swaps the fleet for the "sched" project; porter is a
+  // global agent whose own harness is codex.
+  await control.seedSchedules({ templates: [{ name: "port", agent: "porter", model: "opus", prompt: "Port the parser." }] });
+  await openDispatch(page);
+  await page.locator("select[aria-label=Template]").selectOption("port");
+  await expect(page.locator("select[aria-label=Agent]")).toHaveValue("porter");
+  await expect(page.getByRole("group", { name: "Harness" }).getByRole("button", { name: "codex" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("select[aria-label=Model]")).toHaveValue("gpt-5.5");
+  await page.getByRole("button", { name: "Review & send" }).tap();
+  await expect(sheet(page)).not.toContainText("opus");
+  await sheet(page).getByRole("button", { name: "Dispatch" }).tap();
+  await expect(page.locator("#toasts .toast").first()).toHaveText("Dispatched");
+  const actions = await control.waitForActions((a) => a.some((x) => x.kind === "dispatch"));
+  const d = actions.find((x) => x.kind === "dispatch")!;
+  expect(d.model ?? "").toBe("");
+  expect(d.harness ?? "").toBe("");
+});
+
+test("harness picker: an uninstalled default harness shows pressed with its note, and claude can be picked", async ({ page }) => {
+  await openDispatch(page);
+  await page.locator("select[aria-label=Agent]").selectOption("lead");
+  const harness = page.getByRole("group", { name: "Harness" });
+  const pi = harness.getByRole("button", { name: "pi (not installed)" });
+  await expect(pi).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".launch-opts")).toContainText("pi not installed: install pi or pick claude");
+  await harness.getByRole("button", { name: "claude" }).tap();
+  await expect(harness.getByRole("button", { name: "claude" })).toHaveAttribute("aria-pressed", "true");
+  // Once another harness is picked, the uninstalled one is disabled.
+  await expect(pi).toBeDisabled();
+});

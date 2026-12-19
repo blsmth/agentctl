@@ -5,7 +5,7 @@ import {
   SWIPE_REVEAL, canSwipeClose, swipeAxis, swipeCommit, swipeOffset,
   ansiColor, approvalBannerText, approvalConfirm, approvalNeedsConfirm, approvalHash, approvalsForWindow, approvalSummary, buildApprovalRequest,
   approvalProject, approvalPromptLabel, approvalRows, approvalRowText, labelList, promptFold, PROMPT_FOLD_LINES, UNPARSED_DISPATCH_WARNING,
-  DISPATCH_UPLOAD_PATH, buildDispatchRequest, buildShellRequest, canShell, templateFill, templateLabel, templatesPath, choiceLabel, confirmLines, dispatchHash, artifactContextParagraph, artifactDispatchHash, dispatchPromptPrefill, dispatchPromptReady, agentHint, formatCountdown, harnessEntry, harnessHasBackends, launchOptionsPath, launchRequestChoice, modelPicker, modelPickerFor, normalizePane,
+  DISPATCH_UPLOAD_PATH, buildDispatchRequest, buildShellRequest, canShell, templateFill, templateLabel, templatesPath, choiceLabel, confirmLines, dispatchHash, artifactContextParagraph, artifactDispatchHash, dispatchPromptPrefill, dispatchPromptReady, agentHint, formatCountdown, harnessEntry, harnessHasBackends, launchOptionsPath, launchRequestChoice, modelPicker, modelPickerFor, normalizePane, presetModel,
   findUrlRanges, linkifyBlocks, splitRunsByRanges, parseAnsi, parseRoute, removeApproval, resolvedText, secondsLeft, splitPane, upsertApproval, withReceived,
   handleHash, handleApiPath, handleOutcome, windowWho,
   bucketLabel, kindLabel, rowTags, rowChips, rowTitle, rowHeadline, rowRole, detailTitle, truncateWords, agentChip, rowDetailLine, treeRows,
@@ -175,6 +175,14 @@ assert.deepEqual(launchRequestChoice({ harness: "pi", backend: "local", model: "
 const lhCodex = { ...lh, defaults: { ...lh.defaults, harness: "codex" } };
 assert.deepEqual(launchRequestChoice({ harness: "claude", backend: "anthropic", model: "inherit" }, lhCodex), { harness: "claude", backend: "anthropic", model: "inherit" });
 assert.deepEqual(launchRequestChoice({ harness: "codex", backend: "anthropic", model: "inherit" }, lhCodex), { model: "inherit" });
+// A template's model on codex: a Claude alias falls back to codex's default, a listed model is kept.
+assert.equal(presetModel(lh, "codex", "anthropic", "opus"), "gpt-5.5");
+assert.equal(presetModel(lh, "codex", "anthropic", "inherit"), "inherit");
+assert.equal(presetModel(lh, "codex", "anthropic", ""), "gpt-5.5");
+// Elsewhere the preset is kept even when unlisted (the server accepts full Anthropic ids).
+assert.equal(presetModel(lh, "claude", "anthropic", "claude-opus-4-1"), "claude-opus-4-1");
+assert.equal(presetModel(lh, "pi", "anthropic", "opus"), "opus");
+assert.equal(presetModel(lo, "codex", "anthropic", "opus"), "opus"); // older serve: unchanged
 // No harness feature / older serve: exactly the old body.
 assert.deepEqual(launchRequestChoice({ backend: "local", model: "qwen3", effort: "" }, lo), { backend: "local", model: "qwen3" });
 assert.deepEqual(buildDispatchRequest("a", "/d", "p", { harness: "codex", model: "gpt-5.5" }).body, { agent: "a", project_dir: "/d", prompt: "p", harness: "codex", model: "gpt-5.5" });

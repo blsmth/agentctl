@@ -2,7 +2,7 @@
 import { ApiError, get, send, uploadImages } from "./api.js";
 import { imagePicker } from "./attach.js";
 import {
-  DISPATCH_UPLOAD_PATH, agentHint, buildDispatchRequest, dispatchPromptPrefill, dispatchPromptReady, choiceLabel, confirmLines, agentGroups, defaultAgentFor, harnessHasBackends, launchOptionsPath, launchRequestChoice, modelPicker, modelPickerFor, templateFill, templateLabel, templatesPath, windowHash,
+  DISPATCH_UPLOAD_PATH, agentHint, buildDispatchRequest, dispatchPromptPrefill, dispatchPromptReady, choiceLabel, confirmLines, agentGroups, defaultAgentFor, harnessHasBackends, launchOptionsPath, launchRequestChoice, modelPicker, modelPickerFor, presetModel, templateFill, templateLabel, templatesPath, windowHash,
 } from "./logic.js";
 import { clear, confirmSheet, h, toast } from "./ui.js";
 
@@ -383,6 +383,8 @@ export function launchPicker(box, { onError = () => {}, onChange = () => {}, sch
           choice.model = modelPickerFor(o, choice.harness, choice.backend).def;
         }
         for (const k of ["backend", "model", "effort", "account"]) if (preset[k]) choice[k] = preset[k];
+        // A template's model codex cannot run falls back to codex's default.
+        if (harnessOn()) choice.model = presetModel(o, choice.harness, choice.backend, choice.model);
         render();
       } catch (e) {
         if (seq === loadSeq) onError(e);
