@@ -11,7 +11,7 @@ import {
   bucketLabel, kindLabel, rowTags, rowChips, rowTitle, rowHeadline, rowRole, detailTitle, truncateWords, agentChip, rowDetailLine, treeRows,
   isScheduled, scheduledChip, scheduledLine, treeLines, collapseKey, groupCounts, groupKey,
   buildCommandRequest, commandConfirm, commandError, commandSuggestions, commandWord, isClaudeWindow, isSlashCommand, SLASH_COMMANDS,
-  actionsWithQueue, buildAnswerRequest, checkboxChoices, buildQueueRequest, buildReplyRequest, buildUploadPath, checkAttachment, pastedImages, pasteHasText, imageExt, MAX_IMAGES, dialogQuestion, exactRows, focusedOption, formatCost, hangingIndent, headerChips,
+  UNCONFIRMED_TOAST, sentToast, actionsWithQueue, buildAnswerRequest, checkboxChoices, buildQueueRequest, buildReplyRequest, buildUploadPath, checkAttachment, pastedImages, pasteHasText, imageExt, MAX_IMAGES, dialogQuestion, exactRows, focusedOption, formatCost, hangingIndent, headerChips,
   sortGroups, groupKeys, moveKey, applyGroupOrder, sameOrder, dropIndex, autoscrollDelta, buildGroupOrderRequest,
   agentGroups, defaultAgentFor, liveness, paneLinesForExact, safeHttpsUrl, shortModel, stateLabel, taskLine, headerLines, fullPrompt,
   waitingIndex, parentOf, childrenOf, displayState, waitingLabel, actionsFor, effectiveState, attentionLabel, attentionLine,
@@ -660,6 +660,12 @@ console.log("ok: resolved text");
   assert.deepEqual(buildQueueRequest("s", "@1", "hi"), { method: "POST", path: "/v1/sessions/s/windows/%401/queue", body: { text: "hi" } });
   assert.deepEqual(buildQueueRequest("s", "@1", "hi", ["a.png"]).body, { text: "hi", images: ["a.png"] });
   assert.deepEqual(buildReplyRequest("s", "@1", "hi", []).body, { text: "hi" });
+  // A message typed but not confirmed submitted says so instead of "Sent".
+  assert.equal(sentToast({ ok: true }), "Sent");
+  assert.equal(sentToast(null), "Sent");
+  assert.equal(sentToast({ ok: true, unconfirmed: false }), "Sent");
+  assert.equal(sentToast({ ok: true, unconfirmed: true }), UNCONFIRMED_TOAST);
+  assert.notEqual(UNCONFIRMED_TOAST, "Sent");
   assert.deepEqual(buildReplyRequest("s", "@1", "", ["a.png"]).body, { text: "", images: ["a.png"] });
   assert.equal(buildUploadPath("s", "@1"), "/v1/sessions/s/windows/%401/upload");
   const png = { name: "a.png", type: "image/png", size: 1000 };

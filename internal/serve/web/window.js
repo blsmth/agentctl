@@ -18,6 +18,7 @@ import {
   buildAnswerRequest,
   checkboxChoices,
   buildQueueRequest,
+  sentToast,
   buildCommandRequest,
   commandConfirm,
   commandError,
@@ -684,9 +685,9 @@ export function mountWindow(root, ctx, { session, windowId }) {
     let ok = false;
     try {
       // req may be a function, for requests that first upload attachments.
-      await send(typeof req === "function" ? await req() : req);
+      const res = await send(typeof req === "function" ? await req() : req);
       ok = true;
-      toast("Sent");
+      toast(sentToast(res));
       onOk?.();
     } catch (e) {
       toast(e instanceof ApiError ? e.message : String(e), "error");

@@ -1351,6 +1351,17 @@ export function buildQueueRequest(session, windowId, text, images) {
   return { method: "POST", path: `${windowApiPath(session, windowId)}/queue`, body: messageBody(text, images) };
 }
 
+/** UNCONFIRMED_TOAST is shown when a message was typed into the pane but the
+ * server could not confirm it submitted ({"unconfirmed":true}): it may sit in
+ * the input box (say behind a dialog). The draft is still cleared, since a
+ * resend would type it twice. */
+export const UNCONFIRMED_TOAST = "Typed into the pane but not confirmed sent; check the pane";
+
+/** sentToast is the toast text for a successful write's response body. */
+export function sentToast(res) {
+  return res?.unconfirmed === true ? UNCONFIRMED_TOAST : "Sent";
+}
+
 /**
  * dialogQuestion is the line of a dialog that asks the question: the last
  * line ending in "?" before the first option, else the line just before the
