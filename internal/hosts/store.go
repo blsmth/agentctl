@@ -121,6 +121,13 @@ func (s *Store) Save(h Host) error {
 	if err := validateRecord(h); err != nil {
 		return err
 	}
+	// Checked on save only: a record whose target fails is still loaded so
+	// `host set --no-ssh` can fix it, and SSHArgv refuses the target anyway.
+	if h.SSH != "" {
+		if err := ValidateSSHTarget(h.SSH); err != nil {
+			return err
+		}
+	}
 	data, err := json.MarshalIndent(h, "", "  ")
 	if err != nil {
 		return fmt.Errorf("encoding host %s: %w", h.Name, err)

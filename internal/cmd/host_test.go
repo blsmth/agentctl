@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"bytes"
+	"context"
 	"crypto/x509"
 	"encoding/json"
 	"errors"
@@ -30,6 +31,8 @@ type fakeHost struct {
 	skew     time.Duration
 	pairName string
 	calls    []string
+	// sessions are the tmux sessions GET /v1/fleet reports groups for.
+	sessions []string
 }
 
 func (f *fakeHost) handler(t *testing.T) http.Handler {
@@ -87,6 +90,16 @@ func (f *fakeHost) handler(t *testing.T) http.Handler {
 			}
 			list = append(list, map[string]string{"name": "proj-only", "scope": "project"})
 			writeJSON(w, http.StatusOK, map[string]any{"agents": list})
+		case "GET /v1/fleet":
+			if !authed(r) {
+				writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "device not paired", "code": "unauthorized"})
+				return
+			}
+			var groups []map[string]any
+			for _, s := range f.sessions {
+				groups = append(groups, map[string]any{"session": s, "windows": []any{}})
+			}
+			writeJSON(w, http.StatusOK, map[string]any{"groups": groups})
 		default:
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": "no such endpoint", "code": "not_found"})
 		}
@@ -132,6 +145,29 @@ type hostTestEnv struct {
 	fake  *fakeHost
 	ca    hoststest.CA
 	url   string
+	ssh   *fakeSSH
+}
+
+// fakeSSH stands in for ssh: it answers the probe with a canned result and
+// records each argv. No test ever runs the real ssh.
+type fakeSSH struct {
+	mu             sync.Mutex
+	stdout, stderr string
+	code           int
+	runs           [][]string
+}
+
+func (f *fakeSSH) run(_ context.Context, argv []string) ([]byte, []byte, int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.runs = append(f.runs, argv)
+	return []byte(f.stdout), []byte(f.stderr), f.code, nil
+}
+
+func (f *fakeSSH) count() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.runs)
 }
 
 func newHostTestEnv(t *testing.T) *hostTestEnv {
@@ -146,15 +182,17 @@ func newHostTestEnv(t *testing.T) *hostTestEnv {
 	ca := hoststest.NewCA(t)
 	srv := hoststest.NewServer(t, ca, fake.handler(t))
 
-	prevStore, prevAgent, prevNames, prevMachine := hostStore, hostCallerIsAgent, hostLocalAgentNames, hostLocalMachineName
+	prevStore, prevAgent, prevNames, prevMachine, prevSSH := hostStore, hostCallerIsAgent, hostLocalAgentNames, hostLocalMachineName, hostSSHRun
 	t.Cleanup(func() {
-		hostStore, hostCallerIsAgent, hostLocalAgentNames, hostLocalMachineName = prevStore, prevAgent, prevNames, prevMachine
+		hostStore, hostCallerIsAgent, hostLocalAgentNames, hostLocalMachineName, hostSSHRun = prevStore, prevAgent, prevNames, prevMachine, prevSSH
 	})
+	ssh := &fakeSSH{stdout: "3.6a\nagentctl-agentctl\n"}
 	hostStore = func() (*hosts.Store, error) { return store, nil }
 	hostCallerIsAgent = func() bool { return false }
 	hostLocalAgentNames = func() ([]string, error) { return []string{"go-engineer", "code-reviewer"}, nil }
 	hostLocalMachineName = func() string { return "laptop" }
-	return &hostTestEnv{store: store, fake: fake, ca: ca, url: srv.URL}
+	hostSSHRun = ssh.run
+	return &hostTestEnv{store: store, fake: fake, ca: ca, url: srv.URL, ssh: ssh}
 }
 
 func (e *hostTestEnv) add(t *testing.T) {

@@ -593,6 +593,21 @@ func TestHostCmdParse(t *testing.T) {
 	if _, err := k3.Parse([]string{"host", "list", "--json"}); err != nil || !cli3.Host.List.JSON {
 		t.Errorf("host list --json: %v %+v", err, cli3.Host.List)
 	}
+	var cli4 CLI
+	k4, _ := kong.New(&cli4, kong.Name("agentctl"))
+	if _, err := k4.Parse([]string{"host", "add", "foxden", "https://h:8443", "--code", "C", "--ssh", "brendan@foxden.local"}); err != nil || cli4.Host.Add.SSH != "brendan@foxden.local" {
+		t.Errorf("host add --ssh: %v %+v", err, cli4.Host.Add)
+	}
+	var cli5 CLI
+	k5, _ := kong.New(&cli5, kong.Name("agentctl"))
+	if _, err := k5.Parse([]string{"host", "set", "foxden", "--ssh", "brendan@foxden.local:2222"}); err != nil || cli5.Host.Set.Name != "foxden" || cli5.Host.Set.SSH != "brendan@foxden.local:2222" || cli5.Host.Set.NoSSH {
+		t.Errorf("host set --ssh: %v %+v", err, cli5.Host.Set)
+	}
+	var cli6 CLI
+	k6, _ := kong.New(&cli6, kong.Name("agentctl"))
+	if _, err := k6.Parse([]string{"host", "set", "foxden", "--no-ssh"}); err != nil || !cli6.Host.Set.NoSSH || cli6.Host.Set.SSH != "" {
+		t.Errorf("host set --no-ssh: %v %+v", err, cli6.Host.Set)
+	}
 }
 
 // TestServePairControllerFlags: `serve pair --controller` defaults to every

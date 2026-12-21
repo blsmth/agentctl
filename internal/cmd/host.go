@@ -28,6 +28,7 @@ var (
 	hostNow              = time.Now
 	hostLocalAgentNames  = localGlobalAgentNames
 	hostLocalMachineName = localMachineName
+	hostSSHRun           hosts.SSHRunner = hosts.RunSSH
 )
 
 // hostProbeTimeout bounds `host list`'s reachability check per host.
@@ -39,10 +40,14 @@ const clockSkewWarn = 30 * time.Second
 // hostRequiredFeatures are the /healthz features the laptop relies on.
 var hostRequiredFeatures = []string{hosts.FeatureController, "fleet", "events", "approvals"}
 
-// errHostHumanOnly refuses `host add|rm` from an agent session, backing the
-// hook rule that makes them human-only.
+// errHostHumanOnly refuses `host add|rm|set` from an agent session, backing
+// the hook rule that makes them human-only.
 func errHostHumanOnly(sub string) error {
-	msg := fmt.Sprintf("agentctl host %s is human-only: it hands out or drops a controller credential for another machine", sub)
+	why := "it hands out or drops a controller credential for another machine"
+	if sub == "set" {
+		why = "it changes the ssh target this machine uses to view and type into the host's windows"
+	}
+	msg := fmt.Sprintf("agentctl host %s is human-only: %s", sub, why)
 	id, name := hostCallerWindow()
 	switch {
 	case id != "" && name != "":
@@ -61,6 +66,26 @@ type HostAddOptions struct {
 	URL         string
 	Code        string
 	Fingerprint string
+	// SSH is an optional ssh target for `host term` ([user@]host[:port]).
+	SSH string
+}
+
+// checkSSHTarget validates target and probes it over ssh. A permanent
+// failure (host key, login, missing or old tmux) is returned; a transient
+// one (unreachable, no tmux server yet) becomes a warning line, so a host
+// that is down right now can still be configured.
+func checkSSHTarget(ctx context.Context, name, target string) (note string, err error) {
+	if err := hosts.ValidateSSHTarget(target); err != nil {
+		return "", err
+	}
+	p, err := hosts.ProbeSSH(ctx, hostSSHRun, target)
+	if sshErr, ok := errors.AsType[*hosts.SSHError](err); ok && !sshErr.Permanent() {
+		return fmt.Sprintf("warning: could not check ssh now (%s); host term falls back to the WebSocket until it works. Check later with: agentctl host doctor %s", sshErr.Msg, name), nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("ssh check failed: %w", err)
+	}
+	return fmt.Sprintf("ssh: %s answers, tmux %s", target, p.TmuxVersion), nil
 }
 
 // RunHostAdd pairs this machine with a remote agentctl serve as a
@@ -89,6 +114,13 @@ func RunHostAdd(ctx context.Context, w io.Writer, o HostAddOptions) error {
 	if store.Exists(o.Name) {
 		return fmt.Errorf("host %s is already paired: run `agentctl host rm %s` first", o.Name, o.Name)
 	}
+	// The ssh target is checked before the pairing code is spent.
+	sshNote := ""
+	if o.SSH != "" {
+		if sshNote, err = checkSSHTarget(ctx, o.Name, o.SSH); err != nil {
+			return err
+		}
+	}
 
 	pin, health, err := hosts.Probe(ctx, norm, o.Fingerprint)
 	if err != nil {
@@ -109,6 +141,7 @@ func RunHostAdd(ctx context.Context, w io.Writer, o HostAddOptions) error {
 	h.ControllerID, h.Token, h.Scopes = res.ControllerID, res.Token, res.Scopes
 	h.PairedAt = hostNow().UTC()
 	h.RemoteVersion = res.Version
+	h.SSH = o.SSH
 	if err := store.Save(h); err != nil {
 		// Do not leave a credential on the host that nothing here holds.
 		if rc, cerr := hosts.NewClient(h); cerr == nil {
@@ -129,6 +162,9 @@ func RunHostAdd(ctx context.Context, w io.Writer, o HostAddOptions) error {
 		fmt.Fprintf(tw, "trust:\tpublicly trusted certificate\n")
 	}
 	_ = tw.Flush()
+	if sshNote != "" {
+		fmt.Fprintln(w, sshNote)
+	}
 	fmt.Fprintf(w, "\nCheck it with: agentctl host doctor %s\n", o.Name)
 	return nil
 }
@@ -137,6 +173,7 @@ func RunHostAdd(ctx context.Context, w io.Writer, o HostAddOptions) error {
 type hostListEntry struct {
 	Name         string     `json:"name"`
 	URL          string     `json:"url"`
+	SSH          string     `json:"ssh,omitempty"`
 	Scopes       []string   `json:"scopes"`
 	ControllerID string     `json:"controller_id"`
 	PairedAt     time.Time  `json:"paired_at"`
@@ -158,7 +195,7 @@ func RunHostList(ctx context.Context, w io.Writer, asJSON bool) error {
 	var wg sync.WaitGroup
 	for i, h := range list {
 		entries[i] = hostListEntry{
-			Name: h.Name, URL: h.URL, Scopes: h.Scopes, ControllerID: h.ControllerID,
+			Name: h.Name, URL: h.URL, SSH: hosts.Clean(h.SSH), Scopes: h.Scopes, ControllerID: h.ControllerID,
 			PairedAt: h.PairedAt, Pinned: h.CAPEM != "",
 		}
 		if t, ok := hosts.LastEvent(store.Root(), h.Name); ok {
@@ -199,7 +236,7 @@ func RunHostList(ctx context.Context, w io.Writer, asJSON bool) error {
 		return nil
 	}
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "NAME\tURL\tSCOPES\tREACHABLE\tVERSION\tLAST EVENT")
+	fmt.Fprintln(tw, "NAME\tURL\tSSH\tSCOPES\tREACHABLE\tVERSION\tLAST EVENT")
 	for _, e := range entries {
 		reach := "yes"
 		if !e.Reachable {
@@ -209,7 +246,7 @@ func RunHostList(ctx context.Context, w io.Writer, asJSON bool) error {
 		if e.LastEvent != nil {
 			last = e.LastEvent.Local().Format("2006-01-02 15:04:05")
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", e.Name, e.URL, strings.Join(e.Scopes, ","), reach, orDash(e.Version), last)
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", e.Name, e.URL, orDash(e.SSH), strings.Join(e.Scopes, ","), reach, orDash(e.Version), last)
 	}
 	_ = tw.Flush()
 	for _, e := range entries {
@@ -265,6 +302,63 @@ func RunHostRm(ctx context.Context, w io.Writer, name string) error {
 	return nil
 }
 
+// HostSetOptions are `agentctl host set`'s arguments: exactly one of SSH
+// and NoSSH.
+type HostSetOptions struct {
+	Name  string
+	SSH   string
+	NoSSH bool
+}
+
+// RunHostSet changes a paired host's ssh target: --ssh validates and probes
+// the new target (a host-key, login or tmux problem refuses it), --no-ssh
+// clears it. Human-only, like host add.
+func RunHostSet(ctx context.Context, w io.Writer, o HostSetOptions) error {
+	if hostCallerIsAgent() {
+		return errHostHumanOnly("set")
+	}
+	switch {
+	case o.SSH != "" && o.NoSSH:
+		return errors.New("give either --ssh <target> or --no-ssh, not both")
+	case o.SSH == "" && !o.NoSSH:
+		return errors.New("nothing to change: give --ssh <user@host[:port]> or --no-ssh")
+	}
+	if err := hosts.ValidateName(o.Name); err != nil {
+		return err
+	}
+	store, err := hostStore()
+	if err != nil {
+		return err
+	}
+	h, err := store.Load(o.Name)
+	if err != nil {
+		return err
+	}
+	if o.NoSSH {
+		if h.SSH == "" {
+			fmt.Fprintf(w, "Host %s has no ssh target.\n", h.Name)
+			return nil
+		}
+		prev := h.SSH
+		h.SSH = ""
+		if err := store.Save(h); err != nil {
+			return fmt.Errorf("saving host %s: %w", h.Name, err)
+		}
+		fmt.Fprintf(w, "Cleared the ssh target of %s (was %s): host term uses the WebSocket.\n", h.Name, hosts.Clean(prev))
+		return nil
+	}
+	note, err := checkSSHTarget(ctx, h.Name, o.SSH)
+	if err != nil {
+		return err
+	}
+	h.SSH = o.SSH
+	if err := store.Save(h); err != nil {
+		return fmt.Errorf("saving host %s: %w", h.Name, err)
+	}
+	fmt.Fprintf(w, "Set the ssh target of %s to %s.\n%s\n", h.Name, o.SSH, note)
+	return nil
+}
+
 // doctorReport collects `host doctor` findings.
 type doctorReport struct {
 	w     io.Writer
@@ -284,7 +378,8 @@ func (r *doctorReport) line(tag, format string, a ...any) {
 
 // RunHostDoctor checks a paired host: reachability and trust, version and
 // feature skew, allow_write, phone-off, the credential and its scopes,
-// clock skew, and which global agents exist on one side only.
+// clock skew, which global agents exist on one side only, and the ssh
+// target when there is one.
 func RunHostDoctor(ctx context.Context, w io.Writer, name, localVersion string) error {
 	store, err := hostStore()
 	if err != nil {
@@ -296,16 +391,24 @@ func RunHostDoctor(ctx context.Context, w io.Writer, name, localVersion string) 
 	}
 	r := &doctorReport{w: w}
 	fmt.Fprintf(w, "host %s (%s)\n", h.Name, h.URL)
+	doctorServe(ctx, r, h, localVersion)
+	doctorSSH(ctx, r, h)
+	return doctorResult(r)
+}
+
+// doctorServe runs the checks against the host's serve, stopping at the
+// first one the rest depend on.
+func doctorServe(ctx context.Context, r *doctorReport, h hosts.Host, localVersion string) {
 	c, err := hosts.NewClient(h)
 	if err != nil {
 		r.fail("record: %v", err)
-		return doctorResult(r)
+		return
 	}
 
 	health, err := c.Healthz(ctx)
 	if err != nil {
 		r.fail("reach: %v", err)
-		return doctorResult(r)
+		return
 	}
 	if h.CAPEM != "" {
 		r.ok("reach: TLS verified against the pinned CA %s", h.CASHA256)
@@ -343,7 +446,7 @@ func RunHostDoctor(ctx context.Context, w io.Writer, name, localVersion string) 
 	r.ok("scopes: %s", strings.Join(h.Scopes, ","))
 	if !h.Allows(hosts.ScopeRead) {
 		r.warn("credential: no read scope, skipping the checks that need it")
-		return doctorResult(r)
+		return
 	}
 	before := hostNow()
 	info, err := c.HostInfo(ctx)
@@ -354,7 +457,7 @@ func RunHostDoctor(ctx context.Context, w io.Writer, name, localVersion string) 
 		} else {
 			r.fail("credential: %v", err)
 		}
-		return doctorResult(r)
+		return
 	}
 	r.ok("credential: accepted")
 	if st, err := time.Parse(time.RFC3339Nano, info.ServerTime); err != nil {
@@ -371,12 +474,12 @@ func RunHostDoctor(ctx context.Context, w io.Writer, name, localVersion string) 
 	remote, err := c.Agents(ctx)
 	if err != nil {
 		r.warn("agents: %v", err)
-		return doctorResult(r)
+		return
 	}
 	local, err := hostLocalAgentNames()
 	if err != nil {
 		r.warn("agents: listing this machine's agents: %v", err)
-		return doctorResult(r)
+		return
 	}
 	var remoteNames []string
 	for _, a := range remote {
@@ -394,7 +497,57 @@ func RunHostDoctor(ctx context.Context, w io.Writer, name, localVersion string) 
 	if len(onlyThere) > 0 {
 		r.warn("agents only on the host: %s", strings.Join(onlyThere, ", "))
 	}
-	return doctorResult(r)
+}
+
+// doctorSSH checks the host's ssh target, when it has one: ssh logs in
+// without a prompt with the host key verified, the host's tmux is new
+// enough for control mode, and the tmux server ssh reaches shows the
+// sessions the host's serve reports (same user, same socket).
+func doctorSSH(ctx context.Context, r *doctorReport, h hosts.Host) {
+	if h.SSH == "" {
+		r.ok("ssh: no target set, host term uses the WebSocket (add one with: agentctl host set %s --ssh user@host)", h.Name)
+		return
+	}
+	target := hosts.Clean(h.SSH)
+	p, err := hosts.ProbeSSH(ctx, hostSSHRun, h.SSH)
+	if err != nil {
+		r.fail("ssh: %v", err)
+		return
+	}
+	r.ok("ssh: %s answers without a prompt, tmux %s", target, p.TmuxVersion)
+	if !h.Allows(hosts.ScopeRead) {
+		r.warn("ssh: no read scope, cannot compare the host's sessions")
+		return
+	}
+	c, err := hosts.NewClient(h)
+	if err != nil {
+		r.warn("ssh: cannot compare the host's sessions: %v", err)
+		return
+	}
+	groups, err := c.Fleet(ctx)
+	if err != nil {
+		r.warn("ssh: cannot compare the host's sessions: %v", err)
+		return
+	}
+	var want, missing []string
+	for _, g := range groups {
+		if s := hosts.Clean(g.Session); s != "" && !slices.Contains(want, s) {
+			want = append(want, s)
+		}
+	}
+	for _, s := range want {
+		if !slices.Contains(p.Sessions, s) {
+			missing = append(missing, s)
+		}
+	}
+	switch {
+	case len(want) == 0:
+		r.ok("ssh: the host reports no agent sessions to compare")
+	case len(missing) > 0:
+		r.fail("ssh: the tmux server %s reaches lacks the host's session(s) %s: ssh logs in as another user or reaches another tmux server than the host's agentctl", target, strings.Join(missing, ", "))
+	default:
+		r.ok("ssh: the host's session(s) %s are visible", strings.Join(want, ", "))
+	}
 }
 
 func doctorResult(r *doctorReport) error {

@@ -381,7 +381,8 @@ var globalDenyPatterns = []globalDenyEntry{
 // serveTamperReason is the deny reason for commands that could subvert
 // remote approvals.
 const serveTamperReason = "\U0001F6D1 BLOCKED: this touches agentctl serve's state, control socket or process, " +
-	"or pairs or drops a remote host (`agentctl host add|rm` is human-only: it hands out a controller credential). " +
+	"or pairs, drops or retargets a remote host (`agentctl host add|rm|set` is human-only: it hands out a controller credential " +
+	"or changes the ssh target your keystrokes go to). " +
 	"Remote approvals depend on it; ask the user to do this themselves. " +
 	"To read serve's logs use `agentctl serve logs` (add --audit for audit.jsonl)."
 
@@ -409,8 +410,10 @@ var serveTamperPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`\bkill\b[^\n]*\bagentctl\b[^\n]*\bserve\b`),
 	regexp.MustCompile(`\bagentctl\b["')]*\s+["']?serve["']?\s+["']?(?:install|uninstall|pair|ca|start|stop|toggle)\b`),
 	// Pairing or dropping a remote host hands out (or drops) a controller
-	// credential: human-only, like `serve pair`.
-	regexp.MustCompile(`\bagentctl\b["')]*\s+["']?host["']?\s+["']?(?:add|rm)\b`),
+	// credential, and setting its ssh target (`host add --ssh`, `host set
+	// --ssh|--no-ssh`) decides where the human's keystrokes in host term go:
+	// human-only, like `serve pair`.
+	regexp.MustCompile(`\bagentctl\b["')]*\s+["']?host["']?\s+["']?(?:add|rm|set)\b`),
 	// The same from source is goRunServeTamper.
 }
 
@@ -420,7 +423,7 @@ var serveTamperSubcommands = map[string]bool{
 }
 
 // hostTamperSubcommands are the human-only `agentctl host` subcommands.
-var hostTamperSubcommands = map[string]bool{"add": true, "rm": true}
+var hostTamperSubcommands = map[string]bool{"add": true, "rm": true, "set": true}
 
 // humanOnlySubcommands maps a command group to its subcommands the serve
 // tamper rule denies.
