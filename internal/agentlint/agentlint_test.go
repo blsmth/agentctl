@@ -99,7 +99,16 @@ func TestLint(t *testing.T) {
 		{"all tools (no tools: line)", fixture{global: map[string]string{
 			"lead.md": "---\nname: lead\n---\n" + orchBody}},
 			Error, "lead", "role: orchestrator", true},
-		{"no orchestrating tools", fixture{global: map[string]string{
+		{"qa wording: print-prompt exception", fixture{global: map[string]string{
+			"qa.md": "---\nname: qa\ntools: SendMessage, Read\n---\nNever `dispatch` (except `agentctl dispatch ... --print-prompt` written literally, which launches nothing).\n"}},
+			Error, "qa", "role: orchestrator", false},
+		{"never dispatch prose", fixture{global: map[string]string{
+			"qa.md": "---\nname: qa\ntools: SendMessage\n---\nDo not run agentctl dispatch yourself.\n"}},
+			Error, "qa", "role: orchestrator", false},
+		{"real dispatch next to a prohibition", fixture{global: map[string]string{
+			"lead.md": "---\nname: lead\ntools: SendMessage\n---\nNever edit code.\nRun `agentctl dispatch --issue 3`.\n"}},
+			Error, "lead", "role: orchestrator", true},
+		{"no orchestrating tools",fixture{global: map[string]string{
 			"w.md": "---\nname: w\ntools: Read\n---\n" + orchBody}},
 			Error, "w", "role: orchestrator", false},
 

@@ -2,8 +2,11 @@ package cmd
 
 import (
 	"fmt"
+	"io"
+	"maps"
 	"os"
 	"os/exec"
+	"slices"
 	"strconv"
 
 	"github.com/blsmth/agentctl/internal/cliout"
@@ -27,12 +30,40 @@ var CtlCommands = map[string]ctlEntry{
 	"quit":    {subcmd: "quit-menu", width: 50, height: 14},
 }
 
+// ctlWantsHelp reports whether args ask for help: -h or --help anywhere before
+// a literal "--". ctl commands restart or quit the whole session, so a help
+// request must never reach the popup.
+func ctlWantsHelp(args []string) bool {
+	for _, a := range args {
+		if a == "--" {
+			return false
+		}
+		if a == "-h" || a == "--help" {
+			return true
+		}
+	}
+	return false
+}
+
+func printCtlUsage(w io.Writer) {
+	fmt.Fprintln(w, "Usage: agentctl ctl [--async] <command> [args...]")
+	fmt.Fprintln(w, "Opens a confirmation popup on the operator's agentctl window.")
+	fmt.Fprintln(w, "Available commands:")
+	for _, name := range slices.Sorted(maps.Keys(CtlCommands)) {
+		fmt.Fprintf(w, "  %s\n", name)
+	}
+}
+
 // RunCmdCtl implements `agentctl ctl [--async] <command> [args...]`.
 // It triggers a tmux display-popup on the operator's active agentctl window so
 // that agents can surface confirmation dialogs without breaking their own loop.
 // By default the call blocks until the popup closes; async returns immediately.
 // Flag parsing is handled by Kong via CtlCmd; this function contains the logic.
 func RunCmdCtl(async bool, rest []string) {
+	if ctlWantsHelp(rest) {
+		printCtlUsage(os.Stdout)
+		return
+	}
 	if len(rest) == 0 {
 		fmt.Fprintln(os.Stderr, "Usage: agentctl ctl [--async] <command> [args...]")
 		fmt.Fprintln(os.Stderr, "Available commands:")
