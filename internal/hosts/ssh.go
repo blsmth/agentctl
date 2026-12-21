@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // A host record may carry an ssh target ("brendan@foxden.local",
@@ -77,6 +78,9 @@ func ParseSSHTarget(s string) (SSHTarget, error) {
 	}
 	if strings.Count(rest, ":") < 2 && !sshHostPattern.MatchString(host) {
 		return bad("the host may only hold letters, digits, dots, underscores and dashes, and not start with a dash")
+	}
+	if !strings.ContainsFunc(host, func(r rune) bool { return r < 0x80 && (unicode.IsLetter(r) || unicode.IsDigit(r)) }) {
+		return bad("the host needs at least one letter or digit")
 	}
 	dest := host
 	if user != "" {
@@ -295,11 +299,14 @@ func classifySSHFailure(dest string, code int, stderr string) *SSHError {
 	}
 	detail := lastLine(stderr)
 	switch {
-	case has("REMOTE HOST IDENTIFICATION HAS CHANGED"):
+	// Host-key and login failures are ssh's own, so only with its exit 255:
+	// a remote command's stderr can say "Permission denied" too (a tmux
+	// socket the user cannot reach).
+	case code == 255 && has("REMOTE HOST IDENTIFICATION HAS CHANGED"):
 		return &SSHError{Kind: SSHHostKey, Msg: fmt.Sprintf("the host key of %s has CHANGED since it was verified: check with whoever runs the host before you trust it, then fix ~/.ssh/known_hosts", dest)}
-	case has("Host key verification failed", "host key is known", "No matching host key"):
+	case code == 255 && has("Host key verification failed", "host key is known", "No matching host key"):
 		return &SSHError{Kind: SSHHostKey, Msg: fmt.Sprintf("the host key of %s is not known here: run 'ssh %s' once in a terminal to verify the host key", dest, dest)}
-	case has("Permission denied", "Too many authentication failures", "no more authentication methods"):
+	case code == 255 && has("Permission denied", "Too many authentication failures", "no more authentication methods"):
 		return &SSHError{Kind: SSHAuth, Msg: fmt.Sprintf("ssh could not log in to %s without a prompt: load a key into ssh-agent or set IdentityFile for it in ~/.ssh/config (agentctl runs ssh with BatchMode=yes)", dest)}
 	case code == 255:
 		return &SSHError{Kind: SSHUnreachable, Msg: fmt.Sprintf("ssh %s: %s", dest, orDetail(detail, "connection failed"))}
