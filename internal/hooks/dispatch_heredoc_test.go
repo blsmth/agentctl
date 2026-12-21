@@ -156,7 +156,7 @@ func TestValidateBash_HeredocLineApprovalMatchesCLIArgs(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 	got := stubRecordApproval(t)
-	cmd := "cat > notes.md <<'EOF'\nagentctl dispatch --issue 9 --prompt other\nEOF\n" +
+	cmd := "cat > /tmp/notes.md <<'EOF'\nagentctl dispatch --issue 9 --prompt other\nEOF\n" +
 		`agentctl dispatch --review-pr 5 --prompt 'focus on "it"'`
 	runValidateBashGate(t, cmd, true)
 	argv := []string{"--review-pr", "5", "--prompt", `focus on "it"`}

@@ -755,6 +755,9 @@ func checkGlobalDenyList(command string) string {
 // checkGlobalDenyListIn is checkGlobalDenyList with the Bash tool's cwd, which
 // checkGoRunAgentctl resolves `go run .` against ("" is unknown).
 func checkGlobalDenyListIn(command, cwd string) string {
+	// Before the strip: a cat or tee heredoc body is data to the other
+	// rules, but the command itself is the edit.
+	editScript := checkEditScript(command, cwd)
 	command = stripDataHeredocs(command)
 	// agentctl never hands its arguments to a shell, so the text of an
 	// agentctl prompt or message must not trip the patterns.
@@ -789,6 +792,9 @@ func checkGlobalDenyListIn(command, cwd string) string {
 	// every word-scanning rule above and the approval gates below.
 	if reason := checkAliasTricks(command); reason != "" {
 		return reason
+	}
+	if editScript != "" {
+		return editScript
 	}
 	// Last, so a go run that tampers with serve or cron gets that reason.
 	return checkGoRunAgentctl(command, cwd)
