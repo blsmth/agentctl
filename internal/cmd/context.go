@@ -21,6 +21,10 @@ func RunContext() {
 		printContextUsage()
 		cliout.Exit(1)
 	}
+	if sub, ok := contextHelpRequest(os.Args[2:]); ok {
+		fmt.Fprintln(os.Stdout, contextSubUsage(sub))
+		return
+	}
 	switch os.Args[2] {
 	case "--tui":
 		cmdContextTUI()
@@ -40,8 +44,52 @@ func RunContext() {
 	}
 }
 
+// contextHelpRequest reports whether args (os.Args[2:]: the subcommand and
+// its arguments) ask for help, and for which subcommand ("" for the family).
+// A key literally named --help is not supported.
+func contextHelpRequest(args []string) (sub string, ok bool) {
+	if len(args) == 0 {
+		return "", false
+	}
+	for _, a := range args {
+		if a == "-h" || a == "--help" {
+			if args[0] == "-h" || args[0] == "--help" {
+				return "", true
+			}
+			return args[0], true
+		}
+	}
+	return "", false
+}
+
+func contextSubUsage(sub string) string {
+	switch sub {
+	case "set":
+		return `Usage: agentctl context set <key> <value> [--tag <tag>]...
+
+Write a context entry. <key> and <value> are positional; --tag may repeat.
+Setting an existing key overwrites it.`
+	case "get":
+		return `Usage: agentctl context get <key>
+
+Print a context entry: a header (key, tags, timestamp), a blank line, then the value.`
+	case "list":
+		return `Usage: agentctl context list
+
+Table of all entries: key, size, age, used and a preview.`
+	case "clear":
+		return `Usage: agentctl context clear <key>
+
+Delete an entry.`
+	}
+	return contextUsageText
+}
+
 func printContextUsage() {
-	fmt.Fprintln(os.Stderr, `Usage: agentctl context <subcommand> [flags]
+	fmt.Fprintln(os.Stderr, contextUsageText)
+}
+
+const contextUsageText = `Usage: agentctl context <subcommand> [flags]
        agentctl context --tui
 
 Subcommands:
@@ -52,8 +100,7 @@ Subcommands:
   prune --used          Delete entries a dispatch has used (flags: --older-than <dur>, default 1d; --dry-run)
 
 Flags:
-  --tui                 Full-screen browser (filter, preview, delete)`)
-}
+  --tui                 Full-screen browser (filter, preview, delete)`
 
 // cmdContextTUI runs the full-screen context store viewer. Inside the
 // dedicated tmux window (AGENTCTL_ORIGIN_WINDOW is set by

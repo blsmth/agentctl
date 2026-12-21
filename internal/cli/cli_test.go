@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -616,5 +617,44 @@ func TestServePairControllerFlags(t *testing.T) {
 	}
 	if err := cli2.Serve.Pair.Run(); !errors.Is(err, cmd.ErrScopesNeedController) {
 		t.Errorf("--scopes without --controller: err = %v", err)
+	}
+}
+
+func TestGuessedCommandsParse(t *testing.T) {
+	tests := []struct {
+		args []string
+		want string
+	}{
+		{[]string{"backend", "list"}, "backend list"},
+		{[]string{"status", "closed", "--since", "7d"}, "status closed"},
+		{[]string{"cron", "show", "nightly"}, "cron show <name>"},
+	}
+	for _, tt := range tests {
+		var c CLI
+		k, err := kong.New(&c, kong.Name("agentctl"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx, err := k.Parse(tt.args)
+		if err != nil {
+			t.Fatalf("Parse(%v): %v", tt.args, err)
+		}
+		if got := ctx.Command(); got != tt.want {
+			t.Errorf("Parse(%v) = %q, want %q", tt.args, got, tt.want)
+		}
+	}
+}
+
+func TestCronShowPointsAtList(t *testing.T) {
+	err := (&CronShowCmd{Name: "nightly"}).Run()
+	if err == nil || !strings.Contains(err.Error(), "cron list") || !strings.Contains(err.Error(), "cron runs nightly") {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestKillHelpMentionsWindowID(t *testing.T) {
+	f, ok := reflect.TypeOf(KillCmd{}).FieldByName("Name")
+	if !ok || !strings.Contains(f.Tag.Get("help"), "@N") {
+		t.Errorf("kill arg help = %q", f.Tag.Get("help"))
 	}
 }

@@ -29,13 +29,14 @@ func ParseAuditSince(s string) (time.Time, error) {
 	if s == "" {
 		return time.Time{}, nil
 	}
-	if d, err := time.ParseDuration(s); err == nil {
-		return time.Now().Add(-d), nil
-	}
 	if t, err := time.Parse(time.RFC3339, s); err == nil {
 		return t, nil
 	}
-	return time.Time{}, fmt.Errorf("invalid --since value %q: want an RFC3339 timestamp or a duration like \"1h\", \"30m\"", s)
+	// The shared parser every other --since uses: 7d, 2w, 36h, 30m.
+	if d, err := parseSince(s); err == nil {
+		return time.Now().Add(-d), nil
+	}
+	return time.Time{}, fmt.Errorf("invalid --since value %q: want an RFC3339 timestamp or a duration like \"1h\", \"30m\", \"7d\", \"2w\"", s)
 }
 
 // Fixed column widths for the audit table, matching the dash-repeat

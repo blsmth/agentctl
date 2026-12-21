@@ -295,6 +295,8 @@ type BackendCmd struct {
 	Login  BackendLoginCmd  `cmd:"" help:"Store and verify the API key for a nous backend"`
 	Logout BackendLogoutCmd `cmd:"" help:"Remove the stored API key for a backend"`
 	Status BackendStatusCmd `cmd:"" help:"Show backends and whether each has a credential"`
+	// List is a hidden alias of status: the guess agents make most.
+	List BackendStatusCmd `cmd:"" hidden:"" help:"Alias of status"`
 }
 
 type BackendLoginCmd struct {
@@ -328,7 +330,7 @@ func (c *BackendTokenCmd) Run() error {
 }
 
 type KillCmd struct {
-	Name string `arg:"" help:"Agent name to kill"`
+	Name string `arg:"" help:"Agent name or window ID (@N) to kill"`
 }
 
 func (c *KillCmd) Run() error { cmd.RunKill(c.Name); return nil }
@@ -1069,7 +1071,7 @@ type AuditLogCmd struct {
 	Failed      bool   `help:"Only show failed tool calls"`
 	Denied      bool   `help:"Only show tool calls that were denied before running"`
 	Event       string `help:"Filter to an event type (tool, tool_failure, tool_denied, tool_approved)"`
-	Since       string `help:"Only show records at or after this time (RFC3339 timestamp or a duration like 1h, 30m)"`
+	Since       string `help:"Only show records at or after this time (RFC3339 timestamp or a duration like 1h, 30m, 7d, 2w)"`
 	Limit       int    `help:"Max number of records to show, most recent first. 0 means unlimited." default:"100"`
 	Full        bool   `help:"Print the DETAIL column untruncated instead of capping it to the terminal width"`
 	JSON        bool   `help:"Output matching raw records as JSON instead of a table"`
@@ -1373,6 +1375,20 @@ type StatusCmd struct {
 	Peek   StatusPeekCmd   `cmd:"" help:"Show a window's pane contents and what they imply"`
 	Log    StatusLogCmd    `cmd:"" help:"Show a plain-text timeline of what a session did (calls, messages, errors), live or closed"`
 	Whoami StatusWhoamiCmd `cmd:"" help:"Report which tmux window this process is in"`
+	// Closed is a hidden alias of `status list --closed`.
+	Closed StatusClosedCmd `cmd:"" hidden:"" help:"Alias of status list --closed"`
+}
+
+// StatusClosedCmd implements the hidden `agentctl status closed`, identical
+// to `agentctl status list --closed`.
+type StatusClosedCmd struct {
+	JSON    bool   `help:"Output as JSON"`
+	Session string `help:"Only show agents in sessions matching this name or project"`
+	Since   string `help:"How far back to look (e.g. 36h, 7d, 2w; default 7d)"`
+}
+
+func (c *StatusClosedCmd) Run() error {
+	return cmd.RunStatusClosed(os.Stdout, cmd.ClosedOptions{Since: c.Since, JSON: c.JSON, Session: c.Session})
 }
 
 // StatusListCmd is the default subcommand for `agentctl status`. With no
@@ -2234,6 +2250,20 @@ type CronCmd struct {
 	Install   CronInstallCmd   `cmd:"" help:"Install the launchd ticker (a systemd timer on Linux; --crontab prints a crontab line)"`
 	Uninstall CronUninstallCmd `cmd:"" help:"Remove the launchd ticker (or the systemd timer on Linux)"`
 	Tick      CronTickCmd      `cmd:"" hidden:"" help:"Run one scheduler pass (what launchd runs every minute)"`
+	Show      CronShowCmd      `cmd:"" hidden:"" help:"Not a command: points at cron list and cron runs"`
+}
+
+// CronShowCmd is a hidden guess-catcher: there is no `cron show`.
+type CronShowCmd struct {
+	Name string `arg:"" optional:"" help:"Job name"`
+}
+
+func (c *CronShowCmd) Run() error {
+	name := c.Name
+	if name == "" {
+		name = "<name>"
+	}
+	return fmt.Errorf("there is no `cron show`: use `agentctl cron list` for the jobs and `agentctl cron runs %s` for one job's history", name)
 }
 
 type CronAddCmd struct {

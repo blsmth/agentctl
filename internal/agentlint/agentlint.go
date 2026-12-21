@@ -73,6 +73,21 @@ func Lint(agents []agent.Agent, cwd string) []Finding {
 
 var orchestrateRe = regexp.MustCompile(`agentctl\s+dispatch\b`)
 
+// notOrchestrateRe matches a line that names `agentctl dispatch` without
+// running one: `--print-prompt` launches nothing, and a prohibition ("never
+// dispatch", "do not run agentctl dispatch") is the opposite of orchestrating.
+var notOrchestrateRe = regexp.MustCompile(`(?i)--print-prompt|\b(never|do not|don't|must not|mustn't)\b`)
+
+// orchestrates reports whether text has a line that runs `agentctl dispatch`.
+func orchestrates(text string) bool {
+	for line := range strings.SplitSeq(text, "\n") {
+		if orchestrateRe.MatchString(line) && !notOrchestrateRe.MatchString(line) {
+			return true
+		}
+	}
+	return false
+}
+
 func lintAgent(a agent.Agent, all []agent.Agent) []Finding {
 	var out []Finding
 	add := func(sev Severity, format string, args ...any) {
@@ -89,7 +104,7 @@ func lintAgent(a agent.Agent, all []agent.Agent) []Finding {
 
 	// 1. Orchestrates without role: orchestrator.
 	if a.Role != agent.RoleOrchestrator && hasTool(a.Tools, "Agent", "SendMessage") &&
-		orchestrateRe.MatchString(body+"\n"+a.BaseBody) {
+		orchestrates(body+"\n"+a.BaseBody) {
 		add(Error, "orchestrates (tools include Agent or SendMessage and the body runs `agentctl dispatch`) but has no `role: orchestrator`; phone and hub launches get the worker wrapper")
 	}
 
