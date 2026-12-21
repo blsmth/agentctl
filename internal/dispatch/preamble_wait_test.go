@@ -33,7 +33,7 @@ func TestWaitGuidanceByHarness(t *testing.T) {
 }
 
 func TestScheduleGuidanceByVariant(t *testing.T) {
-	core := []string{"agentctl cron add <name> --schedule", "--prompt-key", "--prompt-file", "approval popup", "cron runs <name>", "--timeout", "no run-once job", "agentctl cron rm <name>", "docs/configuration.md#cron"}
+	core := []string{"agentctl cron add <name> --schedule", "--prompt-key", "--prompt-file", "approval popup", "cron runs <name>", "--timeout", "--at 'YYYY-MM-DD HH:MM'", "agentctl cron add --help", "only `--template` is read at every fire"}
 	msg := preambleForHarness(RoleOrchestrator, true)
 	for _, w := range append([]string{"### Schedule", "CronCreate", "cloud `schedule` skill"}, core...) {
 		if !strings.Contains(msg, w) {

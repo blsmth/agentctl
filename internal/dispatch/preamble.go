@@ -47,8 +47,12 @@ const artifactsSection = artifactsBullets + "\n" +
 // the no-messaging split (NativeMessaging false), not on a skills capability.
 const artifactsSectionNoSkills = artifactsBullets
 
+// contextStoreLine is the one-line context store reference of every variant.
+const contextStoreLine = "- `agentctl context get <key>`, `agentctl context set <key> <value>`, `agentctl context list`, `agentctl context clear <key>` — read, write, list, delete entries"
+
 const artifactsBullets = "### Artifacts\n" +
 	"- To show the human a report, table, chart, dashboard, comparison or diagram, write a JSON block spec and run `agentctl artifact render <spec.json>`; it validates the spec, publishes a styled page and prints a URL the human opens on their phone or laptop. Send them the URL\n" +
+	"- `agentctl artifact blocks [<type>]` prints the spec's block types and fields\n" +
 	"- Revise with `agentctl artifact render <spec.json> --update <id>` instead of publishing a new one\n" +
 	"- Only for a freeform UI mockup the blocks cannot express, hand-write a self-contained HTML file and run `agentctl artifact add <file> --title '...'` (revise with `artifact update <id> <file>`)"
 
@@ -68,10 +72,7 @@ const workerRuntimeHead = sharedRuntimeHeadMessaging + sendMessageDeferredNote +
 // sharedRuntimeHeadMessaging runs through the SendMessage bullet;
 // sharedRuntimeHeadRest is the rest of the Messaging section and Identity.
 const sharedRuntimeHeadMessaging = "### Context store\n" +
-	"- `agentctl context get <key>` — read a context entry\n" +
-	"- `agentctl context set <key> <value>` — write/update a context entry\n" +
-	"- `agentctl context list` — list all context entries\n" +
-	"- `agentctl context clear <key>` — delete a context entry\n" +
+	contextStoreLine + "\n" +
 	"\n" +
 	artifactsSection + "\n" +
 	"\n" +
@@ -105,15 +106,15 @@ const sharedRuntimeSections = sharedRuntimeHead + "\n" + gitConventionsSection
 // and display.
 const orchDelegateSection = "### Delegate\n" +
 	"- `agentctl dispatch --issue <N>` — worker on a GitHub issue; `agentctl dispatch --agent <name> --prompt '<text>'` — worker on an ad-hoc prompt\n" +
-	"- `--issue <N>` injects the issue body, and the spec stored under that issue's ticket spec key (see Context for workers)\n" +
-	"- `agentctl dispatch --agent <name> --prompt-key <key>` — prompt read from `agentctl context get <key>`. Prefer it for long prompts: the approval popup sees the raw command string and cannot resolve `$(cat file)`, but it can resolve a key. Run `agentctl context set <key> ...` in a separate Bash call BEFORE the dispatch, never chained with `&&` (the popup appears before any part of the command runs, and an unresolvable key is denied)\n" +
-	"- Flags: `--dir <repo>` (required when the work lives in a different repo than your cwd), `--model`, `--account`, `--branch <name>`, `--no-worktree`\n" +
-	"- Worktree, branch and PR finishing steps are automatic: do not describe git mechanics in the prompt. Each launch gets a worktree at `<repo>/.worktrees/agent-<agent>-<issue-N|adhoc-id>` on its own branch, cut from the remote default branch (usually origin/main), so a dirty local checkout cannot leak in. The branch is `agent/<agent>/<issue-N|adhoc-id>` unless the target repo sets `dispatch.branch_template`; `--branch <name>` names it outright (a new branch, e.g. `fix/codebuild-oidc`). The dispatch-result line's `branch` is the name used. SessionEnd reclaims it when it is empty or landed; otherwise use `agentctl cleanup`\n" +
+	"- `--issue <N>` injects the issue body and its ticket spec (see Context for workers)\n" +
+	"- `agentctl dispatch --agent <name> --prompt-key <key>` — prompt read from `agentctl context get <key>`. Prefer it for long prompts (the popup resolves a key, not `$(cat file)`). Run `agentctl context set <key> ...` in a separate Bash call BEFORE the dispatch, never chained with `&&` (the popup appears before any part of the command runs, and an unresolvable key is denied)\n" +
+	"- Flags: `--dir <repo>` (required when the work lives in a different repo than your cwd), `--model`, `--account`, `--branch <name>`, `--no-worktree`, `--harness claude|pi|codex`, `--template <name>` (`agentctl template list`), `--print-prompt` (prints the launch prompt, launches nothing)\n" +
+	"- Worktree, branch and PR finishing steps are automatic: do not describe git mechanics in the prompt. Each launch gets a worktree at `<repo>/.worktrees/agent-<agent>-<issue-N|adhoc-id>` on its own branch, cut from the remote default branch (usually origin/main), so a dirty local checkout cannot leak in. The branch is `agent/<agent>/<issue-N|adhoc-id>` unless the target repo sets `dispatch.branch_template`; `--branch <name>` names it outright (a new branch, e.g. `fix/codebuild-oidc`). SessionEnd reclaims it when it is empty or landed; otherwise use `agentctl cleanup`\n" +
 	"- An agent with `role: orchestrator` in its frontmatter never gets finishing steps. Dispatched from your session it runs autonomously; launched by a person (the phone, or a plain shell) it starts as an interactive session with the prompt as its first message\n" +
 	"- Prompts: single-quote them; newlines inside the quotes are preserved and render in the approval popup. For a literal apostrophe, close the quote, add an escaped quote and reopen (`'don'\\''t'`). Never `$(cat file)`\n" +
 	"- Write the prompt as a brief the worker can act on with no other context: a one-line task, then Goal, Read first (files, functions), Scope, Out of scope, Edge cases, Tests, Done (checkable conditions) and Report back, as markdown sections. Name real paths and identifiers. Copy the scope in rather than pointing at another doc or key. Anything longer than a few lines goes through --prompt-key\n" +
-	"- A launch can die after the CLI prints Dispatched; no need to peek for it (see Wait). An approval popup left unanswered denies after 9 minutes\n" +
-	"- Output `Dispatched ... (window @N)` gives the window ID used by status/peek. The `dispatch-result: {json}` line after it carries `window`, `pane`, `handle`, `branch`, `worktree`, and for a PR review whether the PR author's window was found (`author_found`, `author_window`)"
+	"- An unanswered approval popup denies after 9 minutes; a launch can die after Dispatched (see Wait)\n" +
+	"- The `dispatch-result: {json}` line after `Dispatched ... (window @N)` carries `window`, `pane`, `handle`, `branch`, `worktree`, and for a PR review whether the PR author's window was found (`author_found`, `author_window`)"
 const orchDelegateMatchMessaging = "; its `session_name` is the name to give SendMessage and `notify_when_idle`, so do not call ListAgents or ToolSearch to find the worker\n" + orchDelegateHostMessaging
 const orchDelegateMatchNoMessaging = "\n" + orchDelegateHostNoMessaging
 
@@ -130,6 +131,7 @@ const orchWatchSection = "### Watch\n" +
 	"- `agentctl status list --children [@N] [--include-closed] --json` — only the workers you dispatched (default: this window), with `pr_url`, `pr_number`, `verdict`, `done`; closed ones carry `closed: true`. Use it instead of joining the list against `gh pr list`\n" +
 	"- `agentctl status peek <ref> [--lines N]` — a window's pane contents and what they imply. `<ref>` (here and for `status list <ref>`) is whatever you hold: an agent-list name or location (`name [ref]`, `session:@N.%P`), `@N`, a pane `%P`, or a handle. `--json` rows carry `pane`, `session_name`, `project_dir`, `runtime_dir` and `log_path`\n" +
 	"- `agentctl status log @N [--last N] [--since 30m] [--errors] [--full]` — what a session did (tool calls, messages, errors) from its transcript, closed sessions included (handle instead of `@N`). Use it instead of hunting for `~/.claude*/projects/*/<id>.jsonl`\n" +
+	"- `agentctl status list --closed [--since 7d]` — recently closed windows\n" +
 	"- A row with `host` set is a window on a paired remote host: its `window_id` and name belong to that machine's tmux, so never match your worker to a same-named or same-numbered remote row. Add `--local` to list only this machine, or check `host` is empty. Remote windows are `<host>:@N` (`agentctl status peek homelab:@12`)\n" +
 	"- Use these instead of `tmux capture-pane`, `tmux list-windows` or reading `.agentctl/windows/*.json`; output is plain text when piped\n"
 
@@ -147,19 +149,19 @@ const orchWaitNoMessagingSection = "### Wait\n" +
 
 // orchScheduleCore holds the agentctl cron bullets shared by both Schedule
 // variants. It names no Claude Code-only tool.
-const orchScheduleCore = "- Durable or recurring work: `agentctl cron add <name> --schedule '<5-field cron, local time, or @hourly/@daily/@weekly>' --agent <a> --dir <repo>` plus one of `--prompt-key` (read at every fire), `--prompt-file` (copied at add time), `--template` (read at every fire) or `--prompt`. Same rules as dispatch: never `--prompt \"$(cat ...)\"`, and `agentctl context set` the key in a separate Bash call first\n" +
+const orchScheduleCore = "- Durable or recurring work: `agentctl cron add <name> --schedule '<5-field cron, local time, or @hourly/@daily/@weekly>' --agent <a> --dir <repo>` plus one of `--prompt-key`, `--prompt-file`, `--template` or `--prompt`. The key's or file's text is copied into the job at add/edit, so a later `context set` changes nothing until `cron edit <job> --prompt-key K` (gated); only `--template` is read at every fire. Same rules as dispatch: never `--prompt \"$(cat ...)\"`, and `agentctl context set` the key in a separate Bash call first\n" +
 	"- `cron add`, `edit`, `resume` and `run --force` always open the approval popup (denies after 9 minutes). Never write schedules.json or the cron state dir directly (denied). Inspect with `cron list` / `cron runs <name>`; `cron pause` / `cron rm` to stop\n" +
-	"- A run is skipped when the previous run is still active (the default, `--overlap skip`; `--overlap allow` exists) and when plan usage is high (usage gate), so a fire can silently not happen. Set `--timeout` for unattended jobs\n" +
-	"- There is no run-once job: for a one-off, pick a schedule that fires once soon and end the job prompt with a step that runs `agentctl cron rm <name>`\n"
+	"- A run is skipped when the previous run is still active (the default, `--overlap skip`; `--overlap allow` exists) and when plan usage is high (usage gate). Set `--timeout` for unattended jobs\n" +
+	"- One-shot job: `--at 'YYYY-MM-DD HH:MM'` (local time) instead of `--schedule`\n"
 
 const orchScheduleMessagingSection = "### Schedule\n" +
 	"- Waits within this session stay `CronCreate` or `/loop`; anything that must outlive the session is an `agentctl cron` job\n" +
 	orchScheduleCore +
 	"- Do not use Claude Code's cloud `schedule` skill or routines for agentctl work: they run outside agentctl\n" +
-	"- More: docs/configuration.md#cron\n"
+	"- More: `agentctl cron add --help`\n"
 
 const orchScheduleNoMessagingSection = "### Schedule\n" + orchScheduleCore +
-	"- More: docs/configuration.md#cron\n"
+	"- More: `agentctl cron add --help`\n"
 
 // scheduledRunNote is the launch fact for a cron fire. It names no
 // harness-specific tool.
@@ -259,7 +261,7 @@ func backendGuidance(backends map[string]config.BackendConfig) string {
 }
 
 const orchCleanupSection = "### Clean up\n" +
-	"- `agentctl sweep --dry-run`, then `agentctl sweep` — close finished windows in the current tmux session (`--session <name>` outside tmux or for another project's session, `--include-bare` for idle bare windows)\n" +
+	"- `agentctl sweep --dry-run`, then `agentctl sweep` — close finished windows in the current tmux session (`--include-bare` for idle bare windows; `--session <name>` for another session, run from that project's directory: elsewhere every window is untracked and nothing is swept)\n" +
 	"- `agentctl cleanup --dry-run`, then `agentctl cleanup --yes` — reclaim finished worktrees (skips those with open PRs)\n"
 
 // ticketSpecKeyLine names the ticket spec key form (ctxstore.TicketSpecKey).
@@ -291,13 +293,12 @@ func scopeTicketSpecKey(preamble, repo string, fromRemote bool) string {
 const orchContextSection = "### Context for workers\n" +
 	"- `agentctl context set <key> <value> --tag <t>` — store a prompt or spec to read by key (`dispatch --prompt-key`, `context get`). Nothing is injected into worker prompts except the issue's ticket spec (first 8KB), which goes into the `--issue <N>` launch of that repo and N whichever agent it is for\n" +
 	ticketSpecKeyLine +
-	"- `agentctl context prune --used [--older-than 1d] [--dry-run]` — delete entries a dispatch has already used; unused entries are never deleted\n" +
-	"- `agentctl context clear <key>` — delete an entry\n"
+	"- `agentctl context prune --used [--older-than 1d] [--dry-run]` — delete entries a dispatch has already used; unused entries are never deleted\n"
 
 const orchOtherSection = "### Other\n" +
 	"- `agentctl tickets` — list GitHub issues; `agentctl health` — health checks\n" +
-	"- `agentctl agents` — list dispatchable agents; `agentctl account list` — accounts and usage\n" +
-	"- `agentctl cost [--since 7d] [--by agent]` — spend report\n"
+	"- `agentctl agents` — list dispatchable agents\n" +
+	"- `agentctl sessions search '<text>' [--since 7d]` — find past sessions that mention something\n"
 
 // orchReviewOptionalSection leaves the review to the orchestrator
 // (pr_review: optional).
@@ -528,10 +529,7 @@ const crossAccountSection = "### Reporting\n" +
 // native cross-session messaging (harness.Caps.NativeMessaging false, e.g.
 // pi): it must not teach SendMessage/ListAgents, which do not exist there.
 const noMessagingRuntimeHead = "### Context store\n" +
-	"- `agentctl context get <key>` — read a context entry\n" +
-	"- `agentctl context set <key> <value>` — write/update a context entry\n" +
-	"- `agentctl context list` — list all context entries\n" +
-	"- `agentctl context clear <key>` — delete a context entry\n" +
+	contextStoreLine + "\n" +
 	"\n" +
 	artifactsSectionNoSkills + "\n" +
 	"\n" +

@@ -10,7 +10,7 @@ Because it closes windows, preview first:
 - `now` or `run` → skip the preview and run `agentctl sweep` (the user already asked for it explicitly).
 - `bare` → add `--include-bare` (also closes done, idle bare/interactive windows). Preview first unless combined with `now`/`run`.
 - `json` → add `--json`.
-- `--session <name>` → pass through (required when not running inside tmux; also sweeps another project's session from here, e.g. `agentctl-apppack`).
+- `--session <name>` → pass through (required when not running inside tmux). Run it from that project's directory: windows are only tracked there, so from another repo everything shows as untracked and nothing is swept.
 
 Examples: `bare now` → `agentctl sweep --include-bare` (also closes finished interactive windows); `json` → `agentctl sweep --dry-run --json`.
 

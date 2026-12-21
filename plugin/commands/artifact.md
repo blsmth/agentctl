@@ -6,7 +6,11 @@ Parse $ARGUMENTS and run `agentctl artifact` as a Bash tool call. Artifacts are 
 
 Mapping:
 - No arguments → `agentctl artifact list`
-- `list` → `agentctl artifact list`; `list all` → `agentctl artifact list --all`
+- `list` → `agentctl artifact list`; `list all` → `agentctl artifact list --all`; other filters: `--project`, `--agent`, `--since`, `--host`
+- `render <spec|-> [--update <id> | --key <k>]` → `agentctl artifact render <spec> [flags]` (publishes a block spec; optionally `--note N`, `--brand B`, `--out f` to only write HTML, `--restyle`)
+- `blocks [type]` → `agentctl artifact blocks [<type>]` (block types and fields of the spec)
+- `comments <id>` → `agentctl artifact comments <id>` (feedback sent from the viewer)
+- `brand list` / `brand check <name>` → `agentctl artifact brand list|check`
 - `add <path|dir|-> [--title T]` → `agentctl artifact add <path> [flags]`
 - `update <id> <path>` → `agentctl artifact update <id> <path>` (optionally `--note N`, `--title T`)
 - `show <id>` → `agentctl artifact show <id>`
@@ -19,7 +23,7 @@ Mapping:
 - `prune` → `agentctl artifact prune --dry-run` first, then without `--dry-run` only if the user confirms
 - A bare id → `agentctl artifact show <id>`
 
-Flags the user typed (`--title`, `--description`, `--kind`, `--entry`, `--pin`, `--no-notify`, `--note`, `--all`, `--json`, `--dry-run`, `--yes`, `--rev`, `--out`, `--force`) pass through unchanged. Do not invent other flags.
+Flags the user typed (`--title`, `--description`, `--kind`, `--entry`, `--pin`, `--no-notify`, `--note`, `--all`, `--json`, `--dry-run`, `--yes`, `--rev`, `--out`, `--force`, `--update`, `--key`, `--brand`, `--restyle`, `--project`, `--agent`, `--since`, `--host`) pass through unchanged. Do not invent other flags.
 
 Notes:
 - `add` and `update` print the artifact id and URL; send the URL to the user. Update an existing artifact rather than adding a duplicate.
