@@ -1,9 +1,11 @@
 package cli
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -131,6 +133,91 @@ func TestPreamblesMatchCLI(t *testing.T) {
 				t.Errorf("%s: `%s`: %s", name, m[1], msg)
 			}
 		}
+	}
+}
+
+// contextCases reads the context subcommands and flags from internal/cmd.
+func contextCases(t *testing.T) map[string]bool {
+	t.Helper()
+	src, err := os.ReadFile(filepath.Join(repoRoot(t), "internal", "cmd", "context.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := map[string]bool{}
+	for _, m := range contextCaseRe.FindAllStringSubmatch(string(src), -1) {
+		cases[m[1]] = true
+		cases["--"+m[1]] = true
+	}
+	return cases
+}
+
+// pluginInvocations returns the `agentctl ...` spans of a markdown file: the
+// backticked ones plus lines of fenced code blocks that start with agentctl.
+func pluginInvocations(text string) []string {
+	var spans []string
+	inFence := false
+	for line := range strings.Lines(text) {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "```") {
+			inFence = !inFence
+			continue
+		}
+		if inFence {
+			if strings.HasPrefix(trimmed, "agentctl ") {
+				spans = append(spans, trimmed)
+			}
+			continue
+		}
+		for _, m := range preambleCmdRe.FindAllStringSubmatch(line, -1) {
+			spans = append(spans, m[1])
+		}
+	}
+	return spans
+}
+
+// TestPluginDocsMatchCLI fails when a plugin markdown file (slash commands,
+// skills) names an agentctl subcommand or flag the CLI does not have.
+func TestPluginDocsMatchCLI(t *testing.T) {
+	var cli CLI
+	k, err := kong.New(&cli, kong.Name("agentctl"))
+	if err != nil {
+		t.Fatalf("kong.New: %v", err)
+	}
+	ctxCases := contextCases(t)
+	root := filepath.Join(repoRoot(t), "plugin")
+	files, spans := 0, 0
+	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || filepath.Ext(path) != ".md" {
+			return err
+		}
+		b, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		files++
+		rel, _ := filepath.Rel(root, path)
+		for _, span := range pluginInvocations(string(b)) {
+			spans++
+			if msg := checkInvocation(k.Model.Node, ctxCases, span); msg != "" {
+				t.Errorf("plugin/%s: `%s`: %s", rel, span, msg)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if files == 0 || spans == 0 {
+		t.Fatalf("scanned %d plugin files, %d invocations; the extractor is broken", files, spans)
+	}
+}
+
+func TestPluginInvocations(t *testing.T) {
+	text := "Run `agentctl status peek <ref>` or `--flag`.\n```bash\nagentctl logs <a>\necho agentctl x\n```\n"
+	got := pluginInvocations(text)
+	want := []string{"agentctl status peek <ref>", "agentctl logs <a>"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("pluginInvocations = %q, want %q", got, want)
 	}
 }
 

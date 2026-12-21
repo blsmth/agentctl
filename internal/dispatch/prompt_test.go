@@ -731,7 +731,7 @@ func TestOrchestratorQuickReference(t *testing.T) {
 		for _, want := range []string{
 			"agentctl status list", "agentctl status peek", "--dir <repo>", "gh pr checks <N> --watch",
 			"exit code 8", "agentctl sweep --dry-run", "agentctl cleanup --yes", "Nothing is injected into worker prompts except the issue's ticket spec", "Ticket spec key: `ticket-<owner>__<repo>-<N>-spec`",
-			"agentctl context clear", "agentctl account list", "agentctl cost",
+			"agentctl context clear", "agentctl sessions search", "agentctl cost report", "status list --closed", "--harness claude|pi|codex",
 		} {
 			if !strings.Contains(p, want) {
 				t.Errorf("%s: missing %q", name, want)
