@@ -6,7 +6,7 @@
 // A host record holds the controller's Bearer token, so it lives under the
 // serve state dir (<StateDir>/serve/hosts/<name>.json, dir 0700, file 0600),
 // which the hook guards keep agents out of. It is written only by `agentctl
-// host add`.
+// host add` and `agentctl host set`.
 package hosts
 
 import (
@@ -36,6 +36,11 @@ type Host struct {
 	PairedAt     time.Time `json:"paired_at"`
 	// RemoteVersion is the host's agentctl version when it was paired.
 	RemoteVersion string `json:"remote_version,omitempty"`
+	// SSH is the optional ssh target ([user@]host[:port], ParseSSHTarget)
+	// `host term` uses to view the host's tmux in control mode. Set only by
+	// the human (`host add --ssh`, `host set --ssh|--no-ssh`); a binary
+	// that predates it ignores the field.
+	SSH string `json:"ssh,omitempty"`
 }
 
 // Allows reports whether the host granted this controller scope.
