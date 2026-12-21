@@ -12,5 +12,5 @@ Mapping:
 Flags the user typed (`--all-projects`, `--window`, `--agent`, `--tool`, `--failed`, `--denied`, `--since`, `--limit`, `--full`, `--json`, `--all`, `--narrate`) pass through unchanged. Do not invent other flags.
 
 Notes:
-- `audit log --since` takes hours or minutes (`24h`, `90m`) or an RFC3339 timestamp only, not `7d`. The default `--limit` is 100, most recent first.
+- `audit log --since` takes a duration such as `24h` or `7d`, or an RFC3339 timestamp. The default `--limit` is 100, most recent first.
 - Without `--all-projects` the log covers the current project only.
