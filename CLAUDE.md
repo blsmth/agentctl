@@ -56,6 +56,7 @@ One Go module (`github.com/blsmth/agentctl`). [Kong](https://github.com/alecthom
 - **artifacts** — machine-wide store of agent-published artifacts; [docs/design/artifacts.md](docs/design/artifacts.md).
 - **artifactbrand** — brand profiles for client-ready artifact pages; [Branding](docs/design/artifacts.md#branding-client-ready-pages).
 - **artifactpage**, **artifactpdf** — shared markdown/text/image artifact pages; `artifact pdf` export via headless Chrome ([PDF export](docs/design/artifacts.md#pdf-export)).
+- **ctlmode** — pure tmux control-mode (`tmux -C`) parser, screen replay, `send-keys -H` encoding and validated remote command; no I/O yet.
 - **demo** — screenshot harness, never linked into the binary; [docs/development.md](docs/development.md#demo-harness-and-screenshots).
 
 ## Key data flow
