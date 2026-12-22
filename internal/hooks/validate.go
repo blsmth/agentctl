@@ -408,12 +408,12 @@ var serveTamperPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`\bsystemctl\b[^\n]*agentctl`),
 	regexp.MustCompile(`\b(?:pkill|killall)\b[^\n|;&]*agentctl`),
 	regexp.MustCompile(`\bkill\b[^\n]*\bagentctl\b[^\n]*\bserve\b`),
-	regexp.MustCompile(`\bagentctl\b["')]*\s+["']?serve["']?\s+["']?(?:install|uninstall|pair|ca|start|stop|toggle)\b`),
+	regexp.MustCompile(`\bagentctl\b(?:["')]|\x60)*\s+["']?serve["']?\s+["']?(?:install|uninstall|pair|ca|start|stop|toggle)\b`),
 	// Pairing or dropping a remote host hands out (or drops) a controller
 	// credential, and setting its ssh target (`host add --ssh`, `host set
 	// --ssh|--no-ssh`) decides where the human's keystrokes in host term go:
 	// human-only, like `serve pair`.
-	regexp.MustCompile(`\bagentctl\b["')]*\s+["']?host["']?\s+["']?(?:add|rm|set)\b`),
+	regexp.MustCompile(`\bagentctl\b(?:["')]|\x60)*\s+["']?host["']?\s+["']?(?:add|rm|set)\b`),
 	// The same from source is goRunServeTamper.
 }
 
