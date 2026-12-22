@@ -23,7 +23,7 @@ const (
 // imageTypes are the content types an image block accepts.
 var imageTypes = map[string]bool{"image/png": true, "image/jpeg": true, "image/gif": true, "image/webp": true}
 
-// ResolveImages reads every local `src` of an image block and rewrites it to a
+// ResolveImages rewrites each local image, gallery or hero figure src to a
 // base64 data: URI, so the page stays one self-contained file. Relative paths
 // resolve against baseDir and "~/" against the home directory; https:// URLs
 // and data: URIs are left as they are. maxTotal caps the bytes read across all
@@ -43,10 +43,14 @@ func ResolveImages(data []byte, baseDir string, maxTotal int64) ([]byte, error) 
 	blocks, _ := spec["blocks"].([]any)
 	for i, b := range blocks {
 		m, _ := b.(map[string]any)
-		if m == nil || m["type"] != "image" {
+		p := "blocks[" + strconv.Itoa(i) + "]"
+		if m["type"] == "hero" && m["variant"] == "figure" {
+			r.inline(m, p)
 			continue
 		}
-		p := "blocks[" + strconv.Itoa(i) + "]"
+		if m["type"] != "image" {
+			continue
+		}
 		r.inline(m, p)
 		imgs, _ := m["images"].([]any)
 		for j, im := range imgs {

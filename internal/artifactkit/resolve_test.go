@@ -74,6 +74,27 @@ func srcs(t *testing.T, data []byte) []string {
 	return out
 }
 
+func TestResolveImagesHero(t *testing.T) {
+	dir := t.TempDir()
+	png := pngBytes(t)
+	writeFile(t, dir, "shots/a.png", png)
+	spec := imageSpec(`{"type":"hero","variant":"figure","src":"shots/a.png","alt":"A"},
+		{"type":"image","src":"shots/a.png","alt":"B"},
+		{"type":"image","images":[{"src":"shots/a.png","alt":"C"}]}`)
+	max := int64(3 * len(png))
+	out, err := ResolveImages(spec, dir, max)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := srcs(t, out)
+	if len(got) != 3 || !strings.HasPrefix(got[0], "data:image/png;base64,") || got[0] != got[1] || got[0] != got[2] {
+		t.Errorf("expected three identical embedded PNGs, got %v", got)
+	}
+	if _, err := ResolveImages(spec, dir, max-1); err == nil || !strings.Contains(err.Error(), "blocks[2].images[0].src:") {
+		t.Errorf("expected gallery to exceed shared limit, got %v", err)
+	}
+}
+
 func TestResolveImagesInlines(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, dir, "shots/a.png", pngBytes(t))
@@ -109,7 +130,10 @@ func TestResolveImagesCwdAndHome(t *testing.T) {
 }
 
 func TestResolveImagesHTTPSUntouched(t *testing.T) {
-	spec := imageSpec(`{"type":"image","src":"https://example.com/a.png","alt":"A"}`)
+	spec := imageSpec(`{"type":"image","src":"https://example.com/a.png","alt":"A"},
+		{"type":"hero","variant":"figure","src":"https://example.com/a.png","alt":"A"},
+		{"type":"hero","variant":"figure","src":"data:image/png;base64,AAAA","alt":"B"},
+		{"type":"hero","variant":"statement","text":"Hello"}`)
 	out, err := ResolveImages(spec, t.TempDir(), 0)
 	if err != nil {
 		t.Fatal(err)
@@ -130,6 +154,8 @@ func TestResolveImagesErrors(t *testing.T) {
 		max          int64
 		want         string
 	}{
+		{"hero missing", `{"type":"hero","variant":"figure","src":"nope.png","alt":"A"}`, 0, "blocks[0].src: reading image"},
+		{"hero unsupported", `{"type":"hero","variant":"figure","src":"fake.png","alt":"A"}`, 0, "blocks[0].src: text/plain is not supported"},
 		{"missing", `{"type":"image","src":"nope.png","alt":"A"}`, 0, "blocks[0].src: reading image"},
 		{"svg", `{"type":"image","src":"x.svg","alt":"A"}`, 0, "blocks[0].src: image/svg+xml is not supported (png, jpeg, gif, webp)"},
 		{"not an image", `{"type":"image","src":"fake.png","alt":"A"}`, 0, "text/plain is not supported"},
