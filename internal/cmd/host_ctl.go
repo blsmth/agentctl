@@ -191,6 +191,11 @@ type ctlBridge struct {
 	winch <-chan os.Signal
 	// viewer names the session's grouped viewer session.
 	viewer func() string
+
+	// writeConfirmed is set once /healthz answered this run, writeOn to
+	// whether it listed "write". Sessions run one at a time on the run
+	// goroutine.
+	writeConfirmed, writeOn bool
 }
 
 // viewerName is agentctl-mobileview-ssh-<ctl8>-<8 hex>: hosts already hide
@@ -281,6 +286,8 @@ type ctlSession struct {
 
 	leaving  bool
 	leftDone chan struct{}
+	// dead: the stream ended or a write failed, nothing more can be sent.
+	dead bool
 }
 
 // session runs one connection until it drops, the window closes, or ctx
@@ -313,6 +320,9 @@ func (c *ctlBridge) session(ctx context.Context, keys <-chan []byte, tb *termBri
 		s.healthKnown = true
 	}
 	err = s.loop(ctx, keys)
+	if err != nil && !errors.Is(err, errWindowClosed) {
+		s.resetSize()
+	}
 	waitErr := s.close()
 	if se, ok := errors.AsType[*ctlSetupError](err); ok && se.err == nil && !s.hello {
 		// The stream ended before tmux answered: ssh's exit says why.
@@ -421,12 +431,23 @@ func (s *ctlSession) applyHealth(r healthResult) {
 	s.checking = false
 	wasKnown, wasWritable, wasNote := s.healthKnown, s.writable, s.healthNote
 	s.healthKnown = true
+	c := s.c
 	switch {
-	case r.err != nil:
+	case r.err != nil && !c.writeConfirmed:
 		s.writable, s.healthNote = true, "serve unreachable: allow_write not confirmed"
+	case r.err != nil:
+		// An answer this run wins over a later blip: a serve restart must
+		// not undo the host owner's allow_write off.
+		s.writable = c.writeOn
+		s.healthNote = "serve unreachable"
+		if !c.writeOn {
+			s.healthNote = "allow_write off; serve unreachable"
+		}
 	case slices.Contains(r.h.Features, "write"):
+		c.writeConfirmed, c.writeOn = true, true
 		s.writable, s.healthNote = true, ""
 	default:
+		c.writeConfirmed, c.writeOn = true, false
 		s.writable, s.healthNote = false, "allow_write off"
 	}
 	if !s.hello || !wasKnown || (wasWritable == s.writable && wasNote == s.healthNote) {
@@ -472,6 +493,7 @@ func (s *ctlSession) loop(ctx context.Context, keys <-chan []byte) error {
 			return nil
 		case ev, ok := <-s.events:
 			if !ok {
+				s.dead = true
 				return s.streamEnded()
 			}
 			if s.leaving {
@@ -486,6 +508,7 @@ func (s *ctlSession) loop(ctx context.Context, keys <-chan []byte) error {
 				return err
 			}
 		case err := <-s.writeErr:
+			s.dead = true
 			if !s.hello {
 				return &ctlSetupError{reason: "connection failed"}
 			}
@@ -551,6 +574,36 @@ func (s *ctlSession) startLeave() bool {
 		return nil
 	}})
 	return true
+}
+
+// resetSize gives the window back its automatic size when the session ends
+// with an error while the connection still works (a split falling back to
+// the WebSocket, a refused command): the WebSocket never resizes, so the
+// window would otherwise stay at this viewer's size for good. It waits for
+// the reply at most ctlLeaveTimeout.
+func (s *ctlSession) resetSize() {
+	if s.dead || s.leaving || !s.startLeave() {
+		return
+	}
+	timer := time.NewTimer(ctlLeaveTimeout)
+	defer timer.Stop()
+	for {
+		select {
+		case <-s.leftDone:
+			return
+		case <-timer.C:
+			return
+		case <-s.writeErr:
+			return
+		case ev, ok := <-s.events:
+			if !ok {
+				return
+			}
+			if b, isBlock := ev.(ctlmode.Block); isBlock {
+				_ = s.onBlock(b)
+			}
+		}
+	}
 }
 
 // send queues commands, batched into lines, each awaiting its reply.
@@ -742,7 +795,8 @@ func (s *ctlSession) pauseOthers(b ctlmode.Block) error {
 }
 
 // resize sets the viewed window to this terminal's size. Read-only viewers
-// never call it.
+// never call it. (A viewer that turned read-only after resizing still sends
+// the set-option -u on leave: it hands back the size this viewer set.)
 func (s *ctlSession) resize() {
 	if !s.writable || !s.localOK {
 		return
@@ -771,6 +825,9 @@ func (s *ctlSession) resync() {
 	var capture []byte
 	failed := func(b ctlmode.Block) error {
 		s.resyncs--
+		// tmux skipped the rest of the line, the continue too: a pane
+		// left paused would freeze the view.
+		s.send(ctlCmd{cmd: "refresh-client -A " + tmux.ShellQuote(s.pane+":continue")})
 		s.checkWindow()
 		return nil
 	}
@@ -834,8 +891,15 @@ func (s *ctlSession) onLayout(e ctlmode.LayoutChange) error {
 	s.remoteW, s.remoteH = w, h
 	switch {
 	case s.writable && s.resized:
-		if (w != s.wantW || h != s.wantH) && !s.snapshot {
+		// A layout of an earlier own resize can land after a newer one was
+		// sent (ssh round trip over the debounce) and reads as another
+		// viewer's: once the window is back at the size wanted, stream
+		// again. That is also right when another viewer resizes back.
+		switch {
+		case (w != s.wantW || h != s.wantH) && !s.snapshot:
 			s.enterSnapshot()
+		case w == s.wantW && h == s.wantH && s.snapshot:
+			s.leaveSnapshot()
 		}
 	case !s.writable && s.localOK:
 		if w != s.localW || h != s.localH {

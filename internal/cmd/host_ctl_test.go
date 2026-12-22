@@ -533,37 +533,89 @@ func TestCtlBridgeFollowsLocalResize(t *testing.T) {
 }
 
 // /healthz is checked again every minute: allow_write turned off stops
-// typing, turned back on allows it again.
+// typing, a serve that then stops answering keeps it off (the last answer
+// wins over a blip), and turned back on allows it again.
 func TestCtlBridgeRechecksAllowWrite(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var mu sync.Mutex
-		write := true
+		state := "on"
 		c := &ctlCase{health: func(context.Context) (hosts.Health, error) {
 			mu.Lock()
 			defer mu.Unlock()
-			if write {
+			switch state {
+			case "on":
 				return hosts.Health{OK: true, Features: []string{"write"}}, nil
+			case "off":
+				return hosts.Health{OK: true}, nil
 			}
-			return hosts.Health{OK: true}, nil
+			return hosts.Health{}, errors.New("connection refused")
 		}}
 		c.start(t)
 		c.typeKeys([]byte("a"))
-		set := func(v bool) {
+		set := func(v string) {
 			mu.Lock()
-			write = v
+			state = v
 			mu.Unlock()
 			time.Sleep(ctlHealthEvery + time.Second)
 			synctest.Wait()
 		}
-		set(false)
+		set("off")
 		if !strings.Contains(c.out.String(), "read-only (allow_write off)") {
 			t.Errorf("no read-only header: %q", c.out.String())
 		}
 		c.typeKeys([]byte("b"))
-		set(true)
+		set("down")
+		if !strings.Contains(c.out.String(), "read-only (allow_write off; serve unreachable)") {
+			t.Errorf("no unreachable note: %q", c.out.String())
+		}
 		c.typeKeys([]byte("c"))
-		if got := c.f.typedText(); got != "ac" {
-			t.Errorf("typed = %q, want ac", got)
+		set("on")
+		c.typeKeys([]byte("d"))
+		set("down")
+		c.typeKeys([]byte("e"))
+		if got := c.f.typedText(); got != "ade" {
+			t.Errorf("typed = %q, want ade", got)
+		}
+		if err := c.leave(t); err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
+// A split ends control mode (the run falls back), but the window gets its
+// automatic size back first: the WebSocket would never reset it.
+func TestCtlBridgeSplitResetsWindowSize(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := &ctlCase{}
+		c.start(t)
+		c.f.emit("%layout-change @12 b69d,90x25,0,0[90x12,0,0,5,90x12,0,13,7] b69d,90x25,0,0[90x12,0,0,5,90x12,0,13,7] *")
+		err := <-c.done
+		_ = c.in.Close()
+		if err == nil || !strings.Contains(err.Error(), "window split") {
+			t.Fatalf("run = %v", err)
+		}
+		cmds := c.f.commands()
+		if last := cmds[len(cmds)-1]; last != "set-option -w -u -t @12 window-size" {
+			t.Errorf("last command = %q, want the window-size reset", last)
+		}
+	})
+}
+
+// The layout of an earlier own resize arriving after a newer resize was
+// sent must not leave the viewer stuck in snapshot mode.
+func TestCtlBridgeStaleOwnLayoutRecovers(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := &ctlCase{}
+		c.start(t)
+		c.resizeTo(100, 30)
+		c.f.emit("%layout-change @12 b69d,95x28,0,0,5 b69d,95x28,0,0,5 *")
+		synctest.Wait()
+		c.f.emit("%layout-change @12 b69d,100x30,0,0,5 b69d,100x30,0,0,5 *")
+		synctest.Wait()
+		c.f.emit("%output %5 STREAMED")
+		synctest.Wait()
+		if !strings.Contains(c.out.String(), "STREAMED") {
+			t.Errorf("stuck in snapshot mode: %q", c.out.String())
 		}
 		if err := c.leave(t); err != nil {
 			t.Fatal(err)
