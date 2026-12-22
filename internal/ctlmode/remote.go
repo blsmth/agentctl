@@ -19,6 +19,19 @@ func validWindowID(s string) bool { return windowIDRe.MatchString(s) }
 // viewer, destroyed when the client goes away, showing window windowID. Every
 // value is validated and quoted; an invalid one is an error, never passed on.
 func RemoteCommand(home, viewer, windowID string) (string, error) {
+	return RemoteCommandSocket("", home, viewer, windowID)
+}
+
+// RemoteCommandSocket is RemoteCommand on the tmux server named socket
+// (tmux -L); "" is the default server. Tests point it at a private server.
+func RemoteCommandSocket(socket, home, viewer, windowID string) (string, error) {
+	sock := ""
+	if socket != "" {
+		if !sessionName.MatchString(socket) {
+			return "", fmt.Errorf("invalid tmux socket name %q", socket)
+		}
+		sock = " -L " + quote(socket)
+	}
 	if !sessionName.MatchString(home) {
 		return "", fmt.Errorf("invalid home session name %q", home)
 	}
@@ -28,7 +41,7 @@ func RemoteCommand(home, viewer, windowID string) (string, error) {
 	if !validWindowID(windowID) {
 		return "", fmt.Errorf("invalid window ID %q", windowID)
 	}
-	return "exec tmux -u -C new-session -f pause-after=2 -t " + quote("="+home) +
+	return "exec tmux" + sock + " -u -C new-session -f pause-after=2 -t " + quote("="+home) +
 		" -s " + quote(viewer) +
 		` \; set-option -t ` + quote("="+viewer+":") + ` destroy-unattached on` +
 		` \; select-window -t ` + quote("="+viewer+":"+windowID), nil

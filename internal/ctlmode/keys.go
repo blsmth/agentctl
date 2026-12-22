@@ -27,6 +27,39 @@ func EncodeKeysTo(pane string, b []byte) ([]string, error) {
 	return encodeKeys(pane, b), nil
 }
 
+// MaxLineLen bounds one line Batch joins: a big paste goes out as a few
+// lines of many send-keys commands, not one round trip per command.
+const MaxLineLen = 8 << 10
+
+// Batch groups commands into lines of at most MaxLineLen bytes joined with
+// " ; " (a single longer command gets a line of its own). tmux answers every
+// command of a line with its own %begin/%end (or %error) block, in order,
+// and skips the rest of a line after an %error: callers count replies per
+// group.
+func Batch(cmds []string) [][]string {
+	var out [][]string
+	var cur []string
+	n := 0
+	for _, c := range cmds {
+		if len(cur) > 0 && n+len(" ; ")+len(c) > MaxLineLen {
+			out = append(out, cur)
+			cur, n = nil, 0
+		}
+		if len(cur) > 0 {
+			n += len(" ; ")
+		}
+		cur = append(cur, c)
+		n += len(c)
+	}
+	if len(cur) > 0 {
+		out = append(out, cur)
+	}
+	return out
+}
+
+// JoinLine joins one Batch group into a command line (no newline).
+func JoinLine(group []string) string { return strings.Join(group, " ; ") }
+
 func encodeKeys(pane string, b []byte) []string {
 	prefix := "send-keys "
 	if pane != "" {

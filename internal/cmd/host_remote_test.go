@@ -118,7 +118,7 @@ func TestTermBridgePipesBothWays(t *testing.T) {
 	go func() { done <- newBridge(t, out, false).run(t.Context(), pr) }()
 
 	waitFor(t, "screen", func() bool { return strings.Contains(out.String(), "SCREEN") })
-	if !strings.Contains(out.String(), "homelab:@12 100x30 live") {
+	if !strings.Contains(out.String(), "[homelab:@12 ws 100x30 live, ctrl-] to leave]") {
 		t.Errorf("no size header: %q", out.String())
 	}
 	_, _ = pw.Write([]byte("ab"))

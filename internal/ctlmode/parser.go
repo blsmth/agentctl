@@ -7,6 +7,7 @@ package ctlmode
 
 import (
 	"bytes"
+	"errors"
 	"strings"
 )
 
@@ -81,16 +82,45 @@ func (Stray) isEvent()                {}
 // output. %pause and %continue are the exception: tmux emits them inside the
 // block of the command that triggered them, and they are reported at once.
 // %output inside a block is treated as block text.
+//
+// What the parser holds is bounded: a line without its newline, or a %begin
+// block without its %end, past Max bytes (DefaultMax when zero) stops it, and
+// Err reports why. The caller should drop the connection then: a peer that
+// never ends a line or a block would otherwise grow the buffer without limit.
 type Parser struct {
-	buf    []byte
-	inBlk  bool
-	triple string
-	cur    Block
+	// Max bounds the unfinished line and the open block, in bytes.
+	Max int
+
+	buf     []byte
+	inBlk   bool
+	triple  string
+	cur     Block
+	blkSize int
+	err     error
+}
+
+// DefaultMax is Parser.Max when unset: far above a capture of a large pane.
+const DefaultMax = 16 << 20
+
+// ErrTooLong is Err after the stream overran Parser.Max.
+var ErrTooLong = errors.New("control mode: line or reply block too long")
+
+// Err reports why the parser stopped (ErrTooLong), or nil.
+func (p *Parser) Err() error { return p.err }
+
+func (p *Parser) max() int {
+	if p.Max > 0 {
+		return p.Max
+	}
+	return DefaultMax
 }
 
 // Write feeds raw stream bytes, which may end mid-line, and returns the
-// events completed by them.
+// events completed by them. Once Err is set it returns nothing.
 func (p *Parser) Write(data []byte) []Event {
+	if p.err != nil {
+		return nil
+	}
 	p.buf = append(p.buf, data...)
 	var evs []Event
 	for {
@@ -101,6 +131,14 @@ func (p *Parser) Write(data []byte) []Event {
 		line := p.buf[:i]
 		evs = append(evs, p.Line(string(line))...)
 		p.buf = p.buf[i+1:]
+		if p.err != nil {
+			p.buf = nil
+			return evs
+		}
+	}
+	if len(p.buf) > p.max() {
+		p.err, p.buf = ErrTooLong, nil
+		return evs
 	}
 	if len(p.buf) == 0 {
 		p.buf = nil
@@ -189,6 +227,12 @@ func (p *Parser) blockLine(line string) []Event {
 	if rest, ok := strings.CutPrefix(line, "%continue "); ok && validPane(rest) {
 		return []Event{Continue{Pane: rest}}
 	}
+	p.blkSize += len(line) + 1
+	if p.blkSize > p.max() {
+		p.err = ErrTooLong
+		p.inBlk, p.triple, p.cur, p.blkSize = false, "", Block{}, 0
+		return nil
+	}
 	p.cur.Lines = append(p.cur.Lines, line)
 	return nil
 }
@@ -196,7 +240,7 @@ func (p *Parser) blockLine(line string) []Event {
 func (p *Parser) finish(isErr bool) []Event {
 	b := p.cur
 	b.Error = isErr
-	p.inBlk, p.triple, p.cur = false, "", Block{}
+	p.inBlk, p.triple, p.cur, p.blkSize = false, "", Block{}, 0
 	return []Event{b}
 }
 

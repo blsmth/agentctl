@@ -247,6 +247,26 @@ func TestRunSSHExitCodes(t *testing.T) {
 	}
 }
 
+func TestSSHExitError(t *testing.T) {
+	for _, tc := range []struct {
+		code      int
+		stderr    string
+		kind      SSHErrorKind
+		permanent bool
+	}{
+		{255, "Host key verification failed.\n", SSHHostKey, true},
+		{255, "brendan@foxden: Permission denied (publickey).\n", SSHAuth, true},
+		{255, "ssh: connect to host foxden port 22: Operation timed out\n", SSHUnreachable, false},
+		{127, "sh: tmux: command not found\n", SSHNoTmux, true},
+		{1, "no server running on /tmp/tmux-1000/default\n", SSHNoServer, false},
+	} {
+		e := SSHExitError("brendan@foxden\x1b[2J", tc.code, tc.stderr)
+		if e.Kind != tc.kind || e.Permanent() != tc.permanent || strings.Contains(e.Msg, "\x1b") {
+			t.Errorf("SSHExitError(%d, %q) = %+v", tc.code, tc.stderr, e)
+		}
+	}
+}
+
 func TestParseTmuxVersion(t *testing.T) {
 	tests := []struct {
 		in           string

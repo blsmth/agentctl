@@ -8,9 +8,11 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/coder/websocket"
@@ -41,22 +43,44 @@ var (
 // Ctrl-C included, goes to the remote agent.
 const termLeaveKey = 0x1d
 
+// Transports of `host term`.
+const (
+	// TransportAuto is control mode over ssh when the host record has an
+	// ssh target, else (or when ssh fails) the WebSocket.
+	TransportAuto = "auto"
+	TransportSSH  = "ssh"
+	TransportWS   = "ws"
+)
+
 // HostTermOptions are `agentctl host term`'s arguments.
 type HostTermOptions struct {
 	// Ref is <host>:<window>: @12, 12, a handle or an agent name.
 	Ref      string
 	ReadOnly bool
-	In       *os.File
-	Out      io.Writer
+	// Transport is TransportAuto (""), TransportSSH or TransportWS.
+	Transport string
+	In        *os.File
+	Out       io.Writer
 }
 
-// RunHostTerm shows a remote window live: it dials the host's terminal
-// WebSocket and pipes the frames to this terminal and this terminal's keys
-// back. It never resizes the remote window: the remote size is printed in a
-// one-line header and the window is shown at that size. Input is dropped when
-// --read-only is given, the credential lacks the act scope, or the host says
-// the terminal is read-only. A dropped connection is redialled with backoff.
+// RunHostTerm shows a remote window live. With an ssh target on the host
+// record (and --transport auto or ssh) it drives the host's tmux in control
+// mode over ssh: the remote window follows this terminal's size, unless this
+// viewer is read-only. Otherwise, or when ssh fails, it dials the host's
+// terminal WebSocket, which never resizes the remote window: the remote size
+// is printed in a one-line header and the window is shown at that size.
+// Input is dropped when --read-only is given, the credential lacks the act
+// scope, or the host says the terminal is read-only (over ssh: its /healthz
+// says serve.allow_write is off). A dropped connection is redialled with
+// backoff.
 func RunHostTerm(ctx context.Context, o HostTermOptions) error {
+	transport := o.Transport
+	if transport == "" {
+		transport = TransportAuto
+	}
+	if transport != TransportAuto && transport != TransportSSH && transport != TransportWS {
+		return fmt.Errorf("unknown transport %q: use auto, ssh or ws", o.Transport)
+	}
 	host, ref, ok := parseHostRef(o.Ref)
 	if !ok {
 		return fmt.Errorf("%q is not a window on a paired host: use <host>:<window>, e.g. homelab:@12 (agentctl host list)", o.Ref)
@@ -68,6 +92,10 @@ func RunHostTerm(ctx context.Context, o HostTermOptions) error {
 	c, err := hostClientFn(host)
 	if err != nil {
 		return err
+	}
+	h := c.Host()
+	if transport == TransportSSH && h.SSH == "" {
+		return fmt.Errorf("%s has no ssh target: set one with agentctl host set %s --ssh <user@host>, or use --transport ws", host, host)
 	}
 	in := o.In
 	if in == nil {
@@ -83,13 +111,62 @@ func RunHostTerm(ctx context.Context, o HostTermOptions) error {
 	b := &termBridge{
 		out:      o.Out,
 		label:    label,
-		readOnly: o.ReadOnly || c.Host().Can(hosts.ActionInput) != nil,
+		readOnly: o.ReadOnly || h.Can(hosts.ActionInput) != nil,
 		dial: func(ctx context.Context) (*websocket.Conn, error) {
 			return c.DialTerminal(ctx, g.Session, r.WindowID)
 		},
 		min: hostTermBackoff[0], max: hostTermBackoff[1],
+		transport: transport,
+	}
+	if transport != TransportWS && h.SSH != "" {
+		roReason := ""
+		switch {
+		case o.ReadOnly:
+			roReason = "--read-only"
+		case h.Can(hosts.ActionInput) != nil:
+			roReason = "no act scope"
+		}
+		winch := make(chan os.Signal, 1)
+		signal.Notify(winch, syscall.SIGWINCH)
+		defer signal.Stop(winch)
+		b.ctl = &ctlBridge{
+			host: h, home: g.Session, window: r.WindowID,
+			transport: ctlTransportFn, socket: ctlTmuxSocket,
+			roReason: roReason,
+			health:   c.Healthz,
+			size:     termSize(o.Out, in),
+			winch:    winch,
+			viewer:   func() string { return viewerName(h.ControllerID) },
+		}
 	}
 	return b.run(ctx, in)
+}
+
+// termSize reads the size of whichever of out and in is a terminal.
+func termSize(out io.Writer, in *os.File) func() (int, int, bool) {
+	return func() (int, int, bool) {
+		for _, f := range []any{out, in} {
+			if f, ok := f.(*os.File); ok && f != nil && term.IsTerminal(int(f.Fd())) {
+				if w, h, err := term.GetSize(int(f.Fd())); err == nil {
+					return w, h, true
+				}
+			}
+		}
+		return 0, 0, false
+	}
+}
+
+// termHeader is the one-line banner: the window, the live transport, the
+// size it is shown at and whether keys go through, with the reasons.
+func termHeader(label, via string, cols, rows int, readOnly bool, notes []string) string {
+	mode := "live"
+	if readOnly {
+		mode = "read-only"
+	}
+	if len(notes) > 0 {
+		mode += " (" + strings.Join(notes, "; ") + ")"
+	}
+	return fmt.Sprintf("\r\n[%s %s %dx%d %s, ctrl-] to leave]\r\n", hosts.Clean(label), via, cols, rows, mode)
 }
 
 // termBridge pipes one remote window to a local terminal.
@@ -100,6 +177,16 @@ type termBridge struct {
 	readOnly bool
 	dial     func(context.Context) (*websocket.Conn, error)
 	min, max time.Duration
+	// transport is TransportAuto, TransportSSH or TransportWS; "" is auto.
+	transport string
+	// ctl is the control-mode path (nil: the host has no ssh target, or
+	// --transport ws).
+	ctl *ctlBridge
+	// sshOff is why ssh failed for good this run (the run goroutine only):
+	// later sessions go straight to the WebSocket.
+	sshOff string
+	// wsNote is why the WebSocket is used although ssh is configured.
+	wsNote string
 
 	// statusUp is set while the connection status lines are on screen (the run
 	// goroutine only).
@@ -124,11 +211,11 @@ func (b *termBridge) write(p []byte) {
 
 // header prints the one-line banner naming the window and its remote size.
 func (b *termBridge) header(m sizeMsg) {
-	mode := "live"
-	if b.readOnly || m.ReadOnly {
-		mode = "read-only"
+	var notes []string
+	if b.wsNote != "" {
+		notes = append(notes, b.wsNote)
 	}
-	b.write([]byte(fmt.Sprintf("\r\n[%s %dx%d %s, ctrl-] to leave]\r\n", hosts.Clean(b.label), m.Cols, m.Rows, mode)))
+	b.write([]byte(termHeader(b.label, "ws", m.Cols, m.Rows, b.readOnly || m.ReadOnly, notes)))
 }
 
 // run keeps a connection up until ctx ends, the local input ends or the
@@ -198,6 +285,12 @@ func errText(err error) string {
 
 // fatalTermError reports a refusal retrying cannot fix.
 func fatalTermError(err error) bool {
+	if errors.Is(err, errWindowClosed) {
+		return true
+	}
+	if se, ok := errors.AsType[*ctlSetupError](err); ok && se.fatal {
+		return true
+	}
 	if hosts.IsAuthError(err) {
 		return true
 	}
@@ -214,8 +307,45 @@ func fatalTermError(err error) bool {
 	return false
 }
 
-// session is one connection's lifetime.
+// session is one connection's lifetime: control mode over ssh when it is
+// configured and has not failed for good, else (and, with auto, when it
+// cannot start) the WebSocket in the same attempt.
 func (b *termBridge) session(ctx context.Context, keys <-chan []byte) error {
+	if b.ctl == nil {
+		return b.wsSession(ctx, keys)
+	}
+	forced := b.transport == TransportSSH
+	if b.sshOff == "" {
+		for len(keys) > 0 {
+			<-keys // typed while disconnected: not for this connection
+		}
+		err := b.ctl.session(ctx, keys, b)
+		se, ok := errors.AsType[*ctlSetupError](err)
+		if !ok || ctx.Err() != nil {
+			return err
+		}
+		if se.permanent {
+			b.sshOff = se.reason
+		}
+		if forced {
+			se.fatal = se.permanent
+			return se
+		}
+		b.wsNote = "ssh: " + se.reason
+		if err := b.wsSession(ctx, keys); err != nil {
+			return fmt.Errorf("%v; websocket: %w", se, err)
+		}
+		return nil
+	}
+	if forced {
+		return &ctlSetupError{reason: b.sshOff, permanent: true, fatal: true}
+	}
+	b.wsNote = "ssh: " + b.sshOff
+	return b.wsSession(ctx, keys)
+}
+
+// wsSession is one WebSocket connection's lifetime.
+func (b *termBridge) wsSession(ctx context.Context, keys <-chan []byte) error {
 	conn, err := b.dial(ctx)
 	if err != nil {
 		return err
