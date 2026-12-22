@@ -23,6 +23,24 @@ func renderErr(t *testing.T, h *artifactHarness, spec string, o ArtifactRenderOp
 	return h.env.render(&bytes.Buffer{}, o)
 }
 
+func TestArtifactRenderKeyProject(t *testing.T) {
+	h := newArtifactHarness(t)
+	first := renderView(t, h, lockSpec("technical"), ArtifactRenderOptions{Key: "daily"})
+	h.origin.ProjectDir = "/other/proj"
+	spec := strings.Replace(lockSpec("poster"), "{", `{"compare":"previous",`, 1)
+	for _, restyle := range []bool{false, true} {
+		h.errBuf.Reset()
+		err := renderErr(t, h, spec, ArtifactRenderOptions{Key: "daily", Restyle: restyle})
+		if err == nil || !strings.Contains(err.Error(), "choose another key") || strings.Contains(err.Error(), first.ID) || strings.Contains(h.errBuf.String(), "compare:") {
+			t.Fatalf("restyle=%v: %v, stderr=%s", restyle, err, h.errBuf.String())
+		}
+	}
+	if got, err := h.env.store().Get(first.ID); err != nil || got.Latest() != 1 {
+		t.Fatalf("foreign revision changed: %+v, %v", got, err)
+	}
+	renderView(t, h, spec, ArtifactRenderOptions{Update: first.ID})
+}
+
 func TestArtifactRenderStyleLock(t *testing.T) {
 	h := newArtifactHarness(t)
 	first := renderView(t, h, lockSpec("technical"), ArtifactRenderOptions{Key: "daily"})
