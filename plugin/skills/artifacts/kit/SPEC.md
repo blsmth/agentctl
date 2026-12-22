@@ -133,7 +133,7 @@ Each option is a button (40 px, 44 px at 600 px and narrower; the recommended on
 
 When the spec has no `status` and at least one item is open, the header chip reads `N decisions needed` (warn), unless the ask chip is shown.
 
-**Ask chip.** When the box is not `top`, has at least one open item and is not among the first two blocks of the page, the header holds a link `1 decision for you ↓` (or `N decisions for you ↓`) to `#decisions` (warn outline, 40 px tall, 44 px at 600 px and narrower), so the first screen still says there is an ask. It takes the place of the automatic `N decisions needed` chip, and is not drawn in print or on a branded page.
+**Ask chip.** When the box is not `top`, has at least one open item and follows any content (including a collapsed block, excluding trailing sources), the header holds a link `1 decision for you ↓` (or `N decisions for you ↓`) to `#decisions` (warn outline, 40 px tall, 44 px at 600 px and narrower), so the first screen still says there is an ask. An explicit status stays alongside the link. The link takes the place of the automatic `N decisions needed` chip, and is not drawn in print or on a branded page.
 
 ```json
 {"type": "decisions", "items": [
@@ -162,7 +162,7 @@ Tiles, drawn as one bordered strip with a hairline between tiles at every width 
 | `url` | string | no | `http(s)` only, the same check as link cells. The label becomes a link (new tab, `rel="noopener noreferrer"`); print shows the text only |
 | `format` | `number` \| `percent` \| `currency` \| `duration` \| `text` | no | default `number`; applies to numeric `value` and `delta` |
 | `currency` | string | no | 3-letter ISO code, default `USD` |
-| `delta` | string \| number | no | a number is formatted with a sign; a string is shown as given. A leading `+`/`-` adds an arrow. A number of exactly `0` shows `no change` in the muted colour, with no arrow, whatever `trend` says |
+| `delta` | string \| number | no | a number is formatted with a sign, in percentage points for `percent` (`+0.5 pp`). A string is shown as given. A leading `+`/`-` adds an arrow. A number of exactly `0` shows `no change` in the muted colour, with no arrow, whatever `trend` says. For KPIs and single-stat heroes, `compare: "previous"` skips automatic deltas, trends and spark history when format, currency or unit changes (defaults `number`, `USD`, no unit). Render reports the mismatch and keeps authored values |
 | `trend` | `good` \| `bad` \| `neutral` | no | colours the delta by meaning, never by sign |
 | `better` | `lower` \| `higher` | no | which direction is good for this number. Accepted now; `render` uses it to set `trend` when it computes a delta from the previous revision |
 | `tone` | `info` \| `good` \| `warn` \| `bad` | no | colours the value (the big number); the delta keeps the `trend` colour. A tone other than `info` is also announced to screen readers ("(bad)"), so the meaning is not colour alone |
@@ -335,7 +335,7 @@ Layout: when the block itself is wide enough (460px for 2 options, 640px for 3, 
 
 `items` (required, non-empty) of `{date, title, text?, tone?, phase?, state?}` (`text` is inline). `date` is a string (ISO dates are formatted, anything else shown as given); `tone` is `info` (default) \| `good` \| `warn` \| `bad`.
 
-`phase` (string, at most 40 characters) and `state` (`done` (default) \| `now` \| `planned`) switch the block to the spine layout; with neither on any item it renders as a plain timeline. A heading row (small caps, no dot) precedes each run of consecutive items that share a `phase`. A `done` item has a filled dot (its `tone` colour when it has one), a `now` item a larger accent dot with a ring, its title in the accent colour and "today" after the date when the date equals the spec `date` (otherwise "now"), a `planned` item a hollow dot on a dashed rail. `now` and `planned` carry a screen-reader word. At most one item may be `now` (error at the second one's `state`). The kit does not sort: the order is the author's. From 900 px the date sits in its own 132 px column; on a phone it is above the title. In print the spine is one column, an item does not split and the dashed rail prints.
+`phase` (string, at most 40 characters) and `state` (`done` (default) \| `now` \| `planned`) switch the block to the spine layout; with neither on any item it renders as a plain timeline. A heading row (small caps, no dot) precedes each run of consecutive items that share a `phase`. A `done` item has a filled dot (its `tone` colour when it has one), a `now` item a larger accent dot with a ring, its title in the accent colour and "At snapshot" after the date, a `planned` item a hollow dot on a dashed rail. Screen readers also announce planned items. At most one item may be `now` (error at the second one's `state`). The kit does not sort: the order is the author's. From 900 px the date sits in its own 132 px column; on a phone it is above the title. In print the spine is one column, an item does not split and the dashed rail prints.
 
 ```json
 {"type": "timeline", "items": [{"date": "2026-11-14", "title": "Deploy", "tone": "bad", "text": "Latency rose."}]}

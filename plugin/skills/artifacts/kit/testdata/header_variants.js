@@ -97,9 +97,10 @@ const mk = (extra, blocks) => Object.assign({ shape: "briefing", title: "The tit
   eq("end after two blocks", chip(mk({}, two.concat([dec({ place: "end" })]))), "1 decision for you");
   eq("plural", chip(mk({}, two.concat([dec({ place: "end" }, 3)]))), "3 decisions for you");
   eq("inline at index 2", chip(mk({}, two.concat([dec({ place: "inline" })]))), "1 decision for you");
-  eq("inline at index 1 is among the first two", chip(mk({}, [text("a"), dec({ place: "inline" }), text("b")])), null);
+  eq("inline after collapsed block", chip(mk({}, [text("a", { collapsed: true }), dec({ place: "inline" }), text("b")])), "1 decision for you");
   eq("inline at index 0", chip(mk({}, [dec({ place: "inline" }), text("a")])), null);
-  eq("end with one content block", chip(mk({}, [text("a"), dec({ place: "end" })])), null);
+  eq("gallery moves decision behind content", chip(mk({ shape: "gallery" }, [dec(), text("a")])), "1 decision for you");
+  eq("end with only sources", chip(mk({ shape: "gallery" }, [dec(), sources])), null);
   eq("end with two content blocks and sources", chip(mk({}, two.concat([dec({ place: "end" }), sources]))), "1 decision for you");
   eq("no open decisions", chip(mk({}, two.concat([dec({ place: "end", items: [{ text: "Q", status: "decided", answer: "A" }] })]))), null);
   eq("kind-only keeps the top, so no chip", chip({ kind: "report", title: "T", blocks: two.concat([dec()]) }), null);
@@ -171,6 +172,10 @@ const blocks3 = [text("a"), text("b"), text("c"), dec({ place: "end" }, 2), sour
 
 // no chip in print or on a branded page
 {
+  const print = setup(mk({}, blocks3));
+  print.location.search = "?print=1";
+  print.Kit.render();
+  eq("print: no chip", byClass(print.main, "askchip").length, 0);
   const branded = render(mk({}, blocks3.concat([])), { "data-light": "" }).main.children[0];
   eq("branded: no chip", byClass(branded, "askchip").length, 0);
 }
@@ -209,4 +214,21 @@ const order = (main) => main.children.map((c) => (c.className.includes("decision
   eq("a second render leaves one banner", again.body.children.filter((c) => cls(c) === "head-stale").length, 1);
 }
 
+{
+  const date = "2020-01-01";
+  const timeline = { type: "timeline", items: [{ date, title: "Review", state: "now" }] };
+  const { main } = render(mk({ shape: "timeline", date, status: rich.status }, [timeline, dec({}, 2)]));
+  eq("timeline snapshot", byClass(main, "now-word").map(e => e.textContent), ["At snapshot"]);
+  eq("timeline status", byClass(main, "status").map(e => e.textContent), ["Open"]);
+  eq("timeline link", byClass(main, "askchip").map(e => [e.href, e.textContent]), [["#decisions", "2 decisions for you ↓"]]);
+}
+{
+  const stat = { label: "Errors", value: 0.9, format: "percent", delta: 0.5, trend: "bad" };
+  const { main } = render(mk({}, [
+    { type: "hero", variant: "stat", items: [stat] },
+    { type: "kpis", items: [{ ...stat, delta: -0.5, trend: "good" }, { ...stat, delta: 0 }, { ...stat, delta: "+125%" }] },
+  ]));
+  eq("hero points", byClass(main, "hero-delta").map(e => e.textContent), ["▲ +0.5 pp (bad)"]);
+  eq("tile points", byClass(main, "delta").map(e => e.textContent), ["▼ -0.5 pp (good)", "no change", "▲ +125% (bad)"]);
+}
 process.stdout.write(JSON.stringify(bad));

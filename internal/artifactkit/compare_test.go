@@ -32,6 +32,43 @@ func kpi(t *testing.T, spec map[string]any, block, item int) map[string]any {
 	return blockOf(blockOf(blocksOf(spec)[block])["items"].([]any)[item])
 }
 
+func TestCompareMetricUnits(t *testing.T) {
+	for _, tc := range []struct {
+		name, prev, cur string
+		skip            bool
+	}{
+		{"number default", "", `,"format":"number"`, false},
+		{"USD default", `,"format":"currency","currency":"USD"`, `,"format":"currency"`, false},
+		{"percent", `,"format":"percent"`, `,"format":"percent"`, false},
+		{"format", "", `,"format":"percent"`, true},
+		{"currency", `,"format":"currency"`, `,"format":"currency","currency":"EUR"`, true},
+		{"unit", `,"unit":"ms"`, `,"unit":"s"`, true},
+		{"unit removed", `,"unit":"ms"`, "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			spec := func(fields string) []byte {
+				return []byte(`{"blocks":[{"type":"hero","variant":"stat","label":"Rate","items":[{` + fields + `}]}],"_meta":{"sparks":["0.0"]}}`)
+			}
+			prev := spec(`"value":0.9,"spark":[1,0.9]` + tc.prev)
+			cur := `"value":0.4,"better":"lower"` + tc.cur
+			out, meta, notes := Compare(spec(cur), prev, 1)
+			it := kpi(t, decode(t, out), 0, 0)
+			if tc.skip {
+				if len(notes) != 1 || !strings.Contains(notes[0], "Rate") || len(meta.Sparks) != 0 || it["delta"] != nil || it["trend"] != nil || it["spark"] != nil {
+					t.Fatalf("unexpected comparison: %v %v %v", it, meta, notes)
+				}
+				own := spec(cur + `,"delta":"keep","trend":"bad","spark":[2]`)
+				out, _, _ = Compare(own, prev, 1)
+				if !reflect.DeepEqual(decode(t, out), decode(t, own)) {
+					t.Errorf("changed authored values: %s", out)
+				}
+			} else if len(notes) != 0 || it["delta"] != json.Number("-0.5") || it["trend"] != "good" || len(meta.Sparks) != 1 {
+				t.Errorf("missing comparison: %v %v %v", it, meta, notes)
+			}
+		})
+	}
+}
+
 func TestCompareSnapshots(t *testing.T) {
 	out, meta, notes := Compare(readCompare(t, "cur.json"), readCompare(t, "prev.json"), 3)
 	if len(notes) != 0 {

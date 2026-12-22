@@ -2355,10 +2355,13 @@ main.dashboard{max-width:1160px;padding:12px}
 
   // the delta line of a kpi tile or a hero stat: arrow, sign and good/bad colour; exactly zero is "no change"
   // (muted, no arrow, whatever the trend says). One function, so a hero and a kpi always agree.
+  function signedChange(type, d, currency, whole) {
+    return type === "percent" ? (d > 0 ? "+" : "") + NF.format(d) + " pp" : fmt.signed(type, d, currency, whole);
+  }
   function deltaEl(k, type, whole, cls) {
     var none = k.delta === 0;
     var d = h("div", cls + " " + (none ? "none" : k.trend && k.trend !== "neutral" ? k.trend : ""));
-    var text = none ? "no change" : isNum(k.delta) ? fmt.signed(type, k.delta, k.currency, whole) : String(k.delta);
+    var text = none ? "no change" : isNum(k.delta) ? signedChange(type, k.delta, k.currency, whole) : String(k.delta);
     var first = text.charAt(0);
     var arrow = first === "+" ? "▲ " : first === "-" || first === "−" ? "▼ " : "";
     d.append(doc.createTextNode(arrow + text));
@@ -3142,8 +3145,7 @@ main.dashboard{max-width:1160px;padding:12px}
     if (!isNum(it.before) || !isNum(it.after)) return null;
     var type = it.format || "number", d = it.after - it.before;
     if (d === 0) return { text: "no change", tone: "none" };
-    var diff = type === "percent" ? (d > 0 ? "+" : "") + NF.format(d) + " pp" : fmt.signed(type === "text" ? "number" : type, d, it.currency, whole);
-    var text = diff;
+    var text = signedChange(type === "text" ? "number" : type, d, it.currency, whole);
     if (it.before !== 0) text += " · " + baPct(d / Math.abs(it.before) * 100);
     var tone = it.better ? ((d > 0) === (it.better === "higher") ? "good" : "bad") : "";
     return { text: text, tone: tone };
@@ -3420,12 +3422,9 @@ main.dashboard{max-width:1160px;padding:12px}
         var st = it.state || "done";
         var li = h("li", st !== "done" ? st : (it.tone && it.tone !== "info" ? it.tone : ""));
         var when = h("div", "when", fmt.date(it.date));
-        if (st === "now") {
-          var today = state.specDay && String(it.date).slice(0, 10) === state.specDay;
-          when.append(h("span", "now-word", today ? "today" : "now"));
-        }
+        if (st === "now") when.append(h("span", "now-word", "At snapshot"));
         var what = h("div", "what");
-        if (st !== "done") what.append(h("span", "sr", st === "now" ? "Now: " : "Planned: "));
+        if (st === "planned") what.append(h("span", "sr", "Planned: "));
         what.append(h("b", "", it.title));
         if (it.text) what.append(inl(h("div"), it.text));
         li.append(when, what);
@@ -4075,7 +4074,7 @@ main.dashboard{max-width:1160px;padding:12px}
     if (!n || place === "top") return null;
     // how many blocks come before it on the page: an end box follows every content block
     var pos = place === "end" ? spec.blocks.filter(function (x) { return isObj(x) && x.type !== "decisions" && x.type !== "sources"; }).length : idx;
-    if (pos < 2) return null;
+    if (pos === 0) return null;
     return { n: n, text: n + (n === 1 ? " decision" : " decisions") + " for you" };
   }
 
