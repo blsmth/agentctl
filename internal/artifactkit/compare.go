@@ -217,6 +217,19 @@ func kpiIndex(spec map[string]any) map[string]*kpiRef {
 	return idx
 }
 
+func metricUnits(item map[string]any) (format, currency, unit string) {
+	format, _ = item["format"].(string)
+	if format == "" {
+		format = "number"
+	}
+	currency, _ = item["currency"].(string)
+	if currency == "" {
+		currency = "USD"
+	}
+	unit, _ = item["unit"].(string)
+	return
+}
+
 func compareKPIs(c, p map[string]any, prevSparks map[string]bool, notes []string) ([]string, []string) {
 	cur, prev := kpiIndex(c), kpiIndex(p)
 	var sparks []string
@@ -246,6 +259,12 @@ func compareKPIs(c, p map[string]any, prevSparks map[string]bool, notes []string
 				if _, seen := prev[k]; seen {
 					notes = append(notes, fmt.Sprintf("compare: kpi %q is not unique in the previous revision; skipped", label))
 				}
+				continue
+			}
+			format, currency, unit := metricUnits(item)
+			pf, pc, pu := metricUnits(pr.item)
+			if format != pf || currency != pc || unit != pu {
+				notes = append(notes, fmt.Sprintf("compare: kpi %q in blocks[%d] changed format, currency or unit (%s/%s/%q to %s/%s/%q), skipped automatic delta and spark", label, bi, pf, pc, pu, format, currency, unit))
 				continue
 			}
 			cv, cok := num(item["value"])
