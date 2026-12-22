@@ -164,8 +164,52 @@ var keyRE = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
 // ValidKey reports whether key is an acceptable artifact key.
 func ValidKey(key string) bool { return keyRE.MatchString(key) }
 
+// CheckKeyProject guards both baseline reads and the locked revision write.
+// Display names alone cannot establish ownership, even on legacy records.
+func (m Meta) CheckKeyProject(origin Origin) error {
+	if !filepath.IsAbs(m.ProjectDir) || !filepath.IsAbs(origin.ProjectDir) {
+		return fmt.Errorf("cannot verify project ownership of artifact key %q, choose another key", m.Key)
+	}
+	if keyProjectDir(m.ProjectDir) != keyProjectDir(origin.ProjectDir) {
+		return fmt.Errorf("artifact key %q belongs to another project, choose another key", m.Key)
+	}
+	return nil
+}
+
+// ProjectDir is already the project root. Linked checkouts outside the
+// usual .worktrees directory can also have been recorded by their own path.
+func keyProjectDir(dir string) string {
+	if resolved, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = resolved
+	}
+	git := filepath.Join(dir, ".git")
+	if info, err := os.Lstat(git); err != nil || !info.Mode().IsRegular() {
+		return filepath.Clean(dir)
+	}
+	data, err := os.ReadFile(git)
+	gitDir, ok := strings.CutPrefix(strings.TrimSpace(string(data)), "gitdir: ")
+	if err != nil || !ok || gitDir == "" {
+		return dir
+	}
+	if !filepath.IsAbs(gitDir) {
+		gitDir = filepath.Join(dir, gitDir)
+	}
+	data, err = os.ReadFile(filepath.Join(gitDir, "commondir"))
+	if err != nil {
+		return dir
+	}
+	common := strings.TrimSpace(string(data))
+	if !filepath.IsAbs(common) {
+		common = filepath.Join(gitDir, common)
+	}
+	if root, err := filepath.EvalSymlinks(common); err == nil && filepath.Base(root) == ".git" {
+		return filepath.Dir(root)
+	}
+	return dir
+}
+
 // PutByKey publishes under a stable key: the first call creates the artifact
-// from add (honouring its Pin, NoNotify and Description), every later call
+// from add (honouring its Pin, NoNotify and Description), each same-project call
 // adds a revision from upd to the artifact that carries the key and ignores
 // those creation-only fields. Keys are unique in the whole store. The lookup
 // and the write happen under one lock, so concurrent calls with one key make
@@ -196,13 +240,20 @@ func (s *Store) PutByKey(key string, add AddOptions, upd UpdateOptions) (m Meta,
 		if cur.Key != key {
 			continue
 		}
+		if err := cur.CheckKeyProject(add.Origin); err != nil {
+			return Meta{}, false, err
+		}
 		if cur.Kind != st.kind {
-			return Meta{}, false, fmt.Errorf("artifact %s (key %q) is a %s artifact; this publishes %s", cur.ID, key, cur.Kind, st.kind)
+			return Meta{}, false, fmt.Errorf("artifact with key %q is a %s artifact; this publishes %s", key, cur.Kind, st.kind)
 		}
 		m, err := updateLocked(root, cur, st, upd, s.now())
 		return m, false, err
 	}
 	add.Key = key
+	if !filepath.IsAbs(add.Origin.ProjectDir) {
+		return Meta{}, false, fmt.Errorf("cannot publish by key without a project directory")
+	}
+	add.Origin.ProjectDir = keyProjectDir(add.Origin.ProjectDir)
 	m, err = addLocked(root, st, add, s.now())
 	return m, err == nil, err
 }

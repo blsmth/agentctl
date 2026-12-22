@@ -622,7 +622,7 @@ func TestLegacyIDStillReadable(t *testing.T) {
 func putOpts(t *testing.T, content string) (AddOptions, UpdateOptions) {
 	t.Helper()
 	src := Source{Path: write(t, filepath.Join(t.TempDir(), "p.html"), content)}
-	return AddOptions{Source: src, Title: "T", Kind: KindHTML, Pin: true}, UpdateOptions{Source: src, Note: "n"}
+	return AddOptions{Source: src, Title: "T", Kind: KindHTML, Pin: true, Origin: Origin{ProjectDir: "/r/proj"}}, UpdateOptions{Source: src, Note: "n"}
 }
 
 func TestPutByKey(t *testing.T) {
@@ -670,6 +670,7 @@ func TestPutByKeyNonHTMLKindFails(t *testing.T) {
 	// stamp the key on a markdown artifact, as an older or hand-edited store could
 	root, _ := s.root(false)
 	m.Key = "dash"
+	m.ProjectDir = "/r/proj"
 	if err := writeMeta(filepath.Join(root, m.ID), m); err != nil {
 		t.Fatal(err)
 	}
@@ -690,6 +691,75 @@ func TestPutByKeyRejectsBadKeys(t *testing.T) {
 	for _, k := range []string{"a", "wodwo-status", "x.y_z-1", strings.Repeat("a", 64)} {
 		if !ValidKey(k) {
 			t.Errorf("key %q rejected", k)
+		}
+	}
+}
+
+func TestPutByKeyLinkedProject(t *testing.T) {
+	s := newStore(t)
+	dir := t.TempDir()
+	main := filepath.Join(dir, "main")
+	linked := filepath.Join(dir, "linked")
+	alias := filepath.Join(dir, "alias")
+	write(t, filepath.Join(main, ".git", "worktrees", "linked", "commondir"), "../..\n")
+	write(t, filepath.Join(linked, ".git"), "gitdir: ../main/.git/worktrees/linked\n")
+	if err := os.Symlink(main, alias); err != nil {
+		t.Fatal(err)
+	}
+	add, upd := putOpts(t, "daily")
+	add.Origin.ProjectDir = linked
+	first, _, err := s.PutByKey("daily", add, upd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	add.Origin.ProjectDir = alias
+	next, created, err := s.PutByKey("daily", add, upd)
+	if err != nil || created || next.ID != first.ID || next.Latest() != 2 {
+		t.Fatalf("linked revision: %+v, %v", next, err)
+	}
+}
+
+func TestKeyProjectUnknown(t *testing.T) {
+	for _, tc := range []struct{ name, owner, caller string }{
+		{"legacy", "", "/r/proj"},
+		{"unknown caller", "/r/proj", ""},
+		{"both unknown", "", ""},
+		{"relative", "proj", "proj"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := Meta{ProjectDir: tc.owner, Project: "proj"}
+			if err := m.CheckKeyProject(Origin{ProjectDir: tc.caller, Project: "proj"}); err == nil {
+				t.Fatal("accepted unverified project")
+			}
+		})
+	}
+}
+
+func TestPutByKeyProjectRace(t *testing.T) {
+	s := newStore(t)
+	var wg sync.WaitGroup
+	var errs [2]error
+	start := make(chan struct{})
+	for i, dir := range []string{"/a/proj", "/b/proj"} {
+		add, upd := putOpts(t, dir)
+		add.Origin = Origin{Project: "proj", ProjectDir: dir}
+		wg.Go(func() {
+			<-start
+			_, _, errs[i] = s.PutByKey("dash", add, upd)
+		})
+	}
+	close(start)
+	wg.Wait()
+	list, err := s.List(Filter{})
+	if err != nil || len(list) != 1 || list[0].Latest() != 1 {
+		t.Fatalf("after race: %+v, %v", list, err)
+	}
+	if (errs[0] == nil) == (errs[1] == nil) {
+		t.Fatalf("want one winner, got %v", errs)
+	}
+	for _, err := range errs {
+		if err != nil && (!strings.Contains(err.Error(), "choose another key") || strings.Contains(err.Error(), list[0].ID)) {
+			t.Fatalf("unexpected conflict: %v", err)
 		}
 	}
 }

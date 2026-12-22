@@ -104,8 +104,12 @@ func (e artifactEnv) renderPage(w io.Writer, o ArtifactRenderOptions, data []byt
 	if err != nil {
 		return err
 	}
+	var origin artifacts.Origin
+	if o.Key != "" {
+		origin = e.origin()
+	}
 	if o.Out == "" {
-		meta, prev, err := e.nextMeta(o)
+		meta, prev, err := e.nextMeta(o, origin)
 		if err != nil {
 			return err
 		}
@@ -168,7 +172,7 @@ func (e artifactEnv) renderPage(w io.Writer, o ArtifactRenderOptions, data []byt
 	pub := e
 	pub.stdin = bytes.NewReader(page.HTML)
 	if o.Key != "" {
-		return pub.putByKey(w, o, title)
+		return pub.putByKey(w, o, title, origin)
 	}
 	if o.Update != "" {
 		return pub.update(w, ArtifactUpdateOptions{ID: o.Update, Path: "-", Note: o.Note, Title: title, JSON: o.JSON})
@@ -250,7 +254,7 @@ func (e artifactEnv) compareWithPrevious(data []byte, prev *prevRevision) ([]byt
 // only taken later by the write itself. Two concurrent renders of one key can
 // therefore stamp the same number; that is accepted rather than changing
 // internal/artifacts (tamper-guarded) to stamp under its lock.
-func (e artifactEnv) nextMeta(o ArtifactRenderOptions) (artifactkit.Meta, *prevRevision, error) {
+func (e artifactEnv) nextMeta(o ArtifactRenderOptions, origin artifacts.Origin) (artifactkit.Meta, *prevRevision, error) {
 	m := artifactkit.Meta{Rev: 1, Note: o.Note, Published: time.Now().UTC()}
 	var prev *prevRevision
 	follow := func(cur artifacts.Meta) {
@@ -273,6 +277,9 @@ func (e artifactEnv) nextMeta(o ArtifactRenderOptions) (artifactkit.Meta, *prevR
 		}
 		for _, cur := range all {
 			if cur.Key == o.Key {
+				if err := cur.CheckKeyProject(origin); err != nil {
+					return m, nil, err
+				}
 				follow(cur)
 				break
 			}
@@ -289,7 +296,7 @@ func (e artifactEnv) nextMeta(o ArtifactRenderOptions) (artifactkit.Meta, *prevR
 // --pin, --no-notify and --description only matter when it creates; scripts
 // pass them on every run, so a revision ignores them. --note only applies to a
 // revision.
-func (e artifactEnv) putByKey(w io.Writer, o ArtifactRenderOptions, title string) error {
+func (e artifactEnv) putByKey(w io.Writer, o ArtifactRenderOptions, title string, origin artifacts.Origin) error {
 	src, err := e.source("-")
 	if err != nil {
 		return err
@@ -297,7 +304,7 @@ func (e artifactEnv) putByKey(w io.Writer, o ArtifactRenderOptions, title string
 	m, created, err := e.store().PutByKey(o.Key,
 		artifacts.AddOptions{
 			Source: src, Title: title, Description: o.Description, Kind: artifacts.KindHTML, Entry: "index.html",
-			Pin: o.Pin, NoNotify: o.NoNotify, Origin: e.origin(),
+			Pin: o.Pin, NoNotify: o.NoNotify, Origin: origin,
 		},
 		artifacts.UpdateOptions{Source: src, Note: o.Note, Title: title})
 	if err != nil {
