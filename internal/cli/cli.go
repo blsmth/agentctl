@@ -1936,13 +1936,16 @@ func (c *HostDoctorCmd) Run() error {
 
 type HostTermCmd struct {
 	Window   string `arg:"" help:"<host>:<window>: homelab:@12, or a handle or agent name on that host"`
-	ReadOnly bool   `name:"read-only" help:"Watch only: drop every key"`
+	ReadOnly  bool   `name:"read-only" help:"Watch only: drop every key"`
+	Transport string `name:"transport" enum:"auto,ssh,ws" default:"auto" help:"auto: tmux control mode over ssh when the host has an ssh target, else (or when ssh fails) the WebSocket; ssh or ws forces one"`
 }
 
 func (c *HostTermCmd) Run() error {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	// SIGHUP too: the hub kills a mirror window whose row is gone, and over
+	// ssh a clean leave hands the remote window its automatic size back.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer stop()
-	return cmd.RunHostTerm(ctx, cmd.HostTermOptions{Ref: c.Window, ReadOnly: c.ReadOnly, In: os.Stdin, Out: os.Stdout})
+	return cmd.RunHostTerm(ctx, cmd.HostTermOptions{Ref: c.Window, ReadOnly: c.ReadOnly, Transport: c.Transport, In: os.Stdin, Out: os.Stdout})
 }
 
 type HostSendCmd struct {

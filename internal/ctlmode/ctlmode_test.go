@@ -2,6 +2,7 @@ package ctlmode
 
 import (
 	"bytes"
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -347,5 +348,78 @@ func TestControlCommands(t *testing.T) {
 	}
 	if _, err := UnsetSizeCommand("11"); err == nil {
 		t.Error("UnsetSizeCommand accepted a bad window")
+	}
+}
+
+func TestRemoteCommandSocket(t *testing.T) {
+	got, err := RemoteCommandSocket("agentctl-test", "agentctl-t", "v", "@1")
+	if err != nil || !strings.HasPrefix(got, "exec tmux -L 'agentctl-test' -u -C new-session ") {
+		t.Errorf("RemoteCommandSocket = %q, %v", got, err)
+	}
+	for _, bad := range []string{"-x", "a b", "a;b", "a'b"} {
+		if _, err := RemoteCommandSocket(bad, "h", "v", "@1"); err == nil {
+			t.Errorf("socket %q accepted", bad)
+		}
+	}
+}
+
+func TestBatch(t *testing.T) {
+	cmds, err := EncodeKeysTo("%5", bytes.Repeat([]byte{'x'}, 20000))
+	if err != nil {
+		t.Fatal(err)
+	}
+	groups := Batch(cmds)
+	if len(groups) >= len(cmds) || len(groups) < 2 {
+		t.Fatalf("%d commands in %d lines", len(cmds), len(groups))
+	}
+	n := 0
+	for _, g := range groups {
+		line := JoinLine(g)
+		if len(line) > MaxLineLen {
+			t.Errorf("line of %d bytes exceeds %d", len(line), MaxLineLen)
+		}
+		if got := strings.Count(line, " ; ") + 1; got != len(g) {
+			t.Errorf("line has %d commands, group %d", got, len(g))
+		}
+		n += len(g)
+	}
+	if n != len(cmds) {
+		t.Errorf("batched %d of %d commands", n, len(cmds))
+	}
+	if Batch(nil) != nil {
+		t.Error("no commands must give no lines")
+	}
+	long := strings.Repeat("a", MaxLineLen+5)
+	if g := Batch([]string{"x", long, "y"}); len(g) != 3 || g[1][0] != long {
+		t.Errorf("an over-long command must get its own line: %d groups", len(g))
+	}
+}
+
+func TestParserBounded(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		in   string
+	}{
+		{"line without newline", strings.Repeat("x", 300)},
+		{"unterminated block", "%begin 1 2 1\n" + strings.Repeat("row\n", 100)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := Parser{Max: 256}
+			p.Write([]byte(tc.in))
+			if !errors.Is(p.Err(), ErrTooLong) {
+				t.Fatalf("Err = %v", p.Err())
+			}
+			if evs := p.Write([]byte("%exit\n")); evs != nil {
+				t.Errorf("a stopped parser returned %v", evs)
+			}
+		})
+	}
+	// Blocks that end under the cap are fine: the count restarts per block.
+	p := Parser{Max: 256}
+	for range 10 {
+		p.Write([]byte("%begin 1 2 1\n" + strings.Repeat("row\n", 40) + "%end 1 2 1\n"))
+	}
+	if p.Err() != nil {
+		t.Errorf("Err = %v after blocks under the cap", p.Err())
 	}
 }

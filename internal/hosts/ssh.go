@@ -286,6 +286,12 @@ func ProbeSSH(ctx context.Context, run SSHRunner, target string) (SSHProbe, erro
 	return p, nil
 }
 
+// SSHExitError classifies a non-zero exit of any ssh run to target (exit
+// code and stderr), as ProbeSSH does for its probe.
+func SSHExitError(target string, code int, stderr string) *SSHError {
+	return classifySSHFailure(Clean(target), code, stderr)
+}
+
 // classifySSHFailure turns a non-zero exit of the probe into an SSHError.
 // ssh itself exits 255; any other status is the remote command's.
 func classifySSHFailure(dest string, code int, stderr string) *SSHError {

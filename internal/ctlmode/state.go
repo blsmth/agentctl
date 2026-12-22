@@ -66,6 +66,12 @@ func ParseState(line string) (State, error) {
 // position), s the pane's modes. The sequence selects the screen buffer,
 // clears it, draws each row at its position, then sets scroll region, modes
 // and finally the cursor, so the following live output continues correctly.
+//
+// Two modes cannot be restored exactly. Of the mouse tracking modes only the
+// highest one set is replayed (?1003 over ?1002 over ?1000): a terminal keeps
+// one active anyway. Bracketed paste is not replayed at all, since no tmux
+// format exposes it: a pasted block reaches the remote app without the
+// paste markers until it sets the mode again.
 func Replay(capture []byte, s State) []byte {
 	var b bytes.Buffer
 	if s.AltScreen {
