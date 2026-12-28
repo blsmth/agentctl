@@ -1639,9 +1639,9 @@ func (m HudModel) renderFooter(w int) string {
 	case m.sel.visible() && m.sel.tab == m.activeTab:
 		hint = "y copy again · Esc clear · drag to reselect · q quit "
 	case m.activeTab == tabStream && m.streamCursor != -1:
-		hint = "↑/↓ navigate · Enter expand · h collapse · y copy · Esc back · g/G · q quit "
+		hint = "↑/↓ navigate · Enter/click expand · h collapse · y copy · Esc · g/G · q quit "
 	case m.activeTab == tabStream:
-		hint = "Tab/Shift+Tab switch · j/k scroll · Ctrl+d/u page · y copy · t term · q quit "
+		hint = "Shift+Tab · j/k scroll · Ctrl+d/u · click expand · y copy · t term · q quit "
 	default:
 		hint = "Tab switch · j/k scroll · Ctrl+d/u page · g/G ends · s source · y copy · q quit "
 	}

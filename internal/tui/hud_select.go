@@ -390,7 +390,11 @@ func (m *HudModel) selAutoScroll() {
 func (m *HudModel) selRelease(msg tea.MouseReleaseMsg) tea.Cmd {
 	switch m.sel.state {
 	case selPending:
+		pressUnit, tab := m.sel.anchor.unit, m.sel.tab
 		m.clearSelection()
+		if tab == tabStream && m.activeTab == tabStream {
+			m.clickStreamEntry(msg.Y, pressUnit)
+		}
 		return nil
 	case selDragging:
 	default:
@@ -405,6 +409,37 @@ func (m *HudModel) selRelease(msg tea.MouseReleaseMsg) tea.Cmd {
 	m.sel.edge = 0
 	text, n := m.selectionText()
 	return m.copyCmd(text, n)
+}
+
+// clickStreamEntry selects the stream entry under screen row y and toggles
+// its expansion, like the cursor and Enter. It runs on the release of a plain
+// click (no drag), so a drag never toggles. pressUnit is the entry under the
+// press; the release must land on the same entry. The entry comes from the
+// current streamEntryStart, so entries that arrived meanwhile cannot skew it.
+func (m *HudModel) clickStreamEntry(y, pressUnit int) {
+	if !m.inBody(y) || len(m.streamEntryStart) == 0 {
+		return
+	}
+	line := m.scrollTop + y - m.bodyTop()
+	if line < 0 || line >= len(m.streamLineBuffer) {
+		return // below the last entry
+	}
+	i := sort.Search(len(m.streamEntryStart), func(i int) bool { return m.streamEntryStart[i] > line }) - 1
+	if i < 0 || i != pressUnit {
+		return
+	}
+	m.streamCursor = i
+	if m.expandedEntries[i] {
+		delete(m.expandedEntries, i)
+		m.rebuildStreamLineBuffer()
+		m.ensureCursorVisible()
+		m.streamAtBottom = m.isStreamAtBottom()
+		return
+	}
+	m.expandedEntries[i] = true
+	m.rebuildStreamLineBuffer()
+	m.ensureCursorVisible()
+	m.streamAtBottom = false
 }
 
 // selectionText is the selected text as plain text.
