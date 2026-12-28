@@ -20,7 +20,10 @@ import (
 // LogEntry is a single formatted entry shown in the HUD log stream.
 type LogEntry struct {
 	Timestamp time.Time
-	Kind      string         // "tool_call", "text", "user", "system"
+	Kind      string         // "tool_call", "text", "user", "message", "system"
+	Direction string         // message entries: "out" (SendMessage) or "in"
+	Peer      string         // message entries: recipient or sender, sanitized
+	Dim       bool           // message entries: notices and idle subscriptions render muted
 	Summary   string         // One-line formatted summary
 	FullInput map[string]any // Raw tool input (nil for non-tool entries)
 	FullText  string         // Full text content (for text/user entries, untruncated)
@@ -144,6 +147,16 @@ func TailLog(logPath string, fromOffset int64) (TailResult, error) {
 				case "tool_use":
 					name, _ := b["name"].(string)
 					input, _ := b["input"].(map[string]any)
+					if name == "SendMessage" {
+						id, _ := b["id"].(string)
+						if e, ok := outgoingMessage(ts, id, input); ok {
+							if id != "" {
+								pending[id] = len(result.Entries)
+							}
+							result.Entries = append(result.Entries, e)
+							continue
+						}
+					}
 					detail := extractHudToolDetail(name, input)
 					summary := "▶ " + name
 					if detail != "" {
@@ -189,7 +202,14 @@ func TailLog(logPath string, fromOffset int64) (TailResult, error) {
 			if msg == nil {
 				continue
 			}
+			// Content is a plain string for typed prompts and injected
+			// notices, a block array otherwise.
 			content, _ := msg["content"].([]any)
+			if s, ok := msg["content"].(string); ok {
+				content = []any{map[string]any{"type": "text", "text": s}}
+			}
+			meta, _ := raw["isMeta"].(bool)
+			compact, _ := raw["isCompactSummary"].(bool)
 			for _, block := range content {
 				b, ok := block.(map[string]any)
 				if !ok {
@@ -209,10 +229,21 @@ func TailLog(logPath string, fromOffset int64) (TailResult, error) {
 					continue
 				}
 				if b["type"] == "text" {
-					text, _ := b["text"].(string)
+					rawText, _ := b["text"].(string)
+					if compact {
+						continue
+					}
+					if msgs, ok := incomingMessages(ts, rawText); ok {
+						result.Entries = append(result.Entries, msgs...)
+						continue
+					}
+					if meta || compact || isSystemUserText(rawText) {
+						// Other system-injected turns are not human input.
+						continue
+					}
 					// Transcript text is untrusted too: strip escapes and
 					// control characters before it reaches either render mode.
-					text = sanitizeToolOutput(text)
+					text := sanitizeToolOutput(rawText)
 					if text == "" {
 						continue
 					}
@@ -318,6 +349,7 @@ func initHudlogStyles() {
 	hudTimeStyle = lipgloss.NewStyle().Foreground(lipgloss.Color(t.Subtle))
 
 	initHudTerminalStyles()
+	initHudMsgStyles()
 
 	hudLogDimStyle = lipgloss.NewStyle().Foreground(lipgloss.Color(t.Muted))
 	hudLogCompStyle = lipgloss.NewStyle().Foreground(lipgloss.Color(t.Accent))
@@ -395,6 +427,10 @@ func (e *LogEntry) applyResult(tr ToolResult) {
 	e.HasResult = true
 	e.Output = tr.Output
 	e.IsError = tr.IsError
+	if e.Kind == "message" && tr.IsError && !strings.HasSuffix(e.Summary, " ✗") {
+		// A failed SendMessage (no such session...) must show on the row.
+		e.Summary += " ✗"
+	}
 }
 
 // ApplyToolResults pairs results returned by TailLog with calls already in
@@ -405,7 +441,7 @@ func ApplyToolResults(entries []LogEntry, results []ToolResult) bool {
 	changed := false
 	for _, tr := range results {
 		for i := len(entries) - 1; i >= 0; i-- {
-			if entries[i].ToolUseID == tr.ToolUseID && entries[i].Kind == "tool_call" {
+			if entries[i].ToolUseID == tr.ToolUseID && (entries[i].Kind == "tool_call" || entries[i].Kind == "message") {
 				entries[i].applyResult(tr)
 				changed = true
 				break
