@@ -209,6 +209,7 @@ func TailLog(logPath string, fromOffset int64) (TailResult, error) {
 				content = []any{map[string]any{"type": "text", "text": s}}
 			}
 			meta, _ := raw["isMeta"].(bool)
+			compact, _ := raw["isCompactSummary"].(bool)
 			for _, block := range content {
 				b, ok := block.(map[string]any)
 				if !ok {
@@ -229,11 +230,14 @@ func TailLog(logPath string, fromOffset int64) (TailResult, error) {
 				}
 				if b["type"] == "text" {
 					rawText, _ := b["text"].(string)
+					if compact {
+						continue
+					}
 					if msgs, ok := incomingMessages(ts, rawText); ok {
 						result.Entries = append(result.Entries, msgs...)
 						continue
 					}
-					if meta {
+					if meta || compact || isSystemUserText(rawText) {
 						// Other system-injected turns are not human input.
 						continue
 					}

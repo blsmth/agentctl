@@ -219,3 +219,21 @@ func parseCrossNotice(ts time.Time, s string) ([]LogEntry, bool) {
 	e.Summary = "← " + name + "  " + truncRunes(oneLine(sanitizeToolOutput(label)), msgNameRunes)
 	return []LogEntry{e}, true
 }
+
+// systemTurnPrefixes start user turns Claude Code injects (task notices,
+// slash-command echoes, reminders, interrupts): not human input.
+var systemTurnPrefixes = []string{
+	"<task-notification", "<command-name>", "<command-message>", "<local-command-",
+	"<system-reminder", "Caveat:", "[Request interrupted",
+}
+
+// isSystemUserText reports whether a user-turn text is system-injected.
+func isSystemUserText(s string) bool {
+	s = strings.TrimSpace(s)
+	for _, p := range systemTurnPrefixes {
+		if strings.HasPrefix(s, p) {
+			return true
+		}
+	}
+	return false
+}
