@@ -126,6 +126,14 @@ func renderTerminalEntryMeta(e LogEntry, width int, selected, expanded bool) ([]
 		}
 		return out, nil
 
+	case e.Kind == "message":
+		line := truncateCells(oneLine(e.Summary), width)
+		out := []string{mark(e.Style.Render(line))}
+		if expanded {
+			out = append(out, renderExpandedDetail(e, width)...)
+		}
+		return out, nil
+
 	case e.Kind == "user":
 		line := truncateCells("› "+oneLine(e.FullText), width)
 		out := []string{mark(e.Style.Render(line))}

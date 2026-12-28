@@ -1399,6 +1399,9 @@ func renderExpandedDetail(e LogEntry, width int) []string {
 			text = "(empty)"
 		}
 		contentLines = hudWrapText(text, boxInnerWidth)
+		if e.Kind == "message" && e.IsError && e.Output != "" {
+			contentLines = append(contentLines, hudWrapText("✗ "+oneLine(e.Output), boxInnerWidth)...)
+		}
 	}
 
 	// Cap at 20 content lines.
