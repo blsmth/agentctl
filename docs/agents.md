@@ -34,15 +34,15 @@ Human gates: Brendan approves every non-review dispatch in the popup, reviews pl
 
 ## Dispatch lines
 
-Run from the repo. Long prompts: `agentctl context set <key> '...'` in its own call, then `--prompt-key <key>`.
+Run from the repo. Every brief: `agentctl context set <key> '...'` in its own call, then `--prompt-key <key>`. The key holds a full brief (Goal, Scope, Edge cases, Done...) however small the task; inline `--prompt` is for a one-line note on a review or a template.
 
 | Work | Command |
 |---|---|
 | Go feature or fix | `agentctl dispatch --agent go-engineer --prompt-key <key>` (add `--model opus` for hard Go) |
 | Ticketed work | `agentctl dispatch --issue <N>` |
 | Review a PR | `agentctl dispatch --review-pr <N> --agent code-reviewer` (`--model opus` for hooks/auth/concurrency) |
-| UI check of a PR | `agentctl dispatch --agent ux-designer --prompt 'Review the UI change in PR #<N> from demo screenshots (just demo-shot / demo-phone-shot). Send the list to the reviewer in @<R>.'` |
-| QA after install | `agentctl dispatch --agent qa --prompt 'QA PR #<N>: <what should now work>.'` |
+| UI check of a PR | `agentctl context set ux-<N>-prompt '...'` (brief: review the UI change in PR #<N> from demo screenshots, `just demo-shot` / `demo-phone-shot`; send the list to the reviewer in @<R>), then `agentctl dispatch --agent ux-designer --prompt-key ux-<N>-prompt` |
+| QA after install | `agentctl context set qa-<N>-prompt '...'` (brief: QA PR #<N>, what should now work), then `agentctl dispatch --agent qa --prompt-key qa-<N>-prompt` |
 | Research | `agentctl dispatch --agent researcher --no-worktree --prompt-key <key>` |
 | Report or mockup | `agentctl dispatch --agent artifact-engineer --prompt-key <key>` |
 | Common jobs | `agentctl dispatch --template <bugfix\|flaky-test\|docs-drift\|release-notes\|host-perf\|log-audit> --prompt '...'` |

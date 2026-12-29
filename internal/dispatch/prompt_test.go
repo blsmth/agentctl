@@ -728,6 +728,14 @@ func TestOrchestratorQuickReference(t *testing.T) {
 				t.Errorf("%s: missing group %q", name, g)
 			}
 		}
+		if !strings.Contains(p, "Every dispatch gets these sections however small the task") {
+			t.Errorf("%s: missing the every-dispatch brief rule", name)
+		}
+		for _, stale := range []string{"Anything longer than a few lines", "Prefer it for long prompts", "--prompt '<text>'"} {
+			if strings.Contains(p, stale) {
+				t.Errorf("%s: still contains %q", name, stale)
+			}
+		}
 		for _, want := range []string{
 			"agentctl status list", "agentctl status peek", "--dir <repo>", "gh pr checks <N> --watch",
 			"exit code 8", "agentctl sweep --dry-run", "agentctl cleanup --yes", "Nothing is injected into worker prompts except the issue's ticket spec", "Ticket spec key: `ticket-<owner>__<repo>-<N>-spec`",
