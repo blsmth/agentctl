@@ -45,7 +45,7 @@ func TestBuildLaunchScriptIsPOSIX(t *testing.T) {
 	for _, tt := range hostilePayloads {
 		t.Run(tt.name, func(t *testing.T) {
 			shellCmd := "claude --agent go-engineer " + shellquote.Quote(tt.payload)
-			script := buildLaunchScript(shellCmd, "/home/a user/launch.log", "/home/a user/launch-1.sh", "")
+			script := buildLaunchScript(shellCmd, "/home/a user/launch.log", "/home/a user/launch-1.sh", "", launchRetry{agent: tt.payload + "x", max: 2, pause: 3})
 			if !strings.HasPrefix(script, "#!/bin/sh\n") {
 				t.Errorf("script shebang is not #!/bin/sh:\n%s", script)
 			}
@@ -75,7 +75,7 @@ func TestBuildLaunchScriptRunsUnderSh(t *testing.T) {
 			shellCmd := "printf '%s' " + shellquote.Quote(tt.payload) + " > " + shellquote.Quote(outFile) +
 				"; echo to-stderr >&2; exit 3"
 
-			scriptPath, _, err := writeLaunchScript(dir, shellCmd, launchLog, "")
+			scriptPath, _, err := writeLaunchScript(dir, shellCmd, launchLog, "", launchRetry{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -125,7 +125,7 @@ func TestLaunchFailureMarkers(t *testing.T) {
 	if err := writeLaunchLogHeader(launchLog, dir, shellA); err != nil {
 		t.Fatal(err)
 	}
-	scriptA, _, err := writeLaunchScript(dir, shellA, launchLog, "")
+	scriptA, _, err := writeLaunchScript(dir, shellA, launchLog, "", launchRetry{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +133,7 @@ func TestLaunchFailureMarkers(t *testing.T) {
 	if err := writeLaunchLogHeader(launchLog, dir, "claude --agent go-engineer"); err != nil {
 		t.Fatal(err)
 	}
-	scriptB, _, err := writeLaunchScript(dir, "claude --agent go-engineer", launchLog, "")
+	scriptB, _, err := writeLaunchScript(dir, "claude --agent go-engineer", launchLog, "", launchRetry{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -274,7 +274,7 @@ func TestLaunchDirPermissions(t *testing.T) {
 	}
 	assertPerm(t, dir, 0o700)
 
-	scriptPath, _, err := writeLaunchScript(dir, "true", launchLogPath(dir, "w"), "")
+	scriptPath, _, err := writeLaunchScript(dir, "true", launchLogPath(dir, "w"), "", launchRetry{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -425,7 +425,7 @@ func TestUnsetLineFor(t *testing.T) {
 
 func TestWriteLaunchScriptUnset(t *testing.T) {
 	dir := t.TempDir()
-	_, content, err := writeLaunchScript(dir, "claude --agent x", launchLogPath(dir, "w"), "ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN")
+	_, content, err := writeLaunchScript(dir, "claude --agent x", launchLogPath(dir, "w"), "ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN", launchRetry{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -434,10 +434,10 @@ func TestWriteLaunchScriptUnset(t *testing.T) {
 	if unset < 0 || cmd < 0 || unset > cmd {
 		t.Errorf("unset must precede the command:\n%s", content)
 	}
-	if _, _, err := writeLaunchScript(dir, "true", launchLogPath(dir, "w"), "bad name;x"); err == nil {
+	if _, _, err := writeLaunchScript(dir, "true", launchLogPath(dir, "w"), "bad name;x", launchRetry{}); err == nil {
 		t.Error("invalid unset name accepted")
 	}
-	_, content, _ = writeLaunchScript(dir, "true", launchLogPath(dir, "w"), "")
+	_, content, _ = writeLaunchScript(dir, "true", launchLogPath(dir, "w"), "", launchRetry{})
 	if strings.Contains(content, "unset") {
 		t.Error("unset emitted with no names")
 	}

@@ -396,20 +396,48 @@ func writeLaunchLogHeader(launchLog, workDir, shellCmd string) error {
 // unsetLine, when non-empty (see unsetLineFor), is emitted just before
 // shellCmd inside the subshell so the listed variables are gone from the
 // claude process's environment.
-func buildLaunchScript(shellCmd, launchLog, scriptPath, unsetLine string) string {
+//
+// retry, when enabled (launchRetryFor), runs the command again after a
+// pause, up to retry.max times, when it exits non-zero having printed
+// Claude Code's `--agent '<name>' not found` (matched as a fixed string in
+// this launch's own output file, so a parallel launch sharing the log is
+// never read). Each retry is logged; the output file is emptied before the
+// next attempt so it only ever holds the last attempt's stderr and one
+// exit-code line (launchwatch.ReadOutcome), while the launch log keeps
+// every attempt's stderr.
+func buildLaunchScript(shellCmd, launchLog, scriptPath, unsetLine string, retry launchRetry) string {
 	if unsetLine != "" {
 		unsetLine += "\n"
+	}
+	if !retry.enabled() {
+		retry = launchRetry{}
 	}
 	return fmt.Sprintf(`#!/bin/sh
 # agentctl launch script (POSIX sh)
 AGENTCTL_LAUNCH_LOG=%s
 export AGENTCTL_LAUNCH_LOG
 agentctl_launch_out=%s
+agentctl_retry_agent=%s
+agentctl_retry_match=%s
+agentctl_retry_max=%d
+agentctl_retry_pause=%d
+agentctl_try=0
 
 exec 4>&1
+while :; do
 exit_code=$( { { (
 %s%s
 ) 2>&1 1>&4 4>&- 3>&-; echo "$?" >&3; } | tee -a "$AGENTCTL_LAUNCH_LOG" "$agentctl_launch_out" >&2 3>&- 4>&-; } 3>&1 )
+if [ "$exit_code" != 0 ] && [ "$agentctl_try" -lt "$agentctl_retry_max" ] && grep -qF -e "$agentctl_retry_match" "$agentctl_launch_out"; then
+    agentctl_try=$((agentctl_try + 1))
+    echo "[$(date '+%%H:%%M:%%S')] Claude Code did not find agent $agentctl_retry_agent (agent scan timed out?), retrying ($agentctl_try/$agentctl_retry_max)" >> "$AGENTCTL_LAUNCH_LOG"
+    echo "Claude Code did not find agent $agentctl_retry_agent, retrying in ${agentctl_retry_pause}s ($agentctl_try/$agentctl_retry_max)..."
+    : > "$agentctl_launch_out"
+    sleep "$agentctl_retry_pause"
+    continue
+fi
+break
+done
 exec 4>&-
 
 agentctl_exit_line="[$(date '+%%H:%%M:%%S')] Exit code: $exit_code"
@@ -422,7 +450,9 @@ if [ "$exit_code" != 0 ]; then
     read -r _ || true
 fi
 rm -f %s %s
-`, shellquote.Quote(launchLog), shellquote.Quote(launchOutPath(scriptPath)), unsetLine, shellCmd,
+`, shellquote.Quote(launchLog), shellquote.Quote(launchOutPath(scriptPath)),
+		shellquote.Quote(retry.agent), shellquote.Quote(retry.notFound()), retry.max, retry.pause,
+		unsetLine, shellCmd,
 		shellquote.Quote(launchOutPath(scriptPath)), shellquote.Quote(scriptPath))
 }
 
@@ -586,7 +616,7 @@ func launchWindowArgv(userShell, scriptPath string) []string {
 // buildLaunchScript's output and returns its path and content.
 //
 // unsetEnv is the space-separated AGENTCTL_UNSET_ENV value ("" for none).
-func writeLaunchScript(dir, shellCmd, launchLog, unsetEnv string) (string, string, error) {
+func writeLaunchScript(dir, shellCmd, launchLog, unsetEnv string, retry launchRetry) (string, string, error) {
 	unsetLine, err := unsetLineFor(unsetEnv)
 	if err != nil {
 		return "", "", err
@@ -605,7 +635,7 @@ func writeLaunchScript(dir, shellCmd, launchLog, unsetEnv string) (string, strin
 		return "", "", fmt.Errorf("creating launch output file: %w", err)
 	}
 	of.Close()
-	content := buildLaunchScript(shellCmd, launchLog, scriptPath, unsetLine)
+	content := buildLaunchScript(shellCmd, launchLog, scriptPath, unsetLine, retry)
 	if _, err := sf.WriteString(content); err != nil {
 		sf.Close()
 		os.Remove(scriptPath)
@@ -692,7 +722,7 @@ func LaunchAgent(windowName string, workDir string, shellCmd string, logPath str
 		return "", fmt.Errorf("launch log %s: %w", launchLog, err)
 	}
 
-	scriptPath, scriptContent, err := writeLaunchScript(scriptDir, shellCmd, launchLog, launchUnsetEnv(extraEnv))
+	scriptPath, scriptContent, err := writeLaunchScript(scriptDir, shellCmd, launchLog, launchUnsetEnv(extraEnv), launchRetryFor(shellCmd, agentName))
 	if err != nil {
 		return "", err
 	}
