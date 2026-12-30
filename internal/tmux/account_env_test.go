@@ -96,7 +96,7 @@ func TestDefaultDirLaunchUnsetsConfigDir(t *testing.T) {
 		}
 	}
 	dir := t.TempDir()
-	_, content, err := writeLaunchScript(dir, "claude --agent x", launchLogPath(dir, "w"), launchUnsetEnv(env))
+	_, content, err := writeLaunchScript(dir, "claude --agent x", launchLogPath(dir, "w"), launchUnsetEnv(env), launchRetry{})
 	if err != nil {
 		t.Fatal(err)
 	}

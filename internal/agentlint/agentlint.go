@@ -1,6 +1,7 @@
 // Package agentlint checks agent definitions for mistakes that have bitten
 // before: an orchestrator without role: orchestrator, an extends that does
-// not resolve, a missing @shared include, a stale agent-registry.md.
+// not resolve, a missing @shared include, a stale agent-registry.md, an
+// agents dir cluttered with subdirectories that slow Claude Code's scan.
 package agentlint
 
 import (
@@ -52,13 +53,15 @@ func Count(fs []Finding) (errs, warns int) {
 
 // Run lints every agent discovery finds over agent.ProjectDirs(cfg, cwd).
 // Findings come project-first (agents defined in cwd's .claude/agents), then
-// the rest in discovery order, then registry-index findings.
+// the rest in discovery order, then registry-index findings, then agents
+// dirs holding clutter (LintDirs).
 func Run(cfg *config.Config, cwd string) ([]Finding, error) {
-	agents, err := agent.DiscoverAll(cfg, agent.ProjectDirs(cfg, cwd))
+	projectDirs := agent.ProjectDirs(cfg, cwd)
+	agents, err := agent.DiscoverAll(cfg, projectDirs)
 	if err != nil {
 		return nil, fmt.Errorf("discovering agents: %w", err)
 	}
-	return Lint(agents, cwd), nil
+	return append(Lint(agents, cwd), LintDirs(agentDirs(projectDirs))...), nil
 }
 
 // Lint checks an existing discovery result. cwd only orders the output.
