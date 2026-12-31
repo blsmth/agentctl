@@ -68,6 +68,13 @@ func TestPreviewLaunchMatchesLaunch(t *testing.T) {
 			}
 			l := rec.Only()
 			sys := launchedSystemFile(t, l)
+			// The nick is the one per-launch value in the system prompt: it
+			// is picked at launch (unique among the windows live then), so
+			// the preview shows a placeholder in its place.
+			if !strings.Contains(p.System, "- Name: "+previewNick+"\n") {
+				t.Errorf("preview Session block lacks the nick placeholder:\n%s", p.System)
+			}
+			p.System = strings.Replace(p.System, "- Name: "+previewNick, "- Name: "+l.Env[EnvNick], 1)
 			if p.System != sys {
 				t.Errorf("preview system prompt differs from the launch's:\n--- preview\n%s\n--- launch\n%s", p.System, sys)
 			}

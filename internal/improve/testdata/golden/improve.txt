@@ -19,6 +19,7 @@ env:
   AGENTCTL_INSTANCE=launchtest
   AGENTCTL_INSTANCE_NAME=improve~golden
   AGENTCTL_MODE=improve
+  AGENTCTL_NICK=jolly-clarke
   AGENTCTL_RUNTIME_DIR=$PROJECT/.agentctl
   AGENTCTL_SESSION_ID=<UUID>
   AGENTCTL_WINDOW_NAME=improve~golden
@@ -37,5 +38,6 @@ windowstate:
   mode=improve
   log_path=$HOME/.claude/projects/<SLUG:$PROJECT>/<UUID>.jsonl
   session_name=golden-improve-002-jolly-clarke
+  nick=jolly-clarke
   backend=
   account=

@@ -25,8 +25,35 @@ func TestResumeSessionName(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := resumeSessionName("go-engineer", "", tt.sessionID, "/r/proj"); got != tt.want {
+			if got := resumeSessionName("go-engineer", "", tt.sessionID, "/r/proj", "jolly-clarke"); got != tt.want {
 				t.Errorf("got %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestResumeNick(t *testing.T) {
+	defer dispatch.SetRandomWordsForTest(func() string { return "tidy-tulip" })()
+	paths.Init(t.TempDir())
+	for sid, n := range map[string]string{"sid-nick": "proud-raven", "sid-live": "warm-wren"} {
+		if err := sessionname.RecordNick(sid, n); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := sessionname.Record("sid-legacy-name", "brandon-proj-3-calm-cedar"); err != nil {
+		t.Fatal(err)
+	}
+	live := map[string]bool{"warm-wren": true}
+	tests := []struct{ name, sessionID, want string }{
+		{"recorded nick is kept", "sid-nick", "proud-raven"},
+		{"recorded nick a live window holds is replaced", "sid-live", "tidy-tulip"},
+		{"nick derived from a recorded pre-nick name", "sid-legacy-name", "calm-cedar"},
+		{"unknown session gets a fresh one", "sid-unknown", "tidy-tulip"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := resumeNick(tt.sessionID, live); got != tt.want {
+				t.Errorf("resumeNick = %q, want %q", got, tt.want)
 			}
 		})
 	}

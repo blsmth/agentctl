@@ -13,11 +13,16 @@ import (
 	"github.com/blsmth/agentctl/internal/dispatch"
 	"github.com/blsmth/agentctl/internal/harness"
 	"github.com/blsmth/agentctl/internal/logging"
+	"github.com/blsmth/agentctl/internal/nick"
 	"github.com/blsmth/agentctl/internal/sessions"
 	"github.com/blsmth/agentctl/internal/state"
 	"github.com/blsmth/agentctl/internal/tmux"
 	"github.com/blsmth/agentctl/internal/windowstate"
 )
+
+// restoreLiveNicks lists the nicks live windows hold when a restore starts.
+// A var for tests.
+var restoreLiveNicks = dispatch.LiveNicks
 
 // restoreStale reports whether a state snapshot saved at ts is older than
 // maxAge. maxAge <= 0 disables the gate.
@@ -165,6 +170,9 @@ func restoreAgents(saved []state.AgentState, byName map[string]agent.Agent, home
 	usedSessions := make(map[string]bool)
 
 	usedNames := map[string]bool{}
+	// Nicks: a restored window keeps its own unless a live window (another
+	// project's) holds it or an earlier window of this batch took it.
+	liveNicks, usedNicks := restoreLiveNicks(), map[string]bool{}
 	for _, as := range restoreOrder(saved, position) {
 		// Resolve base agent name from instance name or explicit AgentName field
 		baseName := as.AgentName
@@ -214,6 +222,7 @@ func restoreAgents(saved []state.AgentState, byName map[string]agent.Agent, home
 		}
 
 		// Restore using the saved instance name (e.g. "go-engineer:2").
+		nk := dispatch.RestoreNick(nick.Of(as.Nick, as.SessionName), liveNicks, usedNicks)
 		var savedTitle windowstate.ShortTitle
 		if as.ShortTitleRec != nil {
 			savedTitle = *as.ShortTitleRec
@@ -245,7 +254,8 @@ func restoreAgents(saved []state.AgentState, byName map[string]agent.Agent, home
 			WorktreeDir:      as.WorktreeDir,
 			PRNumber:         as.PRNumber,
 			PRURL:            as.PRURL,
-			SessionName:      dispatch.RestoreSessionName(as.SessionName, baseName, as.Name, workDir, usedNames),
+			SessionName:      dispatch.RestoreSessionName(as.SessionName, baseName, as.Name, workDir, nk, usedNames),
+			Nick:             nk,
 		})
 		if err != nil {
 			logging.Log("restoreAgents: not restoring %s: %v", as.Name, err)

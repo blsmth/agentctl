@@ -26,8 +26,13 @@ type launchFacts struct {
 	// launch; the zero value is the repository's main checkout.
 	Checkout checkoutInfo
 	Window   string // tmux window name (instance)
+	Nick     string // the window's nick (internal/nick); previewNick in a preview
 	Started  time.Time
 }
+
+// previewNick stands in for the nick in `dispatch --print-prompt`: the real
+// one is picked at launch, unique among the windows live then.
+const previewNick = "<picked at launch>"
 
 // worktree reports whether the launch runs in its own worktree and branch.
 func (f launchFacts) worktree() bool { return f.InWorktree && f.Branch != "" }
@@ -559,14 +564,20 @@ func reportStep(o Orchestrator, num, what string) string {
 	return prefix + "SendMessage to your orchestrator (window " + o.WindowID + ") with " + what + "."
 }
 
-// sessionBlock names the agent, repo and mode. No timestamp, ticket or other
-// per-launch value: those are launch facts.
+// sessionBlock names the session (its nick), agent, repo and mode. No
+// timestamp, ticket or other per-launch value: those are launch facts. The
+// nick is the one exception, so the agent knows the short name others call
+// it by; it is a single short line at the very end of the system prompt.
 func sessionBlock(req Request, facts launchFacts) string {
 	repoSlug := launchRepoSlug(req, facts)
 	if repoSlug == "" {
 		repoSlug = filepath.Base(launchRepoDir(facts))
 	}
-	return "## Session\n\n" +
+	name := ""
+	if facts.Nick != "" {
+		name = "- Name: " + facts.Nick + "\n"
+	}
+	return "## Session\n\n" + name +
 		"- Agent: " + req.AgentName + "\n" +
 		"- Repo: " + repoSlug + "\n" +
 		"- Mode: " + string(req.Mode)

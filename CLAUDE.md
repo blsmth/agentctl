@@ -27,6 +27,7 @@ One Go module (`github.com/blsmth/agentctl`). [Kong](https://github.com/alecthom
 - **tmux** — all tmux interactions; chrome bar gated by `chrome_bar`.
 - **windowstate** — authoritative per-window hook state, `.agentctl/windows/<id>.json`.
 - **winname** — window name (glyph + instance), renamed inside the writer's transaction.
+- **nick** — per-window short name (`proud-raven`), unique among live windows; a handle, not identity; [docs/dispatch.md](docs/dispatch.md#session-names-and-nicks).
 - **state** — `state.json` snapshot, `AgentState`, restore builders.
 - **agent** — agent discovery from `~/.claude/agents` and project `.claude/agents`.
 - **sessions** — JSONL log parsing, session metrics, cost (`CostOfSummary`, `ClassifyBilling`).

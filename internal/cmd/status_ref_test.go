@@ -30,8 +30,8 @@ func refFixture(t *testing.T) ([]statusRow, *fleet.Index) {
 		mk("@8", "8888aaaa-3", "qa~2"),
 	}}
 	meta := map[string]fleet.Meta{
-		"@1260": {MainPane: "%1280", SessionName: "agent-go-engineer-adhoc-6f9f0565", RequestedSessionName: "agent-go-engineer-adhoc"},
-		"@7":    {MainPane: "%70", SessionName: "dup-name"},
+		"@1260": {MainPane: "%1280", SessionName: "agent-go-engineer-adhoc-6f9f0565", RequestedSessionName: "agent-go-engineer-adhoc", Nick: "proud-raven"},
+		"@7":    {MainPane: "%70", SessionName: "dup-name", Nick: "warm-wren"},
 		"@8":    {SessionName: "dup-name"},
 	}
 	var rows []statusRow
@@ -72,6 +72,10 @@ func TestResolveTargetForms(t *testing.T) {
 		{name: "requested session name", ref: "agent-go-engineer-adhoc", wantWin: "@1260"},
 		{name: "session name with ref suffix", ref: "agent-go-engineer-adhoc-6f9f0565 [11317e]", wantWin: "@1260"},
 		{name: "ambiguous session name", ref: "dup-name", wantErr: "ambiguous"},
+		{name: "nick", ref: "proud-raven", wantWin: "@1260"},
+		{name: "nick with ref suffix", ref: "warm-wren [abc123]", wantWin: "@7"},
+		{name: "prefix and nick", ref: "agentctl-hub:warm-wren", wantWin: "@7"},
+		{name: "nick no live window holds", ref: "tidy-tulip", wantErr: "accepted: @N"},
 		{name: "pane by main_pane", ref: "%1280", wantWin: "@1260", wantPane: "%1280"},
 		{name: "pane via tmux", ref: "%929", wantWin: "@1260", wantPane: "%929"},
 		{name: "pane in a non-agent window", ref: "%50", wantErr: "not an agent window"},
@@ -116,6 +120,45 @@ func TestResolveTargetForms(t *testing.T) {
 	}
 }
 
+func TestFindByNick(t *testing.T) {
+	g := fleet.Group{Session: "agentctl-p", Project: "p"}
+	remote := fleet.Group{Session: "agentctl-r", Project: "r", Host: "homelab"}
+	mk := func(win, nk string, grp fleet.Group, closed bool) statusRow {
+		return statusRow{row: fleet.Row{AgentState: state.AgentState{WindowID: win}}, group: grp, meta: fleet.Meta{Nick: nk}, closed: closed}
+	}
+	tests := []struct {
+		name    string
+		rows    []statusRow
+		ref     string
+		wantWin string
+		wantErr string
+	}{
+		{"live beats closed", []statusRow{mk("@1", "proud-raven", g, true), mk("@2", "proud-raven", g, false)}, "proud-raven", "@2", ""},
+		{"closed only does not match", []statusRow{mk("@1", "proud-raven", g, true)}, "proud-raven", "", ""},
+		{"remote rows never match", []statusRow{mk("@1", "proud-raven", remote, false)}, "proud-raven", "", ""},
+		{"two live windows are ambiguous", []statusRow{mk("@1", "proud-raven", g, false), mk("@2", "proud-raven", g, false)}, "proud-raven", "", "ambiguous — matches @1 in p, @2 in p"},
+		{"not a word pair", []statusRow{mk("@1", "x-y", g, false)}, "x-y", "", ""},
+		{"row's own nick when the record has none", []statusRow{{row: fleet.Row{AgentState: state.AgentState{WindowID: "@3", Nick: "tidy-tulip"}}, group: g}}, "tidy-tulip", "@3", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			sr, ok, err := findByNick(tt.rows, tt.ref)
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("err = %v, want %q", err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if ok != (tt.wantWin != "") || sr.row.WindowID != tt.wantWin {
+				t.Errorf("got %q ok=%v, want %q", sr.row.WindowID, ok, tt.wantWin)
+			}
+		})
+	}
+}
+
 func TestParseHostRefLocation(t *testing.T) {
 	refFixture(t)
 	for ref, want := range map[string]bool{
@@ -153,9 +196,9 @@ func TestLastLines(t *testing.T) {
 func TestJSONRowIdentifiers(t *testing.T) {
 	g := fleet.Group{Session: "agentctl-p", Project: "p", ProjectDir: "/code/p", RuntimeDir: "/code/p/.agentctl"}
 	sr := statusRow{group: g, row: fleet.Row{AgentState: state.AgentState{WindowID: "@5"}}, meta: fleet.Meta{
-		MainPane: "%9", SessionName: "agent-x-1", SessionNameVerified: true, LogPath: "/logs/s.jsonl"}}
+		MainPane: "%9", SessionName: "agent-x-1", SessionNameVerified: true, LogPath: "/logs/s.jsonl", Nick: "proud-raven"}}
 	j := sr.jsonRow()
-	if j.Pane != "%9" || j.SessionName != "agent-x-1" || j.ProjectDir != "/code/p" || j.RuntimeDir != "/code/p/.agentctl" || j.LogPath != "/logs/s.jsonl" {
+	if j.Pane != "%9" || j.SessionName != "agent-x-1" || j.ProjectDir != "/code/p" || j.RuntimeDir != "/code/p/.agentctl" || j.LogPath != "/logs/s.jsonl" || j.Nick != "proud-raven" {
 		t.Errorf("identifiers = %+v", j)
 	}
 	sr.meta.SessionNameVerified = false

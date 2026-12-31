@@ -358,8 +358,8 @@ func WindowRecord(windowID string) string {
 	if err != nil {
 		return "windowstate: " + err.Error() + "\n"
 	}
-	return fmt.Sprintf("windowstate:\n  instance=%s\n  agent=%s\n  mode=%s\n  log_path=%s\n  session_name=%s\n  backend=%s\n  account=%s\n",
-		ws.Instance, ws.AgentName, ws.Mode, ws.LogPath, ws.SessionName, ws.Backend, ws.Account)
+	return fmt.Sprintf("windowstate:\n  instance=%s\n  agent=%s\n  mode=%s\n  log_path=%s\n  session_name=%s\n  nick=%s\n  backend=%s\n  account=%s\n",
+		ws.Instance, ws.AgentName, ws.Mode, ws.LogPath, ws.SessionName, ws.Nick, ws.Backend, ws.Account)
 }
 
 // File renders a file's content for a golden ("<missing>" when absent). A

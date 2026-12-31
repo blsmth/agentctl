@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/blsmth/agentctl/internal/nick"
 	"github.com/blsmth/agentctl/internal/paths"
 	"github.com/blsmth/agentctl/internal/shorttitle"
 	"github.com/blsmth/agentctl/internal/state"
@@ -190,6 +191,7 @@ func agentFromWindow(idx int, w tmux.WindowInfo, name string, records map[string
 		SpawnedBy:         ws.SpawnedBy,
 		SpawnedBySession:  ws.SpawnedBySession,
 		SessionName:       ws.SessionName,
+		Nick:              nick.Of(ws.Nick, ws.SessionName),
 		ScheduledBy:       ws.ScheduledBy,
 		ScheduledAt:       ws.ScheduledAt,
 		ScheduledRunEnded: ws.ScheduledRunEnded,

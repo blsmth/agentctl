@@ -15,6 +15,7 @@ import (
 	"github.com/blsmth/agentctl/internal/harness"
 	"github.com/blsmth/agentctl/internal/launchwatch"
 	"github.com/blsmth/agentctl/internal/logging"
+	"github.com/blsmth/agentctl/internal/nick"
 	"github.com/blsmth/agentctl/internal/sessionname"
 	"github.com/blsmth/agentctl/internal/sessions"
 	"github.com/blsmth/agentctl/internal/tmux"
@@ -232,7 +233,8 @@ func launchResume(name string, sessionID string, workDir string, writeSettings W
 	windowName := tmux.NextInstanceName(name)
 	// The forked session's ID is chosen by the harness, so the log path
 	// cannot be pre-computed. The monitor falls back to findLatestLog.
-	sessionName := resumeSessionName(name, windowName, sessionID, workDir)
+	nk := resumeNick(sessionID, resumeLiveNicks())
+	sessionName := resumeSessionName(name, windowName, sessionID, workDir, nk)
 	prep, err := h.PrepareWorkspace(harness.Workspace{
 		Dir:           dispatch.LaunchDir(),
 		WorkDir:       workDir,
@@ -249,6 +251,7 @@ func launchResume(name string, sessionID string, workDir string, writeSettings W
 		return "", err
 	}
 	extraEnv[dispatch.EnvSessionName] = sessionName
+	extraEnv[dispatch.EnvNick] = nk
 	dispatch.ApplyHarnessEnv(extraEnv, h, "", prep)
 	wid, err := tmux.LaunchAgent(windowName, workDir, shellCmd, "", name, "", extraEnv, focus)
 	if err != nil {
@@ -273,14 +276,30 @@ func resolveCurrentAgent() string {
 	return tmux.StripAgentPrefix(name)
 }
 
-// resumeSessionName returns the name a resumed session should keep: the one
-// recorded for its session ID, or, for legacy sessions launched before names
-// were recorded, one derived from the agent and project.
-func resumeSessionName(agent, instance, sessionID, workDir string) string {
-	if n := sessionname.Lookup(sessionID); n != "" {
-		return dispatch.RestoreSessionName(n, agent, instance, workDir, map[string]bool{})
+// resumeLiveNicks lists the nicks live windows hold. A var for tests.
+var resumeLiveNicks = dispatch.LiveNicks
+
+// resumeNick is the nick a resumed session gets: the one recorded for its
+// session ID (or, for a session from before nicks were recorded, the one its
+// recorded name ends in) while no live window holds it, else a fresh one.
+// A forked resume of a session still open in a window gets a fresh one.
+func resumeNick(sessionID string, live map[string]bool) string {
+	recorded := sessionname.LookupNick(sessionID)
+	if recorded == "" {
+		recorded = nick.Derive(sessionname.Lookup(sessionID))
 	}
-	return dispatch.SessionNameFor(agent, instance, workDir, workDir, false)
+	return dispatch.RestoreNick(recorded, live, nil)
+}
+
+// resumeSessionName returns the name a resumed session should keep: the one
+// recorded for its session ID (its nick tail swapped for nk when that
+// changed), or, for legacy sessions launched before names were recorded, one
+// derived from the agent, project and nk.
+func resumeSessionName(agent, instance, sessionID, workDir, nk string) string {
+	if n := sessionname.Lookup(sessionID); n != "" {
+		return dispatch.RestoreSessionName(n, agent, instance, workDir, nk, map[string]bool{})
+	}
+	return dispatch.SessionNameFor(agent, instance, workDir, workDir, false, nk)
 }
 
 // sessionHarnessFn names the harness that recorded a session. A var for

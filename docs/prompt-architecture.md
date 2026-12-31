@@ -61,7 +61,7 @@ Claude follows instructions in user messages more reliably than in the system pr
 4. Worktree note: that the launch has a worktree, not its path or branch
    (finishing modes: "Do not merge to main"; the others get the longer
    orientation). None for review-pr, whose checkout steps are launch facts
-5. Session (agent, repo, mode; no timestamp)
+5. Session (the window's nick as `- Name:`, agent, repo, mode; no timestamp). The nick is the one per-launch value in the system file, a single short line at its very end, so the agent knows the short name others call it by; `--print-prompt` shows `<picked at launch>` for it
 ```
 
 No context store entries are in the system file. The only entry a launch is given is the issue's repo-scoped ticket spec, `ticket-<owner>__<repo>-<N>-spec` ([dispatch.md](dispatch.md#ticket-spec-keys)), which goes in the first message with the task. An orchestrator's preamble names that key pattern for its launch repo, which makes the system file repo-specific (as the Session block already is).

@@ -175,6 +175,42 @@ func TestRestoreAgentsPassesLaunchMeta(t *testing.T) {
 	}
 }
 
+// TestRestoreAgentsNicks: a restored window keeps its recorded nick while it
+// is free, a nick a live window (another project) holds is replaced and the
+// name's nick tail follows, two restored windows never share one, and a
+// legacy window's nick comes from its session name.
+func TestRestoreAgentsNicks(t *testing.T) {
+	prevLive := restoreLiveNicks
+	t.Cleanup(func() { restoreLiveNicks = prevLive })
+	restoreLiveNicks = func() map[string]bool { return map[string]bool{"warm-wren": true} }
+	picks := []string{"warm-wren", "proud-raven", "tidy-tulip"}
+	n := 0
+	t.Cleanup(dispatch.SetRandomWordsForTest(func() string { p := picks[n%len(picks)]; n++; return p }))
+
+	saved := []state.AgentState{
+		{Name: "a", AgentName: "a", WindowID: "@1", WorkDir: "/w", Nick: "jolly-heron", SessionName: "agent-a-issue-1-jolly-heron"},
+		{Name: "a:2", AgentName: "a", WindowID: "@2", WorkDir: "/w", Nick: "warm-wren", SessionName: "agent-a-issue-2-warm-wren"},
+		{Name: "a:3", AgentName: "a", WindowID: "@3", WorkDir: "/w", Nick: "jolly-heron", SessionName: "my-rename"},
+		{Name: "a:4", AgentName: "a", WindowID: "@4", WorkDir: "/w", SessionName: "a-w-4-calm-cedar"},
+	}
+	fn, got := collect()
+	restoreAgents(saved, agentsFor("a"), "/home/x", fixedRoot(t.TempDir()), config.NewWindowRight, fn)
+	if len(*got) != 4 {
+		t.Fatalf("got %d requests", len(*got))
+	}
+	want := []struct{ nick, name string }{
+		{"jolly-heron", "agent-a-issue-1-jolly-heron"},
+		{"proud-raven", "agent-a-issue-2-proud-raven"}, // warm-wren is live
+		{"tidy-tulip", "my-rename"},                    // jolly-heron taken by @1
+		{"calm-cedar", "a-w-4-calm-cedar"},             // legacy: derived
+	}
+	for i, w := range want {
+		if r := (*got)[i]; r.Nick != w.nick || r.SessionName != w.name {
+			t.Errorf("window %d: nick %q name %q, want %q %q", i+1, r.Nick, r.SessionName, w.nick, w.name)
+		}
+	}
+}
+
 func TestRemapSpawnedBy(t *testing.T) {
 	saved := []state.AgentState{
 		{Name: "child", AgentName: "c", WindowID: "@2", SpawnedBy: "@1", SpawnedBySession: "ps"},

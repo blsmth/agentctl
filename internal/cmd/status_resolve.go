@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/blsmth/agentctl/internal/fleet"
+	"github.com/blsmth/agentctl/internal/nick"
 	"github.com/blsmth/agentctl/internal/tmux"
 )
 
@@ -38,7 +39,7 @@ var (
 )
 
 // acceptedRefForms is the one-line list the not-found error ends with.
-const acceptedRefForms = "accepted: @N, N, %P, @N.%P, <session>:<ref>, a handle or session ID, a Claude Code session name, or a window name"
+const acceptedRefForms = "accepted: @N, N, %P, @N.%P, <session>:<ref>, a handle or session ID, a Claude Code session name, a nick (proud-raven), or a window name"
 
 // handleLike reports whether ref could be a session handle or ID: at least
 // fleet.MinHandle hex digits (and the dashes of a full UUID).
@@ -64,6 +65,8 @@ func handleLike(ref string) bool {
 //     candidates with their labels;
 //   - an agent's window name, or its Claude Code session name (the name
 //     ListAgents shows, with or without its " [ref]" suffix);
+//   - a live window's nick ("proud-raven"), tried after every other form
+//     so it can never shadow one;
 //   - "<tmux session>:<ref>", the ListAgents location: the prefix is dropped,
 //     because window and pane IDs are unique per tmux server and the prefix is
 //     often a hub view session that merely links the window. A prefix naming a
@@ -113,6 +116,11 @@ func resolveRef(rows []statusRow, ix *fleet.Index, ref string) (statusTarget, er
 	if errors.Is(err, errNoWindow) && ref != "" {
 		if sr, ok, serr := findBySessionName(rows, ref); serr != nil {
 			return statusTarget{}, serr
+		} else if ok {
+			return statusTarget{row: sr}, nil
+		}
+		if sr, ok, nerr := findByNick(rows, ref); nerr != nil {
+			return statusTarget{}, nerr
 		} else if ok {
 			return statusTarget{row: sr}, nil
 		}
@@ -195,6 +203,37 @@ func findBySessionName(rows []statusRow, ref string) (statusRow, bool, error) {
 		ids = append(ids, sr.row.WindowID+" in "+sr.group.Project)
 	}
 	return statusRow{}, false, fmt.Errorf("%q is ambiguous — matches %s; use a window ID", ref, strings.Join(ids, ", "))
+}
+
+// findByNick matches ref exactly against the nicks of the live local rows.
+// Closed rows never match, so a nick a closed window once had resolves to
+// the live window holding it now. Nicks are unique among live windows by
+// construction, so more than one match (a launch race) is an error listing
+// the candidates.
+func findByNick(rows []statusRow, ref string) (statusRow, bool, error) {
+	if !nick.Valid(ref) {
+		return statusRow{}, false, nil
+	}
+	var hit []statusRow
+	for _, sr := range rows {
+		if sr.group.Host != "" || sr.closed {
+			continue
+		}
+		if sr.nick() == ref {
+			hit = append(hit, sr)
+		}
+	}
+	switch len(hit) {
+	case 0:
+		return statusRow{}, false, nil
+	case 1:
+		return hit[0], true, nil
+	}
+	var ids []string
+	for _, sr := range hit {
+		ids = append(ids, sr.row.WindowID+" in "+sr.group.Project)
+	}
+	return statusRow{}, false, fmt.Errorf("nick %q is ambiguous — matches %s; use a window ID", ref, strings.Join(ids, ", "))
 }
 
 func targetFromSession(rows []statusRow, s fleet.Session) (statusTarget, error) {

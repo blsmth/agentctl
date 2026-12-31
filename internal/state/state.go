@@ -70,6 +70,9 @@ type AgentState struct {
 	PRNumber         int    `json:"pr_number,omitempty"`
 	PRURL            string `json:"pr_url,omitempty"`
 	SessionName      string `json:"session_name,omitempty"` // claude -n name; reused on restore
+	// Nick is the window's short human name (windowstate nick; for a legacy
+	// window, the one its session name ends in). Kept on restore when free.
+	Nick string `json:"nick,omitempty"`
 	// ShortTitleRec is the window's whole windowstate short_title (title,
 	// kind, final, manual, input hash), carried through restore.json so a
 	// restored window keeps its title and a human rename. Nil when untitled.

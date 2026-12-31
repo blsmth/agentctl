@@ -126,7 +126,14 @@ type WindowState struct {
 	// claude actually uses: confirmed by a statusline push, or chosen unique
 	// per window at dispatch. Only then is the name shown to other agents.
 	SessionNameVerified bool `json:"session_name_verified,omitempty"`
-	SubagentCount       int  `json:"subagent_count,omitempty"`
+	// Nick is the window's short human name ("proud-raven", internal/nick),
+	// picked at launch unique among the live windows on the machine and
+	// written once by tmux.LaunchAgent. Nothing renames it: /rename, a
+	// deduplicated session name, compaction and /clear leave it alone.
+	// Empty on windows launched before nicks were stored (nick.Of derives
+	// one from SessionName for display). A human handle, never identity.
+	Nick          string `json:"nick,omitempty"`
+	SubagentCount int    `json:"subagent_count,omitempty"`
 	// ActiveSubagents holds running subagents keyed on agent_id (value = start
 	// time). SubagentCount mirrors its length. Read it through
 	// ActiveSubagentCount, which ignores stale entries.

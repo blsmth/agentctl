@@ -20,6 +20,7 @@ env:
   AGENTCTL_INSTANCE=launchtest
   AGENTCTL_INSTANCE_NAME=golden
   AGENTCTL_MODE=adhoc
+  AGENTCTL_NICK=jolly-clarke
   AGENTCTL_RUNTIME_DIR=$PROJECT/.agentctl
   AGENTCTL_SESSION_ID=<UUID>
   AGENTCTL_WINDOW_NAME=golden
@@ -57,6 +58,7 @@ windowstate:
   mode=adhoc
   log_path=$HOME/work-claude/projects/<SLUG:$PROJECT>/<UUID>.jsonl
   session_name=golden-002-1-jolly-clarke
+  nick=jolly-clarke
   backend=
   account=work
 settings:
@@ -103,6 +105,7 @@ Work silently: no progress updates, no "here's my plan" preambles. Just read the
 
 ## Session
 
+- Name: jolly-clarke
 - Agent: golden
 - Repo: 002
 - Mode: adhoc

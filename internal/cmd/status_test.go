@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -226,6 +227,41 @@ func TestWhoamiResolution(t *testing.T) {
 			t.Error("hasTrustedAnswer() = false when TMUX_PANE resolved")
 		}
 	})
+}
+
+// TestWhoamiPrintsNick: whoami names the resolved window's nick, in the
+// table header and in --json.
+func TestWhoamiPrintsNick(t *testing.T) {
+	prev := whoamiNick
+	t.Cleanup(func() { whoamiNick = prev })
+	whoamiNick = func(id string) string { return map[string]string{"@42": "proud-raven"}[id] }
+	t.Setenv("TMUX_PANE", "")
+	t.Setenv("AGENTCTL_SESSION_ID", "")
+	t.Setenv("AGENTCTL_WINDOW_ID", "@42")
+
+	out := captureStdout(t, func() {
+		if err := RunWhoami(false); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if !strings.Contains(out, "@42 (proud-raven)") {
+		t.Errorf("whoami output lacks the nick:\n%s", out)
+	}
+	js := captureStdout(t, func() {
+		if err := RunWhoami(true); err != nil {
+			t.Fatal(err)
+		}
+	})
+	var got struct {
+		Resolved string `json:"resolved_window_id"`
+		Nick     string `json:"nick"`
+	}
+	if err := json.Unmarshal([]byte(js), &got); err != nil {
+		t.Fatalf("bad JSON %q: %v", js, err)
+	}
+	if got.Resolved != "@42" || got.Nick != "proud-raven" {
+		t.Errorf("whoami --json = %+v", got)
+	}
 }
 
 func TestDashIfEmpty(t *testing.T) {

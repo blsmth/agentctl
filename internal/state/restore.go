@@ -83,6 +83,7 @@ func BuildRestoreAgents(records map[string]windowstate.WindowState, live map[str
 			SpawnedBy:        ws.SpawnedBy,
 			SpawnedBySession: ws.SpawnedBySession,
 			SessionName:      ws.SessionName,
+			Nick:             ws.Nick,
 			PRNumber:         ws.PRNumber,
 			PRURL:            ws.PRURL,
 			StartedAt:        ws.StartedAt,

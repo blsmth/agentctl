@@ -218,6 +218,9 @@ type Result struct {
 	// SessionName is the claude -n name the session shows in ListAgents and
 	// SendMessage: the exact value the launch passed, not re-derived.
 	SessionName string
+	// Nick is the window's short human name (internal/nick), also the tail
+	// of SessionName.
+	Nick string
 	// Mode is the dispatch mode the launch ran in (after the agent's role
 	// adapted it).
 	Mode string
@@ -298,7 +301,10 @@ func Launch(req Request) (Result, error) {
 	// which PreviewLaunch shares so `dispatch --print-prompt` shows exactly
 	// this text.
 	windowName := tmux.NextInstanceName(p.req.AgentName)
-	lp, messagesAuthor := p.composeLaunch(site, windowName)
+	// The nick is picked here, as late as the prompt allows: the Session
+	// block names it.
+	nk := PickNick()
+	lp, messagesAuthor := p.composeLaunch(site, windowName, nk)
 	req = p.req
 	ac, acct, backendEnv, hb := p.ac, p.acct, p.backendEnv, p.hb
 	userMessage := lp.Message
@@ -320,7 +326,7 @@ func Launch(req Request) (Result, error) {
 	if caps.PreassignSessionID {
 		sessionID = ids.NewUUID()
 	}
-	sessionName := SessionNameFor(req.AgentName, windowName, workDir, repoDir, useWorktree)
+	sessionName := SessionNameFor(req.AgentName, windowName, workDir, repoDir, useWorktree, nk)
 	permissionMode := launchPermissionMode(req, spec, ac)
 	inv := baseInvocation(req.AgentName, sessionName, ac, prep)
 	inv.SessionID = sessionID
@@ -364,6 +370,7 @@ func Launch(req Request) (Result, error) {
 	}
 	applyParentEnv(req, extraEnv)
 	extraEnv[EnvSessionName] = sessionName
+	extraEnv[EnvNick] = nk
 	ApplyHarnessEnv(extraEnv, h, permissionMode, prep)
 
 	logging.Log("dispatch: shellCmd len=%d: %s", len(shellCmd), textutil.Truncate(logCmd, 500, "..."))
@@ -441,6 +448,7 @@ func Launch(req Request) (Result, error) {
 		MessagesAuthor: messagesAuthor,
 
 		SessionName:    sessionName,
+		Nick:           nk,
 		Mode:           string(req.Mode),
 		Model:          ac.Model,
 		SharedCheckout: useWorktree && !inWorktree,
@@ -569,7 +577,7 @@ func newLaunchSite(workDir, repoDir, branch string, useWorktree bool) launchSite
 // whether the prompt names the PR author as reachable (ModeReviewPR). It
 // fills the prompt-only fields of p.req, which the rest of Launch reads.
 // It reads the context store and agent definitions and writes nothing.
-func (p *launchPlan) composeLaunch(site launchSite, windowName string) (launchPrompt, bool) {
+func (p *launchPlan) composeLaunch(site launchSite, windowName, nk string) (launchPrompt, bool) {
 	req, cfg, caps := &p.req, p.cfg, p.caps
 
 	// 5. The one context store entry a launch gets injected: its issue's
@@ -633,7 +641,7 @@ func (p *launchPlan) composeLaunch(site launchSite, windowName string) (launchPr
 	// user message (see buildLaunchPrompt).
 	facts := launchFacts{
 		WorkDir: site.workDir, RepoDir: site.repoDir, Branch: site.ownBranch, InWorktree: site.inWorktree,
-		Window: windowName, Started: launchNow(),
+		Window: windowName, Nick: nk, Started: launchNow(),
 	}
 	if !facts.worktree() {
 		facts.Checkout = inspectCheckout(site.workDir)

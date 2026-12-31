@@ -37,8 +37,8 @@ func parseResultLine(t *testing.T, out string) map[string]any {
 func TestPrintDispatchResult(t *testing.T) {
 	stubResultSeams(t)
 	base := dispatch.Result{
-		WindowID: "@9", AgentName: "go-engineer", SessionID: "abcd1234-0000", SessionName: "agent-go-engineer-issue-7",
-		Mode: "dispatch", Branch: "agent/go-engineer/issue-7", WorkDir: "/r/.worktrees/x", Model: "sonnet", Account: "work", Harness: "claude",
+		WindowID: "@9", AgentName: "go-engineer", SessionID: "abcd1234-0000", SessionName: "agent-go-engineer-issue-7-proud-raven",
+		Nick: "proud-raven", Mode: "dispatch", Branch: "agent/go-engineer/issue-7", WorkDir: "/r/.worktrees/x", Model: "sonnet", Account: "work", Harness: "claude",
 	}
 	tests := []struct {
 		name   string
@@ -48,7 +48,7 @@ func TestPrintDispatchResult(t *testing.T) {
 		absent []string
 	}{
 		{name: "issue", res: base, want: map[string]any{
-			"window": "@9", "pane": "%77", "handle": "abcd", "session_name": "agent-go-engineer-issue-7", "agent": "go-engineer",
+			"window": "@9", "pane": "%77", "handle": "abcd", "session_name": "agent-go-engineer-issue-7-proud-raven", "nick": "proud-raven", "agent": "go-engineer",
 			"mode": "dispatch", "branch": "agent/go-engineer/issue-7", "worktree": "/r/.worktrees/x", "shared_checkout": false,
 			"model": "sonnet", "account": "work", "harness": "claude",
 		}, absent: []string{"review_pr", "author_window", "author_found"}},
