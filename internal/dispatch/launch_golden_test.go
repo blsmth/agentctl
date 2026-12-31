@@ -142,6 +142,7 @@ func TestRestoreGolden(t *testing.T) {
 				LogPath:          filepath.Join(env.Home, ".claude", "projects", "p", "11111111-2222-3333-4444-555555555555.jsonl"),
 				Mode:             "adhoc",
 				SessionName:      "golden-proj-2",
+				Nick:             "warm-wren",
 			})
 			if err != nil {
 				t.Fatalf("Restore: %v", err)

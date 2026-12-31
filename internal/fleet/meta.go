@@ -3,6 +3,7 @@ package fleet
 import (
 	"time"
 
+	"github.com/blsmth/agentctl/internal/nick"
 	"github.com/blsmth/agentctl/internal/windowstate"
 )
 
@@ -34,6 +35,9 @@ type Meta struct {
 	SessionName          string
 	RequestedSessionName string
 	SessionNameVerified  bool
+	// Nick is the window's short human name: windowstate nick, else the one
+	// a legacy window's session name ends in (nick.Of).
+	Nick                 string
 	SessionID            string
 	SpawnedBy            string // raw windowstate value — see ParentTrusted before showing it
 	SpawnedBySession     string
@@ -177,6 +181,7 @@ func metaFromRecords(records map[string]windowstate.WindowState) map[string]Meta
 			RequestedSessionName: ws.RequestedSessionName,
 			SessionNameVerified:  ws.SessionNameVerified,
 			SessionID:            ws.SessionID,
+			Nick:                 nick.Of(ws.Nick, ws.SessionName),
 			SpawnedBy:            ws.SpawnedBy,
 			SpawnedBySession:     ws.SpawnedBySession,
 			UpdatedAt:            ws.UpdatedAt,

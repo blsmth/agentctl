@@ -71,6 +71,9 @@ type RestoreRequest struct {
 	// SessionName is the original claude -n name, reused so the restored
 	// session keeps its identity. Empty omits -n.
 	SessionName string
+	// Nick is the restored window's nick (RestoreNick: the recorded one when
+	// still free). Empty leaves the window without one.
+	Nick string
 	// Harness is the recorded harness ("" = claude). An unknown name fails
 	// the restore rather than relaunching the window on another harness.
 	Harness string
@@ -152,6 +155,9 @@ func Restore(req RestoreRequest) (string, error) {
 	}
 	if req.SessionName != "" {
 		extraEnv[EnvSessionName] = req.SessionName
+	}
+	if req.Nick != "" {
+		extraEnv[EnvNick] = req.Nick
 	}
 	ApplyHarnessEnv(extraEnv, h, "", prep)
 	wid, err := tmux.LaunchAgent(instanceName, req.WorkDir, shellCmd, logPath, req.AgentName, "", extraEnv, false)

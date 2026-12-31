@@ -1036,7 +1036,7 @@ func TestSessionStart_RecordsSessionName(t *testing.T) {
 	if paths.RuntimeDir() == "" {
 		paths.Init(t.TempDir())
 	}
-	if err := windowstate.Write("@8", windowstate.WindowState{SessionName: "agent-go-engineer-issue-42"}); err != nil {
+	if err := windowstate.Write("@8", windowstate.WindowState{SessionName: "agent-go-engineer-issue-42", Nick: "proud-raven"}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -1054,6 +1054,23 @@ func TestSessionStart_RecordsSessionName(t *testing.T) {
 
 	if got := sessionname.Lookup("sid-name-test"); got != "agent-go-engineer-issue-42" {
 		t.Errorf("recorded name = %q", got)
+	}
+	if got := sessionname.LookupNick("sid-name-test"); got != "proud-raven" {
+		t.Errorf("recorded nick = %q", got)
+	}
+
+	// /clear starts a new session in the same window: the nick stays, and
+	// the new session ID records it too.
+	runHookCaptured(t, nil, `{"session_id":"sid-after-clear","cwd":"/tmp","source":"clear"}`, SessionStart)
+	ws, err := windowstate.Read("@8")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ws.Nick != "proud-raven" {
+		t.Errorf("nick after /clear = %q, want proud-raven", ws.Nick)
+	}
+	if got := sessionname.LookupNick("sid-after-clear"); got != "proud-raven" {
+		t.Errorf("recorded nick after /clear = %q", got)
 	}
 }
 

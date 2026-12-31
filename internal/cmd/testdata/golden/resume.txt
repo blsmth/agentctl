@@ -17,6 +17,7 @@ env:
   AGENTCTL_CLAUDE_NAME=golden-002-1-jolly-clarke
   AGENTCTL_INSTANCE=launchtest
   AGENTCTL_INSTANCE_NAME=golden
+  AGENTCTL_NICK=jolly-clarke
   AGENTCTL_RUNTIME_DIR=$PROJECT/.agentctl
   AGENTCTL_SESSION_ID=
   AGENTCTL_WINDOW_NAME=golden
@@ -35,5 +36,6 @@ windowstate:
   mode=
   log_path=
   session_name=golden-002-1-jolly-clarke
+  nick=jolly-clarke
   backend=
   account=

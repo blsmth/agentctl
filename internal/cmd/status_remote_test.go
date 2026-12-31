@@ -57,7 +57,7 @@ func TestStatusTableRemoteGolden(t *testing.T) {
 	stubRemote(t, nil, nil)
 	local := fleet.Group{Session: "agentctl-proj", Project: "proj"}
 	local.Rows = []fleet.Row{{Session: "agentctl-proj", Project: "proj", AgentState: state.AgentState{
-		WindowID: "@5", Name: "lead", State: "idle", Done: true, LastToolDetail: "Reviewing"}}}
+		WindowID: "@5", Name: "lead", State: "idle", Done: true, LastToolDetail: "Reviewing", Nick: "proud-raven"}}}
 	live := remoteGroup("homelab", nil,
 		remoteWin("@12", "go-engineer", "working", "a3f9", "#42 · Fix thing"),
 		remoteWin("@14", "code-reviewer", "blocked", "", "review #43"))

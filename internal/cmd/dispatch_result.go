@@ -30,6 +30,7 @@ type dispatchResultLine struct {
 	Pane           string  `json:"pane"`
 	Handle         string  `json:"handle"`
 	SessionName    string  `json:"session_name"`
+	Nick           string  `json:"nick"`
 	Agent          string  `json:"agent"`
 	Mode           string  `json:"mode"`
 	Branch         string  `json:"branch"`
@@ -57,6 +58,7 @@ func newDispatchResultLine(res dispatch.Result, review bool) dispatchResultLine 
 		Window:         res.WindowID,
 		Handle:         resultHandle(res.SessionID),
 		SessionName:    res.SessionName,
+		Nick:           res.Nick,
 		Agent:          res.AgentName,
 		Mode:           res.Mode,
 		Branch:         res.Branch,

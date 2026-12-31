@@ -20,6 +20,7 @@ import (
 	"github.com/blsmth/agentctl/internal/harness"
 	"github.com/blsmth/agentctl/internal/logging"
 	"github.com/blsmth/agentctl/internal/metricsproc"
+	"github.com/blsmth/agentctl/internal/nick"
 	"github.com/blsmth/agentctl/internal/paths"
 	"github.com/blsmth/agentctl/internal/pidfile"
 	"github.com/blsmth/agentctl/internal/registry"
@@ -565,6 +566,7 @@ var launchIdentityEnv = []string{
 	"AGENTCTL_SPAWNED_BY",
 	"AGENTCTL_SPAWNED_BY_SESSION",
 	"AGENTCTL_CLAUDE_NAME",
+	nick.Env,
 	"AGENTCTL_BACKEND",
 	claudehome.EnvAccount,
 	harness.EnvHarness,
@@ -812,6 +814,7 @@ func applyLaunchBootstrap(ws *windowstate.WindowState, windowName, agentName, lo
 	ws.Account = extraEnv[claudehome.EnvAccount]
 	ws.Harness = extraEnv[harness.EnvHarness]
 	ws.SessionName = extraEnv["AGENTCTL_CLAUDE_NAME"]
+	ws.Nick = extraEnv[nick.Env]
 	ws.SpawnedBy = extraEnv["AGENTCTL_SPAWNED_BY"]
 	ws.SpawnedBySession = extraEnv["AGENTCTL_SPAWNED_BY_SESSION"]
 	// The PR belongs to the previous work: dispatch completion records the

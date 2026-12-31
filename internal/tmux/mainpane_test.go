@@ -61,6 +61,20 @@ func TestApplyLaunchBootstrapClearsPreviousPR(t *testing.T) {
 	}
 }
 
+// The launch's nick is recorded; a recycled @N never keeps the previous
+// window's nick.
+func TestApplyLaunchBootstrapNick(t *testing.T) {
+	ws := windowstate.WindowState{Nick: "old-nick"}
+	applyLaunchBootstrap(&ws, "go-engineer:2", "go-engineer", "", map[string]string{"AGENTCTL_NICK": "proud-raven"})
+	if ws.Nick != "proud-raven" {
+		t.Errorf("nick = %q, want proud-raven", ws.Nick)
+	}
+	applyLaunchBootstrap(&ws, "go-engineer:3", "go-engineer", "", nil)
+	if ws.Nick != "" {
+		t.Errorf("recycled window kept nick %q", ws.Nick)
+	}
+}
+
 func TestApplyLaunchBootstrapClearsPreviousAttention(t *testing.T) {
 	ws := windowstate.WindowState{
 		Attention:      &windowstate.Attention{Reason: windowstate.AttentionQuestion},

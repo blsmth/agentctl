@@ -472,8 +472,10 @@ func Launch(opts Options) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	sessionName := improveSessionName(agentName, paths.ProjectDir(), workDir)
+	nk := dispatch.PickNick()
+	sessionName := improveSessionName(agentName, paths.ProjectDir(), workDir, nk)
 	extraEnv[dispatch.EnvSessionName] = sessionName
+	extraEnv[dispatch.EnvNick] = nk
 	inv := dispatch.BaseInvocation(agentName, sessionName, ac, prep)
 	inv.SessionID = sessionID
 	// An unattended run (cron) gets the worker permission mode, as every
@@ -611,12 +613,12 @@ func writePromptFile(agentName string, prompt string) (string, error) {
 }
 
 // improveSessionName names an improvement session
-// <agent>-improve-<project>-<adjective>-<noun>.
+// <agent>-improve-<project>-<nick>.
 // The project is the project root's basename; workDir is only a fallback when
 // the project root is unknown.
-func improveSessionName(agentName, projectDir, workDir string) string {
+func improveSessionName(agentName, projectDir, workDir, nk string) string {
 	if projectDir == "" {
 		projectDir = workDir
 	}
-	return dispatch.SessionNameFor(agentName+"-improve", "", projectDir, projectDir, false)
+	return dispatch.SessionNameFor(agentName+"-improve", "", projectDir, projectDir, false, nk)
 }

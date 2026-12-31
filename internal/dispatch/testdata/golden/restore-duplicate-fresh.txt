@@ -18,6 +18,7 @@ env:
   AGENTCTL_CLAUDE_NAME=golden-proj-2
   AGENTCTL_INSTANCE=launchtest
   AGENTCTL_INSTANCE_NAME=golden:2
+  AGENTCTL_NICK=warm-wren
   AGENTCTL_RUNTIME_DIR=$PROJECT/.agentctl
   AGENTCTL_SESSION_ID=
   AGENTCTL_WINDOW_NAME=golden:2
@@ -36,6 +37,7 @@ windowstate:
   mode=adhoc
   log_path=$HOME/.claude/projects/p/<UUID>.jsonl
   session_name=golden-proj-2
+  nick=warm-wren
   backend=
   account=
 settings:

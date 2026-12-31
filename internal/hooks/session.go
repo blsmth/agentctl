@@ -141,10 +141,11 @@ func SessionStart() {
 		// tombstone from a previous window that held the recycled ID.
 		windowstate.Revive(windowID)
 		winIdx := tmux.WindowIndex(windowID)
-		var launchName, backend string
+		var launchName, launchNick, backend string
 		trustBlocked, clearedAttention := false, false
 		if err := windowstate.Update(windowID, func(ws *windowstate.WindowState) {
 			launchName = ws.SessionName
+			launchNick = ws.Nick
 			trustBlocked = ws.PendingTool == windowstate.PendingTrust
 			backend = ws.Backend
 			if winIdx > 0 {
@@ -179,6 +180,9 @@ func SessionStart() {
 		} else {
 			if err := sessionname.Record(input.SessionID, launchName); err != nil {
 				logging.Warn("hook-session-start: recording session name: %v", err)
+			}
+			if err := sessionname.RecordNick(input.SessionID, launchNick); err != nil {
+				logging.Warn("hook-session-start: recording nick: %v", err)
 			}
 			// Remember the backend so cost reports can classify the session
 			// (metered / sub / free) after this window's state is gone.

@@ -24,9 +24,11 @@ import (
 
 	"github.com/blsmth/agentctl/internal/closedlog"
 	"github.com/blsmth/agentctl/internal/fleet"
+	"github.com/blsmth/agentctl/internal/nick"
 	"github.com/blsmth/agentctl/internal/panestate"
 	"github.com/blsmth/agentctl/internal/tmux"
 	"github.com/blsmth/agentctl/internal/verdicts"
+	"github.com/blsmth/agentctl/internal/windowstate"
 	"github.com/blsmth/agentctl/internal/winlink"
 )
 
@@ -59,6 +61,9 @@ type statusJSONRow struct {
 	// fleet.Window, which is the serve API.
 	Pane        string `json:"pane,omitempty"`
 	SessionName string `json:"session_name,omitempty"`
+	// Nick is the window's short human name ("proud-raven"); a ref the
+	// status commands accept.
+	Nick        string `json:"nick,omitempty"`
 	ProjectDir  string `json:"project_dir,omitempty"`
 	RuntimeDir  string `json:"runtime_dir,omitempty"`
 	LogPath     string `json:"log_path,omitempty"`
@@ -81,6 +86,7 @@ func (sr statusRow) jsonRow() statusJSONRow {
 	j.Window.Handle = sr.handle
 	j.Closed = sr.closed
 	j.Pane = sr.meta.MainPane
+	j.Nick = sr.nick()
 	if sr.meta.SessionNameVerified {
 		j.SessionName = sr.meta.SessionName
 	}
@@ -119,6 +125,10 @@ type statusRow struct {
 	// closed marks a row built from a closed-ledger record.
 	closed bool
 }
+
+// nick is the row's nick: the window record's (Meta), else the row's own
+// (a row built without its record).
+func (sr statusRow) nick() string { return firstNonEmpty(sr.meta.Nick, sr.row.Nick) }
 
 // collectStatusRows loads every live session, enriches each row with its
 // windowstate metadata, and applies the caller's filters. Unless opts.Local,
@@ -302,7 +312,7 @@ func RunStatus(opts StatusOptions) error {
 
 // printStatusTable renders the agent table for rows to out.
 func printStatusTable(out io.Writer, rows []statusRow, opts StatusOptions) {
-	cols := []string{"SESSION", "ID", "NAME", "AGENT", "STATE"}
+	cols := []string{"SESSION", "ID", "NICK", "NAME", "AGENT", "STATE"}
 	if opts.Verify {
 		cols = append(cols, "PANE")
 	}
@@ -319,6 +329,7 @@ func printStatusTable(out io.Writer, rows []statusRow, opts StatusOptions) {
 		c := []cell{
 			{text: groupLabel(sr.group), style: cliMuted()},
 			{text: dashIfEmpty(sr.handle), style: lipgloss.NewStyle(), window: localWindow(sr)},
+			{text: dashIfEmpty(sr.nick()), style: lipgloss.NewStyle()},
 			{text: dashIfEmpty(truncateDisplay(labels[i], statusLabelWidth)), style: lipgloss.NewStyle()},
 			{text: sr.row.Name, style: cliAccent()},
 			staleStateCell(sr.group, stateCell(sr.row)),
@@ -330,7 +341,7 @@ func printStatusTable(out io.Writer, rows []statusRow, opts StatusOptions) {
 			ctxCell(sr.row.ContextPct),
 			cell{text: dashIfEmpty(statusMode(sr.meta)), style: cliMuted()},
 			cell{text: dashIfEmpty(sr.parent), style: cliMuted()},
-			cell{text: truncateDisplay(fleet.ActivityLine(sr.row), 44), style: cliMuted()},
+			cell{text: truncateDisplay(fleet.ActivityLine(sr.row), statusActivityWidth), style: cliMuted()},
 		)
 		if !sr.group.Live() {
 			c = dimCells(c) // last known rows of an unreachable host
@@ -343,6 +354,10 @@ func printStatusTable(out io.Writer, rows []statusRow, opts StatusOptions) {
 
 // statusLabelWidth is the NAME column's widest label.
 const statusLabelWidth = 40
+
+// statusActivityWidth is the ACTIVITY column's widest line, kept short so the
+// table, NICK column (up to 15 wide) included, stays near 180 columns.
+const statusActivityWidth = 32
 
 // cell is one table cell: the plain text plus the style to render it with.
 // Keeping the two apart is what makes alignment correct — see printGrid.
@@ -879,15 +894,21 @@ type whoamiSource struct {
 // Only TMUX_PANE is set by tmux itself for the calling pane.
 func RunWhoami(jsonOut bool) error {
 	sources := whoamiSources()
+	resolved := resolveWhoami(sources)
+	nk := ""
+	if resolved != "" {
+		nk = whoamiNick(resolved)
+	}
 
 	if jsonOut {
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetIndent("", "  ")
 		return enc.Encode(struct {
 			Resolved  string         `json:"resolved_window_id"`
+			Nick      string         `json:"nick,omitempty"`
 			Agreement bool           `json:"sources_agree"`
 			Sources   []whoamiSource `json:"sources"`
-		}{resolveWhoami(sources), whoamiAgree(sources), sources})
+		}{resolved, nk, whoamiAgree(sources), sources})
 	}
 
 	if len(sources) == 0 {
@@ -895,8 +916,11 @@ func RunWhoami(jsonOut bool) error {
 		return nil
 	}
 
-	resolved := resolveWhoami(sources)
 	trusted := hasTrustedAnswer(sources)
+	name := ""
+	if nk != "" {
+		name = " (" + nk + ")"
+	}
 
 	// Only state an identity as fact when a trusted source produced it.
 	// Printing "you are: @274" from the session-global env var would be this
@@ -905,11 +929,11 @@ func RunWhoami(jsonOut bool) error {
 	case resolved == "":
 		fmt.Printf("%s could not determine\n\n", cliHeaderStyle().Render("you are:"))
 	case trusted:
-		fmt.Printf("%s %s\n\n", cliHeaderStyle().Render("you are:"), cliAccent().Render(resolved))
+		fmt.Printf("%s %s\n\n", cliHeaderStyle().Render("you are:"), cliAccent().Render(resolved+name))
 	default:
 		fmt.Printf("%s %s %s\n\n",
 			cliHeaderStyle().Render("you are:"),
-			cliRed().Render(resolved+" (UNVERIFIED)"),
+			cliRed().Render(resolved+name+" (UNVERIFIED)"),
 			cliMuted().Render("— no trusted source; do not act on this without confirming"))
 	}
 
@@ -942,6 +966,16 @@ func RunWhoami(jsonOut bool) error {
 		fmt.Fprintln(os.Stderr, cliMuted().Render("    …and look for your own last message in the output."))
 	}
 	return nil
+}
+
+// whoamiNick is the nick of a window of this project ("" when it has no
+// record or none). A var for tests.
+var whoamiNick = func(windowID string) string {
+	ws, err := windowstate.Read(windowID)
+	if err != nil {
+		return ""
+	}
+	return nick.Of(ws.Nick, ws.SessionName)
 }
 
 // whoamiSources gathers every source that can name the calling window.

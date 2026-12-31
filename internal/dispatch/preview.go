@@ -63,7 +63,7 @@ func PreviewLaunch(req Request) (Preview, error) {
 		}
 	}
 	site := newLaunchSite(workDir, repoDir, p.branch.name, p.useWorktree)
-	lp, _ := p.composeLaunch(site, tmux.NextInstanceName(p.req.AgentName))
+	lp, _ := p.composeLaunch(site, tmux.NextInstanceName(p.req.AgentName), previewNick)
 	return Preview{
 		AgentName:    p.req.AgentName,
 		AgentFile:    agentFileFor(p, site),
