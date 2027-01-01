@@ -284,6 +284,7 @@ func cardContent(r fleet.Row, st *cardStats, parentName string, now time.Time, w
 		add(&usage, "turns", fmt.Sprint(turns))
 	}
 
+	add(&prov, "nick", r.Nick)
 	add(&prov, "branch", r.Branch)
 	if wt := firstNonEmpty(r.WorktreeDir, r.WorktreePath); wt != "" {
 		add(&prov, "worktree", filepath.Base(wt))

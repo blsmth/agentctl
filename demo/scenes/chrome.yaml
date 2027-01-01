@@ -1,6 +1,8 @@
 # One agent window with agentctl's two-row chrome bar at the bottom: key
 # hints, then the session's tabs with their state glyphs.
 description: Agent window with the chrome bar
+config:
+  chrome_bar: true
 terminal:
   cols: 140
   rows: 36
@@ -9,6 +11,7 @@ projects:
     commits: [Initial commit, Add orders endpoint]
 windows:
   - key: orch
+    nick: proud-raven
     project: acme-api
     agent: orchestrator
     state: working
@@ -19,6 +22,7 @@ windows:
     turns: 6
     since: 2m
   - key: limiter
+    nick: calm-otter
     project: acme-api
     agent: go-engineer
     mode: dispatched

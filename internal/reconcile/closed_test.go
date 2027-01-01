@@ -196,3 +196,16 @@ func TestFinishClosesOutImproveRun(t *testing.T) {
 		t.Fatalf("finished runs = %v, want [run-9]", got)
 	}
 }
+
+func TestClosedRecordNick(t *testing.T) {
+	d := newEnv(t).deps()
+	ws := windowstate.WindowState{Instance: "go-engineer", Nick: "proud-raven"}
+	if got := closedRecord(Claimed{WindowID: "@7", Record: ws}, d, "go-engineer", "go-engineer").Nick; got != "proud-raven" {
+		t.Errorf("stored nick = %q", got)
+	}
+	// A legacy window derives it from its session name.
+	ws = windowstate.WindowState{Instance: "go-engineer", SessionName: "brandon-x-calm-otter"}
+	if got := closedRecord(Claimed{WindowID: "@7", Record: ws}, d, "go-engineer", "go-engineer").Nick; got != "calm-otter" {
+		t.Errorf("derived nick = %q", got)
+	}
+}

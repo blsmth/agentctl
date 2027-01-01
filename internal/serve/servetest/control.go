@@ -143,6 +143,7 @@ type windowPatch struct {
 	RecapSource *string `json:"recap_source"`
 	ShortTitle  *string `json:"short_title"`
 	ShortKind   *string `json:"short_kind"`
+	Nick        *string `json:"nick"`
 	Prompt      *string `json:"prompt"`
 	Task        *string `json:"task"`
 	Title       *string `json:"title"`
@@ -172,6 +173,7 @@ func (h *Harness) handlePatchWindow(w http.ResponseWriter, r *http.Request) {
 		set(&x.RecapSource, p.RecapSource)
 		set(&x.ShortTitle, p.ShortTitle)
 		set(&x.ShortKind, p.ShortKind)
+		set(&x.Nick, p.Nick)
 		set(&x.Prompt, p.Prompt)
 		set(&x.Task, p.Task)
 		set(&x.Title, p.Title)

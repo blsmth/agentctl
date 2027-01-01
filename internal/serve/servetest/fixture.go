@@ -84,7 +84,9 @@ type Window struct {
 	ShortTitle string `json:"short_title,omitempty"`
 	// ShortKind is the title's work-kind tag; the served "role" derives from it
 	// (and Mode) for windows with a Parent.
-	ShortKind   string `json:"short_kind,omitempty"`
+	ShortKind string `json:"short_kind,omitempty"`
+	// Nick is the window's nick (served as "nick").
+	Nick        string `json:"nick,omitempty"`
 	ContextPct  int    `json:"context_pct,omitempty"`
 	PendingTool string `json:"pending_tool,omitempty"`
 	// Title is the task title (windowstate ticket_title), Issue the GitHub
@@ -286,7 +288,7 @@ func rowFor(g Group, w Window, now time.Time) (fleet.Row, fleet.Meta) {
 	row := fleet.Row{Session: g.Session, Project: g.Project, AgentState: state.AgentState{
 		Name: w.Agent, WindowID: w.ID, WindowIndex: w.Index, State: w.State, Done: w.Done,
 		ContextPct: w.ContextPct, LastText: w.Activity, MainPane: paneID(w.ID),
-		ModelName: w.Model, Ticket: w.Issue, TurnDone: w.TurnDone,
+		ModelName: w.Model, Ticket: w.Issue, TurnDone: w.TurnDone, Nick: w.Nick,
 	}}
 	if w.Attention != "" {
 		row.Attention = &windowstate.Attention{Reason: w.Attention, Detail: w.AttentionDetail}

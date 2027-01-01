@@ -99,6 +99,9 @@ type Config struct {
 	// NewWindowPosition is new_window_position: left (agentctl's default)
 	// or right.
 	NewWindowPosition string `yaml:"new_window_position"`
+	// ChromeBar is chrome_bar: dock the two-row chrome bar in every window
+	// (default false, the native tmux status line).
+	ChromeBar bool `yaml:"chrome_bar"`
 }
 
 // Schedule is one cron job of the scene.
@@ -119,6 +122,7 @@ type ClosedSession struct {
 	Project string `yaml:"project"`
 	Agent   string `yaml:"agent"`
 	Title   string `yaml:"title"`
+	Nick    string `yaml:"nick"` // optional window nick
 	Ago     string `yaml:"ago"`  // how long before now, e.g. 14m
 	Done    bool   `yaml:"done"` // a finished session (✓), else ○
 	PR      int    `yaml:"pr"`   // optional PR number
@@ -154,6 +158,7 @@ type Window struct {
 	// otherwise.
 	Seen *bool `yaml:"seen"`
 
+	Nick        string   `yaml:"nick"`  // window nick, e.g. proud-raven
 	Title       string   `yaml:"title"` // short title
 	Kind        string   `yaml:"kind"`  // short-title kind (build, fix, review, docs ...)
 	Ticket      int      `yaml:"ticket"`

@@ -36,6 +36,7 @@ import {
   parentOf,
   childrenOf,
   rowRole,
+  rowNick,
   windowHash,
   rowHeadline,
   detailTitle,
@@ -625,7 +626,7 @@ export function mountWindow(root, ctx, { session, windowId }) {
       }
     }
     waitingKids.hidden = waitingKids.childElementCount === 0;
-    where.textContent = [remote ? `on ${splitHostSession(session).host}` : "", projectAgent(win.project, dt.agent), win.branch].filter(Boolean).join(" · ");
+    where.textContent = [rowNick(win), remote ? `on ${splitHostSession(session).host}` : "", projectAgent(win.project, dt.agent), win.branch].filter(Boolean).join(" · ");
     const { task: line, recap: summary } = headerLines(win);
     taskCollapsed = line;
     taskFull = fullPrompt(win, line);

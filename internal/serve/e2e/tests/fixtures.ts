@@ -48,6 +48,7 @@ export type FixtureWindow = {
   prompt?: string;
   task?: string;
   short_kind?: string;
+  nick?: string;
   pending_tool?: string;
   pending_detail?: string;
 };

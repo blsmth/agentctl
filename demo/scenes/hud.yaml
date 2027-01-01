@@ -16,6 +16,7 @@ windows:
     transcript: orchestrator
     since: 2m
   - key: limiter
+    nick: calm-otter
     project: acme-api
     agent: go-engineer
     mode: dispatched

@@ -61,10 +61,7 @@ type statusJSONRow struct {
 	// fleet.Window, which is the serve API.
 	Pane        string `json:"pane,omitempty"`
 	SessionName string `json:"session_name,omitempty"`
-	// Nick is the window's short human name ("proud-raven"); a ref the
-	// status commands accept.
-	Nick        string `json:"nick,omitempty"`
-	ProjectDir  string `json:"project_dir,omitempty"`
+	ProjectDir string `json:"project_dir,omitempty"`
 	RuntimeDir  string `json:"runtime_dir,omitempty"`
 	LogPath     string `json:"log_path,omitempty"`
 	// Closed marks a child merged in from the closed ledger (--include-closed).
@@ -86,7 +83,6 @@ func (sr statusRow) jsonRow() statusJSONRow {
 	j.Window.Handle = sr.handle
 	j.Closed = sr.closed
 	j.Pane = sr.meta.MainPane
-	j.Nick = sr.nick()
 	if sr.meta.SessionNameVerified {
 		j.SessionName = sr.meta.SessionName
 	}

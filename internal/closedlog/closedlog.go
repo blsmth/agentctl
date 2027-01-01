@@ -77,6 +77,8 @@ type Record struct {
 	Mode        string `json:"mode,omitempty"`
 	SessionID   string `json:"session_id,omitempty"`
 	SessionName string `json:"session_name,omitempty"`
+	// Nick is the window's short human name when it closed (internal/nick).
+	Nick        string `json:"nick,omitempty"`
 	LogPath     string `json:"log_path,omitempty"`
 	ShortTitle  string `json:"short_title,omitempty"`
 	TitleKind   string `json:"short_title_kind,omitempty"`

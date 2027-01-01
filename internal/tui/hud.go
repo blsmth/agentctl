@@ -13,6 +13,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/blsmth/agentctl/internal/fleet"
+	"github.com/blsmth/agentctl/internal/nick"
 	"github.com/blsmth/agentctl/internal/paths"
 	"github.com/blsmth/agentctl/internal/sessions"
 	"github.com/blsmth/agentctl/internal/state"
@@ -57,6 +58,8 @@ type HudModel struct {
 	session    string
 	runtimeDir string
 	agentName  string
+	// nick is the target window's nick (header display), "" when it has none.
+	nick string
 	// title is the target's short title (follow mode only; header display).
 	title      string
 	state      string // "working", "idle", "blocked", "done"
@@ -578,7 +581,7 @@ func (m *HudModel) retarget(session, runtimeDir, windowID string) {
 		m.sysLogScroll, m.sysLogAtBottom = 0, true
 	}
 	m.session, m.runtimeDir, m.windowID = session, runtimeDir, windowID
-	m.agentName, m.title, m.state, m.done, m.attention = "", "", "", false, ""
+	m.agentName, m.nick, m.title, m.state, m.done, m.attention = "", "", "", "", false, ""
 	m.resetTranscript()
 	m.follow.aliveIn = 0 // check the new target (and resolve its name) now
 	m.follow.misses = 0
@@ -679,6 +682,7 @@ func (m *HudModel) poll() {
 	// Read window state.
 	if m.windowID != "" {
 		ws := m.readTarget()
+		m.nick = nick.Of(ws.Nick, ws.SessionName)
 		m.state = ws.State
 		if m.state == "" {
 			m.state = "idle"
@@ -1188,6 +1192,14 @@ func (m *HudModel) scrollBy(delta int) {
 	}
 }
 
+// nickBadge is the header's nick after the agent name ("" without one).
+func (m HudModel) nickBadge() string {
+	if m.nick == "" {
+		return ""
+	}
+	return hudHeaderSepStyle.Render(m.nick + " ")
+}
+
 // renderHeader builds the top status bar.
 func (m HudModel) renderHeader(w int) string {
 	if m.followIdle() {
@@ -1206,7 +1218,7 @@ func (m HudModel) renderHeader(w int) string {
 	stateBadge := m.stateLabel()
 
 	// Build left portion: name (+ title when following) + state badge.
-	left := hudHeaderNameStyle.Render(" "+name+" ") +
+	left := hudHeaderNameStyle.Render(" "+name+" ") + m.nickBadge() +
 		hudHeaderSepStyle.Render(" ─ ") +
 		stateBadge
 	if m.title != "" {
@@ -1596,7 +1608,7 @@ func (m HudModel) renderMiniFooter(w int) string {
 	if name == "" {
 		name = m.windowID
 	}
-	left := hudHeaderNameStyle.Render(" "+name+" ") +
+	left := hudHeaderNameStyle.Render(" "+name+" ") + m.nickBadge() +
 		hudHeaderSepStyle.Render(" ─ ") +
 		m.stateLabel()
 	leftW := lipgloss.Width(left)

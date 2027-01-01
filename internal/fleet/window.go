@@ -1,6 +1,7 @@
 package fleet
 
 import (
+	"cmp"
 	"regexp"
 	"strings"
 	"time"
@@ -63,6 +64,9 @@ type Window struct {
 	// Role is the role label of a sub-agent window ("build", "fix", "review", ...,
 	// shorttitle.Role); omitted for windows no agent dispatched.
 	Role string `json:"role,omitempty"`
+	// Nick is the window's short human name ("proud-raven", internal/nick);
+	// omitted when it has none (older windows with no derivable nick).
+	Nick string `json:"nick,omitempty"`
 
 	// Model is the model the window is running (the log's latest model id), as
 	// in the window detail; omitted until known.
@@ -182,6 +186,7 @@ func ToWindow(r Row, m Meta) Window {
 		Model:        r.ModelName,
 		TurnDone:     r.TurnDone,
 		Label:        RowDisplayName(r),
+		Nick:         cmp.Or(m.Nick, r.Nick),
 		Harness:      r.Harness,
 		Account:      m.Account,
 		ReviewPR:     m.ReviewPR,
