@@ -23,6 +23,14 @@ test("a short title becomes the row headline over the full recap", async ({ page
   await expect(row(page, "@15").locator(".activity.recap")).toHaveText(recap);
 });
 
+test("a row shows the window's nick after its title, and the detail header names it", async ({ page, control }) => {
+  await expect(row(page, "@15").locator(".win-title .nick")).toHaveCount(0);
+  await control.patchWindow(SHOP, "@15", { nick: "proud-raven" });
+  await expect(row(page, "@15").locator(".win-title .nick")).toHaveText("proud-raven");
+  await row(page, "@15").click();
+  await expect(page.locator(".win-where")).toContainText("proud-raven");
+});
+
 test("a sub-agent row shows its role pill before the title and a bare row never does", async ({ page, control }) => {
   await control.patchWindow(SHOP, "@15", { recap: "Did a thing.", recap_source: "summary", short_title: "Fixing Hub Sort Order", short_kind: "fix" });
   await expect(row(page, "@15").locator(".win-title .agent")).toHaveText("Fixing Hub Sort Order");

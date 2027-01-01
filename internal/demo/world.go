@@ -98,7 +98,7 @@ func writeClosed(l Layout, s *Scene, now time.Time) error {
 		dir := l.Repo(c.Project)
 		r := closedlog.Record{
 			ClosedAt: at, WindowID: fmt.Sprintf("@%d", 900+i), Session: "agentctl-" + c.Project, ProjectDir: dir, WorkDir: dir,
-			Agent: c.Agent, Instance: c.Agent, ShortTitle: c.Title, Done: c.Done, SessionID: fmt.Sprintf("demo-closed-%d", i),
+			Agent: c.Agent, Instance: c.Agent, ShortTitle: c.Title, Done: c.Done, SessionID: fmt.Sprintf("demo-closed-%d", i), Nick: c.Nick,
 		}
 		if c.PR > 0 {
 			r.PRNumber, r.PRURL = c.PR, fmt.Sprintf("https://github.com/acme/%s/pull/%d", c.Project, c.PR)
@@ -205,6 +205,10 @@ func demoConfig(s *Scene) config.Config {
 		Metrics:           config.MetricsConfig{Enabled: false},
 		Titles:            config.TitlesConfig{Enabled: &off},
 		Cron:              config.CronConfig{Enabled: &cronOn},
+	}
+	if s.Config.ChromeBar {
+		on := true
+		cfg.ChromeBar = &on
 	}
 	for _, a := range s.Agents() {
 		// cross_context keeps agentctl's default (on), so an issue

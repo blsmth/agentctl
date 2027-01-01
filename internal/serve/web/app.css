@@ -81,6 +81,7 @@ button.closed-main:disabled { opacity: .6; cursor: progress; }
 .win-title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .win-title { display: flex; align-items: baseline; gap: .4rem; }
 .win-title .agent { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.win-title .nick { flex: none; font-weight: 400; font-size: .75rem; color: var(--muted); }
 .win-chips { display: flex; flex-wrap: nowrap; gap: .3rem; overflow: hidden; margin-top: .15rem; min-width: 0; }
 .win-chips .tag { flex: none; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; font-size: .75rem; padding: 0 .4rem; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
 .win-chips .tag:last-child { flex: 0 1 auto; min-width: 0; }

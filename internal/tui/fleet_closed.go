@@ -428,6 +428,10 @@ func renderClosedRow(l fleetLine, selected bool, cw int, btn closedBtnState) str
 	prefix := closedRowPrefix(l, selected)
 	inner := cw - fleetSidebarRightGutter
 	label, tail, span, room := closedLayout(l, cw, btn.show, btn.resuming)
+	if nk := truncateToWidth(l.closed.Nick, min(fleetNickMaxW, room-2-fleetClosedTitleLeft)); nk != "" {
+		prefix += fleetNickStyle.Render(nk) + "  "
+		room -= lipgloss.Width(nk) + 2
+	}
 	body := prefix + fleetRecapIdleStyle.Render(truncateToWidth(l.closed.Title(), max(room, 0)))
 	if label == "" {
 		gap := inner - lipgloss.Width(body) - lipgloss.Width(tail)

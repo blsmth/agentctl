@@ -8,7 +8,7 @@ import {
   DISPATCH_UPLOAD_PATH, buildDispatchRequest, buildShellRequest, canShell, templateFill, templateLabel, templatesPath, choiceLabel, confirmLines, dispatchHash, artifactContextParagraph, artifactDispatchHash, dispatchPromptPrefill, dispatchPromptReady, agentHint, formatCountdown, harnessAriaLabel, harnessEntry, harnessHasBackends, launchOptionsPath, launchRequestChoice, modelPicker, modelPickerFor, normalizePane, presetModel,
   findUrlRanges, linkifyBlocks, splitRunsByRanges, parseAnsi, parseRoute, removeApproval, resolvedText, secondsLeft, splitPane, upsertApproval, withReceived,
   handleHash, handleApiPath, handleOutcome, windowWho,
-  bucketLabel, kindLabel, rowTags, rowChips, rowTitle, rowHeadline, rowRole, detailTitle, truncateWords, agentChip, rowDetailLine, treeRows,
+  bucketLabel, kindLabel, rowTags, rowChips, rowTitle, rowHeadline, rowRole, rowNick, detailTitle, truncateWords, agentChip, rowDetailLine, treeRows,
   isScheduled, scheduledChip, scheduledLine, treeLines, collapseKey, groupCounts, groupKey,
   buildCommandRequest, commandConfirm, commandError, commandSuggestions, commandWord, isClaudeWindow, isSlashCommand, SLASH_COMMANDS,
   UNCONFIRMED_TOAST, sentToast, actionsWithQueue, buildAnswerRequest, checkboxChoices, buildQueueRequest, buildReplyRequest, buildUploadPath, checkAttachment, pastedImages, pasteHasText, imageExt, MAX_IMAGES, dialogQuestion, exactRows, focusedOption, formatCost, hangingIndent, headerChips,
@@ -449,6 +449,15 @@ console.log("ok: resolved text");
   assert.equal(rowRole({ role: "<b>x</b>" }), "");
   assert.equal(rowRole({ kind: "go" }), "");
   console.log("ok: rowRole");
+}
+
+{
+  assert.equal(rowNick({ nick: "proud-raven" }), "proud-raven");
+  assert.equal(rowNick({}), "");
+  assert.equal(rowNick({ nick: "<b>x</b>" }), "");
+  assert.equal(rowNick({ nick: "Proud-Raven" }), "");
+  assert.equal(rowNick(null), "");
+  console.log("ok: rowNick");
 }
 
 {

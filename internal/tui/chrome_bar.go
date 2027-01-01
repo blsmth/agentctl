@@ -122,6 +122,9 @@ type ChromeBarModel struct {
 	clock          string
 	spinner        spinner.Model
 	activeWindowID string
+	// nick is this bar's own window's nick ("" until known); drawn as its
+	// own segment left of the clock when it fits.
+	nick string
 
 	// ── Context warn/critical toast state ────────────────────────────────────
 	ctxPct int
@@ -291,6 +294,7 @@ func (m *ChromeBarModel) rebuild(relist bool) bool {
 	tabs := make([]TabInfo, 0, len(agents)+1)
 	tabs = append(tabs, TabInfo{Name: "shell", State: "idle", WindowID: shellID, IsActive: shellID != "" && shellID == active})
 	ctxPct := m.ctxPct
+	nickNow := ""
 	for _, a := range agents {
 		st := a.State
 		if a.Done || (a.TurnDone && st != "working" && st != "blocked") {
@@ -309,12 +313,13 @@ func (m *ChromeBarModel) rebuild(relist bool) bool {
 		})
 		if a.WindowID == m.windowID {
 			ctxPct = a.ContextPct
+			nickNow = a.Nick
 		}
 	}
 
-	changed := !slices.Equal(tabs, m.tabs) || active != m.activeWindowID || ctxPct != m.ctxPct
+	changed := !slices.Equal(tabs, m.tabs) || active != m.activeWindowID || ctxPct != m.ctxPct || nickNow != m.nick
 	if changed {
-		m.tabs, m.activeWindowID, m.ctxPct = tabs, active, ctxPct
+		m.tabs, m.activeWindowID, m.ctxPct, m.nick = tabs, active, ctxPct, nickNow
 	}
 	return changed
 }
@@ -519,7 +524,7 @@ type tabSpan struct {
 
 // tabStyles bundles the line-2 styles so rendering and hit-testing share them.
 type tabStyles struct {
-	session, active, working, blocked, attention, done, idle, sep, fill, clock lipgloss.Style
+	session, active, working, blocked, attention, done, idle, sep, fill, clock, nick lipgloss.Style
 }
 
 func newTabStyles() tabStyles {
@@ -546,6 +551,7 @@ func newTabStyles() tabStyles {
 		sep:       base(t.Muted),
 		fill:      base(t.Muted),
 		clock:     base(t.Subtle),
+		nick:      base(t.Sky).Bold(true).Padding(0, 1),
 	}
 }
 
@@ -631,6 +637,14 @@ func (m ChromeBarModel) renderTabLine(w int) string {
 	fill := w - leftW - clockW
 	if fill < 0 {
 		fill = 0
+	}
+	if m.nick != "" {
+		// Its own segment, in the session badge's accent, only when the tabs
+		// leave room (tabs never give way to it).
+		seg := st.nick.Render(m.nick)
+		if sw := lipgloss.Width(seg); fill >= sw+2 {
+			return left + st.fill.Render(strings.Repeat(" ", fill-sw-1)) + seg + st.fill.Render(" ") + clockStr
+		}
 	}
 	return left + st.fill.Render(strings.Repeat(" ", fill)) + clockStr
 }

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"charm.land/lipgloss/v2"
+	"github.com/blsmth/agentctl/internal/nick"
 	"github.com/blsmth/agentctl/internal/theme"
 )
 
@@ -43,6 +44,17 @@ var xmlAttrRe = regexp.MustCompile(`([A-Za-z_][\w-]*)="([^"]*)"`)
 func cleanName(s string) string {
 	s = oneLine(sanitizeToolOutput(s))
 	return truncRunes(s, msgNameRunes)
+}
+
+// peerLabel is how a stream row names a peer session: its nick when the name
+// ends in one ("brandon-agentctl-265-proud-raven" reads "proud-raven"), else
+// the name as sent. Only the stream summary shortens; the expanded message
+// and LogEntry.Peer keep the full name.
+func peerLabel(name string) string {
+	if n := nick.Derive(name); n != "" {
+		return n
+	}
+	return name
 }
 
 // truncRunes cuts s to at most n runes, adding … when it cut.
@@ -98,14 +110,14 @@ func outgoingMessage(ts time.Time, id string, input map[string]any) (LogEntry, b
 		e.Dim = true
 		e.Style = hudDimStyle
 		e.FullText = "(notify when idle)"
-		e.Summary = "→ " + to + "  (notify when idle)"
+		e.Summary = "→ " + peerLabel(to) + "  (notify when idle)"
 		return e, true
 	}
 	if text == "" {
 		text = "(empty)"
 	}
 	e.FullText = strings.TrimSpace(msg)
-	e.Summary = "→ " + to + "  " + text
+	e.Summary = "→ " + peerLabel(to) + "  " + text
 	return e, true
 }
 
@@ -138,7 +150,7 @@ func inEntry(ts time.Time, from, body string, dim bool) LogEntry {
 		Peer:      from,
 		Dim:       dim,
 		FullText:  body,
-		Summary:   "← " + from + "  " + preview,
+		Summary:   "← " + peerLabel(from) + "  " + preview,
 		Style:     hudMsgInStyle,
 	}
 	if dim {
@@ -216,7 +228,7 @@ func parseCrossNotice(ts time.Time, s string) ([]LogEntry, bool) {
 		label = "notice"
 	}
 	e := inEntry(ts, name, sanitizeToolOutput(rest), true)
-	e.Summary = "← " + name + "  " + truncRunes(oneLine(sanitizeToolOutput(label)), msgNameRunes)
+	e.Summary = "← " + peerLabel(name) + "  " + truncRunes(oneLine(sanitizeToolOutput(label)), msgNameRunes)
 	return []LogEntry{e}, true
 }
 

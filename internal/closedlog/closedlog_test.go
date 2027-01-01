@@ -269,3 +269,15 @@ func TestLatestPerSession(t *testing.T) {
 		t.Errorf("nil = %v", got)
 	}
 }
+
+func TestNickRoundTrip(t *testing.T) {
+	setup(t)
+	at := time.Date(2026, 11, 20, 10, 0, 0, 0, time.UTC)
+	if err := Append(Record{ClosedAt: at, WindowID: "@1", SessionID: "s1", Nick: "proud-raven"}); err != nil {
+		t.Fatal(err)
+	}
+	recs, err := Load(at.Add(-time.Hour))
+	if err != nil || len(recs) != 1 || recs[0].Nick != "proud-raven" {
+		t.Fatalf("recs = %+v, err = %v", recs, err)
+	}
+}

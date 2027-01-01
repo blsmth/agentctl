@@ -5,6 +5,7 @@ import (
 
 	"github.com/blsmth/agentctl/internal/closedlog"
 	"github.com/blsmth/agentctl/internal/logging"
+	"github.com/blsmth/agentctl/internal/nick"
 	"github.com/blsmth/agentctl/internal/tmux"
 )
 
@@ -63,6 +64,7 @@ func closedRecord(c Claimed, d Deps, instance, base string) closedlog.Record {
 		Mode:             ws.Mode,
 		SessionID:        ws.SessionID,
 		SessionName:      ws.SessionName,
+		Nick:             nick.Of(ws.Nick, ws.SessionName),
 		LogPath:          ws.LogPath,
 		ShortTitle:       ws.ShortTitle.Title,
 		TitleKind:        ws.ShortTitle.Kind,

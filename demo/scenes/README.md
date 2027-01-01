@@ -45,6 +45,7 @@ windows:                              # in tmux order per project
     since: 4m                         # how long ago it entered its state (Go duration)
     select: true                      # make it the session's current window (one per project)
 
+    nick: proud-raven                 # optional window nick (hub row, chrome bar, HUD, phone); rows without one show none
     title: Rate limiter rollout       # short title shown in the hub
     kind: build                        # short-title kind (dispatched windows only); review-pr defaults to review
     ticket: 142                       # dispatched only
@@ -103,6 +104,7 @@ closed:                               # optional closed-ledger records for the h
   - project: acme-api                 # must be in projects; the record's project dir is its checkout
     agent: go-engineer
     title: Webhook Retry Backoff      # required (the record's short title)
+    nick: calm-otter                  # optional nick recorded at close
     ago: 14m                          # how long before now, e.g. 3h
     done: true                        # a finished session (✓), default false (○)
     pr: 412                           # optional PR number

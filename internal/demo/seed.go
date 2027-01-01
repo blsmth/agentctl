@@ -104,6 +104,7 @@ func applyWindow(ws *windowstate.WindowState, l Layout, w Window, t *Transcript,
 	ws.WorkDir = WorkDir(l, w)
 	ws.SessionName = fmt.Sprintf("%s-%s-%s", w.Agent, w.Project, w.Key)
 	ws.SessionNameVerified = true
+	ws.Nick = w.Nick
 	ws.Model = w.Model
 	ws.CostUSD = w.CostUSD
 	if w.CtxPct > 0 {

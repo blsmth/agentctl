@@ -469,6 +469,12 @@ export function rowRole(win) {
   return /^[a-z]{1,16}$/.test(k) ? k : "";
 }
 
+/** rowNick is the window's nick ("proud-raven"), or "" when it has none or the value is not a lowercase adjective-noun pair (a remote host's text is untrusted). */
+export function rowNick(win) {
+  const n = typeof win?.nick === "string" ? win.nick.trim() : "";
+  return /^[a-z]{1,16}-[a-z]{1,16}$/.test(n) ? n : "";
+}
+
 /**
  * detailTitle is the h1 of the window detail and terminal screens: the
  * generated short title when there is one (with the agent name for the where

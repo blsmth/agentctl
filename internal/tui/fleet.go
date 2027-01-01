@@ -90,8 +90,11 @@ var (
 	// keeps the project colour).
 	fleetGroupNameStyle lipgloss.Style
 	fleetCountStyle     lipgloss.Style
-	fleetActivityStyle  lipgloss.Style
-	fleetRecapStyle     lipgloss.Style
+	// fleetNickStyle is a session's nick: dim, readable on the selected and
+	// hover backgrounds.
+	fleetNickStyle     lipgloss.Style
+	fleetActivityStyle lipgloss.Style
+	fleetRecapStyle    lipgloss.Style
 
 	// Row weight by state (see rowWeight): the glyph carries the state
 	// colour, the name and recap only get brighter or dimmer.
@@ -159,6 +162,7 @@ func initFleetStyles() {
 	fleetProjectStyle = lipgloss.NewStyle().Foreground(lipgloss.Color(t.Sky))
 	fleetGroupNameStyle = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(t.Text))
 	fleetCountStyle = lipgloss.NewStyle().Foreground(lipgloss.Color(t.Muted))
+	fleetNickStyle = lipgloss.NewStyle().Foreground(lipgloss.Color(t.Muted))
 	fleetActivityStyle = lipgloss.NewStyle().Foreground(lipgloss.Color(t.Muted))
 	fleetRecapStyle = lipgloss.NewStyle().Foreground(lipgloss.Color(t.Subtle))
 
@@ -3883,6 +3887,17 @@ func (m FleetModel) rowLayout(l fleetLine, selected bool, hover fleetHoverRegion
 		}
 		prefix += role + "  "
 	}
+	// The nick sits before the title so a narrow row truncates the title,
+	// never the nick; it only yields below the minimum recap width.
+	if !r.Shell && r.Nick != "" && !m.confirmingRow(r) {
+		room := inner - lipgloss.Width(prefix) - closeW - 1 - fleetNickMinRecapW - 2
+		if ctxWarn {
+			room -= fleetCtxSlotW + 1
+		}
+		if nk := truncateToWidth(r.Nick, min(room, fleetNickMaxW)); nk != "" {
+			prefix += fleetNickStyle.Render(nk) + "  "
+		}
+	}
 	available := inner - lipgloss.Width(prefix) - closeW
 
 	var cols fleetRightCols
@@ -4014,6 +4029,14 @@ func (m FleetModel) rowLayout(l fleetLine, selected bool, hover fleetHoverRegion
 
 // fleetRoleSlotW is the width role labels pad to: "research", the longest.
 const fleetRoleSlotW = 8
+
+// fleetNickMaxW caps a nick on a row ("proud-raven" is 11; the generator's
+// longest pair stays under this).
+const fleetNickMaxW = 16
+
+// fleetNickMinRecapW is the title width a row keeps before its nick starts
+// to shrink: the nick wins over the title, down to this many columns.
+const fleetNickMinRecapW = 3
 
 // rowNeedsNameFallback reports whether row r has nothing to show as its title
 // and falls back to the agent's base name: a shell row, or a normal row whose

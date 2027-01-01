@@ -32,6 +32,7 @@ import {
   rowHeadline,
   rowChips,
   rowRole,
+  rowNick,
   rowTitle,
   sameOrder,
   shellApiPath,
@@ -117,6 +118,7 @@ function windowRow(entry, toggle, expanded, swipe, trust) {
   // Window ID, launch mode and branch are internal; the detail view has them.
   const chips = rowChips(win);
   const role = rowRole(win);
+  const nick = rowNick(win);
   const detail = rowDetailLine(win);
   const link = h(
     "a",
@@ -126,7 +128,7 @@ function windowRow(entry, toggle, expanded, swipe, trust) {
     h(
       "span",
       { class: "win-main" },
-      h("span", { class: "win-title" }, role ? h("span", { class: "tag kind-chip", title: "Role of this sub-agent" }, role) : null, h("span", { class: "agent" }, rowHeadline(win))),
+      h("span", { class: "win-title" }, role ? h("span", { class: "tag kind-chip", title: "Role of this sub-agent" }, role) : null, h("span", { class: "agent" }, rowHeadline(win)), nick ? h("span", { class: "nick", title: "Session nick" }, nick) : null),
       detail ? h("span", { class: state === "attention" ? "activity attention-line" : detail === win.recap ? "activity recap" : "activity" }, detail) : null,
       chips.length
         ? h(

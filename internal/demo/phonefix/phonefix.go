@@ -86,7 +86,7 @@ func window(w demo.Window, id string, index int, ids map[string]string, fixtures
 		Mode: phoneMode(w.Mode), Branch: branch(w),
 		ContextPct: w.CtxPct, Model: w.Model, CostUSD: w.CostUSD,
 		Title: w.TicketTitle, Issue: w.Ticket, Task: task(w),
-		ShortTitle: w.Title, ShortKind: kind(w),
+		ShortTitle: w.Title, ShortKind: kind(w), Nick: w.Nick,
 		SinceSec: int(w.SinceDuration().Seconds()),
 	}
 	if w.Mode != "bare" {

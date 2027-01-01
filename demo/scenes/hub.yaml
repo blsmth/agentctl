@@ -20,6 +20,7 @@ projects:
     commits: [Initial commit, Add getting started guide]
 windows:
   - key: orch
+    nick: proud-raven
     project: acme-api
     agent: orchestrator
     state: working
@@ -32,6 +33,7 @@ windows:
     since: 2m
     select: true
   - key: limiter
+    nick: calm-otter
     project: acme-api
     agent: go-engineer
     mode: dispatched
@@ -51,6 +53,7 @@ windows:
     turns: 9
     since: 41s
   - key: review
+    nick: quick-heron
     project: acme-api
     agent: code-reviewer
     mode: review-pr
@@ -65,6 +68,7 @@ windows:
     turns: 4
     since: 1m
   - key: backfill
+    nick: amber-finch
     project: billing-svc
     agent: go-engineer
     mode: dispatched
@@ -86,6 +90,7 @@ windows:
     since: 4m
     select: true
   - key: csv
+    nick: brave-lynx
     project: billing-svc
     agent: python-engineer
     mode: dispatched
@@ -102,6 +107,7 @@ windows:
     turns: 5
     since: 6m
   - key: docs
+    nick: misty-wren
     project: docs-site
     agent: docs-writer
     state: idle

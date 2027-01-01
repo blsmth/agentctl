@@ -146,3 +146,19 @@ func TestToWindowLaunch(t *testing.T) {
 		})
 	}
 }
+
+func TestToWindowNick(t *testing.T) {
+	row := Row{AgentState: state.AgentState{Name: "a", WindowID: "@1", Nick: "proud-raven"}}
+	if w := ToWindow(row, Meta{}); w.Nick != "proud-raven" {
+		t.Errorf("Nick = %q", w.Nick)
+	}
+	if w := ToWindow(row, Meta{Nick: "calm-otter"}); w.Nick != "calm-otter" {
+		t.Errorf("meta Nick = %q", w.Nick)
+	}
+	if w := ToWindow(Row{}, Meta{}); w.Nick != "" {
+		t.Errorf("empty Nick = %q", w.Nick)
+	}
+	if r := RowFromWindow(Window{WindowID: "@1", Nick: "proud-raven"}); r.Nick != "proud-raven" {
+		t.Errorf("remote row Nick = %q", r.Nick)
+	}
+}

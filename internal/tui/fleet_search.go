@@ -121,7 +121,7 @@ func rowHaystack(r fleet.Row) string {
 	return joinHay(
 		r.Recap.Title, r.Recap.Text, r.Recap.Role, r.ShortTitle, r.FirstPrompt, r.Task,
 		r.TicketTitle, r.TicketRef, r.Branch, r.Name, r.AgentName, r.Project, r.SessionName,
-		r.ModelName, r.Backend, r.Account, r.LastText, r.LastToolDetail, wt,
+		r.ModelName, r.Backend, r.Account, r.Nick, r.LastText, r.LastToolDetail, wt,
 	)
 }
 
@@ -147,7 +147,7 @@ func rowNums(r fleet.Row) []int {
 
 // closedHaystack is what a closed (ledger) record is searched on.
 func closedHaystack(r closedlog.Record) string {
-	return joinHay(r.ShortTitle, r.FirstPrompt, r.TicketTitle, r.Ticket, r.Branch, r.Agent, r.Instance, r.SessionName, r.Model, r.Project())
+	return joinHay(r.ShortTitle, r.FirstPrompt, r.TicketTitle, r.Ticket, r.Branch, r.Agent, r.Instance, r.SessionName, r.Nick, r.Model, r.Project())
 }
 
 func closedNums(r closedlog.Record) []int {

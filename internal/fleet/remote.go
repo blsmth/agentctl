@@ -27,6 +27,7 @@ func RowFromWindow(w Window) Row {
 		AgentState: state.AgentState{
 			Name:           w.Agent,
 			WindowID:       w.WindowID,
+			Nick:           w.Nick,
 			WindowIndex:    w.WindowIndex,
 			State:          w.State,
 			Done:           w.Done,
