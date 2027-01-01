@@ -330,7 +330,7 @@ func (c *BackendTokenCmd) Run() error {
 }
 
 type KillCmd struct {
-	Name string `arg:"" help:"Agent name or window ID (@N) to kill"`
+	Name string `arg:"" help:"Nick (proud-raven), window ID (@N), pane (%P), session handle or name, or agent window name to kill"`
 }
 
 func (c *KillCmd) Run() error { cmd.RunKill(c.Name); return nil }
