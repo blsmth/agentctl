@@ -61,7 +61,7 @@ type statusJSONRow struct {
 	// fleet.Window, which is the serve API.
 	Pane        string `json:"pane,omitempty"`
 	SessionName string `json:"session_name,omitempty"`
-	ProjectDir string `json:"project_dir,omitempty"`
+	ProjectDir  string `json:"project_dir,omitempty"`
 	RuntimeDir  string `json:"runtime_dir,omitempty"`
 	LogPath     string `json:"log_path,omitempty"`
 	// Closed marks a child merged in from the closed ledger (--include-closed).
