@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -11,6 +12,7 @@ import (
 	"github.com/blsmth/agentctl/internal/cliout"
 	"github.com/blsmth/agentctl/internal/config"
 	"github.com/blsmth/agentctl/internal/fleet"
+	"github.com/blsmth/agentctl/internal/nick"
 	"github.com/blsmth/agentctl/internal/paths"
 	"github.com/blsmth/agentctl/internal/reaper"
 	"github.com/blsmth/agentctl/internal/reconcile"
@@ -120,12 +122,65 @@ func cascadeNames(parentID, parentSessionID string, wins []reconcile.LiveWindow)
 	return names
 }
 
-// RunKill kills the named agent window (non-interactive, for scripting).
-func RunKill(name string) {
-	if err := tmux.KillAgent(name); err != nil {
+// Seams for RunKill's tests.
+var (
+	killAgentFn = tmux.KillAgent
+	killInFn    = tmux.KillWindowIn
+	closeKidsFn = func(windowID, sessionID string) {
+		reconcile.DefaultChildCloser().Close(windowID, sessionID)
+	}
+)
+
+// RunKill kills the window ref names (non-interactive, for scripting). ref is
+// any form the status commands take: nick, @N, %P, handle, session name.
+func RunKill(ref string) {
+	if err := killRef(ref); err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		cliout.Exit(1)
 	}
+}
+
+// killRef resolves ref like `status peek` and kills the live local window it
+// names, closing dispatched children first (close_children). A closed, remote
+// or ambiguous match kills nothing. A ref no live window matches is tried as a
+// tmux window name in the agentctl session, as kill always did.
+func killRef(ref string) error {
+	rows, groups, err := collectStatusRows(StatusOptions{Local: true})
+	if err != nil {
+		return killAgentFn(ref)
+	}
+	return killResolved(rows, loadSessionIndex(groups), ref)
+}
+
+func killResolved(rows []statusRow, ix *fleet.Index, ref string) error {
+	tgt, err := resolveTarget(rows, ix, ref)
+	if err != nil {
+		if errors.Is(err, errNoWindow) && !handleLike(ref) {
+			if nick.Valid(ref) {
+				for _, sr := range rows {
+					if sr.closed && sr.nick() == ref {
+						return fmt.Errorf("%q is a closed session; nothing to kill", ref)
+					}
+				}
+			}
+			if kerr := killAgentFn(ref); kerr != nil {
+				return fmt.Errorf("no live window matches %q: %w", ref, kerr)
+			}
+			return nil
+		}
+		return err
+	}
+	if tgt.closed != nil {
+		return fmt.Errorf("%q is a closed session (%s); nothing to kill", ref, tgt.closed.Handle)
+	}
+	sr := tgt.row
+	if sr.group.Host != "" || sr.row.WindowID == "" {
+		return fmt.Errorf("%q is not a live local window; nothing to kill", ref)
+	}
+	if sr.row.SessionID != "" {
+		closeKidsFn(sr.row.WindowID, sr.row.SessionID)
+	}
+	return killInFn(sr.group.Session, sr.group.RuntimeDir, sr.row.WindowID)
 }
 
 // RunKillAll kills all running agent windows.

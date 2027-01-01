@@ -19,7 +19,7 @@ Every user-facing `agentctl` subcommand, grouped by job. Run `agentctl <command>
 |---|---|
 | `agentctl launch [<name>]` | Launch an agent in a new window. Flags: `--no-worktree`, `--model`, `--effort`, `--backend`, `--account`, `--harness`, `--permission-mode`, `--background`. prefix+`a` is the interactive launcher. |
 | `agentctl dispatch` | Launch an agent on a GitHub issue (`--issue N`), an ad-hoc prompt (`--prompt`, `--prompt-key`) or a PR review (`--review-pr N`); `--print-prompt` prints the system prompt and first message it would send and launches nothing. See [dispatch.md](dispatch.md). |
-| `agentctl kill <name>` | Kill an agent window (and, with `close_children`, the windows it dispatched). |
+| `agentctl kill <ref>` | Kill a live local agent window. `<ref>` is any form `status peek` takes: nick (`proud-raven`), `@N`, `%P`, session handle or name, or the window name; closed, remote and ambiguous refs kill nothing. Kills (and, with `close_children`, the windows it dispatched). |
 | `agentctl logs <name>` | Formatted session log for an agent, in `less` (prefix+`o`). |
 | `agentctl improve` | Launch a self-improvement session (no editor step) that rewrites an agent's instructions from short summaries of its recent sessions. Runs in the agent's configured dir, else the directory you launched it from. Only runs when you start it. |
 | `agentctl cleanup` | Reclaim finished worktrees under `.worktrees/` (`--dry-run`, `--yes`, `--include-open-prs`, `--json`). See [dispatch.md](dispatch.md#cleanup). |
